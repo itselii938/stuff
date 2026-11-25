@@ -1,0 +1,231 @@
+package com.yilai.stuff.core
+
+import android.content.Context
+import android.content.Intent
+import android.net.Uri
+import android.provider.Settings
+import androidx.compose.foundation.isSystemInDarkTheme
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
+import androidx.core.content.FileProvider
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
+import okhttp3.OkHttpClient
+import okhttp3.Request
+import org.json.JSONObject
+import java.io.File
+import java.util.zip.ZipInputStream
+
+object StuffThemeHelper {
+    @Composable
+    fun isDarkTheme(): Boolean {
+        val state by StuffHubPrefs.stateFlow.collectAsState()
+        return when (state.themeMode) {
+            StuffThemeMode.SYSTEM -> isSystemInDarkTheme()
+            StuffThemeMode.LIGHT -> false
+            StuffThemeMode.DARK -> true
+        }
+    }
+
+    @Composable
+    fun useDynamicColor(): Boolean {
+        val state by StuffHubPrefs.stateFlow.collectAsState()
+        return state.dynamicColor
+    }
+}
+
+object StuffHandoffs {
+    const val EXTRA_OPEN_URI = "com.yilai.stuff.EXTRA_OPEN_URI"
+    const val EXTRA_OPEN_URL = "com.yilai.stuff.EXTRA_OPEN_URL"
+    const val EXTRA_OPEN_PATH = "com.yilai.stuff.EXTRA_OPEN_PATH"
+
+    fun openInPhotos(context: Context, uri: Uri? = null): Boolean {
+        return MiniAppWindowLauncher.launch(context, "photos") {
+            action = Intent.ACTION_VIEW
+            if (uri != null) {
+                putExtra(EXTRA_OPEN_URI, uri.toString())
+                data = uri
+                addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+            }
+        }
+    }
+
+    fun openInLanBrowser(context: Context, url: String): Boolean {
+        return MiniAppWindowLauncher.launch(context, "lan") {
+            putExtra(EXTRA_OPEN_URL, url)
+            action = Intent.ACTION_VIEW
+            data = Uri.parse(url)
+        }
+    }
+
+    fun openInFiles(context: Context, path: String? = null): Boolean {
+        return MiniAppWindowLauncher.launch(context, "files") {
+            if (path != null) putExtra(EXTRA_OPEN_PATH, path)
+        }
+    }
+
+    fun openSms(context: Context, phoneNumber: String? = null, body: String? = null): Boolean {
+        val number = phoneNumber?.trim().orEmpty()
+        val uri = if (number.isNotEmpty()) Uri.parse("smsto:${Uri.encode(number)}") else Uri.parse("smsto:")
+        val intent = Intent(Intent.ACTION_SENDTO, uri).apply {
+            `package` = context.packageName
+            if (!body.isNullOrBlank()) {
+                putExtra("sms_body", body)
+            }
+            addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+        }
+        return runCatching {
+            context.startActivity(intent)
+            true
+        }.getOrElse {
+            MiniAppWindowLauncher.launch(context, "sms")
+        }
+    }
+
+    fun openDialer(context: Context, phoneNumber: String? = null): Boolean {
+        val number = phoneNumber?.trim().orEmpty()
+        if (number.isNotEmpty()) {
+            val intent = Intent(Intent.ACTION_DIAL, Uri.parse("tel:${Uri.encode(number)}")).apply {
+                `package` = context.packageName
+                addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+            }
+            if (runCatching { context.startActivity(intent); true }.getOrDefault(false)) {
+                return true
+            }
+        }
+        return MiniAppWindowLauncher.launch(context, "phone")
+    }
+
+    fun openNotes(context: Context): Boolean = MiniAppWindowLauncher.launch(context, "notes")
+
+    fun openMiniApp(context: Context, miniAppId: String): Boolean =
+        MiniAppWindowLauncher.launch(context, miniAppId)
+}
+
+data class StuffOtaRelease(
+    val versionName: String,
+    val versionCode: Int,
+    val apkUrl: String,
+    val changelog: String
+)
+
+object StuffOtaUpdater {
+    private val client = OkHttpClient()
+
+    suspend fun checkForUpdate(context: Context): Result<StuffOtaRelease?> = withContext(Dispatchers.IO) {
+        runCatching {
+            val baseUrl = StuffHubPrefs.refresh(context).otaBaseUrl.trimEnd('/')
+            val pkg = context.packageName
+            val req = Request.Builder().url("$baseUrl/api/latest/$pkg").build()
+            val body = client.newCall(req).execute().use { resp ->
+                if (!resp.isSuccessful) return@runCatching null
+                resp.body?.string().orEmpty()
+            }
+            if (body.isBlank()) return@runCatching null
+            val json = JSONObject(body)
+            val remoteCode = json.optInt("versionCode", 0)
+            val currentCode = context.packageManager.getPackageInfo(pkg, 0).longVersionCode.toInt()
+            if (remoteCode <= currentCode) return@runCatching null
+            val apkPath = json.optString("downloadUrl", json.optString("apkUrl", ""))
+            val fullUrl = if (apkPath.startsWith("http")) apkPath else "$baseUrl/${apkPath.trimStart('/')}"
+            StuffOtaRelease(
+                versionName = json.optString("versionName", remoteCode.toString()),
+                versionCode = remoteCode,
+                apkUrl = fullUrl,
+                changelog = json.optString("changelog", "")
+            )
+        }
+    }
+
+    suspend fun downloadAndInstall(context: Context, release: StuffOtaRelease): Result<Unit> =
+        withContext(Dispatchers.IO) {
+            runCatching {
+                val updatesDir = File(context.cacheDir, "updates").apply { mkdirs() }
+                updatesDir.listFiles()?.forEach { old -> runCatching { old.delete() } }
+
+                val rawFile = File(updatesDir, "stuff-${release.versionName}.download")
+                val apkFile = File(updatesDir, "stuff-${release.versionName}.apk")
+                val req = Request.Builder().url(release.apkUrl).build()
+                var finalUrlPath = release.apkUrl
+                var isZipResponse = false
+
+                client.newCall(req).execute().use { resp ->
+                    check(resp.isSuccessful) { "Download failed: HTTP ${resp.code}" }
+                    finalUrlPath = resp.request.url.encodedPath
+                    val contentType = resp.header("Content-Type").orEmpty()
+                    val disposition = resp.header("Content-Disposition").orEmpty()
+                    isZipResponse = finalUrlPath.endsWith(".zip", ignoreCase = true) ||
+                        contentType.contains("zip", ignoreCase = true) ||
+                        disposition.contains(".zip", ignoreCase = true)
+                    resp.body!!.byteStream().use { input ->
+                        rawFile.outputStream().use { output -> input.copyTo(output) }
+                    }
+                }
+
+                if (isZipResponse || isZipArchive(rawFile)) {
+                    extractApkFromZip(rawFile, apkFile)
+                    rawFile.delete()
+                } else {
+                    if (apkFile.exists()) apkFile.delete()
+                    check(rawFile.renameTo(apkFile)) { "Failed to prepare downloaded APK" }
+                }
+                check(apkFile.exists() && apkFile.length() > 0L) { "Extracted APK is empty" }
+
+                if (!context.packageManager.canRequestPackageInstalls()) {
+                    val permIntent = Intent(
+                        Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES,
+                        Uri.parse("package:${context.packageName}")
+                    ).apply {
+                        addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                    }
+                    context.startActivity(permIntent)
+                    error("Grant install permission for Stuff, then tap Install again.")
+                }
+
+                val apkUri = FileProvider.getUriForFile(context, "${context.packageName}.fileprovider", apkFile)
+                val installIntent = Intent(Intent.ACTION_VIEW).apply {
+                    setDataAndType(apkUri, "application/vnd.android.package-archive")
+                    addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                }
+                context.startActivity(installIntent)
+            }
+        }
+
+    internal fun isZipArchive(file: File): Boolean {
+        if (!file.exists() || file.length() < 4L) return false
+        return runCatching {
+            file.inputStream().use { input ->
+                val b0 = input.read()
+                val b1 = input.read()
+                b0 == 'P'.code && b1 == 'K'.code
+            }
+        }.getOrDefault(false)
+    }
+
+    internal fun extractApkFromZip(zipFile: File, destApkFile: File): File {
+        destApkFile.parentFile?.mkdirs()
+        if (destApkFile.exists()) destApkFile.delete()
+        var extracted = false
+        ZipInputStream(zipFile.inputStream().buffered()).use { zis ->
+            var entry = zis.nextEntry
+            while (entry != null) {
+                val entryName = entry.name
+                val validName = !entry.isDirectory &&
+                    !entryName.contains("..") &&
+                    !entryName.startsWith("/") &&
+                    entryName.endsWith(".apk", ignoreCase = true)
+                if (validName) {
+                    destApkFile.outputStream().use { output -> zis.copyTo(output) }
+                    extracted = destApkFile.length() > 0L
+                    zis.closeEntry()
+                    break
+                }
+                zis.closeEntry()
+                entry = zis.nextEntry
+            }
+        }
+        check(extracted) { "No valid APK found inside zip archive" }
+        return destApkFile
+    }
+}

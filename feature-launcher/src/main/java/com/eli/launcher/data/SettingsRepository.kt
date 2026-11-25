@@ -1,0 +1,676 @@
+package com.eli.launcher.data
+
+import android.content.Context
+import androidx.datastore.core.DataStore
+import androidx.datastore.preferences.core.Preferences
+import androidx.datastore.preferences.core.booleanPreferencesKey
+import androidx.datastore.preferences.core.edit
+import androidx.datastore.preferences.core.stringPreferencesKey
+import androidx.datastore.preferences.preferencesDataStore
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.map
+import org.json.JSONArray
+import org.json.JSONObject
+import java.security.MessageDigest
+import kotlin.math.abs
+
+private val Context.dataStore: DataStore<Preferences> by preferencesDataStore(name = "launcher_settings")
+
+enum class IconShape {
+    CIRCLE,
+    SQUIRCLE,
+    FLOWER,
+    SCALLOPED,
+    ARCH
+}
+
+data class LauncherSettings(
+    val iconShape: IconShape = IconShape.SQUIRCLE,
+    val wallpaperUri: String? = null,
+    val pinnedApps: List<PinnedApp> = emptyList(),
+    val folders: List<LauncherFolder> = emptyList(),
+    val dockApps: List<String> = emptyList(),
+    val showDock: Boolean = true,
+    val isDockCustomized: Boolean = false,
+    val isHighSecurityMode: Boolean = false,
+    val highSecurityApps: List<String> = emptyList(),
+    val wakeEvents: List<String> = emptyList(),
+    val customPin: String = "1234",
+    val drawerPages: List<List<String>> = emptyList(),
+    val showWeatherWidget: Boolean = true,
+    val showMusicWidget: Boolean = true,
+    val showCalendarWidget: Boolean = true,
+    val showNotesWidget: Boolean = true
+)
+
+data class PinnedApp(
+    val packageName: String,
+    val col: Int,
+    val row: Int
+)
+
+data class LauncherFolder(
+    val id: String,
+    val name: String,
+    val appIds: List<String>,
+    val col: Int,
+    val row: Int
+)
+
+class SettingsRepository(private val context: Context) {
+    private val ICON_SHAPE = stringPreferencesKey("icon_shape")
+    private val WALLPAPER_URI = stringPreferencesKey("wallpaper_uri")
+    private val PINNED_APPS = stringPreferencesKey("pinned_apps")
+    private val FOLDERS = stringPreferencesKey("folders")
+    private val DOCK_APPS = stringPreferencesKey("dock_apps")
+    private val SHOW_DOCK = booleanPreferencesKey("show_dock")
+    private val DOCK_CUSTOMIZED = booleanPreferencesKey("dock_customized")
+    private val HIGH_SECURITY_MODE = booleanPreferencesKey("high_security_mode")
+    private val HIGH_SECURITY_APPS = stringPreferencesKey("high_security_apps")
+    private val WAKE_EVENTS = stringPreferencesKey("wake_events")
+    private val CUSTOM_PIN = stringPreferencesKey("custom_pin")
+    private val DRAWER_PAGES = stringPreferencesKey("drawer_pages")
+    private val SHOW_WEATHER_WIDGET = booleanPreferencesKey("show_weather_widget")
+    private val SHOW_MUSIC_WIDGET = booleanPreferencesKey("show_music_widget")
+    private val SHOW_CALENDAR_WIDGET = booleanPreferencesKey("show_calendar_widget")
+    private val SHOW_NOTES_WIDGET = booleanPreferencesKey("show_notes_widget")
+
+    val settingsFlow: Flow<LauncherSettings> = context.dataStore.data.map { preferences ->
+        val shapeName = preferences[ICON_SHAPE] ?: IconShape.SQUIRCLE.name
+        val iconShape = try {
+            IconShape.valueOf(shapeName)
+        } catch (_: IllegalArgumentException) {
+            IconShape.SQUIRCLE
+        }
+        val wallpaperUri = preferences[WALLPAPER_URI]
+        val pinnedApps = decodePinnedApps(preferences[PINNED_APPS].orEmpty())
+        val folders = decodeFolders(preferences[FOLDERS].orEmpty())
+        val dockApps = decodeStringList(preferences[DOCK_APPS])
+        val showDock = preferences[SHOW_DOCK] ?: true
+        val isDockCustomized = preferences[DOCK_CUSTOMIZED] ?: false
+        val isHighSecurity = preferences[HIGH_SECURITY_MODE] ?: false
+        val hsApps = decodeStringList(preferences[HIGH_SECURITY_APPS])
+        val wakes = decodeStringList(preferences[WAKE_EVENTS])
+        val pin = preferences[CUSTOM_PIN] ?: "1234"
+        val drawerPages = decodeDrawerPages(preferences[DRAWER_PAGES].orEmpty())
+
+        LauncherSettings(
+            iconShape = iconShape,
+            wallpaperUri = wallpaperUri,
+            pinnedApps = pinnedApps,
+            folders = folders,
+            dockApps = dockApps,
+            showDock = showDock,
+            isDockCustomized = isDockCustomized,
+            isHighSecurityMode = isHighSecurity,
+            highSecurityApps = hsApps,
+            wakeEvents = wakes,
+            customPin = pin,
+            drawerPages = drawerPages,
+            showWeatherWidget = preferences[SHOW_WEATHER_WIDGET] ?: true,
+            showMusicWidget = preferences[SHOW_MUSIC_WIDGET] ?: true,
+            showCalendarWidget = preferences[SHOW_CALENDAR_WIDGET] ?: true,
+            showNotesWidget = preferences[SHOW_NOTES_WIDGET] ?: true
+        )
+    }
+
+    suspend fun updateIconShape(shape: IconShape) {
+        context.dataStore.edit { preferences ->
+            preferences[ICON_SHAPE] = shape.name
+        }
+    }
+
+    suspend fun updateWallpaperUri(uri: String?) {
+        context.dataStore.edit { preferences ->
+            if (uri == null) preferences.remove(WALLPAPER_URI)
+            else preferences[WALLPAPER_URI] = uri
+        }
+    }
+
+    suspend fun updatePinnedApps(apps: List<PinnedApp>) {
+        context.dataStore.edit { preferences ->
+            preferences[PINNED_APPS] = encodePinnedApps(apps)
+        }
+    }
+
+    suspend fun pinApp(appId: String, col: Int, row: Int, columns: Int = 4, rows: Int = 5, mergeIntoFolder: Boolean = true) {
+        context.dataStore.edit { preferences ->
+            val current = decodePinnedApps(preferences[PINNED_APPS].orEmpty()).toMutableList()
+            val folders = decodeFolders(preferences[FOLDERS].orEmpty()).toMutableList()
+            val targetCol = col.coerceIn(0, columns - 1)
+            val targetRow = row.coerceIn(0, rows - 1)
+
+            // Check if target cell has an existing folder
+            val folderIdx = folders.indexOfFirst { it.col == targetCol && it.row == targetRow }
+            if (folderIdx >= 0 && mergeIntoFolder) {
+                val targetFolder = folders[folderIdx]
+                if (appId !in targetFolder.appIds) {
+                    folders[folderIdx] = targetFolder.copy(appIds = targetFolder.appIds + appId)
+                }
+                current.removeAll { it.packageName == appId }
+                preferences[PINNED_APPS] = encodePinnedApps(current)
+                preferences[FOLDERS] = encodeFolders(folders)
+                return@edit
+            }
+
+            // Check if target cell has another pinned app -> create a folder!
+            val occupantIdx = current.indexOfFirst {
+                it.packageName != appId && it.col == targetCol && it.row == targetRow
+            }
+            if (occupantIdx >= 0 && mergeIntoFolder) {
+                val occupant = current[occupantIdx]
+                current.removeAll { it.packageName == appId || it.packageName == occupant.packageName }
+                val newFolder = LauncherFolder(
+                    id = "folder_${System.currentTimeMillis()}",
+                    name = "Folder",
+                    appIds = listOf(occupant.packageName, appId).distinct(),
+                    col = targetCol,
+                    row = targetRow
+                )
+                folders.add(newFolder)
+                preferences[PINNED_APPS] = encodePinnedApps(current)
+                preferences[FOLDERS] = encodeFolders(folders)
+                return@edit
+            }
+
+            val occupiedCells = current.map { it.col to it.row } + folders.map { it.col to it.row }
+            val resolvedCell = if ((targetCol to targetRow) in occupiedCells &&
+                current.none { it.packageName == appId && it.col == targetCol && it.row == targetRow }
+            ) {
+                findNearestFreeCellFromPairs(occupiedCells, targetCol, targetRow, columns, rows)
+            } else {
+                targetCol to targetRow
+            } ?: return@edit
+
+            current.removeAll { it.packageName == appId }
+            current.add(PinnedApp(appId, resolvedCell.first, resolvedCell.second))
+            preferences[PINNED_APPS] = encodePinnedApps(current)
+        }
+    }
+
+    suspend fun updateFolders(folders: List<LauncherFolder>) {
+        context.dataStore.edit { preferences ->
+            preferences[FOLDERS] = encodeFolders(folders)
+        }
+    }
+
+    suspend fun createFolder(name: String, appIds: List<String>, col: Int, row: Int, columns: Int = 4, rows: Int = 5) {
+        context.dataStore.edit { preferences ->
+            val current = decodePinnedApps(preferences[PINNED_APPS].orEmpty()).toMutableList()
+            val folders = decodeFolders(preferences[FOLDERS].orEmpty()).toMutableList()
+            val occupied = current.map { it.col to it.row } + folders.map { it.col to it.row }
+            val targetCol = col.coerceIn(0, columns - 1)
+            val targetRow = row.coerceIn(0, rows - 1)
+            val cell = if ((targetCol to targetRow) in occupied) {
+                findNearestFreeCellFromPairs(occupied, targetCol, targetRow, columns, rows)
+            } else {
+                targetCol to targetRow
+            } ?: return@edit
+
+            folders.add(
+                LauncherFolder(
+                    id = "folder_${System.currentTimeMillis()}_${folders.size}",
+                    name = name.ifBlank { "Folder" },
+                    appIds = appIds.distinct(),
+                    col = cell.first,
+                    row = cell.second
+                )
+            )
+            preferences[FOLDERS] = encodeFolders(folders)
+        }
+    }
+
+    suspend fun moveFolder(folderId: String, col: Int, row: Int, columns: Int = 4, rows: Int = 5) {
+        context.dataStore.edit { preferences ->
+            val current = decodePinnedApps(preferences[PINNED_APPS].orEmpty()).toMutableList()
+            val folders = decodeFolders(preferences[FOLDERS].orEmpty()).toMutableList()
+            val idx = folders.indexOfFirst { it.id == folderId }
+            if (idx < 0) return@edit
+            val moving = folders[idx]
+            val targetCol = col.coerceIn(0, columns - 1)
+            val targetRow = row.coerceIn(0, rows - 1)
+            if (moving.col == targetCol && moving.row == targetRow) return@edit
+
+            val otherFolderIdx = folders.indexOfFirst { it.id != folderId && it.col == targetCol && it.row == targetRow }
+            val otherAppIdx = current.indexOfFirst { it.col == targetCol && it.row == targetRow }
+
+            if (otherFolderIdx >= 0) {
+                folders[otherFolderIdx] = folders[otherFolderIdx].copy(col = moving.col, row = moving.row)
+            } else if (otherAppIdx >= 0) {
+                current[otherAppIdx] = current[otherAppIdx].copy(col = moving.col, row = moving.row)
+            }
+            folders[idx] = moving.copy(col = targetCol, row = targetRow)
+
+            preferences[PINNED_APPS] = encodePinnedApps(current)
+            preferences[FOLDERS] = encodeFolders(folders)
+        }
+    }
+
+    suspend fun renameFolder(folderId: String, newName: String) {
+        context.dataStore.edit { preferences ->
+            val folders = decodeFolders(preferences[FOLDERS].orEmpty()).map {
+                if (it.id == folderId) it.copy(name = newName.trim().ifBlank { "Folder" }) else it
+            }
+            preferences[FOLDERS] = encodeFolders(folders)
+        }
+    }
+
+    suspend fun addAppToFolder(folderId: String, appId: String) {
+        context.dataStore.edit { preferences ->
+            val current = decodePinnedApps(preferences[PINNED_APPS].orEmpty()).toMutableList()
+            val folders = decodeFolders(preferences[FOLDERS].orEmpty()).map {
+                if (it.id == folderId && appId !in it.appIds) it.copy(appIds = it.appIds + appId) else it
+            }
+            current.removeAll { it.packageName == appId }
+            preferences[PINNED_APPS] = encodePinnedApps(current)
+            preferences[FOLDERS] = encodeFolders(folders)
+        }
+    }
+
+    suspend fun removeAppFromFolder(folderId: String, appId: String, pinToHome: Boolean = false, columns: Int = 4, rows: Int = 5) {
+        context.dataStore.edit { preferences ->
+            val current = decodePinnedApps(preferences[PINNED_APPS].orEmpty()).toMutableList()
+            val folders = decodeFolders(preferences[FOLDERS].orEmpty()).toMutableList()
+            val idx = folders.indexOfFirst { it.id == folderId }
+            if (idx < 0) return@edit
+            val folder = folders[idx]
+            val remaining = folder.appIds.filter { it != appId }
+
+            if (remaining.size <= 1) {
+                folders.removeAt(idx)
+                if (remaining.size == 1) {
+                    current.removeAll { it.packageName == remaining[0] }
+                    current.add(PinnedApp(remaining[0], folder.col, folder.row))
+                }
+            } else {
+                folders[idx] = folder.copy(appIds = remaining)
+            }
+
+            if (pinToHome && current.none { it.packageName == appId }) {
+                val occupied = current.map { it.col to it.row } + folders.map { it.col to it.row }
+                val cell = findNearestFreeCellFromPairs(occupied, folder.col, folder.row, columns, rows)
+                if (cell != null) {
+                    current.add(PinnedApp(appId, cell.first, cell.second))
+                }
+            }
+
+            preferences[PINNED_APPS] = encodePinnedApps(current)
+            preferences[FOLDERS] = encodeFolders(folders)
+        }
+    }
+
+    suspend fun deleteFolder(folderId: String) {
+        context.dataStore.edit { preferences ->
+            val folders = decodeFolders(preferences[FOLDERS].orEmpty()).filter { it.id != folderId }
+            preferences[FOLDERS] = encodeFolders(folders)
+        }
+    }
+
+    suspend fun unpinApp(appId: String) {
+        context.dataStore.edit { preferences ->
+            val current = decodePinnedApps(preferences[PINNED_APPS].orEmpty())
+                .filter { it.packageName != appId }
+            preferences[PINNED_APPS] = encodePinnedApps(current)
+        }
+    }
+
+    suspend fun setShowDock(show: Boolean) {
+        context.dataStore.edit { preferences ->
+            preferences[SHOW_DOCK] = show
+        }
+    }
+
+    suspend fun setWidgetVisibility(widgetId: String, visible: Boolean) {
+        val key = when (widgetId) {
+            "weather" -> SHOW_WEATHER_WIDGET
+            "music" -> SHOW_MUSIC_WIDGET
+            "calendar" -> SHOW_CALENDAR_WIDGET
+            "notes" -> SHOW_NOTES_WIDGET
+            else -> return
+        }
+        context.dataStore.edit { preferences ->
+            preferences[key] = visible
+        }
+    }
+
+    suspend fun resetDockToDefault() {
+        context.dataStore.edit { preferences ->
+            preferences.remove(DOCK_APPS)
+            preferences[DOCK_CUSTOMIZED] = false
+        }
+    }
+
+    suspend fun moveAppOutOfFolder(
+        sourceFolderId: String,
+        appId: String,
+        targetCol: Int,
+        targetRow: Int,
+        columns: Int = 4,
+        rows: Int = 5
+    ) {
+        context.dataStore.edit { preferences ->
+            val current = decodePinnedApps(preferences[PINNED_APPS].orEmpty()).toMutableList()
+            val folders = decodeFolders(preferences[FOLDERS].orEmpty()).toMutableList()
+
+            val srcIdx = folders.indexOfFirst { it.id == sourceFolderId }
+            if (srcIdx >= 0) {
+                val src = folders[srcIdx]
+                // If dropped right back onto its own folder cell, no-op
+                if (src.col == targetCol && src.row == targetRow) return@edit
+                val remaining = src.appIds.filter { it != appId }
+                if (remaining.size <= 1) {
+                    folders.removeAt(srcIdx)
+                    if (remaining.size == 1) {
+                        current.removeAll { it.packageName == remaining[0] }
+                        current.add(PinnedApp(remaining[0], src.col, src.row))
+                    }
+                } else {
+                    folders[srcIdx] = src.copy(appIds = remaining)
+                }
+            }
+
+            val col = targetCol.coerceIn(0, columns - 1)
+            val row = targetRow.coerceIn(0, rows - 1)
+
+            // Target cell has another folder -> add directly into that folder
+            val dstFolderIdx = folders.indexOfFirst { it.col == col && it.row == row }
+            if (dstFolderIdx >= 0) {
+                val dst = folders[dstFolderIdx]
+                if (appId !in dst.appIds) {
+                    folders[dstFolderIdx] = dst.copy(appIds = dst.appIds + appId)
+                }
+                current.removeAll { it.packageName == appId }
+            } else {
+                // Target cell has another pinned app -> create a new folder with both
+                val occupantIdx = current.indexOfFirst { it.packageName != appId && it.col == col && it.row == row }
+                if (occupantIdx >= 0) {
+                    val occupant = current[occupantIdx]
+                    current.removeAll { it.packageName == appId || it.packageName == occupant.packageName }
+                    folders.add(
+                        LauncherFolder(
+                            id = "folder_${System.currentTimeMillis()}",
+                            name = "Folder",
+                            appIds = listOf(occupant.packageName, appId).distinct(),
+                            col = col,
+                            row = row
+                        )
+                    )
+                } else {
+                    current.removeAll { it.packageName == appId }
+                    current.add(PinnedApp(appId, col, row))
+                }
+            }
+
+            preferences[PINNED_APPS] = encodePinnedApps(current)
+            preferences[FOLDERS] = encodeFolders(folders)
+        }
+    }
+
+    suspend fun updateDockApps(apps: List<String>, markCustomized: Boolean = true) {
+        context.dataStore.edit { preferences ->
+            preferences[DOCK_APPS] = encodeStringList(apps.distinct().take(5))
+            if (markCustomized) {
+                preferences[DOCK_CUSTOMIZED] = true
+            }
+        }
+    }
+
+    suspend fun pinToDock(appId: String) {
+        context.dataStore.edit { preferences ->
+            val current = decodeStringList(preferences[DOCK_APPS]).toMutableList()
+            if (appId !in current) {
+                if (current.size >= 5) {
+                    current.removeAt(current.lastIndex)
+                }
+                current.add(appId)
+                preferences[DOCK_APPS] = encodeStringList(current)
+            }
+            preferences[DOCK_CUSTOMIZED] = true
+        }
+    }
+
+    suspend fun unpinFromDock(appId: String) {
+        context.dataStore.edit { preferences ->
+            val current = decodeStringList(preferences[DOCK_APPS]).filter { it != appId }
+            preferences[DOCK_APPS] = encodeStringList(current)
+            preferences[DOCK_CUSTOMIZED] = true
+        }
+    }
+
+    suspend fun setHighSecurityMode(enabled: Boolean) {
+        context.dataStore.edit { preferences ->
+            preferences[HIGH_SECURITY_MODE] = enabled
+        }
+    }
+
+    suspend fun updateHighSecurityApps(apps: List<String>) {
+        context.dataStore.edit { preferences ->
+            preferences[HIGH_SECURITY_APPS] = encodeStringList(apps.distinct().take(5))
+        }
+    }
+
+    suspend fun addWakeEvent(timestamp: String) {
+        if (timestamp.isBlank()) return
+        context.dataStore.edit { preferences ->
+            val current = decodeStringList(preferences[WAKE_EVENTS]).toMutableList()
+            current.add(0, timestamp)
+            if (current.size > 100) {
+                current.subList(100, current.size).clear()
+            }
+            preferences[WAKE_EVENTS] = encodeStringList(current)
+        }
+    }
+
+    suspend fun updateCustomPin(pin: String) {
+        context.dataStore.edit { preferences ->
+            preferences[CUSTOM_PIN] = hashPin(pin)
+        }
+    }
+
+    suspend fun updateDrawerPages(pages: List<List<String>>) {
+        context.dataStore.edit { preferences ->
+            preferences[DRAWER_PAGES] = encodeDrawerPages(pages)
+        }
+    }
+
+    companion object {
+        private const val SHA256_PREFIX = "sha256:"
+
+        fun hashPin(pin: String): String {
+            val digest = MessageDigest.getInstance("SHA-256").digest(pin.toByteArray(Charsets.UTF_8))
+            return SHA256_PREFIX + digest.joinToString("") { "%02x".format(it) }
+        }
+
+        fun verifyCustomPin(input: String, stored: String): Boolean {
+            if (input.isEmpty()) return false
+            val expectedBytes = stored.toByteArray(Charsets.UTF_8)
+            val actualBytes = if (stored.startsWith(SHA256_PREFIX)) {
+                hashPin(input).toByteArray(Charsets.UTF_8)
+            } else {
+                input.toByteArray(Charsets.UTF_8)
+            }
+            return MessageDigest.isEqual(actualBytes, expectedBytes)
+        }
+
+        internal fun findNearestFreeCell(
+            occupied: List<PinnedApp>,
+            targetCol: Int,
+            targetRow: Int,
+            columns: Int,
+            rows: Int
+        ): Pair<Int, Int>? = findNearestFreeCellFromPairs(
+            occupied.map { it.col to it.row },
+            targetCol,
+            targetRow,
+            columns,
+            rows
+        )
+
+        internal fun findNearestFreeCellFromPairs(
+            occupied: List<Pair<Int, Int>>,
+            targetCol: Int,
+            targetRow: Int,
+            columns: Int,
+            rows: Int
+        ): Pair<Int, Int>? {
+            val taken = occupied.toSet()
+            val candidates = buildList {
+                for (r in 0 until rows) {
+                    for (c in 0 until columns) {
+                        if ((c to r) !in taken) {
+                            add(c to r)
+                        }
+                    }
+                }
+            }
+            return candidates.minByOrNull { (c, r) -> abs(c - targetCol) + abs(r - targetRow) }
+        }
+
+        internal fun encodeFolders(folders: List<LauncherFolder>): String {
+            val array = JSONArray()
+            folders.forEach { folder ->
+                val appsArr = JSONArray()
+                folder.appIds.forEach { if (it.isNotBlank()) appsArr.put(it) }
+                val obj = JSONObject()
+                    .put("id", folder.id)
+                    .put("name", folder.name)
+                    .put("apps", appsArr)
+                    .put("col", folder.col)
+                    .put("row", folder.row)
+                array.put(obj)
+            }
+            return array.toString()
+        }
+
+        internal fun decodeFolders(data: String): List<LauncherFolder> {
+            if (data.isBlank()) return emptyList()
+            val trimmed = data.trim()
+            if (!trimmed.startsWith("[")) return emptyList()
+            return try {
+                val array = JSONArray(trimmed)
+                buildList(array.length()) {
+                    for (i in 0 until array.length()) {
+                        val obj = array.optJSONObject(i) ?: continue
+                        val id = obj.optString("id")
+                        val name = obj.optString("name", "Folder")
+                        val appsArr = obj.optJSONArray("apps") ?: JSONArray()
+                        val appIds = buildList(appsArr.length()) {
+                            for (j in 0 until appsArr.length()) {
+                                val appId = appsArr.optString(j)
+                                if (appId.isNotBlank()) add(appId)
+                            }
+                        }
+                        if (id.isNotBlank() && appIds.isNotEmpty()) {
+                            add(LauncherFolder(id, name, appIds, obj.optInt("col", 0), obj.optInt("row", 0)))
+                        }
+                    }
+                }
+            } catch (_: Exception) {
+                emptyList()
+            }
+        }
+
+        internal fun encodeStringList(items: List<String>): String {
+            val array = JSONArray()
+            items.forEach { if (it.isNotBlank()) array.put(it) }
+            return array.toString()
+        }
+
+        internal fun decodeStringList(data: String?): List<String> {
+            if (data.isNullOrBlank()) return emptyList()
+            val trimmed = data.trim()
+            if (trimmed.startsWith("[")) {
+                return try {
+                    val array = JSONArray(trimmed)
+                    buildList(array.length()) {
+                        for (i in 0 until array.length()) {
+                            val item = array.optString(i)
+                            if (item.isNotBlank()) add(item)
+                        }
+                    }
+                } catch (_: Exception) {
+                    emptyList()
+                }
+            }
+            return data.split("|").filter { it.isNotBlank() }
+        }
+
+        internal fun encodeDrawerPages(pages: List<List<String>>): String {
+            val outer = JSONArray()
+            pages.forEach { page ->
+                val inner = JSONArray()
+                page.forEach { id -> if (id.isNotBlank()) inner.put(id) }
+                outer.put(inner)
+            }
+            return outer.toString()
+        }
+
+        internal fun decodeDrawerPages(data: String): List<List<String>> {
+            if (data.isBlank()) return emptyList()
+            val trimmed = data.trim()
+            if (trimmed.startsWith("[")) {
+                return try {
+                    val outer = JSONArray(trimmed)
+                    buildList(outer.length()) {
+                        for (i in 0 until outer.length()) {
+                            val inner = outer.optJSONArray(i) ?: continue
+                            val page = buildList(inner.length()) {
+                                for (j in 0 until inner.length()) {
+                                    val id = inner.optString(j)
+                                    if (id.isNotBlank()) add(id)
+                                }
+                            }
+                            add(page)
+                        }
+                    }
+                } catch (_: Exception) {
+                    emptyList()
+                }
+            }
+            return data.split("|").map { it.split(",").filter { pkg -> pkg.isNotBlank() } }
+        }
+
+        internal fun encodePinnedApps(apps: List<PinnedApp>): String {
+            val array = JSONArray()
+            apps.forEach { app ->
+                val obj = JSONObject()
+                    .put("id", app.packageName)
+                    .put("col", app.col)
+                    .put("row", app.row)
+                array.put(obj)
+            }
+            return array.toString()
+        }
+
+        internal fun decodePinnedApps(data: String): List<PinnedApp> {
+            if (data.isBlank()) return emptyList()
+            val trimmed = data.trim()
+            if (trimmed.startsWith("[")) {
+                return try {
+                    val array = JSONArray(trimmed)
+                    buildList(array.length()) {
+                        for (i in 0 until array.length()) {
+                            val obj = array.optJSONObject(i) ?: continue
+                            val id = obj.optString("id")
+                            if (id.isNotBlank()) {
+                                add(PinnedApp(id, obj.optInt("col", 0), obj.optInt("row", 0)))
+                            }
+                        }
+                    }
+                } catch (_: Exception) {
+                    emptyList()
+                }
+            }
+            return data.split("|").mapNotNull { entry ->
+                val parts = entry.split(":")
+                if (parts.size == 3 && parts[0].isNotBlank()) {
+                    val col = parts[1].toIntOrNull()
+                    val row = parts[2].toIntOrNull()
+                    if (col != null && row != null) PinnedApp(parts[0], col, row) else null
+                } else {
+                    null
+                }
+            }
+        }
+    }
+}

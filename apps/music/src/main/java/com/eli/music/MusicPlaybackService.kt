@@ -1,0 +1,233 @@
+package com.eli.music
+
+import android.app.Notification
+import android.app.NotificationChannel
+import android.app.NotificationManager
+import android.app.PendingIntent
+import android.app.Service
+import android.content.Intent
+import android.graphics.Bitmap
+import android.graphics.BitmapFactory
+import android.media.MediaMetadata
+import android.media.MediaMetadataRetriever
+import android.media.session.MediaSession
+import android.media.session.PlaybackState
+import android.net.Uri
+import android.os.Binder
+import android.os.IBinder
+
+/**
+ * Foreground MediaSession service for Stuff Music so playback controls appear in
+ * the system notification shade and lockscreen with album art and seekbar while switching mini-apps.
+ */
+class MusicPlaybackService : Service() {
+
+    inner class LocalBinder : Binder() {
+        fun getService(): MusicPlaybackService = this@MusicPlaybackService
+    }
+
+    private val binder = LocalBinder()
+    private var mediaSession: MediaSession? = null
+    private var lastArtKey: String? = null
+    private var cachedArtBitmap: Bitmap? = null
+
+    var onActionPlayPause: (() -> Unit)? = null
+    var onActionNext: (() -> Unit)? = null
+    var onActionPrev: (() -> Unit)? = null
+    var onActionSeekTo: ((Long) -> Unit)? = null
+
+    override fun onCreate() {
+        super.onCreate()
+        val nm = getSystemService(NotificationManager::class.java)
+        nm?.createNotificationChannel(
+            NotificationChannel(
+                CHANNEL_ID,
+                "Music Playback",
+                NotificationManager.IMPORTANCE_LOW
+            )
+        )
+        mediaSession = MediaSession(this, "StuffMusicSession").apply {
+            setCallback(object : MediaSession.Callback() {
+                override fun onPlay() {
+                    onActionPlayPause?.invoke()
+                }
+
+                override fun onPause() {
+                    onActionPlayPause?.invoke()
+                }
+
+                override fun onSkipToNext() {
+                    onActionNext?.invoke()
+                }
+
+                override fun onSkipToPrevious() {
+                    onActionPrev?.invoke()
+                }
+
+                override fun onSeekTo(pos: Long) {
+                    onActionSeekTo?.invoke(pos)
+                }
+            })
+            isActive = true
+        }
+    }
+
+    override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
+        when (intent?.action) {
+            ACTION_PLAY_PAUSE -> onActionPlayPause?.invoke()
+            ACTION_NEXT -> onActionNext?.invoke()
+            ACTION_PREV -> onActionPrev?.invoke()
+            ACTION_STOP -> stopForeground(STOP_FOREGROUND_REMOVE)
+        }
+        return START_NOT_STICKY
+    }
+
+    override fun onBind(intent: Intent?): IBinder = binder
+
+    fun updatePlaybackNotification(
+        title: String,
+        artist: String,
+        album: String,
+        trackUri: String,
+        albumArtUri: String?,
+        isPlaying: Boolean,
+        positionMs: Long,
+        durationMs: Long,
+        playbackSpeed: Float = 1f
+    ) {
+        val session = mediaSession ?: return
+        val art = resolveArtwork(albumArtUri, trackUri)
+
+        val metaBuilder = MediaMetadata.Builder()
+            .putString(MediaMetadata.METADATA_KEY_TITLE, title)
+            .putString(MediaMetadata.METADATA_KEY_ARTIST, artist)
+            .putString(MediaMetadata.METADATA_KEY_ALBUM, album)
+            .putLong(MediaMetadata.METADATA_KEY_DURATION, durationMs.coerceAtLeast(0L))
+        if (art != null) {
+            metaBuilder.putBitmap(MediaMetadata.METADATA_KEY_ALBUM_ART, art)
+            metaBuilder.putBitmap(MediaMetadata.METADATA_KEY_ART, art)
+        }
+        session.setMetadata(metaBuilder.build())
+
+        val stateCode = if (isPlaying) PlaybackState.STATE_PLAYING else PlaybackState.STATE_PAUSED
+        session.setPlaybackState(
+            PlaybackState.Builder()
+                .setActions(
+                    PlaybackState.ACTION_PLAY or
+                        PlaybackState.ACTION_PAUSE or
+                        PlaybackState.ACTION_PLAY_PAUSE or
+                        PlaybackState.ACTION_SKIP_TO_NEXT or
+                        PlaybackState.ACTION_SKIP_TO_PREVIOUS or
+                        PlaybackState.ACTION_SEEK_TO
+                )
+                .setState(stateCode, positionMs.coerceAtLeast(0L), if (isPlaying) playbackSpeed else 0f)
+                .build()
+        )
+
+        val contentIntent = PendingIntent.getActivity(
+            this,
+            10,
+            Intent(this, MainActivity::class.java).apply {
+                addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP or Intent.FLAG_ACTIVITY_NEW_TASK)
+            },
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+        )
+
+        val prevPi = actionPendingIntent(ACTION_PREV, 1)
+        val playPausePi = actionPendingIntent(ACTION_PLAY_PAUSE, 2)
+        val nextPi = actionPendingIntent(ACTION_NEXT, 3)
+
+        val builder = Notification.Builder(this, CHANNEL_ID)
+            .setSmallIcon(android.R.drawable.ic_media_play)
+            .setContentTitle(title)
+            .setContentText("$artist • $album")
+            .setContentIntent(contentIntent)
+            .addAction(
+                Notification.Action.Builder(
+                    android.R.drawable.ic_media_previous,
+                    "Previous",
+                    prevPi
+                ).build()
+            )
+            .addAction(
+                Notification.Action.Builder(
+                    if (isPlaying) android.R.drawable.ic_media_pause else android.R.drawable.ic_media_play,
+                    if (isPlaying) "Pause" else "Play",
+                    playPausePi
+                ).build()
+            )
+            .addAction(
+                Notification.Action.Builder(
+                    android.R.drawable.ic_media_next,
+                    "Next",
+                    nextPi
+                ).build()
+            )
+            .setStyle(
+                Notification.MediaStyle()
+                    .setMediaSession(session.sessionToken)
+                    .setShowActionsInCompactView(0, 1, 2)
+            )
+            .setOngoing(isPlaying)
+        if (art != null) {
+            builder.setLargeIcon(art)
+        }
+
+        runCatching {
+            startForeground(NOTIFICATION_ID, builder.build())
+        }
+    }
+
+    private fun resolveArtwork(albumArtUri: String?, trackUri: String): Bitmap? {
+        val cacheKey = "${albumArtUri.orEmpty()}|$trackUri"
+        if (lastArtKey == cacheKey && cachedArtBitmap != null) return cachedArtBitmap
+        var loaded: Bitmap? = null
+        if (!albumArtUri.isNullOrBlank()) {
+            loaded = runCatching {
+                contentResolver.openInputStream(Uri.parse(albumArtUri))?.use { input ->
+                    BitmapFactory.decodeStream(input)
+                }
+            }.getOrNull()
+        }
+        if (loaded == null && trackUri.isNotBlank()) {
+            val retriever = MediaMetadataRetriever()
+            loaded = runCatching {
+                retriever.setDataSource(this, Uri.parse(trackUri))
+                retriever.embeddedPicture?.let { bytes ->
+                    BitmapFactory.decodeByteArray(bytes, 0, bytes.size)
+                }
+            }.getOrNull()
+            runCatching { retriever.release() }
+        }
+        lastArtKey = cacheKey
+        cachedArtBitmap = loaded
+        return loaded
+    }
+
+    private fun actionPendingIntent(action: String, reqCode: Int): PendingIntent {
+        val intent = Intent(this, MusicPlaybackService::class.java).apply { this.action = action }
+        return PendingIntent.getService(
+            this,
+            reqCode,
+            intent,
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+        )
+    }
+
+    override fun onDestroy() {
+        mediaSession?.isActive = false
+        mediaSession?.release()
+        mediaSession = null
+        cachedArtBitmap = null
+        super.onDestroy()
+    }
+
+    companion object {
+        const val CHANNEL_ID = "stuff_music_playback"
+        const val NOTIFICATION_ID = 4101
+        const val ACTION_PLAY_PAUSE = "com.eli.music.ACTION_PLAY_PAUSE"
+        const val ACTION_NEXT = "com.eli.music.ACTION_NEXT"
+        const val ACTION_PREV = "com.eli.music.ACTION_PREV"
+        const val ACTION_STOP = "com.eli.music.ACTION_STOP"
+    }
+}

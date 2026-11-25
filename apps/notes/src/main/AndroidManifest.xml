@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="utf-8"?>
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+
+    <application>
+        <activity
+            android:name="com.eli.notes.MainActivity"
+            android:exported="true"
+            android:label="@string/notes_app_name"
+            android:taskAffinity="com.yilai.stuff.task.notes"
+            android:theme="@style/Theme.Notes"
+            android:windowSoftInputMode="adjustResize" />
+    </application>
+
+</manifest>

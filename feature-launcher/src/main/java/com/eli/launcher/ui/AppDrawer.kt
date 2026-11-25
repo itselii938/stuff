@@ -1,0 +1,808 @@
+package com.eli.launcher.ui
+
+import android.app.SearchManager
+import android.content.ActivityNotFoundException
+import android.content.ClipData
+import android.content.Context
+import android.content.Intent
+import android.net.Uri
+import android.widget.Toast
+import androidx.compose.foundation.ExperimentalFoundationApi
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.draganddrop.dragAndDropTarget
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.imePadding
+import androidx.compose.foundation.layout.navigationBars
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBars
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.windowInsetsPadding
+import androidx.compose.foundation.lazy.grid.GridCells
+import androidx.compose.foundation.lazy.grid.GridItemSpan
+import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
+import androidx.compose.foundation.lazy.grid.items
+import androidx.compose.foundation.lazy.grid.itemsIndexed
+import androidx.compose.foundation.pager.HorizontalPager
+import androidx.compose.foundation.pager.rememberPagerState
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.KeyboardActions
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.ListItem
+import androidx.compose.material3.ListItemDefaults
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.OutlinedTextFieldDefaults
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draganddrop.DragAndDropEvent
+import androidx.compose.ui.draganddrop.DragAndDropTarget
+import androidx.compose.ui.draganddrop.DragAndDropTransferData
+import androidx.compose.ui.draganddrop.toAndroidDragEvent
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusProperties
+import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalFocusManager
+import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.unit.IntOffset
+import androidx.compose.ui.unit.dp
+import androidx.core.net.toUri
+import com.eli.launcher.LauncherViewModel
+import com.eli.launcher.R
+import com.eli.launcher.data.IconShape
+import com.eli.launcher.model.AppInfo
+import com.eli.launcher.ui.components.AppIcon
+import com.eli.launcher.ui.components.DragController
+import com.eli.launcher.ui.components.DragPayload
+import com.eli.launcher.ui.components.FolderDialog
+import com.eli.launcher.ui.components.FolderIcon
+import com.eli.launcher.ui.components.LocalDragController
+import com.eli.launcher.ui.components.withDragTracking
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
+
+@OptIn(ExperimentalFoundationApi::class)
+@Composable
+fun AppDrawer(
+    viewModel: LauncherViewModel,
+    isExpanded: Boolean,
+    modifier: Modifier = Modifier,
+    isSearchFocused: Boolean = false,
+    onAppClick: (String) -> Unit,
+    onOpenSettings: () -> Unit,
+    onDragToHome: () -> Unit
+) {
+    val drawerPages by viewModel.drawerPages.collectAsState()
+    val allApps by viewModel.allApps.collectAsState()
+    val folders by viewModel.folders.collectAsState()
+    val filteredApps by viewModel.filteredApps.collectAsState()
+    val searchQuery by viewModel.searchQuery.collectAsState()
+    val fileResults by viewModel.fileResults.collectAsState()
+    val noteMatches = rememberGlobalNoteMatches(LocalContext.current, searchQuery)
+    val settings by viewModel.settings.collectAsState()
+    val pinnedApps by viewModel.pinnedApps.collectAsState()
+    val dockApps by viewModel.dockApps.collectAsState()
+    val notificationCounts by viewModel.notificationCounts.collectAsState()
+
+    var openDrawerFolderId by remember { mutableStateOf<String?>(null) }
+    var openDrawerFolderRename by remember { mutableStateOf(false) }
+
+    val context = LocalContext.current
+    val focusManager = LocalFocusManager.current
+    val focusRequester = remember { FocusRequester() }
+    val scope = rememberCoroutineScope()
+    val dragController = LocalDragController.current
+
+    val pageCount = drawerPages.size.coerceAtLeast(1)
+    val pagerState = rememberPagerState { pageCount }
+
+    LaunchedEffect(drawerPages.size) {
+        if (drawerPages.isNotEmpty() && pagerState.currentPage >= drawerPages.size) {
+            pagerState.scrollToPage(drawerPages.lastIndex)
+        }
+    }
+
+    LaunchedEffect(isExpanded, isSearchFocused) {
+        if (isExpanded) {
+            if (isSearchFocused) {
+                focusRequester.requestFocus()
+            }
+        } else {
+            focusManager.clearFocus()
+        }
+    }
+
+    val collapseTarget = remember(dragController, onDragToHome) {
+        object : DragAndDropTarget {
+            override fun onEntered(event: DragAndDropEvent) {
+                if (dragController?.hasMovedBeyondSlop == true &&
+                    dragController.activePayload != null
+                ) {
+                    onDragToHome()
+                }
+            }
+
+            override fun onMoved(event: DragAndDropEvent) {
+                if (dragController?.hasMovedBeyondSlop == true &&
+                    dragController.activePayload != null
+                ) {
+                    onDragToHome()
+                }
+            }
+
+            override fun onDrop(event: DragAndDropEvent): Boolean = false
+        }.withDragTracking(dragController)
+    }
+
+    fun launchOrOpenSettings(app: AppInfo) {
+        viewModel.launchApp(context, app)
+        onAppClick(app.appId)
+    }
+
+    Column(
+        modifier = modifier
+            .fillMaxSize()
+            .background(Color.Black.copy(alpha = 0.85f))
+            .windowInsetsPadding(WindowInsets.statusBars)
+            .windowInsetsPadding(WindowInsets.navigationBars)
+            .imePadding()
+            .padding(top = 16.dp)
+    ) {
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 20.dp, vertical = 8.dp)
+                .dragAndDropTarget(
+                    shouldStartDragAndDrop = { true },
+                    target = collapseTarget
+                )
+        ) {
+            OutlinedTextField(
+                value = searchQuery,
+                onValueChange = { viewModel.onSearchQueryChanged(it) },
+                modifier = Modifier
+                    .weight(1f)
+                    .focusRequester(focusRequester)
+                    .focusProperties {
+                        canFocus = isExpanded
+                    },
+                placeholder = { Text("Search", color = Color.Gray) },
+                leadingIcon = {
+                    Icon(
+                        painter = painterResource(R.drawable.ic_search),
+                        contentDescription = null,
+                        tint = Color.Gray
+                    )
+                },
+                trailingIcon = {
+                    if (searchQuery.isNotEmpty()) {
+                        IconButton(onClick = { viewModel.onSearchQueryChanged("") }) {
+                            Icon(
+                                painter = painterResource(R.drawable.ic_close),
+                                contentDescription = "Clear search",
+                                tint = Color.Gray
+                            )
+                        }
+                    }
+                },
+                shape = RoundedCornerShape(28.dp),
+                singleLine = true,
+                keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
+                keyboardActions = KeyboardActions(
+                    onSearch = {
+                        val firstApp = filteredApps.firstOrNull()
+                        if (firstApp != null) {
+                            launchOrOpenSettings(firstApp)
+                        } else if (searchQuery.isNotBlank()) {
+                            launchWebSearch(context, searchQuery)
+                        }
+                    }
+                ),
+                colors = OutlinedTextFieldDefaults.colors(
+                    unfocusedContainerColor = Color.White.copy(alpha = 0.1f),
+                    focusedContainerColor = Color.White.copy(alpha = 0.15f),
+                    unfocusedBorderColor = Color.Transparent,
+                    focusedBorderColor = Color.White.copy(alpha = 0.3f),
+                    unfocusedTextColor = Color.White,
+                    focusedTextColor = Color.White
+                )
+            )
+
+            if (searchQuery.isBlank()) {
+                Spacer(Modifier.width(8.dp))
+                IconButton(
+                    onClick = { viewModel.sortDrawerAlphabetically() },
+                    modifier = Modifier
+                        .size(48.dp)
+                        .background(Color.White.copy(alpha = 0.1f), CircleShape)
+                ) {
+                    Icon(
+                        painter = painterResource(R.drawable.ic_sort),
+                        contentDescription = "Sort Apps A-Z",
+                        tint = Color.White
+                    )
+                }
+            }
+        }
+
+        Box(modifier = Modifier.fillMaxSize()) {
+            if (searchQuery.isNotBlank()) {
+                LazyVerticalGrid(
+                    columns = GridCells.Fixed(4),
+                    contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 16.dp, bottom = 32.dp),
+                    modifier = Modifier.fillMaxSize()
+                ) {
+                    item(span = { GridItemSpan(4) }) {
+                        Surface(
+                            onClick = { launchWebSearch(context, searchQuery) },
+                            modifier = Modifier
+                                .padding(horizontal = 8.dp, vertical = 8.dp)
+                                .fillMaxWidth(),
+                            shape = RoundedCornerShape(28.dp),
+                            color = Color.White.copy(alpha = 0.15f),
+                            contentColor = Color.White
+                        ) {
+                            Row(
+                                modifier = Modifier.padding(horizontal = 16.dp, vertical = 12.dp),
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Icon(
+                                    painter = painterResource(R.drawable.ic_language),
+                                    contentDescription = null,
+                                    modifier = Modifier.size(20.dp)
+                                )
+                                Spacer(Modifier.width(12.dp))
+                                Text("Search web for \"$searchQuery\"")
+                            }
+                        }
+                    }
+
+                    if (fileResults.isNotEmpty()) {
+                        item(span = { GridItemSpan(4) }) {
+                            Text(
+                                text = "Files",
+                                style = MaterialTheme.typography.labelLarge,
+                                color = Color.Gray,
+                                modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp)
+                            )
+                        }
+                        items(
+                            items = fileResults,
+                            key = { "file_${it.uri}" },
+                            span = { GridItemSpan(4) }
+                        ) { file ->
+                            ListItem(
+                                headlineContent = { Text(file.displayName, color = Color.White) },
+                                leadingContent = {
+                                    Icon(
+                                        painter = painterResource(R.drawable.ic_file),
+                                        contentDescription = null,
+                                        tint = Color.Gray
+                                    )
+                                },
+                                colors = ListItemDefaults.colors(containerColor = Color.Transparent),
+                                modifier = Modifier.clickable { viewModel.openFileResult(context, file) }
+                            )
+                        }
+                    }
+
+                    if (noteMatches.isNotEmpty()) {
+                        item(span = { GridItemSpan(4) }) {
+                            Text(
+                                text = "Notes",
+                                style = MaterialTheme.typography.labelLarge,
+                                color = Color.Gray,
+                                modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp)
+                            )
+                        }
+                        items(
+                            items = noteMatches,
+                            key = { "note_${it.first}" },
+                            span = { GridItemSpan(4) }
+                        ) { (_, title) ->
+                            ListItem(
+                                headlineContent = { Text(title, color = Color.White) },
+                                colors = ListItemDefaults.colors(containerColor = Color.Transparent),
+                                modifier = Modifier.clickable {
+                                    com.yilai.stuff.core.StuffHandoffs.openMiniApp(context, "notes")
+                                }
+                            )
+                        }
+                    }
+
+                    if (filteredApps.isNotEmpty()) {
+                        item(span = { GridItemSpan(4) }) {
+                            Text(
+                                text = "Apps",
+                                style = MaterialTheme.typography.labelLarge,
+                                color = Color.Gray,
+                                modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp)
+                            )
+                        }
+                    }
+
+                    items(
+                        items = filteredApps,
+                        key = { "search_${it.uniqueKey}" }
+                    ) { app ->
+                        AppIcon(
+                            app = app,
+                            iconShape = settings.iconShape,
+                            notificationCount = notificationCounts[app.packageName] ?: 0,
+                            instanceKey = "search_${app.uniqueKey}",
+                            dragPayload = DragPayload.HomeApp(app.appId),
+                            showPinToHomeOption = pinnedApps.none { it.appId == app.appId },
+                            onPinToHome = {
+                                viewModel.pinApp(app.appId, IntOffset(0, 0))
+                                onAppClick(app.packageName)
+                            },
+                            showPinToDockOption = dockApps.none { it.appId == app.appId },
+                            onPinToDock = { viewModel.pinToDock(app.appId) },
+                            onClick = { launchOrOpenSettings(app) }
+                        )
+                    }
+                }
+            } else {
+                HorizontalPager(
+                    state = pagerState,
+                    modifier = Modifier.fillMaxSize()
+                ) { pageIndex ->
+                    val pageApps = drawerPages.getOrNull(pageIndex) ?: emptyList()
+
+                    val backgroundDropTarget = remember(pageIndex, pageApps.size, dragController) {
+                        object : DragAndDropTarget {
+                            override fun onDrop(event: DragAndDropEvent): Boolean {
+                                if (dragController != null && !dragController.hasMovedBeyondSlop) {
+                                    return false
+                                }
+                                val androidEvent = event.toAndroidDragEvent()
+                                val clipText = androidEvent.clipData
+                                    ?.takeIf { it.itemCount > 0 }
+                                    ?.getItemAt(0)
+                                    ?.text
+                                    ?.toString()
+                                val payload = (androidEvent.localState as? DragPayload.DrawerApp)
+                                    ?: (DragPayload.fromClipText(clipText) as? DragPayload.DrawerApp)
+                                    ?: return false
+
+                                viewModel.reorderAppInDrawer(
+                                    payload.fromPage,
+                                    payload.fromIndex,
+                                    pageIndex,
+                                    pageApps.size
+                                )
+                                return true
+                            }
+                        }.withDragTracking(dragController)
+                    }
+
+                    Box(
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .dragAndDropTarget(
+                                shouldStartDragAndDrop = { true },
+                                target = backgroundDropTarget
+                            )
+                    ) {
+                        LazyVerticalGrid(
+                            columns = GridCells.Fixed(4),
+                            contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 16.dp, bottom = 48.dp),
+                            modifier = Modifier.fillMaxSize()
+                        ) {
+                            if (pageIndex == 0 && folders.isNotEmpty()) {
+                                item(span = { GridItemSpan(4) }, key = "drawer_folders_header") {
+                                    Text(
+                                        text = "Folders",
+                                        style = MaterialTheme.typography.labelLarge,
+                                        color = Color.LightGray,
+                                        modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)
+                                    )
+                                }
+                                items(
+                                    items = folders,
+                                    key = { "drawer_folder_${it.id}" }
+                                ) { folder ->
+                                    FolderIcon(
+                                        folder = folder,
+                                        iconShape = settings.iconShape,
+                                        notificationCount = 0,
+                                        labelColor = Color.White,
+                                        labelShadow = null,
+                                        onClick = {
+                                            openDrawerFolderRename = false
+                                            openDrawerFolderId = folder.id
+                                        },
+                                        onRenameRequest = {
+                                            openDrawerFolderRename = true
+                                            openDrawerFolderId = folder.id
+                                        },
+                                        onDeleteFolder = { viewModel.deleteFolder(folder.id) }
+                                    )
+                                }
+                                item(span = { GridItemSpan(4) }, key = "drawer_apps_header") {
+                                    Text(
+                                        text = "All Apps",
+                                        style = MaterialTheme.typography.labelLarge,
+                                        color = Color.LightGray,
+                                        modifier = Modifier.padding(start = 8.dp, end = 8.dp, top = 12.dp, bottom = 4.dp)
+                                    )
+                                }
+                            }
+
+                            itemsIndexed(
+                                items = pageApps,
+                                key = { _, app -> "drawer_${app.uniqueKey}" }
+                            ) { index, app ->
+                                AppIconWithReorder(
+                                    app = app,
+                                    iconShape = settings.iconShape,
+                                    notificationCount = notificationCounts[app.packageName] ?: 0,
+                                    pageIndex = pageIndex,
+                                    index = index,
+                                    dragController = dragController,
+                                    showPinToHomeOption = pinnedApps.none { it.appId == app.appId },
+                                    onPinToHome = {
+                                        viewModel.pinApp(app.appId, IntOffset(0, 0))
+                                        onAppClick(app.packageName)
+                                    },
+                                    showPinToDockOption = dockApps.none { it.appId == app.appId },
+                                    onPinToDock = { viewModel.pinToDock(app.appId) },
+                                    onReorder = { fromPage, fromIndex, toPage, toIndex ->
+                                        viewModel.reorderAppInDrawer(fromPage, fromIndex, toPage, toIndex)
+                                    },
+                                    onClick = { launchOrOpenSettings(app) }
+                                )
+                            }
+
+                            if (pageIndex == drawerPages.size - 1) {
+                                item(key = "add_page_button") {
+                                    Box(
+                                        modifier = Modifier.padding(8.dp),
+                                        contentAlignment = Alignment.Center
+                                    ) {
+                                        IconButton(
+                                            onClick = { viewModel.createNewDrawerPage() },
+                                            modifier = Modifier
+                                                .size(56.dp)
+                                                .background(Color.White.copy(alpha = 0.1f), CircleShape)
+                                        ) {
+                                            Icon(
+                                                painter = painterResource(R.drawable.ic_add),
+                                                contentDescription = "Add Page",
+                                                tint = Color.White
+                                            )
+                                        }
+                                    }
+                                }
+                            }
+                        }
+
+                        if (pageApps.isEmpty() && drawerPages.size > 1) {
+                            OutlinedButton(
+                                onClick = { viewModel.removeEmptyDrawerPage(pageIndex) },
+                                modifier = Modifier.align(Alignment.Center)
+                            ) {
+                                Text("Remove Empty Page", color = Color.White)
+                            }
+                        }
+
+                        // Page Edge Targets for Reordering (narrow edges only so center grid items stay drop-reachable)
+                        Row(Modifier.fillMaxSize()) {
+                            // Left Edge
+                            var leftHoverJob by remember(pageIndex) { mutableStateOf<Job?>(null) }
+                            fun scheduleLeftFlip() {
+                                if (leftHoverJob?.isActive == true) return
+                                if (dragController?.hasMovedBeyondSlop != true ||
+                                    dragController.activePayload !is DragPayload.DrawerApp
+                                ) return
+                                leftHoverJob = scope.launch {
+                                    delay(500)
+                                    if (pageIndex > 0) {
+                                        pagerState.animateScrollToPage(pageIndex - 1)
+                                    }
+                                }
+                            }
+                            Box(
+                                modifier = Modifier
+                                    .fillMaxHeight()
+                                    .width(28.dp)
+                                    .dragAndDropTarget(
+                                        shouldStartDragAndDrop = { pageIndex > 0 },
+                                        target = remember(pageIndex, dragController) {
+                                            object : DragAndDropTarget {
+                                                override fun onEntered(event: DragAndDropEvent) {
+                                                    scheduleLeftFlip()
+                                                }
+
+                                                override fun onMoved(event: DragAndDropEvent) {
+                                                    scheduleLeftFlip()
+                                                }
+
+                                                override fun onExited(event: DragAndDropEvent) {
+                                                    leftHoverJob?.cancel()
+                                                    leftHoverJob = null
+                                                }
+
+                                                override fun onEnded(event: DragAndDropEvent) {
+                                                    leftHoverJob?.cancel()
+                                                    leftHoverJob = null
+                                                }
+
+                                                override fun onDrop(event: DragAndDropEvent): Boolean {
+                                                    leftHoverJob?.cancel()
+                                                    leftHoverJob = null
+                                                    return false
+                                                }
+                                            }.withDragTracking(dragController)
+                                        }
+                                    )
+                            )
+
+                            Spacer(modifier = Modifier.weight(1f))
+
+                            // Right Edge
+                            var rightHoverJob by remember(pageIndex) { mutableStateOf<Job?>(null) }
+                            fun scheduleRightFlip() {
+                                if (rightHoverJob?.isActive == true) return
+                                if (dragController?.hasMovedBeyondSlop != true ||
+                                    dragController.activePayload !is DragPayload.DrawerApp
+                                ) return
+                                rightHoverJob = scope.launch {
+                                    delay(500)
+                                    if (pageIndex < drawerPages.size - 1) {
+                                        pagerState.animateScrollToPage(pageIndex + 1)
+                                    } else {
+                                        viewModel.createNewDrawerPage()
+                                        delay(100)
+                                        pagerState.animateScrollToPage(pageIndex + 1)
+                                    }
+                                }
+                            }
+                            Box(
+                                modifier = Modifier
+                                    .fillMaxHeight()
+                                    .width(28.dp)
+                                    .dragAndDropTarget(
+                                        shouldStartDragAndDrop = { true },
+                                        target = remember(pageIndex, drawerPages.size, dragController) {
+                                            object : DragAndDropTarget {
+                                                override fun onEntered(event: DragAndDropEvent) {
+                                                    scheduleRightFlip()
+                                                }
+
+                                                override fun onMoved(event: DragAndDropEvent) {
+                                                    scheduleRightFlip()
+                                                }
+
+                                                override fun onExited(event: DragAndDropEvent) {
+                                                    rightHoverJob?.cancel()
+                                                    rightHoverJob = null
+                                                }
+
+                                                override fun onEnded(event: DragAndDropEvent) {
+                                                    rightHoverJob?.cancel()
+                                                    rightHoverJob = null
+                                                }
+
+                                                override fun onDrop(event: DragAndDropEvent): Boolean {
+                                                    rightHoverJob?.cancel()
+                                                    rightHoverJob = null
+                                                    return false
+                                                }
+                                            }.withDragTracking(dragController)
+                                        }
+                                    )
+                            )
+                        }
+                    }
+                }
+
+                // Page Indicator
+                if (drawerPages.size > 1) {
+                    Row(
+                        modifier = Modifier
+                            .align(Alignment.BottomCenter)
+                            .padding(bottom = 16.dp),
+                        horizontalArrangement = Arrangement.Center
+                    ) {
+                        repeat(drawerPages.size) { i ->
+                            val color = if (pagerState.currentPage == i) {
+                                Color.White
+                            } else {
+                                Color.White.copy(alpha = 0.3f)
+                            }
+                            Box(
+                                modifier = Modifier
+                                    .padding(4.dp)
+                                    .size(6.dp)
+                                    .background(color, CircleShape)
+                            )
+                        }
+                    }
+                }
+            }
+
+            val activeDrawerFolder = folders.firstOrNull { it.id == openDrawerFolderId }
+            if (activeDrawerFolder != null) {
+                FolderDialog(
+                    folder = activeDrawerFolder,
+                    allApps = allApps,
+                    iconShape = settings.iconShape,
+                    notificationCounts = notificationCounts,
+                    startInRenameMode = openDrawerFolderRename,
+                    enableDragOut = false,
+                    onDismiss = {
+                        openDrawerFolderId = null
+                        openDrawerFolderRename = false
+                    },
+                    onLaunchApp = { app -> launchOrOpenSettings(app) },
+                    onRenameFolder = { newName -> viewModel.renameFolder(activeDrawerFolder.id, newName) },
+                    onAddApp = { appId -> viewModel.addAppToFolder(activeDrawerFolder.id, appId) },
+                    onRemoveApp = { appId, pinToHome ->
+                        viewModel.removeAppFromFolder(activeDrawerFolder.id, appId, pinToHome)
+                    }
+                )
+            }
+
+            // Top fade (below search bar)
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(24.dp)
+                    .align(Alignment.TopCenter)
+                    .background(
+                        Brush.verticalGradient(
+                            colors = listOf(Color.Black.copy(alpha = 0.85f), Color.Transparent)
+                        )
+                    )
+            )
+
+            // Bottom fade
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(48.dp)
+                    .align(Alignment.BottomCenter)
+                    .background(
+                        Brush.verticalGradient(
+                            colors = listOf(Color.Transparent, Color.Black.copy(alpha = 0.85f))
+                        )
+                    )
+            )
+        }
+    }
+}
+
+@Composable
+private fun rememberGlobalNoteMatches(context: Context, query: String): List<Pair<String, String>> {
+    val q = query.trim()
+    if (q.length < 2) return emptyList()
+    return remember(q) {
+        val file = java.io.File(context.filesDir, "notes_data.json")
+        if (!file.exists()) return@remember emptyList()
+        runCatching {
+            val root = org.json.JSONObject(file.readText())
+            val arr = root.optJSONArray("notes") ?: return@runCatching emptyList()
+            buildList {
+                for (i in 0 until arr.length()) {
+                    val o = arr.getJSONObject(i)
+                    val id = o.optString("id")
+                    val title = o.optString("title").ifBlank { "Untitled" }
+                    val content = o.optString("content")
+                    if (title.contains(q, ignoreCase = true) || content.contains(q, ignoreCase = true)) {
+                        add(id to title)
+                    }
+                    if (size >= 5) break
+                }
+            }
+        }.getOrDefault(emptyList())
+    }
+}
+
+private fun launchWebSearch(context: Context, query: String) {
+    val searchIntent = Intent(Intent.ACTION_WEB_SEARCH).apply {
+        putExtra(SearchManager.QUERY, query)
+    }
+    try {
+        context.startActivity(searchIntent)
+    } catch (_: ActivityNotFoundException) {
+        val browserIntent = Intent(
+            Intent.ACTION_VIEW,
+            "https://www.google.com/search?q=${Uri.encode(query)}".toUri()
+        )
+        try {
+            context.startActivity(browserIntent)
+        } catch (_: ActivityNotFoundException) {
+            Toast.makeText(context, "No browser or search app available", Toast.LENGTH_SHORT).show()
+        }
+    }
+}
+
+@OptIn(ExperimentalFoundationApi::class)
+@Composable
+fun AppIconWithReorder(
+    app: AppInfo,
+    iconShape: IconShape,
+    notificationCount: Int,
+    pageIndex: Int,
+    index: Int,
+    dragController: DragController?,
+    showPinToHomeOption: Boolean,
+    onPinToHome: () -> Unit,
+    showPinToDockOption: Boolean,
+    onPinToDock: () -> Unit,
+    onReorder: (Int, Int, Int, Int) -> Unit,
+    onClick: () -> Unit
+) {
+    val dropTarget = remember(pageIndex, index, onReorder, dragController) {
+        object : DragAndDropTarget {
+            override fun onDrop(event: DragAndDropEvent): Boolean {
+                if (dragController != null && !dragController.hasMovedBeyondSlop) return false
+
+                val androidEvent = event.toAndroidDragEvent()
+                val clipText = androidEvent.clipData
+                    ?.takeIf { it.itemCount > 0 }
+                    ?.getItemAt(0)
+                    ?.text
+                    ?.toString()
+                val payload = (androidEvent.localState as? DragPayload.DrawerApp)
+                    ?: (DragPayload.fromClipText(clipText) as? DragPayload.DrawerApp)
+                    ?: return false
+
+                onReorder(payload.fromPage, payload.fromIndex, pageIndex, index)
+                return true
+            }
+        }.withDragTracking(dragController)
+    }
+
+    Box(
+        modifier = Modifier.dragAndDropTarget(
+            shouldStartDragAndDrop = { true },
+            target = dropTarget
+        )
+    ) {
+        AppIcon(
+            app = app,
+            iconShape = iconShape,
+            notificationCount = notificationCount,
+            instanceKey = "drawer_${app.uniqueKey}",
+            dragPayload = DragPayload.DrawerApp(app.appId, pageIndex, index),
+            showPinToHomeOption = showPinToHomeOption,
+            onPinToHome = onPinToHome,
+            showPinToDockOption = showPinToDockOption,
+            onPinToDock = onPinToDock,
+            onClick = onClick
+        )
+    }
+}

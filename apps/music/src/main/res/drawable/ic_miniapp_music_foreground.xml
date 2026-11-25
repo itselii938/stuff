@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+    <!-- Centered beamed eighth-notes around (54, 54) -->
+    <path
+        android:fillColor="#FFFFFFFF"
+        android:pathData="M67,33 L45,37.5 A2.5,2.5 0 0 0 43,40 L43,60.5 C41.6,59.5 39.8,59 38,59 C33.6,59 30,62.1 30,66 C30,69.9 33.6,73 38,73 C42.4,73 46,69.9 46,66 L46,45.2 L66,41.2 L66,57.5 C64.6,56.5 62.8,56 61,56 C56.6,56 53,59.1 53,63 C53,66.9 56.6,70 61,70 C65.4,70 69,66.9 69,63 L69,35.5 A2.5,2.5 0 0 0 67,33 Z" />
+</vector>

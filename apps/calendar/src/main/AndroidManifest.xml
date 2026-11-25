@@ -1,0 +1,22 @@
+<?xml version="1.0" encoding="utf-8"?>
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+
+    <uses-permission android:name="android.permission.READ_CALENDAR" />
+    <uses-permission android:name="android.permission.WRITE_CALENDAR" />
+    <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
+
+    <application>
+        <activity
+            android:name=".MainActivity"
+            android:exported="true"
+            android:label="@string/calendar_app_name"
+            android:taskAffinity="com.yilai.stuff.task.calendar"
+            android:theme="@style/Theme.Calendar"
+            android:windowSoftInputMode="adjustResize" />
+
+        <receiver
+            android:name=".CalendarReminderReceiver"
+            android:exported="false" />
+    </application>
+
+</manifest>

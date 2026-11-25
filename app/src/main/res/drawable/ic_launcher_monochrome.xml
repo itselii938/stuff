@@ -1,0 +1,21 @@
+<?xml version="1.0" encoding="utf-8"?>
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+    <!-- Monochrome layer for Android 13+ themed icons: alpha only, system tints it.
+         One isometric cube, matching the cube cluster of the color icon. -->
+    <path
+        android:fillAlpha="1.0"
+        android:fillColor="#FFFFFF"
+        android:pathData="M54,24 L78,36 L54,48 L30,36 Z" />
+    <path
+        android:fillAlpha="0.62"
+        android:fillColor="#FFFFFF"
+        android:pathData="M30,36 L54,48 L54,78 L30,66 Z" />
+    <path
+        android:fillAlpha="0.42"
+        android:fillColor="#FFFFFF"
+        android:pathData="M54,48 L78,36 L78,66 L54,78 Z" />
+</vector>

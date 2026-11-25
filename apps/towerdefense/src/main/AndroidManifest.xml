@@ -1,0 +1,11 @@
+<?xml version='1.0' encoding='utf-8'?>
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+
+    <uses-permission android:name="android.permission.VIBRATE" />
+
+    <application>
+        <activity android:name=".MainActivity" android:taskAffinity="com.yilai.stuff.task.towerdefense" android:exported="true" android:label="@string/towerdefense_app_name" android:screenOrientation="landscape" android:configChanges="orientation|screenSize|keyboardHidden" android:theme="@style/Theme.TowerDefense">
+            </activity>
+    </application>
+
+</manifest>

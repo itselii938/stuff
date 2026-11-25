@@ -1,0 +1,614 @@
+package com.eli.phone
+
+import android.content.ClipData
+import android.content.ClipboardManager
+import android.content.Context
+import android.telephony.PhoneNumberUtils
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.isSystemInDarkTheme
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.CallMade
+import androidx.compose.material.icons.automirrored.filled.CallMissed
+import androidx.compose.material.icons.automirrored.filled.CallReceived
+import androidx.compose.material.icons.automirrored.filled.Message
+import androidx.compose.material.icons.filled.Call
+import androidx.compose.material.icons.filled.ContentCopy
+import androidx.compose.material.icons.filled.DeleteOutline
+import androidx.compose.material.icons.filled.Edit
+import androidx.compose.material.icons.filled.Person
+import androidx.compose.material.icons.filled.PersonAdd
+import androidx.compose.material.icons.filled.Star
+import androidx.compose.material.icons.filled.StarBorder
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.FilledTonalButton
+import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.ModalBottomSheet
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.material3.rememberModalBottomSheetState
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import coil.compose.AsyncImage
+import java.util.Locale
+import kotlin.math.abs
+
+private data class AvatarPalette(
+    val container: Color,
+    val content: Color
+)
+
+private val LightAvatarPalettes = listOf(
+    AvatarPalette(Color(0xFFD7E3FF), Color(0xFF1B3B73)),
+    AvatarPalette(Color(0xFFD8F3DC), Color(0xFF1B4332)),
+    AvatarPalette(Color(0xFFFFE5D9), Color(0xFF7F2A0C)),
+    AvatarPalette(Color(0xFFEAD7FF), Color(0xFF4A1D7A)),
+    AvatarPalette(Color(0xFFFFF1C9), Color(0xFF664700)),
+    AvatarPalette(Color(0xFFD0F0F7), Color(0xFF0A4958)),
+    AvatarPalette(Color(0xFFFFD8E4), Color(0xFF630B31)),
+    AvatarPalette(Color(0xFFE2E8F0), Color(0xFF334155))
+)
+
+private val DarkAvatarPalettes = listOf(
+    AvatarPalette(Color(0xFF28467B), Color(0xFFD7E3FF)),
+    AvatarPalette(Color(0xFF215239), Color(0xFFD8F3DC)),
+    AvatarPalette(Color(0xFF7B3B20), Color(0xFFFFE5D9)),
+    AvatarPalette(Color(0xFF532A7E), Color(0xFFEAD7FF)),
+    AvatarPalette(Color(0xFF684F14), Color(0xFFFFF1C9)),
+    AvatarPalette(Color(0xFF195666), Color(0xFFD0F0F7)),
+    AvatarPalette(Color(0xFF6B223E), Color(0xFFFFD8E4)),
+    AvatarPalette(Color(0xFF3B4757), Color(0xFFE2E8F0))
+)
+
+fun formatPhoneNumberNice(raw: String): String {
+    if (raw.isBlank()) return ""
+    return runCatching {
+        PhoneNumberUtils.formatNumber(raw, Locale.UK.country) ?: raw
+    }.getOrDefault(raw)
+}
+
+fun copyToClipboard(context: Context, label: String, text: String) {
+    val cb = context.getSystemService(ClipboardManager::class.java) ?: return
+    cb.setPrimaryClip(ClipData.newPlainText(label, text))
+}
+
+@Composable
+fun PhoneContactAvatar(
+    displayName: String,
+    photoUri: String? = null,
+    size: Dp = 44.dp,
+    modifier: Modifier = Modifier
+) {
+    val palettes = if (isSystemInDarkTheme()) DarkAvatarPalettes else LightAvatarPalettes
+    val key = displayName.trim().ifEmpty { "#" }
+    val palette = palettes[abs(key.hashCode()) % palettes.size]
+    val initials = remember(displayName) { PhoneLogic.contactInitials(displayName) }
+
+    Box(
+        contentAlignment = Alignment.Center,
+        modifier = modifier
+            .size(size)
+            .clip(CircleShape)
+            .background(palette.container)
+    ) {
+        if (!photoUri.isNullOrBlank()) {
+            AsyncImage(
+                model = photoUri,
+                contentDescription = displayName,
+                contentScale = ContentScale.Crop,
+                modifier = Modifier.fillMaxSize()
+            )
+        } else if (initials == "#") {
+            Icon(
+                imageVector = Icons.Default.Person,
+                contentDescription = null,
+                tint = palette.content,
+                modifier = Modifier.size(size * 0.52f)
+            )
+        } else {
+            Text(
+                text = initials,
+                color = palette.content,
+                fontWeight = FontWeight.SemiBold,
+                fontSize = (size.value * 0.36f).sp
+            )
+        }
+    }
+}
+
+@Composable
+fun DaySectionHeader(
+    title: String,
+    modifier: Modifier = Modifier
+) {
+    Text(
+        text = title,
+        style = MaterialTheme.typography.labelLarge,
+        fontWeight = FontWeight.SemiBold,
+        color = MaterialTheme.colorScheme.primary,
+        modifier = modifier.padding(horizontal = 20.dp, vertical = 6.dp)
+    )
+}
+
+@Composable
+fun QuickPillAction(
+    icon: ImageVector,
+    label: String,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+    containerColor: Color = MaterialTheme.colorScheme.secondaryContainer,
+    contentColor: Color = MaterialTheme.colorScheme.onSecondaryContainer
+) {
+    Column(
+        horizontalAlignment = Alignment.CenterHorizontally,
+        modifier = modifier
+            .clip(RoundedCornerShape(16.dp))
+            .clickable(onClick = onClick)
+            .padding(vertical = 8.dp, horizontal = 6.dp)
+    ) {
+        Surface(
+            shape = CircleShape,
+            color = containerColor,
+            contentColor = contentColor,
+            modifier = Modifier.size(48.dp)
+        ) {
+            Box(contentAlignment = Alignment.Center) {
+                Icon(icon, contentDescription = label, modifier = Modifier.size(22.dp))
+            }
+        }
+        Spacer(Modifier.height(6.dp))
+        Text(
+            text = label,
+            style = MaterialTheme.typography.labelMedium,
+            color = MaterialTheme.colorScheme.onSurface,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis
+        )
+    }
+}
+
+@Composable
+fun FavouriteContactChip(
+    contact: PhoneContact,
+    onClick: () -> Unit,
+    onCall: () -> Unit
+) {
+    Surface(
+        shape = RoundedCornerShape(20.dp),
+        color = MaterialTheme.colorScheme.surfaceContainerLow,
+        tonalElevation = 1.dp,
+        modifier = Modifier
+            .width(100.dp)
+            .clickable(onClick = onClick)
+    ) {
+        Column(
+            horizontalAlignment = Alignment.CenterHorizontally,
+            modifier = Modifier.padding(horizontal = 8.dp, vertical = 12.dp)
+        ) {
+            Box(contentAlignment = Alignment.BottomEnd) {
+                PhoneContactAvatar(
+                    displayName = contact.displayName,
+                    photoUri = contact.photoUri,
+                    size = 56.dp
+                )
+                Surface(
+                    onClick = onCall,
+                    shape = CircleShape,
+                    color = MaterialTheme.colorScheme.primary,
+                    contentColor = MaterialTheme.colorScheme.onPrimary,
+                    modifier = Modifier.size(24.dp)
+                ) {
+                    Box(contentAlignment = Alignment.Center) {
+                        Icon(
+                            Icons.Default.Call,
+                            contentDescription = "Call ${contact.displayName}",
+                            modifier = Modifier.size(13.dp)
+                        )
+                    }
+                }
+            }
+            Spacer(Modifier.height(8.dp))
+            Text(
+                text = contact.displayName,
+                style = MaterialTheme.typography.labelMedium,
+                fontWeight = FontWeight.SemiBold,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
+            )
+        }
+    }
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun CallDetailBottomSheet(
+    cluster: CallLogCluster,
+    matchedContact: PhoneContact?,
+    onDismiss: () -> Unit,
+    onCall: (String) -> Unit,
+    onMessage: (String) -> Unit,
+    onCopyNumber: (String) -> Unit,
+    onAddToContacts: (String) -> Unit,
+    onViewContact: (PhoneContact) -> Unit,
+    onDeleteEntries: (List<Long>) -> Unit
+) {
+    val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+    val primary = cluster.primary
+    val title = matchedContact?.displayName ?: primary.cachedName ?: formatPhoneNumberNice(primary.number).ifBlank { "Unknown" }
+    val formattedNum = formatPhoneNumberNice(primary.number)
+
+    ModalBottomSheet(
+        onDismissRequest = onDismiss,
+        sheetState = sheetState
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 20.dp)
+                .padding(bottom = 28.dp)
+        ) {
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                PhoneContactAvatar(
+                    displayName = title,
+                    photoUri = matchedContact?.photoUri ?: primary.photoUri,
+                    size = 56.dp
+                )
+                Spacer(Modifier.width(14.dp))
+                Column(modifier = Modifier.weight(1f)) {
+                    Text(
+                        text = title,
+                        style = MaterialTheme.typography.titleLarge,
+                        fontWeight = FontWeight.SemiBold,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                    if (formattedNum.isNotBlank() && formattedNum != title) {
+                        Text(
+                            text = formattedNum,
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
+                }
+            }
+
+            Spacer(Modifier.height(18.dp))
+
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceEvenly
+            ) {
+                QuickPillAction(
+                    icon = Icons.Default.Call,
+                    label = "Call",
+                    onClick = {
+                        onDismiss()
+                        onCall(primary.number)
+                    },
+                    containerColor = MaterialTheme.colorScheme.primaryContainer,
+                    contentColor = MaterialTheme.colorScheme.onPrimaryContainer
+                )
+                QuickPillAction(
+                    icon = Icons.AutoMirrored.Filled.Message,
+                    label = "Message",
+                    onClick = {
+                        onDismiss()
+                        onMessage(primary.number)
+                    }
+                )
+                if (primary.number.isNotBlank()) {
+                    QuickPillAction(
+                        icon = Icons.Default.ContentCopy,
+                        label = "Copy",
+                        onClick = { onCopyNumber(primary.number) }
+                    )
+                }
+                if (matchedContact != null) {
+                    QuickPillAction(
+                        icon = Icons.Default.Person,
+                        label = "Contact",
+                        onClick = {
+                            onDismiss()
+                            onViewContact(matchedContact)
+                        }
+                    )
+                } else if (primary.number.isNotBlank()) {
+                    QuickPillAction(
+                        icon = Icons.Default.PersonAdd,
+                        label = "Save",
+                        onClick = {
+                            onDismiss()
+                            onAddToContacts(primary.number)
+                        }
+                    )
+                }
+            }
+
+            Spacer(Modifier.height(14.dp))
+            HorizontalDivider()
+            Spacer(Modifier.height(12.dp))
+
+            Text(
+                text = "Call history (${cluster.count})",
+                style = MaterialTheme.typography.labelLarge,
+                color = MaterialTheme.colorScheme.primary
+            )
+            Spacer(Modifier.height(8.dp))
+
+            LazyColumn(
+                modifier = Modifier.fillMaxWidth(),
+                contentPadding = PaddingValues(vertical = 2.dp),
+                verticalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                items(cluster.entries.take(15), key = { it.id }) { item ->
+                    val (dirIcon, dirLabel, dirTint) = when (item.direction) {
+                        CallDirection.MISSED -> Triple(Icons.AutoMirrored.Filled.CallMissed, "Missed call", MaterialTheme.colorScheme.error)
+                        CallDirection.REJECTED -> Triple(Icons.AutoMirrored.Filled.CallMissed, "Declined", MaterialTheme.colorScheme.error)
+                        CallDirection.OUTGOING -> Triple(Icons.AutoMirrored.Filled.CallMade, "Outgoing", Color(0xFF16A34A))
+                        else -> Triple(Icons.AutoMirrored.Filled.CallReceived, "Incoming", MaterialTheme.colorScheme.primary)
+                    }
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Icon(dirIcon, contentDescription = null, tint = dirTint, modifier = Modifier.size(18.dp))
+                        Spacer(Modifier.width(10.dp))
+                        Text(
+                            text = "${PhoneLogic.formatDayHeader(item.timestampMs)}, ${PhoneLogic.formatTime24OrShort(item.timestampMs)}",
+                            style = MaterialTheme.typography.bodyMedium,
+                            modifier = Modifier.weight(1f)
+                        )
+                        Text(
+                            text = "$dirLabel • ${PhoneLogic.formatCallDurationReadable(item.durationSec)}",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
+                }
+            }
+
+            Spacer(Modifier.height(16.dp))
+            OutlinedButton(
+                onClick = {
+                    onDeleteEntries(cluster.entries.map { it.id })
+                    onDismiss()
+                },
+                colors = ButtonDefaults.outlinedButtonColors(contentColor = MaterialTheme.colorScheme.error),
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                Icon(Icons.Default.DeleteOutline, contentDescription = null, modifier = Modifier.size(18.dp))
+                Spacer(Modifier.width(8.dp))
+                Text("Remove from Recents")
+            }
+        }
+    }
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun ContactDetailBottomSheet(
+    contact: PhoneContact,
+    onDismiss: () -> Unit,
+    onCall: (String) -> Unit,
+    onMessage: (String) -> Unit,
+    onCopyNumber: (String) -> Unit,
+    onToggleFavorite: (PhoneContact) -> Unit,
+    onEdit: (PhoneContact) -> Unit,
+    onDeleteRequest: (PhoneContact) -> Unit
+) {
+    val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+
+    ModalBottomSheet(
+        onDismissRequest = onDismiss,
+        sheetState = sheetState
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 20.dp)
+                .padding(bottom = 28.dp)
+        ) {
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                PhoneContactAvatar(
+                    displayName = contact.displayName,
+                    photoUri = contact.photoUri,
+                    size = 64.dp
+                )
+                Spacer(Modifier.width(16.dp))
+                Column(modifier = Modifier.weight(1f)) {
+                    Text(
+                        text = contact.displayName,
+                        style = MaterialTheme.typography.headlineSmall,
+                        fontWeight = FontWeight.SemiBold,
+                        maxLines = 2,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                    if (contact.isFavorite) {
+                        Text(
+                            text = "Favourite contact",
+                            style = MaterialTheme.typography.labelMedium,
+                            color = MaterialTheme.colorScheme.primary
+                        )
+                    }
+                }
+                IconButton(onClick = { onToggleFavorite(contact) }) {
+                    Icon(
+                        imageVector = if (contact.isFavorite) Icons.Default.Star else Icons.Default.StarBorder,
+                        contentDescription = if (contact.isFavorite) "Remove from Favourites" else "Add to Favourites",
+                        tint = if (contact.isFavorite) Color(0xFFF59E0B) else MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
+                IconButton(onClick = {
+                    onDismiss()
+                    onEdit(contact)
+                }) {
+                    Icon(Icons.Default.Edit, contentDescription = "Edit contact")
+                }
+            }
+
+            Spacer(Modifier.height(16.dp))
+            HorizontalDivider()
+            Spacer(Modifier.height(12.dp))
+
+            Text(
+                text = "Phone numbers",
+                style = MaterialTheme.typography.labelLarge,
+                color = MaterialTheme.colorScheme.primary
+            )
+            Spacer(Modifier.height(8.dp))
+
+            contact.numbers.forEach { num ->
+                Surface(
+                    shape = RoundedCornerShape(16.dp),
+                    color = MaterialTheme.colorScheme.surfaceContainerLow,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(vertical = 4.dp)
+                ) {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp)
+                    ) {
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(
+                                text = formatPhoneNumberNice(num),
+                                style = MaterialTheme.typography.bodyLarge,
+                                fontWeight = FontWeight.Medium
+                            )
+                            Text(
+                                text = "Mobile",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
+                        IconButton(onClick = { onCopyNumber(num) }) {
+                            Icon(Icons.Default.ContentCopy, contentDescription = "Copy number")
+                        }
+                        IconButton(onClick = {
+                            onDismiss()
+                            onMessage(num)
+                        }) {
+                            Icon(Icons.AutoMirrored.Filled.Message, contentDescription = "Message")
+                        }
+                        FilledTonalButton(
+                            onClick = {
+                                onDismiss()
+                                onCall(num)
+                            },
+                            contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp)
+                        ) {
+                            Icon(Icons.Default.Call, contentDescription = "Call", modifier = Modifier.size(16.dp))
+                        }
+                    }
+                }
+            }
+
+            Spacer(Modifier.height(16.dp))
+            OutlinedButton(
+                onClick = {
+                    onDismiss()
+                    onDeleteRequest(contact)
+                },
+                colors = ButtonDefaults.outlinedButtonColors(contentColor = MaterialTheme.colorScheme.error),
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                Icon(Icons.Default.DeleteOutline, contentDescription = null, modifier = Modifier.size(18.dp))
+                Spacer(Modifier.width(8.dp))
+                Text("Delete contact")
+            }
+        }
+    }
+}
+
+@Composable
+fun AddEditContactDialog(
+    title: String,
+    initialName: String,
+    initialPhone: String,
+    onDismiss: () -> Unit,
+    onSave: (name: String, phone: String) -> Unit
+) {
+    var name by remember { mutableStateOf(initialName) }
+    var number by remember { mutableStateOf(initialPhone) }
+
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text(title, fontWeight = FontWeight.SemiBold) },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                OutlinedTextField(
+                    value = name,
+                    onValueChange = { name = it },
+                    label = { Text("Name") },
+                    singleLine = true,
+                    shape = RoundedCornerShape(14.dp),
+                    modifier = Modifier.fillMaxWidth()
+                )
+                OutlinedTextField(
+                    value = number,
+                    onValueChange = { number = it },
+                    label = { Text("Phone number") },
+                    singleLine = true,
+                    shape = RoundedCornerShape(14.dp),
+                    modifier = Modifier.fillMaxWidth()
+                )
+            }
+        },
+        confirmButton = {
+            Button(
+                onClick = { onSave(name.trim(), number.trim()) },
+                enabled = name.isNotBlank() && number.isNotBlank()
+            ) {
+                Text("Save")
+            }
+        },
+        dismissButton = {
+            TextButton(onClick = onDismiss) { Text("Cancel") }
+        }
+    )
+}

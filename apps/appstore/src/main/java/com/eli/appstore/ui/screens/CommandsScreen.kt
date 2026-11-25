@@ -1,0 +1,578 @@
+package com.eli.appstore.ui.screens
+
+import android.content.ClipData
+import android.content.ClipboardManager
+import android.content.Context
+import android.content.Intent
+import android.content.pm.ApplicationInfo
+import android.net.Uri
+import android.provider.Settings
+import android.widget.Toast
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.*
+import androidx.compose.material3.*
+import androidx.compose.runtime.*
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import com.eli.appstore.ui.MainViewModel
+import com.eli.appstore.ui.components.CommandAppItem
+import com.eli.appstore.utils.PackageInspection
+import com.eli.appstore.utils.PackageInspector
+import com.eli.appstore.utils.ShizukuHelper
+import kotlinx.coroutines.launch
+import rikka.shizuku.Shizuku
+
+private enum class AppFilter(val label: String) {
+    ALL("All"),
+    USER("User Apps"),
+    YILAI("Eli / Yilai"),
+    DISABLED("Frozen")
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun CommandsScreen(viewModel: MainViewModel) {
+    val context = LocalContext.current
+    val scope = rememberCoroutineScope()
+    val installedApps by viewModel.installedApps.collectAsState()
+    val isDeviceOwner by viewModel.isDeviceOwner.collectAsState()
+    val searchQuery by viewModel.searchQuery.collectAsState()
+
+    var shizukuAlive by remember { mutableStateOf(ShizukuHelper.isBinderAlive()) }
+    var shizukuGranted by remember { mutableStateOf(ShizukuHelper.hasPermission()) }
+    var showPrivilegesHelp by remember { mutableStateOf(false) }
+    var showShellRunner by remember { mutableStateOf(false) }
+    var shellCommand by remember { mutableStateOf("pm list packages -3") }
+    var shellOutput by remember { mutableStateOf("") }
+    var isRunningShell by remember { mutableStateOf(false) }
+
+    var pingResult by remember { mutableStateOf<String?>(null) }
+    var activeFilter by remember { mutableStateOf(AppFilter.USER) }
+    var inspectedPkg by remember { mutableStateOf<PackageInspection?>(null) }
+    var confirmClearPkg by remember { mutableStateOf<String?>(null) }
+
+    DisposableEffect(Unit) {
+        val permListener = Shizuku.OnRequestPermissionResultListener { _, grantResult ->
+            shizukuAlive = ShizukuHelper.isBinderAlive()
+            shizukuGranted = grantResult == android.content.pm.PackageManager.PERMISSION_GRANTED
+        }
+        val binderListener = Shizuku.OnBinderReceivedListener {
+            shizukuAlive = true
+            shizukuGranted = ShizukuHelper.hasPermission()
+        }
+        val deadListener = Shizuku.OnBinderDeadListener {
+            shizukuAlive = false
+            shizukuGranted = false
+        }
+        try {
+            Shizuku.addRequestPermissionResultListener(permListener)
+            Shizuku.addBinderReceivedListenerSticky(binderListener)
+            Shizuku.addBinderDeadListener(deadListener)
+        } catch (_: Throwable) {}
+        onDispose {
+            try {
+                Shizuku.removeRequestPermissionResultListener(permListener)
+                Shizuku.removeBinderReceivedListener(binderListener)
+                Shizuku.removeBinderDeadListener(deadListener)
+            } catch (_: Throwable) {}
+        }
+    }
+
+    LaunchedEffect(Unit) {
+        viewModel.checkAdminStatus(context)
+        viewModel.fetchInstalledApps(context)
+        shizukuAlive = ShizukuHelper.isBinderAlive()
+        shizukuGranted = ShizukuHelper.hasPermission()
+    }
+
+    val hasPrivileged = shizukuGranted || isDeviceOwner
+
+    val filteredApps = remember(installedApps, searchQuery, activeFilter) {
+        installedApps.filter { app ->
+            val pkg = app.packageInfo.packageName
+            val isSystem = ((app.packageInfo.applicationInfo?.flags ?: 0) and ApplicationInfo.FLAG_SYSTEM) != 0
+            val matchesFilter = when (activeFilter) {
+                AppFilter.ALL -> true
+                AppFilter.USER -> !isSystem
+                AppFilter.YILAI -> pkg.startsWith("com.yilai.") || pkg.startsWith("com.eli.")
+                AppFilter.DISABLED -> !app.isEnabled
+            }
+            val matchesQuery = searchQuery.isBlank() ||
+                app.label.contains(searchQuery, ignoreCase = true) ||
+                pkg.contains(searchQuery, ignoreCase = true)
+            matchesFilter && matchesQuery
+        }.sortedBy { it.label.lowercase() }
+    }
+
+    Scaffold(
+        containerColor = MaterialTheme.colorScheme.background
+    ) { innerPadding ->
+        Box(
+            modifier = Modifier
+                .fillMaxSize()
+                .padding(innerPadding)
+        ) {
+            LazyColumn(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .padding(horizontal = 16.dp)
+            ) {
+                item {
+                    Spacer(modifier = Modifier.height(92.dp))
+
+                    // --- Quick Device & Store Commands ---
+                    Text(
+                        text = "QUICK COMMANDS",
+                        style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold, letterSpacing = 1.sp),
+                        color = MaterialTheme.colorScheme.primary
+                    )
+                    Spacer(modifier = Modifier.height(8.dp))
+
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .horizontalScroll(rememberScrollState()),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        QuickCommandChip("Ping Server", Icons.Default.NetworkCheck) {
+                            pingResult = "Pinging..."
+                            viewModel.pingOtaServer(context) { pingResult = it }
+                        }
+                        QuickCommandChip("Refresh Packages", Icons.Default.Refresh) {
+                            viewModel.fetchInstalledApps(context)
+                            Toast.makeText(context, "Refreshing installed packages...", Toast.LENGTH_SHORT).show()
+                        }
+                        QuickCommandChip("Clear Cache", Icons.Default.CleaningServices) {
+                            viewModel.clearApkCaches(context) {
+                                Toast.makeText(context, it, Toast.LENGTH_SHORT).show()
+                            }
+                        }
+                    }
+
+                    if (pingResult != null) {
+                        Spacer(modifier = Modifier.height(8.dp))
+                        Surface(
+                            shape = RoundedCornerShape(12.dp),
+                            color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.25f),
+                            modifier = Modifier.fillMaxWidth()
+                        ) {
+                            Text(
+                                text = "OTA Server: $pingResult",
+                                style = MaterialTheme.typography.labelMedium,
+                                color = MaterialTheme.colorScheme.onSurface,
+                                modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp)
+                            )
+                        }
+                    }
+
+                    Spacer(modifier = Modifier.height(10.dp))
+
+                    // --- System Settings Shortcuts ---
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .horizontalScroll(rememberScrollState()),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        QuickCommandChip("Dev Options", Icons.Default.DeveloperMode) {
+                            openSettingsSafe(context, Settings.ACTION_APPLICATION_DEVELOPMENT_SETTINGS)
+                        }
+                        QuickCommandChip("Notifications", Icons.Default.Notifications) {
+                            openSettingsSafe(context, Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS)
+                        }
+                        QuickCommandChip("Accessibility", Icons.Default.AccessibilityNew) {
+                            openSettingsSafe(context, Settings.ACTION_ACCESSIBILITY_SETTINGS)
+                        }
+                        QuickCommandChip("Unknown Apps", Icons.Default.InstallMobile) {
+                            try {
+                                context.startActivity(
+                                    Intent(Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES, Uri.parse("package:${context.packageName}"))
+                                )
+                            } catch (_: Exception) {
+                                openSettingsSafe(context, Settings.ACTION_SECURITY_SETTINGS)
+                            }
+                        }
+                    }
+
+                    Spacer(modifier = Modifier.height(14.dp))
+
+                    // --- Privileged Backend Card (Shizuku + Device Owner) ---
+                    Card(
+                        modifier = Modifier.fillMaxWidth(),
+                        shape = RoundedCornerShape(20.dp),
+                        colors = CardDefaults.cardColors(
+                            containerColor = if (hasPrivileged) {
+                                MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.2f)
+                            } else {
+                                MaterialTheme.colorScheme.surfaceVariant
+                            }
+                        ),
+                        border = androidx.compose.foundation.BorderStroke(
+                            0.5.dp,
+                            MaterialTheme.colorScheme.outline.copy(alpha = 0.35f)
+                        )
+                    ) {
+                        Column(modifier = Modifier.padding(14.dp)) {
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                Icon(
+                                    imageVector = if (hasPrivileged) Icons.Default.Shield else Icons.Default.Terminal,
+                                    contentDescription = null,
+                                    tint = if (hasPrivileged) Color(0xFF4CAF50) else MaterialTheme.colorScheme.primary
+                                )
+                                Spacer(modifier = Modifier.width(10.dp))
+                                Column(modifier = Modifier.weight(1f)) {
+                                    Text(
+                                        text = when {
+                                            shizukuGranted -> "Shizuku Active"
+                                            isDeviceOwner -> "Device Owner Active"
+                                            shizukuAlive -> "Shizuku Ready"
+                                            else -> "Standard Mode (No Shizuku)"
+                                        },
+                                        style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold),
+                                        color = MaterialTheme.colorScheme.onSurface
+                                    )
+                                    Text(
+                                        text = if (hasPrivileged) {
+                                            "Freeze, Force Stop, Clear Data, Silent Uninstall & Shell enabled"
+                                        } else {
+                                            "Launch, Inspect, Export APK & App Info work now. Grant Shizuku for Freeze/Shell."
+                                        },
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                                    )
+                                }
+                                if (shizukuAlive && !shizukuGranted) {
+                                    Button(
+                                        onClick = { ShizukuHelper.requestPermission() },
+                                        shape = RoundedCornerShape(50.dp),
+                                        contentPadding = PaddingValues(horizontal = 12.dp, vertical = 4.dp)
+                                    ) {
+                                        Text("Grant", style = MaterialTheme.typography.labelSmall)
+                                    }
+                                } else {
+                                    IconButton(onClick = { showPrivilegesHelp = !showPrivilegesHelp }) {
+                                        Icon(
+                                            imageVector = if (showPrivilegesHelp) Icons.Default.ExpandLess else Icons.Default.ExpandMore,
+                                            contentDescription = "Details"
+                                        )
+                                    }
+                                }
+                            }
+
+                            if (shizukuGranted) {
+                                Spacer(modifier = Modifier.height(8.dp))
+                                OutlinedButton(
+                                    onClick = { showShellRunner = !showShellRunner },
+                                    shape = RoundedCornerShape(12.dp),
+                                    modifier = Modifier.fillMaxWidth()
+                                ) {
+                                    Icon(Icons.Default.Terminal, contentDescription = null, modifier = Modifier.size(16.dp))
+                                    Spacer(modifier = Modifier.width(6.dp))
+                                    Text(if (showShellRunner) "Hide Shell Console" else "Open Shizuku Shell Console")
+                                }
+                            }
+
+                            AnimatedVisibility(visible = showShellRunner && shizukuGranted) {
+                                Column(modifier = Modifier.padding(top = 10.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                                    OutlinedTextField(
+                                        value = shellCommand,
+                                        onValueChange = { shellCommand = it },
+                                        label = { Text("Shell command (runs as ADB/Shizuku)") },
+                                        singleLine = true,
+                                        modifier = Modifier.fillMaxWidth(),
+                                        shape = RoundedCornerShape(12.dp)
+                                    )
+                                    Button(
+                                        onClick = {
+                                            if (shellCommand.isNotBlank()) {
+                                                isRunningShell = true
+                                                scope.launch {
+                                                    val res = ShizukuHelper.runShell(shellCommand)
+                                                    shellOutput = "[exit ${res.exitCode}]\n${res.combined.ifBlank { "(no output)" }}"
+                                                    isRunningShell = false
+                                                }
+                                            }
+                                        },
+                                        enabled = !isRunningShell,
+                                        shape = RoundedCornerShape(12.dp),
+                                        modifier = Modifier.fillMaxWidth()
+                                    ) {
+                                        Text(if (isRunningShell) "Running..." else "Run Command")
+                                    }
+                                    if (shellOutput.isNotEmpty()) {
+                                        Surface(
+                                            color = Color.Black.copy(alpha = 0.65f),
+                                            shape = RoundedCornerShape(10.dp),
+                                            modifier = Modifier
+                                                .fillMaxWidth()
+                                                .heightIn(max = 220.dp)
+                                        ) {
+                                            Text(
+                                                text = shellOutput,
+                                                fontFamily = FontFamily.Monospace,
+                                                fontSize = 11.sp,
+                                                color = Color(0xFF80CBC4),
+                                                modifier = Modifier
+                                                    .padding(10.dp)
+                                                    .verticalScroll(rememberScrollState())
+                                            )
+                                        }
+                                    }
+                                }
+                            }
+
+                            AnimatedVisibility(visible = showPrivilegesHelp) {
+                                Column(modifier = Modifier.padding(top = 10.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                                    Text(
+                                        text = "Recommended: Install & start Shizuku via Wireless Debugging, then tap Grant here (no need to remove accounts).",
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                                    )
+                                    Text(
+                                        text = "Alternative (Device Owner via ADB):",
+                                        style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
+                                        color = MaterialTheme.colorScheme.onSurface
+                                    )
+                                    Surface(
+                                        color = Color.Black.copy(alpha = 0.45f),
+                                        shape = RoundedCornerShape(8.dp),
+                                        modifier = Modifier.fillMaxWidth()
+                                    ) {
+                                        Text(
+                                            text = "adb shell dpm set-device-owner com.yilai.appstore/com.eli.appstore.utils.DeviceAdminReceiver",
+                                            modifier = Modifier.padding(10.dp),
+                                            style = MaterialTheme.typography.labelSmall,
+                                            fontFamily = FontFamily.Monospace,
+                                            color = MaterialTheme.colorScheme.primary
+                                        )
+                                    }
+                                }
+                            }
+                        }
+                    }
+
+                    Spacer(modifier = Modifier.height(14.dp))
+
+                    // --- App Filter Chips ---
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .horizontalScroll(rememberScrollState()),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        AppFilter.entries.forEach { filter ->
+                            FilterChip(
+                                selected = activeFilter == filter,
+                                onClick = { activeFilter = filter },
+                                label = { Text(filter.label) }
+                            )
+                        }
+                    }
+
+                    Spacer(modifier = Modifier.height(8.dp))
+                    Text(
+                        text = "${filteredApps.size} packages · tap any app for actions",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                    Spacer(modifier = Modifier.height(6.dp))
+                }
+
+                items(filteredApps, key = { it.packageInfo.packageName }) { app ->
+                    CommandAppItem(
+                        app = app,
+                        hasPrivilegedAccess = hasPrivileged,
+                        hasShizuku = shizukuGranted
+                    ) { action, packageName ->
+                        when (action) {
+                            "launch" -> {
+                                val launch = context.packageManager.getLaunchIntentForPackage(packageName)
+                                if (launch != null) {
+                                    context.startActivity(launch)
+                                } else {
+                                    Toast.makeText(context, "No launchable activity", Toast.LENGTH_SHORT).show()
+                                }
+                            }
+                            "info" -> {
+                                val intent = Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS).apply {
+                                    data = Uri.parse("package:$packageName")
+                                }
+                                context.startActivity(intent)
+                            }
+                            "inspect" -> {
+                                scope.launch {
+                                    inspectedPkg = PackageInspector.inspect(context, packageName)
+                                }
+                            }
+                            "export" -> {
+                                Toast.makeText(context, "Exporting APK...", Toast.LENGTH_SHORT).show()
+                                scope.launch {
+                                    val ok = PackageInspector.exportAndShareApk(context, packageName)
+                                    if (!ok) {
+                                        Toast.makeText(context, "Failed to export APK", Toast.LENGTH_SHORT).show()
+                                    }
+                                }
+                            }
+                            "enable" -> viewModel.setPackageState(context, packageName, true) {
+                                Toast.makeText(context, it, Toast.LENGTH_SHORT).show()
+                            }
+                            "disable" -> viewModel.setPackageState(context, packageName, false) {
+                                Toast.makeText(context, it, Toast.LENGTH_SHORT).show()
+                            }
+                            "force_stop" -> viewModel.forceStopPackage(context, packageName) {
+                                Toast.makeText(context, it, Toast.LENGTH_SHORT).show()
+                            }
+                            "clear_data" -> confirmClearPkg = packageName
+                            "uninstall" -> viewModel.uninstallPackageCommand(context, packageName) {
+                                Toast.makeText(context, it, Toast.LENGTH_SHORT).show()
+                            }
+                        }
+                    }
+                }
+
+                item {
+                    Spacer(modifier = Modifier.height(32.dp))
+                }
+            }
+
+            // Floating Search Bar Overlay
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .statusBarsPadding()
+                    .padding(horizontal = 16.dp, vertical = 12.dp)
+            ) {
+                TextField(
+                    value = searchQuery,
+                    onValueChange = { viewModel.onSearchQueryChange(it) },
+                    placeholder = { Text("Search installed packages...") },
+                    leadingIcon = { Icon(Icons.Default.Search, contentDescription = null) },
+                    trailingIcon = {
+                        if (searchQuery.isNotEmpty()) {
+                            IconButton(onClick = { viewModel.onSearchQueryChange("") }) {
+                                Icon(Icons.Default.Close, contentDescription = "Clear")
+                            }
+                        }
+                    },
+                    singleLine = true,
+                    shape = RoundedCornerShape(50.dp),
+                    colors = TextFieldDefaults.colors(
+                        focusedIndicatorColor = Color.Transparent,
+                        unfocusedIndicatorColor = Color.Transparent,
+                        focusedContainerColor = MaterialTheme.colorScheme.surfaceVariant,
+                        unfocusedContainerColor = MaterialTheme.colorScheme.surfaceVariant
+                    ),
+                    modifier = Modifier.fillMaxWidth()
+                )
+            }
+        }
+    }
+
+    // Clear Data Confirmation Dialog
+    confirmClearPkg?.let { pkg ->
+        AlertDialog(
+            onDismissRequest = { confirmClearPkg = null },
+            title = { Text("Clear App Data?") },
+            text = { Text("This will wipe all stored data and logins for $pkg.") },
+            confirmButton = {
+                TextButton(onClick = {
+                    confirmClearPkg = null
+                    viewModel.clearPackageData(context, pkg) {
+                        Toast.makeText(context, it, Toast.LENGTH_SHORT).show()
+                    }
+                }) {
+                    Text("Clear Data", color = MaterialTheme.colorScheme.error)
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { confirmClearPkg = null }) { Text("Cancel") }
+            }
+        )
+    }
+
+    // Package Inspector Dialog
+    inspectedPkg?.let { info ->
+        AlertDialog(
+            onDismissRequest = { inspectedPkg = null },
+            title = { Text(info.label) },
+            text = {
+                Column(
+                    modifier = Modifier
+                        .heightIn(max = 380.dp)
+                        .verticalScroll(rememberScrollState()),
+                    verticalArrangement = Arrangement.spacedBy(6.dp)
+                ) {
+                    Text(info.packageName, style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.primary)
+                    Text("Version: ${info.versionName} (Build ${info.versionCode})", style = MaterialTheme.typography.bodySmall)
+                    Text("SDK: min ${info.minSdk} / target ${info.targetSdk}", style = MaterialTheme.typography.bodySmall)
+                    Text("APK Size: ${PackageInspection.formatSize(info.apkSizeBytes)}", style = MaterialTheme.typography.bodySmall)
+                    Text("Installed: ${info.firstInstalled}", style = MaterialTheme.typography.bodySmall)
+                    Text("Updated: ${info.lastUpdated}", style = MaterialTheme.typography.bodySmall)
+                    Text("Cert SHA-256:", style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold))
+                    Text(info.signingSha256, fontFamily = FontFamily.Monospace, fontSize = 10.sp)
+                    if (info.permissions.isNotEmpty()) {
+                        Spacer(modifier = Modifier.height(4.dp))
+                        Text("Permissions (${info.permissions.size}):", style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold))
+                        info.permissions.take(25).forEach { perm ->
+                            Text("• ${perm.removePrefix("android.permission.")}", fontSize = 11.sp)
+                        }
+                        if (info.permissions.size > 25) {
+                            Text("...and ${info.permissions.size - 25} more", fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        }
+                    }
+                }
+            },
+            confirmButton = {
+                TextButton(onClick = {
+                    val cm = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
+                    cm.setPrimaryClip(ClipData.newPlainText("Package Info", info.toSummaryText()))
+                    Toast.makeText(context, "Copied package info", Toast.LENGTH_SHORT).show()
+                }) {
+                    Text("Copy Info")
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { inspectedPkg = null }) { Text("Close") }
+            }
+        )
+    }
+}
+
+@Composable
+private fun QuickCommandChip(
+    label: String,
+    icon: ImageVector,
+    onClick: () -> Unit
+) {
+    AssistChip(
+        onClick = onClick,
+        label = { Text(label, style = MaterialTheme.typography.labelSmall) },
+        leadingIcon = {
+            Icon(icon, contentDescription = null, modifier = Modifier.size(16.dp), tint = MaterialTheme.colorScheme.primary)
+        },
+        shape = RoundedCornerShape(14.dp)
+    )
+}
+
+private fun openSettingsSafe(context: Context, action: String) {
+    try {
+        context.startActivity(Intent(action))
+    } catch (_: Exception) {
+        Toast.makeText(context, "Setting screen unavailable on this device", Toast.LENGTH_SHORT).show()
+    }
+}

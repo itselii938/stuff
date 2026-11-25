@@ -1,0 +1,32 @@
+# Gradle & build artifacts
+.gradle/
+**/build/
+build/
+.kotlin/
+.cxx/
+
+# Local IDE / SDK configuration
+local.properties
+.idea/
+*.iml
+.DS_Store
+captures/
+
+# Packaged binaries & signing secrets
+*.apk
+*.ap_
+*.aab
+*.apk.zip
+*.zip
+*.jks
+*.keystore
+*.p12
+google-services.json
+
+# AI models / large assets / caches
+*.gguf
+*.bin
+*.tflite
+*.onnx
+*.hprof
+logs/

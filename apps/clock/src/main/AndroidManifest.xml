@@ -1,0 +1,41 @@
+<?xml version='1.0' encoding='utf-8'?>
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+
+    <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
+    <uses-permission android:name="android.permission.USE_EXACT_ALARM" />
+    <uses-permission android:name="android.permission.USE_FULL_SCREEN_INTENT" />
+    <uses-permission android:name="android.permission.WAKE_LOCK" />
+    <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
+    <uses-permission android:name="android.permission.VIBRATE" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_SPECIAL_USE" />
+
+    <application>
+        <activity android:name=".MainActivity" android:exported="true" android:label="@string/clock_app_name" android:theme="@style/Theme.Clock" android:windowSoftInputMode="adjustResize" android:taskAffinity="com.yilai.stuff.task.clock">
+            </activity>
+
+        <activity android:name=".ui.alarm.AlarmActivity" android:showOnLockScreen="true" android:showWhenLocked="true" android:turnScreenOn="true" android:launchMode="singleInstance" android:excludeFromRecents="true" android:theme="@style/Theme.Clock" android:exported="false" />
+
+        <activity android:name=".ui.screensaver.ScreensaverActivity" android:exported="false" android:theme="@style/Theme.Clock" android:showOnLockScreen="true" android:showWhenLocked="true" android:turnScreenOn="true" android:configChanges="orientation|screenSize|screenLayout|keyboardHidden" />
+
+        <receiver android:name=".logic.AlarmReceiver" android:exported="false">
+            <intent-filter>
+                <action android:name="android.intent.action.BOOT_COMPLETED" />
+            </intent-filter>
+        </receiver>
+
+        <receiver android:name=".logic.TimerReceiver" android:exported="false" />
+
+        <service android:name=".logic.ClockForegroundService" android:foregroundServiceType="specialUse" android:exported="false">
+            <property android:name="android.app.PROPERTY_SPECIAL_USE_FGS_SUBTYPE" android:value="timer_stopwatch" />
+        </service>
+
+        <receiver android:name=".ui.widgets.ClockWidget" android:exported="false">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data android:name="android.appwidget.provider" android:resource="@xml/clock_widget_info" />
+        </receiver>
+    </application>
+
+</manifest>

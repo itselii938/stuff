@@ -1,0 +1,309 @@
+<?xml version="1.0" encoding="utf-8"?>
+<androidx.coordinatorlayout.widget.CoordinatorLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:app="http://schemas.android.com/apk/res-auto"
+    xmlns:tools="http://schemas.android.com/tools"
+    android:layout_width="match_parent"
+    android:layout_height="match_parent"
+    android:background="?android:colorBackground"
+    android:fitsSystemWindows="true"
+    tools:context=".MainActivity">
+
+    <androidx.core.widget.NestedScrollView
+        android:layout_width="match_parent"
+        android:layout_height="match_parent">
+
+        <LinearLayout
+            android:id="@+id/mainContainer"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:orientation="vertical"
+            android:padding="16dp"
+            android:animateLayoutChanges="true">
+
+            <!-- Nearby Host Bubble (Initially GONE) -->
+            <com.google.android.material.card.MaterialCardView
+                android:id="@+id/nearbyHostCard"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                app:cardCornerRadius="44dp"
+                android:layout_marginBottom="12dp"
+                app:strokeWidth="2dp"
+                app:strokeColor="@color/red_accent"
+                app:cardElevation="4dp"
+                android:visibility="gone"
+                tools:visibility="visible">
+
+                <LinearLayout
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:orientation="horizontal"
+                    android:padding="16dp"
+                    android:gravity="center_vertical">
+
+                    <ImageView
+                        android:layout_width="32dp"
+                        android:layout_height="32dp"
+                        android:src="@android:drawable/ic_menu_share"
+                        app:tint="@color/red_primary"
+                        android:layout_marginStart="8dp"/>
+
+                    <TextView
+                        android:id="@+id/nearbyHostText"
+                        android:layout_width="0dp"
+                        android:layout_height="wrap_content"
+                        android:layout_weight="1"
+                        android:text="@string/nearby_host_found"
+                        android:textAppearance="@style/TextAppearance.Material3.TitleMedium"
+                        android:layout_marginStart="16dp"/>
+
+                    <Button
+                        android:id="@+id/connectNearbyBtn"
+                        style="@style/Widget.Material3.Button.TonalButton"
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:text="@string/connect"
+                        android:layout_marginEnd="8dp"/>
+                </LinearLayout>
+            </com.google.android.material.card.MaterialCardView>
+
+            <!-- Hotspot Toggle Tile -->
+            <com.google.android.material.card.MaterialCardView
+                android:id="@+id/hotspotToggleCard"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                app:cardCornerRadius="44dp"
+                android:layout_marginBottom="12dp"
+                app:strokeWidth="0dp"
+                app:cardElevation="2dp"
+                android:clickable="true"
+                android:focusable="true">
+
+                <LinearLayout
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:orientation="horizontal"
+                    android:padding="16dp"
+                    android:gravity="center_vertical">
+
+                    <TextView
+                        android:id="@+id/statusText"
+                        android:layout_width="0dp"
+                        android:layout_height="wrap_content"
+                        android:layout_weight="1"
+                        android:text="@string/status_stopped"
+                        android:textAppearance="@style/TextAppearance.Material3.TitleLarge"
+                        android:layout_marginStart="8dp"/>
+
+                    <com.google.android.material.materialswitch.MaterialSwitch
+                        android:id="@+id/hotspotToggle"
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:layout_marginEnd="8dp"
+                        app:thumbTint="@color/red_accent"
+                        app:trackTint="@color/red_dark"/>
+                </LinearLayout>
+            </com.google.android.material.card.MaterialCardView>
+
+            <!-- Info Layout Group -->
+            <LinearLayout
+                android:id="@+id/infoLayout"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:orientation="vertical"
+                android:visibility="gone"
+                android:animateLayoutChanges="true"
+                tools:visibility="visible">
+
+                <!-- WiFi Details Tile -->
+                <com.google.android.material.card.MaterialCardView
+                    android:id="@+id/wifiDetailsCard"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    app:cardCornerRadius="44dp"
+                    android:layout_marginBottom="12dp"
+                    app:strokeWidth="0dp"
+                    app:cardElevation="2dp"
+                    android:clickable="true"
+                    android:focusable="true">
+
+                    <LinearLayout
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:orientation="vertical"
+                        android:paddingHorizontal="24dp"
+                        android:paddingVertical="16dp">
+
+                        <TextView
+                            android:layout_width="wrap_content"
+                            android:layout_height="wrap_content"
+                            android:text="@string/wifi_details"
+                            android:textAppearance="@style/TextAppearance.Material3.TitleMedium"
+                            android:textColor="?attr/colorPrimary"/>
+
+                        <LinearLayout
+                            android:id="@+id/wifiDetailsContent"
+                            android:layout_width="match_parent"
+                            android:layout_height="wrap_content"
+                            android:orientation="vertical"
+                            android:visibility="gone"
+                            tools:visibility="visible">
+
+                            <TextView
+                                android:id="@+id/ssidText"
+                                android:layout_width="match_parent"
+                                android:layout_height="wrap_content"
+                                android:text="SSID: Loading..."
+                                android:textAppearance="@style/TextAppearance.Material3.BodyLarge"
+                                android:layout_marginTop="8dp"/>
+
+                            <TextView
+                                android:id="@+id/passphraseText"
+                                android:layout_width="match_parent"
+                                android:layout_height="wrap_content"
+                                android:text="Password: Loading..."
+                                android:textAppearance="@style/TextAppearance.Material3.BodyLarge"
+                                android:layout_marginTop="4dp"/>
+                        </LinearLayout>
+                    </LinearLayout>
+                </com.google.android.material.card.MaterialCardView>
+
+                <!-- Proxy Details Tile -->
+                <com.google.android.material.card.MaterialCardView
+                    android:id="@+id/proxyDetailsCard"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    app:cardCornerRadius="44dp"
+                    android:layout_marginBottom="12dp"
+                    app:strokeWidth="0dp"
+                    app:cardElevation="2dp"
+                    android:clickable="true"
+                    android:focusable="true">
+
+                    <LinearLayout
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:orientation="vertical"
+                        android:paddingHorizontal="24dp"
+                        android:paddingVertical="16dp">
+
+                        <TextView
+                            android:layout_width="wrap_content"
+                            android:layout_height="wrap_content"
+                            android:text="@string/proxy_details"
+                            android:textAppearance="@style/TextAppearance.Material3.TitleMedium"
+                            android:textColor="?attr/colorPrimary"/>
+
+                        <LinearLayout
+                            android:id="@+id/proxyDetailsContent"
+                            android:layout_width="match_parent"
+                            android:layout_height="wrap_content"
+                            android:orientation="vertical"
+                            android:visibility="gone"
+                            tools:visibility="visible">
+
+                            <TextView
+                                android:id="@+id/proxyIpText"
+                                android:layout_width="match_parent"
+                                android:layout_height="wrap_content"
+                                android:text="IP: Loading..."
+                                android:textAppearance="@style/TextAppearance.Material3.BodyLarge"
+                                android:layout_marginTop="8dp"/>
+
+                            <TextView
+                                android:id="@+id/proxyPortText"
+                                android:layout_width="match_parent"
+                                android:layout_height="wrap_content"
+                                android:text="Port: 1080"
+                                android:textAppearance="@style/TextAppearance.Material3.BodyLarge"
+                                android:layout_marginTop="4dp"/>
+                        </LinearLayout>
+                    </LinearLayout>
+                </com.google.android.material.card.MaterialCardView>
+
+                <!-- QR Code Tile -->
+                <com.google.android.material.card.MaterialCardView
+                    android:id="@+id/qrCodeCard"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    app:cardCornerRadius="44dp"
+                    android:layout_marginBottom="12dp"
+                    app:strokeWidth="0dp"
+                    app:cardElevation="2dp"
+                    android:clickable="true"
+                    android:focusable="true">
+
+                    <LinearLayout
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:orientation="vertical"
+                        android:paddingHorizontal="24dp"
+                        android:paddingVertical="16dp">
+
+                        <TextView
+                            android:layout_width="wrap_content"
+                            android:layout_height="wrap_content"
+                            android:text="@string/qr_code"
+                            android:textAppearance="@style/TextAppearance.Material3.TitleMedium"
+                            android:textColor="?attr/colorPrimary"/>
+
+                        <ImageView
+                            android:id="@+id/qrCodeImage"
+                            android:layout_width="match_parent"
+                            android:layout_height="wrap_content"
+                            android:layout_gravity="center_horizontal"
+                            android:layout_marginTop="16dp"
+                            android:layout_marginHorizontal="16dp"
+                            android:adjustViewBounds="true"
+                            android:padding="8dp"
+                            android:scaleType="fitCenter"
+                            android:visibility="gone"
+                            tools:visibility="visible"
+                            android:background="?attr/colorSurface"/>
+                    </LinearLayout>
+                </com.google.android.material.card.MaterialCardView>
+
+                <!-- Client Count -->
+                <TextView
+                    android:id="@+id/clientCountText"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:text="@string/connected_clients"
+                    android:gravity="center"
+                    android:textAppearance="@style/TextAppearance.Material3.LabelLarge"
+                    android:layout_marginVertical="16dp"
+                    android:textColor="?attr/colorOnSurfaceVariant"/>
+
+                <!-- Setup Instructions -->
+                <Button
+                    android:id="@+id/howToConnectBtn"
+                    style="@style/Widget.Material3.Button.TextButton"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:layout_gravity="center_horizontal"
+                    android:text="@string/how_to_connect"
+                    app:icon="@android:drawable/arrow_down_float"/>
+
+                <com.google.android.material.card.MaterialCardView
+                    android:id="@+id/instructionsCard"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:visibility="gone"
+                    app:cardCornerRadius="24dp"
+                    android:layout_marginTop="8dp"
+                    android:layout_marginBottom="32dp">
+
+                    <TextView
+                        android:id="@+id/instructionsText"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:padding="20dp"
+                        android:textIsSelectable="true"
+                        android:textAppearance="@style/TextAppearance.Material3.BodySmall"
+                        tools:text="Instructions go here..."/>
+                </com.google.android.material.card.MaterialCardView>
+
+            </LinearLayout>
+        </LinearLayout>
+    </androidx.core.widget.NestedScrollView>
+
+</androidx.coordinatorlayout.widget.CoordinatorLayout>

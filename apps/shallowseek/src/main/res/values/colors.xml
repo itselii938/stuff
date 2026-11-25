@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <color name="window_bg">#FFFBFBF9</color>
+    <color name="window_surface">#FFF2F1ED</color>
+    <color name="splash_glyph">#FF0F766E</color>
+    <color name="splash_ring_outer">#400F766E</color>
+</resources>

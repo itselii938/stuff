@@ -1,0 +1,95 @@
+package com.eli.photos.ui
+
+import android.app.PendingIntent
+import android.graphics.Bitmap
+import androidx.lifecycle.ViewModel
+import androidx.lifecycle.ViewModelProvider
+import androidx.lifecycle.viewModelScope
+import com.eli.photos.data.MediaItem
+import com.eli.photos.data.MediaRepository
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.launch
+
+class MediaViewModel(private val repository: MediaRepository) : ViewModel() {
+
+    private val _mediaItems = MutableStateFlow<List<MediaItem>>(emptyList())
+    val mediaItems: StateFlow<List<MediaItem>> = _mediaItems.asStateFlow()
+
+    private val _hasPermission = MutableStateFlow(false)
+    val hasPermission: StateFlow<Boolean> = _hasPermission.asStateFlow()
+
+    private val _pendingIntent = MutableStateFlow<PendingIntent?>(null)
+    val pendingIntent: StateFlow<PendingIntent?> = _pendingIntent.asStateFlow()
+
+    private val _metadata = MutableStateFlow<Map<String, String>?>(null)
+    val metadata: StateFlow<Map<String, String>?> = _metadata.asStateFlow()
+
+    fun onPermissionResult(isGranted: Boolean) {
+        _hasPermission.value = isGranted
+        if (isGranted) {
+            loadMedia()
+        }
+    }
+
+    fun loadMedia() {
+        viewModelScope.launch {
+            _mediaItems.value = repository.getMediaItems()
+        }
+    }
+
+    fun onFavoriteClicked(item: MediaItem) {
+        viewModelScope.launch {
+            _pendingIntent.value = repository.toggleFavorite(item)
+        }
+    }
+
+    fun onDeleteClicked(item: MediaItem) {
+        viewModelScope.launch {
+            _pendingIntent.value = repository.deleteMedia(item)
+        }
+    }
+
+    fun onShareClicked(item: MediaItem) {
+        // Handled by UI via intent
+    }
+
+    fun onInfoClicked(item: MediaItem) {
+        viewModelScope.launch {
+            _metadata.value = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+                repository.getMetadata(item)
+            }
+        }
+    }
+
+    fun saveEditedImage(item: MediaItem, bitmap: Bitmap, onSuccess: () -> Unit) {
+        viewModelScope.launch {
+            try {
+                repository.saveEditedImage(item, bitmap)
+                loadMedia() // Refresh the list
+                onSuccess()
+            } catch (e: Exception) {
+                // Handle error
+            }
+        }
+    }
+
+    fun consumePendingIntent() {
+        _pendingIntent.value = null
+    }
+
+    fun clearMetadata() {
+        _metadata.value = null
+    }
+
+    class Factory(private val repository: MediaRepository) : ViewModelProvider.Factory {
+        override fun <T : ViewModel> create(modelClass: Class<T>): T {
+            if (modelClass.isAssignableFrom(MediaViewModel::class.java)) {
+                @Suppress("UNCHECKED_CAST")
+                return MediaViewModel(repository) as T
+            }
+            throw IllegalArgumentException("Unknown ViewModel class")
+        }
+    }
+}

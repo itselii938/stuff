@@ -1,0 +1,534 @@
+package com.eli.launcher.ui
+
+import android.content.ActivityNotFoundException
+import android.content.Intent
+import android.provider.Settings
+import android.widget.Toast
+import androidx.biometric.BiometricManager
+import androidx.biometric.BiometricPrompt
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.ExperimentalFoundationApi
+import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.offset
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.safeDrawing
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.windowInsetsPadding
+import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.foundation.lazy.grid.GridCells
+import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
+import androidx.compose.foundation.lazy.grid.items
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.Pause
+import androidx.compose.material.icons.rounded.PlayArrow
+import androidx.compose.material.icons.rounded.SkipNext
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
+import com.yilai.stuff.core.StuffHandoffs
+import com.yilai.stuff.core.StuffLiveCardsSnapshot
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
+import androidx.lifecycle.compose.LocalLifecycleOwner
+import kotlinx.coroutines.delay
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Shadow
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.unit.IntOffset
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import androidx.core.content.ContextCompat
+import androidx.fragment.app.FragmentActivity
+import com.eli.launcher.LauncherViewModel
+import com.eli.launcher.ui.components.AppIcon
+import com.eli.launcher.ui.components.DragPayload
+import com.eli.launcher.ui.components.FolderDialog
+import com.eli.launcher.ui.components.FolderIcon
+import com.eli.launcher.ui.components.LocalDragController
+import com.eli.launcher.ui.components.SecurityChallenge
+
+@OptIn(ExperimentalFoundationApi::class)
+@Composable
+fun HomeScreen(
+    viewModel: LauncherViewModel,
+    onLongPressBackground: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    val allApps by viewModel.allApps.collectAsState()
+    val pinnedApps by viewModel.pinnedApps.collectAsState()
+    val folders by viewModel.folders.collectAsState()
+    val dockApps by viewModel.dockApps.collectAsState()
+    val settings by viewModel.settings.collectAsState()
+    val notificationCounts by viewModel.notificationCounts.collectAsState()
+    val context = LocalContext.current
+    val dragController = LocalDragController.current
+
+    var showPinChallenge by remember { mutableStateOf(false) }
+    var openFolderId by remember { mutableStateOf<String?>(null) }
+    var openFolderInRenameMode by remember { mutableStateOf(false) }
+
+    val hasWallpaper = settings.wallpaperUri != null
+    val labelColor = if (hasWallpaper) Color.White else MaterialTheme.colorScheme.onBackground
+    val labelShadow = remember(hasWallpaper) {
+        if (hasWallpaper) {
+            Shadow(color = Color.Black.copy(alpha = 0.75f), offset = Offset(0f, 2f), blurRadius = 4f)
+        } else {
+            null
+        }
+    }
+
+    val highSecurityAllowedApps = remember(allApps, settings.highSecurityApps) {
+        val byId = allApps.associateBy { it.appId }
+        val byPkg = allApps.groupBy { it.packageName }
+        settings.highSecurityApps
+            .mapNotNull { id -> byId[id] ?: byPkg[id]?.firstOrNull() }
+            .distinctBy { it.uniqueKey }
+    }
+
+    val columns = LauncherViewModel.HOME_COLUMNS
+    val rows = LauncherViewModel.HOME_ROWS
+
+    fun triggerHighSecurityUnlock() {
+        val activity = context as? FragmentActivity
+        if (activity == null) {
+            showPinChallenge = true
+            return
+        }
+
+        val biometricManager = BiometricManager.from(activity)
+        val canAuth = biometricManager.canAuthenticate(
+            BiometricManager.Authenticators.BIOMETRIC_STRONG or
+                BiometricManager.Authenticators.BIOMETRIC_WEAK
+        )
+
+        if (canAuth == BiometricManager.BIOMETRIC_SUCCESS) {
+            val executor = ContextCompat.getMainExecutor(activity)
+            val biometricPrompt = BiometricPrompt(
+                activity,
+                executor,
+                object : BiometricPrompt.AuthenticationCallback() {
+                    override fun onAuthenticationSucceeded(result: BiometricPrompt.AuthenticationResult) {
+                        viewModel.setHighSecurityMode(false)
+                    }
+
+                    override fun onAuthenticationError(errorCode: Int, errString: CharSequence) {
+                        if (errorCode == BiometricPrompt.ERROR_NEGATIVE_BUTTON ||
+                            errorCode == BiometricPrompt.ERROR_NO_BIOMETRICS ||
+                            errorCode == BiometricPrompt.ERROR_HW_UNAVAILABLE ||
+                            errorCode == BiometricPrompt.ERROR_LOCKOUT ||
+                            errorCode == BiometricPrompt.ERROR_LOCKOUT_PERMANENT
+                        ) {
+                            showPinChallenge = true
+                        }
+                    }
+                }
+            )
+            val promptInfo = BiometricPrompt.PromptInfo.Builder()
+                .setTitle("Disable High Security Mode")
+                .setSubtitle("Confirm identity to unlock launcher")
+                .setNegativeButtonText("Use PIN")
+                .build()
+            biometricPrompt.authenticate(promptInfo)
+        } else {
+            showPinChallenge = true
+        }
+    }
+
+    Box(
+        modifier = modifier
+            .fillMaxSize()
+            .pointerInput(settings.isHighSecurityMode) {
+                detectTapGestures(
+                    onDoubleTap = {
+                        if (!settings.isHighSecurityMode) {
+                            val homeIntent = Intent(Intent.ACTION_MAIN).apply {
+                                addCategory(Intent.CATEGORY_HOME)
+                                addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                            }
+                            runCatching { context.startActivity(homeIntent) }
+                        }
+                    },
+                    onLongPress = {
+                        if (settings.isHighSecurityMode) {
+                            triggerHighSecurityUnlock()
+                        }
+                    }
+                )
+            }
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxSize()
+                .windowInsetsPadding(WindowInsets.safeDrawing)
+        ) {
+            if (settings.isHighSecurityMode) {
+                Box(
+                    modifier = Modifier
+                        .weight(1f)
+                        .fillMaxWidth()
+                        .padding(horizontal = 24.dp),
+                    contentAlignment = Alignment.Center
+                ) {
+                    if (highSecurityAllowedApps.isNotEmpty()) {
+                        LazyVerticalGrid(
+                            columns = GridCells.Fixed(3),
+                            horizontalArrangement = Arrangement.Center,
+                            modifier = Modifier.fillMaxWidth()
+                        ) {
+                            items(
+                                items = highSecurityAllowedApps,
+                                key = { "hs_${it.uniqueKey}" }
+                            ) { app ->
+                                AppIcon(
+                                    app = app,
+                                    iconShape = settings.iconShape,
+                                    notificationCount = notificationCounts[app.packageName] ?: 0,
+                                    labelColor = labelColor,
+                                    labelShadow = labelShadow,
+                                    enableDrag = false,
+                                    onClick = { viewModel.launchApp(context, app) }
+                                )
+                            }
+                        }
+                    }
+                }
+
+                Text(
+                    text = "High Security Mode • Long-press background to unlock",
+                    color = labelColor.copy(alpha = 0.6f),
+                    fontSize = 12.sp,
+                    modifier = Modifier
+                        .align(Alignment.CenterHorizontally)
+                        .padding(bottom = 20.dp)
+                )
+            } else {
+                val liveCards by viewModel.liveCards.collectAsState()
+                val lifecycleOwner = LocalLifecycleOwner.current
+                DisposableEffect(lifecycleOwner) {
+                    val observer = LifecycleEventObserver { _, event ->
+                        if (event == Lifecycle.Event.ON_RESUME) {
+                            viewModel.refreshLiveCards()
+                        }
+                    }
+                    lifecycleOwner.lifecycle.addObserver(observer)
+                    onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
+                }
+                LaunchedEffect(Unit) {
+                    while (true) {
+                        viewModel.refreshLiveCards()
+                        delay(15_000L)
+                    }
+                }
+                // Single BoxWithConstraints for the pinned home grid (above dock)
+                BoxWithConstraints(
+                    modifier = Modifier
+                        .weight(1f)
+                        .fillMaxWidth()
+                        .onGloballyPositioned { dragController?.homeGridCoordinates = it }
+                ) {
+                    val cellWidth = maxWidth / columns
+                    val cellHeight = maxHeight / rows
+
+                    pinnedApps.forEach { app ->
+                        key(app.uniqueKey) {
+                            val pos = app.homeScreenPos ?: IntOffset.Zero
+                            Box(
+                                modifier = Modifier
+                                    .size(cellWidth, cellHeight)
+                                    .offset(
+                                        x = cellWidth * pos.x,
+                                        y = cellHeight * pos.y
+                                    ),
+                                contentAlignment = Alignment.Center
+                            ) {
+                                AppIcon(
+                                    app = app,
+                                    iconShape = settings.iconShape,
+                                    notificationCount = notificationCounts[app.packageName] ?: 0,
+                                    labelColor = labelColor,
+                                    labelShadow = labelShadow,
+                                    instanceKey = "home_${app.uniqueKey}",
+                                    dragPayload = DragPayload.HomeApp(app.appId),
+                                    showRemoveOption = true,
+                                    onRemove = { viewModel.unpinApp(app.appId) },
+                                    showPinToDockOption = dockApps.none { it.appId == app.appId },
+                                    onPinToDock = { viewModel.pinToDock(app.appId) },
+                                    onClick = { viewModel.launchApp(context, app) }
+                                )
+                            }
+                        }
+                    }
+
+                    folders.forEach { folder ->
+                        key(folder.id) {
+                            Box(
+                                modifier = Modifier
+                                    .size(cellWidth, cellHeight)
+                                    .offset(
+                                        x = cellWidth * folder.col,
+                                        y = cellHeight * folder.row
+                                    ),
+                                contentAlignment = Alignment.Center
+                            ) {
+                                val badgeSum = folder.apps.sumOf { notificationCounts[it.packageName] ?: 0 }
+                                FolderIcon(
+                                    folder = folder,
+                                    iconShape = settings.iconShape,
+                                    notificationCount = badgeSum,
+                                    labelColor = labelColor,
+                                    labelShadow = labelShadow,
+                                    onClick = {
+                                        openFolderInRenameMode = false
+                                        openFolderId = folder.id
+                                    },
+                                    onRenameRequest = {
+                                        openFolderInRenameMode = true
+                                        openFolderId = folder.id
+                                    },
+                                    onDeleteFolder = { viewModel.deleteFolder(folder.id) }
+                                )
+                            }
+                        }
+                    }
+                }
+
+                LiveCardsStrip(
+                    snapshot = liveCards,
+                    showWeather = settings.showWeatherWidget,
+                    showMusic = settings.showMusicWidget,
+                    showCalendar = settings.showCalendarWidget,
+                    showNotes = settings.showNotesWidget,
+                    onMusicPlayPause = { viewModel.sendMusicWidgetAction("com.eli.music.ACTION_PLAY_PAUSE") },
+                    onMusicNext = { viewModel.sendMusicWidgetAction("com.eli.music.ACTION_NEXT") },
+                    onOpenMiniApp = { id -> StuffHandoffs.openMiniApp(context, id) }
+                )
+
+                // Dock at the bottom (toggleable in Settings)
+                if (settings.showDock) {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .onGloballyPositioned { dragController?.dockCoordinates = it }
+                            .padding(horizontal = 16.dp, vertical = 12.dp),
+                        horizontalArrangement = Arrangement.SpaceEvenly,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        if (dockApps.isEmpty()) {
+                            Spacer(Modifier.height(72.dp))
+                        } else {
+                            dockApps.forEach { app ->
+                                key("dock_${app.uniqueKey}") {
+                                    AppIcon(
+                                        app = app,
+                                        iconShape = settings.iconShape,
+                                        notificationCount = notificationCounts[app.packageName] ?: 0,
+                                        labelColor = labelColor,
+                                        labelShadow = labelShadow,
+                                        showLabel = false,
+                                        instanceKey = "dock_${app.uniqueKey}",
+                                        dragPayload = DragPayload.HomeApp(app.appId),
+                                        showPinToHomeOption = pinnedApps.none { it.appId == app.appId },
+                                        onPinToHome = { viewModel.pinApp(app.appId, IntOffset(0, 0)) },
+                                        showRemoveFromDockOption = true,
+                                        onRemoveFromDock = { viewModel.unpinFromDock(app.appId) },
+                                        onClick = { viewModel.launchApp(context, app) }
+                                    )
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+
+        val activeFolder = folders.firstOrNull { it.id == openFolderId }
+        if (activeFolder != null) {
+            FolderDialog(
+                folder = activeFolder,
+                allApps = allApps,
+                iconShape = settings.iconShape,
+                notificationCounts = notificationCounts,
+                startInRenameMode = openFolderInRenameMode,
+                onDismiss = {
+                    openFolderId = null
+                    openFolderInRenameMode = false
+                },
+                onLaunchApp = { app -> viewModel.launchApp(context, app) },
+                onRenameFolder = { newName -> viewModel.renameFolder(activeFolder.id, newName) },
+                onAddApp = { appId -> viewModel.addAppToFolder(activeFolder.id, appId) },
+                onRemoveApp = { appId, pinToHome -> viewModel.removeAppFromFolder(activeFolder.id, appId, pinToHome) }
+            )
+        }
+
+        if (showPinChallenge) {
+            SecurityChallenge(
+                title = "Disable High Security Mode",
+                subtitle = "Enter your custom PIN to unlock the launcher.",
+                onVerifyPin = { pin -> viewModel.verifyPin(pin) },
+                onSuccess = {
+                    showPinChallenge = false
+                    viewModel.setHighSecurityMode(false)
+                },
+                onCancel = { showPinChallenge = false }
+            )
+        }
+    }
+}
+
+private data class BottomWidgetItem(
+    val appId: String,
+    val title: String,
+    val subtitle: String,
+    val isMusicControls: Boolean = false
+)
+
+@Composable
+private fun LiveCardsStrip(
+    snapshot: StuffLiveCardsSnapshot,
+    showWeather: Boolean,
+    showMusic: Boolean,
+    showCalendar: Boolean,
+    showNotes: Boolean,
+    onMusicPlayPause: () -> Unit,
+    onMusicNext: () -> Unit,
+    onOpenMiniApp: (String) -> Unit
+) {
+    val isDark = com.yilai.stuff.core.StuffThemeHelper.isDarkTheme()
+    val containerColor = if (isDark) Color(0xEC18181B) else Color(0xF5FFFFFF)
+    val titleColor = if (isDark) Color(0xFFFAFAFA) else Color(0xFF18181B)
+    val subColor = if (isDark) Color(0xFFD4D4D8) else Color(0xFF52525B)
+    val borderColor = if (isDark) Color.White.copy(alpha = 0.18f) else Color.Black.copy(alpha = 0.12f)
+
+    val cards = buildList {
+        if (showWeather) {
+            if (!snapshot.weatherTemp.isNullOrBlank()) {
+                add(
+                    BottomWidgetItem(
+                        appId = "weather",
+                        title = "${snapshot.weatherTemp} • ${snapshot.weatherCity.orEmpty()}",
+                        subtitle = snapshot.weatherSummary ?: "Weather"
+                    )
+                )
+            } else {
+                add(BottomWidgetItem("weather", "Weather", "Tap for forecast"))
+            }
+        }
+        if (showMusic) {
+            if (!snapshot.musicTitle.isNullOrBlank()) {
+                add(
+                    BottomWidgetItem(
+                        appId = "music",
+                        title = snapshot.musicTitle!!,
+                        subtitle = snapshot.musicSubtitle ?: "Music",
+                        isMusicControls = true
+                    )
+                )
+            } else {
+                add(BottomWidgetItem("music", "Music", "Tap to play"))
+            }
+        }
+        if (showCalendar) {
+            if (!snapshot.nextEventTitle.isNullOrBlank()) {
+                add(
+                    BottomWidgetItem(
+                        appId = "calendar",
+                        title = snapshot.nextEventTitle!!,
+                        subtitle = snapshot.nextEventTime ?: "Upcoming"
+                    )
+                )
+            } else {
+                add(BottomWidgetItem("calendar", "Calendar", "No upcoming events"))
+            }
+        }
+        if (showNotes) {
+            add(
+                BottomWidgetItem(
+                    appId = "notes",
+                    title = snapshot.latestNoteTitle ?: "Quick Note",
+                    subtitle = snapshot.latestNotePreview ?: "Tap to write"
+                )
+            )
+        }
+    }
+    if (cards.isEmpty()) return
+
+    LazyRow(
+        horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.End),
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(horizontal = 14.dp, vertical = 6.dp)
+    ) {
+        items(cards.size) { index ->
+            val card = cards[index]
+            Surface(
+                onClick = { onOpenMiniApp(card.appId) },
+                shape = RoundedCornerShape(14.dp),
+                color = containerColor,
+                contentColor = titleColor,
+                border = BorderStroke(1.dp, borderColor)
+            ) {
+                Row(
+                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                ) {
+                    Column(modifier = Modifier.weight(1f, fill = false)) {
+                        Text(card.title, style = MaterialTheme.typography.labelLarge, color = titleColor, maxLines = 1)
+                        Text(card.subtitle, style = MaterialTheme.typography.labelSmall, color = subColor, maxLines = 1)
+                    }
+                    if (card.isMusicControls) {
+                        IconButton(
+                            onClick = onMusicPlayPause,
+                            modifier = Modifier.size(28.dp)
+                        ) {
+                            Icon(
+                                imageVector = if (snapshot.musicPlaying) Icons.Rounded.Pause else Icons.Rounded.PlayArrow,
+                                contentDescription = if (snapshot.musicPlaying) "Pause" else "Play",
+                                tint = titleColor,
+                                modifier = Modifier.size(18.dp)
+                            )
+                        }
+                        IconButton(
+                            onClick = onMusicNext,
+                            modifier = Modifier.size(28.dp)
+                        ) {
+                            Icon(
+                                imageVector = Icons.Rounded.SkipNext,
+                                contentDescription = "Next track",
+                                tint = titleColor,
+                                modifier = Modifier.size(18.dp)
+                            )
+                        }
+                    }
+                }
+            }
+        }
+    }
+}

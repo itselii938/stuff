@@ -1,0 +1,23 @@
+<?xml version="1.0" encoding="utf-8"?>
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+    <!-- Subtle concentric acoustic/tide arcs matching the app's surface aesthetic -->
+    <path
+        android:fillColor="#00000000"
+        android:strokeColor="@color/splash_ring_outer"
+        android:strokeWidth="2.0"
+        android:strokeLineCap="round"
+        android:pathData="M34,58 C40,46 48,42 54,42 C60,42 68,46 74,58" />
+    <path
+        android:fillColor="#00000000"
+        android:strokeColor="@color/splash_glyph"
+        android:strokeWidth="2.6"
+        android:strokeLineCap="round"
+        android:pathData="M40,62 C44.5,53 49.5,50 54,50 C58.5,50 63.5,53 68,62" />
+    <path
+        android:fillColor="@color/splash_glyph"
+        android:pathData="M54,60m-3.2,0a3.2,3.2 0 1,1 6.4,0a3.2,3.2 0 1,1 -6.4,0" />
+</vector>

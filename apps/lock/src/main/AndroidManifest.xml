@@ -1,0 +1,76 @@
+<?xml version="1.0" encoding="utf-8"?>
+<manifest xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:tools="http://schemas.android.com/tools">
+
+    <uses-permission android:name="android.permission.SYSTEM_ALERT_WINDOW" />
+    <uses-permission android:name="android.permission.USE_BIOMETRIC" />
+    <uses-permission android:name="android.permission.REQUEST_IGNORE_BATTERY_OPTIMIZATIONS" />
+    <uses-permission
+        android:name="android.permission.QUERY_ALL_PACKAGES"
+        tools:ignore="QueryAllPackagesPermission" />
+
+    <queries>
+        <intent>
+            <action android:name="android.intent.action.MAIN" />
+            <category android:name="android.intent.category.LAUNCHER" />
+        </intent>
+    </queries>
+
+    <application>
+        <activity
+            android:name=".MainActivity"
+            android:exported="true"
+            android:label="@string/lock_app_name"
+            android:launchMode="singleTop"
+            android:taskAffinity="com.yilai.stuff.task.lock"
+            android:theme="@style/Theme.Lock"
+            android:windowSoftInputMode="adjustResize">
+            <intent-filter>
+                <action android:name="com.yilai.lock.action.OPEN" />
+                <category android:name="android.intent.category.DEFAULT" />
+            </intent-filter>
+            <intent-filter>
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <category android:name="android.intent.category.BROWSABLE" />
+                <data
+                    android:host="open"
+                    android:scheme="lock" />
+            </intent-filter>
+        </activity>
+
+        <activity
+            android:name=".ui.lock.LockActivity"
+            android:excludeFromRecents="true"
+            android:exported="false"
+            android:label="@string/lock_activity_label"
+            android:launchMode="singleTask"
+            android:noHistory="true"
+            android:taskAffinity="com.yilai.stuff.task.lockscreen"
+            android:theme="@style/Theme.Lock.LockScreen" />
+
+        <activity
+            android:name=".ui.lock.PopupLockActivity"
+            android:excludeFromRecents="true"
+            android:exported="false"
+            android:label="@string/lock_activity_label"
+            android:launchMode="singleTask"
+            android:noHistory="true"
+            android:taskAffinity="com.yilai.stuff.task.popuplockscreen"
+            android:theme="@style/Theme.Lock.PopupAuth" />
+
+        <service
+            android:name=".service.AppLockAccessibilityService"
+            android:exported="true"
+            android:label="@string/lock_accessibility_service_label"
+            android:permission="android.permission.BIND_ACCESSIBILITY_SERVICE">
+            <intent-filter>
+                <action android:name="android.accessibilityservice.AccessibilityService" />
+            </intent-filter>
+            <meta-data
+                android:name="android.accessibilityservice"
+                android:resource="@xml/lock_accessibility_service_config" />
+        </service>
+    </application>
+
+</manifest>

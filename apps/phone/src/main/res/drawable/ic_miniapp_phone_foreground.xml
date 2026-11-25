@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+    <!-- Centered handset spanning x: 35..73 (mid 54), y: 35..73 (mid 54) -->
+    <path
+        android:fillColor="#FFFFFFFF"
+        android:pathData="M42.6,51.2 C45.6,57.1 50.9,62.4 56.8,65.4 L61.5,60.7 C62.1,60.1 63.0,59.9 63.8,60.2 C66.2,61.0 68.8,61.4 71.5,61.4 C72.7,61.4 73.6,62.3 73.6,63.5 L73.6,71.0 C73.6,72.2 72.7,73.1 71.5,73.1 C51.6,73.1 35.4,56.9 35.4,37.0 C35.4,35.8 36.3,34.9 37.5,34.9 L45.0,34.9 C46.2,34.9 47.1,35.8 47.1,37.0 C47.1,39.7 47.5,42.3 48.3,44.7 C48.6,45.5 48.4,46.4 47.8,47.0 L42.6,51.2 Z" />
+</vector>

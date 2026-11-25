@@ -1,0 +1,4 @@
+<resources>
+    <string name="phone_app_name">Phone</string>
+    <string name="phone_incall_label">Active Call</string>
+</resources>

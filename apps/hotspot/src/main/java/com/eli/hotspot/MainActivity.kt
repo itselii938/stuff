@@ -1,0 +1,429 @@
+package com.eli.hotspot
+
+import android.Manifest
+import android.bluetooth.BluetoothDevice
+import android.content.*
+import android.content.pm.PackageManager
+import android.graphics.Bitmap
+import android.graphics.Canvas
+import android.graphics.Color
+import android.graphics.Paint
+import android.os.Bundle
+import android.os.IBinder
+import android.util.Log
+import android.transition.ChangeBounds
+import android.transition.Fade
+import android.transition.TransitionManager
+import android.transition.TransitionSet
+import android.view.View
+import android.view.animation.BounceInterpolator
+import android.view.animation.LinearInterpolator
+import android.widget.Toast
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.appcompat.app.AppCompatActivity
+import androidx.core.content.ContextCompat
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.lifecycleScope
+import androidx.lifecycle.repeatOnLifecycle
+import com.eli.hotspot.databinding.ActivityMainBinding
+import com.google.zxing.BarcodeFormat
+import com.google.zxing.EncodeHintType
+import com.google.zxing.qrcode.QRCodeWriter
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.collectLatest
+import kotlinx.coroutines.flow.debounce
+import kotlin.time.Duration.Companion.milliseconds
+
+open class MainActivity : AppCompatActivity() {
+    private lateinit var binding: ActivityMainBinding
+    private var hotspotService: HotspotForegroundService? = null
+    private var isBound = false
+    private var isUpdatingToggle = false
+    private lateinit var prefs: SharedPreferences
+    private lateinit var bleManager: BleManager
+    private val clientCountFlow = MutableStateFlow(0)
+
+    private val bounceTransition: TransitionSet by lazy {
+        TransitionSet()
+            .addTransition(Fade().setDuration(200).setInterpolator(LinearInterpolator()))
+            .addTransition(ChangeBounds().setDuration(500).setInterpolator(BounceInterpolator()))
+            .setOrdering(TransitionSet.ORDERING_TOGETHER)
+    }
+
+    private val serviceListener = object : HotspotForegroundService.ServiceListener {
+        override fun onHotspotStatusChanged(running: Boolean, info: HotspotManager.HotspotInfo?) {
+            runOnUiThread {
+                updateUI(running, info)
+            }
+        }
+
+        override fun onClientCountChanged(count: Int) {
+            clientCountFlow.value = count
+        }
+
+        override fun onError(error: Int) {
+            runOnUiThread {
+                Toast.makeText(this@MainActivity, "Hotspot error: $error", Toast.LENGTH_LONG).show()
+                binding.hotspotToggle.isChecked = false
+            }
+        }
+    }
+
+    private val connection = object : ServiceConnection {
+        override fun onServiceConnected(name: ComponentName?, service: IBinder?) {
+            val binder = service as HotspotForegroundService.LocalBinder
+            val s = binder.getService()
+            hotspotService = s
+            isBound = true
+            s.listener = serviceListener
+            updateUI(s.isServiceRunning, s.hotspotInfo)
+            binding.clientCountText.text = getString(R.string.connected_clients, s.getActiveClientCount())
+        }
+
+        override fun onServiceDisconnected(name: ComponentName?) {
+            isBound = false
+            hotspotService = null
+        }
+    }
+
+    private val requestPermissionLauncher = registerForActivityResult(
+        ActivityResultContracts.RequestMultiplePermissions()
+    ) { permissions ->
+        val essentialGranted = permissions.all { it.value }
+
+        if (essentialGranted) {
+            toggleHotspot(true)
+        } else {
+            val missing = permissions.filter { !it.value }.keys.joinToString("\n")
+            Log.w("MainActivity", "Missing permissions:\n$missing")
+            Toast.makeText(this, "Required permissions denied", Toast.LENGTH_SHORT).show()
+            binding.hotspotToggle.isChecked = false
+        }
+    }
+
+    override fun onCreate(savedInstanceState: Bundle?) {
+        setTheme(R.style.Theme_Hotspot)
+        super.onCreate(savedInstanceState)
+        binding = ActivityMainBinding.inflate(layoutInflater)
+        setContentView(binding.root)
+
+        prefs = getSharedPreferences("hotspot_prefs", MODE_PRIVATE)
+        bleManager = BleManager(this)
+        // settings disabled as they had no backend effect
+        
+        binding.hotspotToggleCard.setOnClickListener {
+            binding.hotspotToggle.isChecked = !binding.hotspotToggle.isChecked
+        }
+
+        binding.hotspotToggle.setOnCheckedChangeListener { _, isChecked ->
+            if (isUpdatingToggle) return@setOnCheckedChangeListener
+            if (isChecked) {
+                if (hotspotService?.isServiceRunning == true) return@setOnCheckedChangeListener
+                checkPermissionsAndStart()
+            } else {
+                if (hotspotService?.isServiceRunning == false) return@setOnCheckedChangeListener
+                toggleHotspot(false)
+            }
+        }
+
+        binding.howToConnectBtn.setOnClickListener {
+            TransitionManager.beginDelayedTransition(binding.mainContainer, bounceTransition)
+            if (binding.instructionsCard.visibility == View.VISIBLE) {
+                binding.instructionsCard.visibility = View.GONE
+                binding.howToConnectBtn.setCompoundDrawablesWithIntrinsicBounds(0, 0, android.R.drawable.arrow_down_float, 0)
+            } else {
+                binding.instructionsCard.visibility = View.VISIBLE
+                binding.howToConnectBtn.setCompoundDrawablesWithIntrinsicBounds(0, 0, android.R.drawable.arrow_up_float, 0)
+            }
+        }
+
+        binding.wifiDetailsCard.setOnClickListener {
+            toggleDetails(true)
+        }
+
+        binding.proxyDetailsCard.setOnClickListener {
+            toggleDetails(false)
+        }
+
+
+
+        binding.qrCodeCard.setOnClickListener {
+            TransitionManager.beginDelayedTransition(binding.mainContainer, bounceTransition)
+            val isVisible = binding.qrCodeImage.visibility == View.VISIBLE
+            binding.qrCodeImage.visibility = if (isVisible) View.GONE else View.VISIBLE
+        }
+
+        binding.connectNearbyBtn.setOnClickListener {
+            val device = it.tag as? BluetoothDevice
+            if (device != null) {
+                bleManager.requestConnection(device) { result ->
+                    runOnUiThread {
+                        if (result != null) {
+                            val parts = result.split("|")
+                            if (parts.size >= 2) {
+                                Toast.makeText(this, "Received credentials for ${parts[0]}", Toast.LENGTH_LONG).show()
+                            }
+                        } else {
+                            Toast.makeText(this, "Connection denied", Toast.LENGTH_SHORT).show()
+                        }
+                    }
+                }
+            }
+        }
+
+        lifecycleScope.launch {
+            repeatOnLifecycle(Lifecycle.State.STARTED) {
+                @OptIn(kotlinx.coroutines.FlowPreview::class)
+                clientCountFlow
+                    .debounce(300.milliseconds)
+                    .collectLatest { count ->
+                        binding.clientCountText.text = getString(R.string.connected_clients, count)
+                    }
+            }
+        }
+    }
+
+    private fun toggleDetails(showWifi: Boolean) {
+        TransitionManager.beginDelayedTransition(binding.mainContainer, bounceTransition)
+        if (showWifi) {
+            val isVisible = binding.wifiDetailsContent.visibility == View.VISIBLE
+            if (isVisible) {
+                binding.wifiDetailsContent.visibility = View.GONE
+            } else {
+                binding.wifiDetailsContent.visibility = View.VISIBLE
+                binding.proxyDetailsContent.visibility = View.GONE
+            }
+        } else {
+            val isVisible = binding.proxyDetailsContent.visibility == View.VISIBLE
+            if (isVisible) {
+                binding.proxyDetailsContent.visibility = View.GONE
+            } else {
+                binding.proxyDetailsContent.visibility = View.VISIBLE
+                binding.wifiDetailsContent.visibility = View.GONE
+            }
+        }
+    }
+
+    private fun checkPermissionsAndStart() {
+        val permissions = mutableListOf(
+            Manifest.permission.ACCESS_FINE_LOCATION,
+            Manifest.permission.ACCESS_COARSE_LOCATION,
+            Manifest.permission.BLUETOOTH_SCAN,
+            Manifest.permission.BLUETOOTH_ADVERTISE,
+            Manifest.permission.BLUETOOTH_CONNECT,
+            Manifest.permission.NEARBY_WIFI_DEVICES,
+            Manifest.permission.POST_NOTIFICATIONS
+        )
+
+        val missingPermissions = permissions.filter {
+            !com.yilai.stuff.core.StuffPermissionBroker.hasEffectivePermission(this, "hotspot", it)
+        }
+
+        if (missingPermissions.isEmpty()) {
+            toggleHotspot(true)
+        } else {
+            com.yilai.stuff.core.requestStuffPermissionsDialog(
+                activity = this,
+                miniAppId = "hotspot",
+                permissions = missingPermissions.toTypedArray(),
+                requestCode = 9002,
+                onGranted = { toggleHotspot(true) },
+                onDenied = { binding.hotspotToggle.isChecked = false }
+            )
+        }
+    }
+
+    private fun toggleHotspot(start: Boolean) {
+        val intent = Intent(this, HotspotForegroundService::class.java)
+        if (start) {
+            intent.action = HotspotForegroundService.ACTION_START
+            
+            startForegroundService(intent)
+            bindService(intent, connection, BIND_AUTO_CREATE)
+        } else {
+            intent.action = HotspotForegroundService.ACTION_STOP
+            startService(intent)
+        }
+    }
+
+    private fun updateUI(running: Boolean, info: HotspotManager.HotspotInfo?) {
+        TransitionManager.beginDelayedTransition(binding.mainContainer, bounceTransition)
+        isUpdatingToggle = true
+        binding.hotspotToggle.isChecked = running
+        isUpdatingToggle = false
+        if (running && info != null) {
+            binding.infoLayout.visibility = View.VISIBLE
+            binding.statusText.text = getString(R.string.status_enabled)
+            binding.ssidText.text = "SSID: ${info.ssid}"
+            binding.passphraseText.text = "Password: ${info.passphrase}"
+            binding.proxyPortText.text = "Ports: 8080 (HTTP), 1080 (SOCKS)"
+            
+            generateQRCode(info.ssid, info.passphrase)
+            updateInstructions(info.ipAddress)
+            
+            // Auto-expand proxy details
+            binding.proxyDetailsContent.visibility = View.VISIBLE
+            binding.wifiDetailsContent.visibility = View.GONE
+        } else {
+            binding.infoLayout.visibility = View.GONE
+            binding.statusText.text = getString(R.string.status_disabled)
+            binding.qrCodeImage.setImageBitmap(null)
+            
+            // Start scanning for hosts when not running
+            startBleDiscovery()
+        }
+    }
+
+    private fun startBleDiscovery() {
+        if (!bleManager.isBluetoothSupported()) {
+            Log.w("MainActivity", "Bluetooth not supported, skipping discovery")
+            return
+        }
+        
+        if (!hasBluetoothPermissions()) {
+            Log.w("MainActivity", "Bluetooth permissions missing, skipping discovery")
+            return
+        }
+
+        bleManager.listener = object : BleManager.BleListener {
+            override fun onConnectionRequest(device: BluetoothDevice, onResult: (Boolean) -> Unit) {
+                // Usually host logic
+            }
+
+            override fun onHostFound(device: BluetoothDevice, ssid: String?) {
+                runOnUiThread {
+                    TransitionManager.beginDelayedTransition(binding.mainContainer, bounceTransition)
+                    binding.nearbyHostCard.visibility = View.VISIBLE
+                    binding.nearbyHostText.text = getString(R.string.nearby_host_found) + ": $ssid"
+                    binding.connectNearbyBtn.tag = device
+                }
+            }
+        }
+        runCatching { bleManager.startDiscovery() }
+    }
+
+    private fun hasBluetoothPermissions(): Boolean {
+        return com.yilai.stuff.core.StuffPermissionBroker.hasEffectivePermission(this, "hotspot", Manifest.permission.BLUETOOTH_SCAN) &&
+            com.yilai.stuff.core.StuffPermissionBroker.hasEffectivePermission(this, "hotspot", Manifest.permission.BLUETOOTH_CONNECT) &&
+            com.yilai.stuff.core.StuffPermissionBroker.hasEffectivePermission(this, "hotspot", Manifest.permission.BLUETOOTH_ADVERTISE)
+    }
+
+    private fun generateQRCode(ssid: String, pass: String) {
+        lifecycleScope.launch(Dispatchers.Default) {
+            try {
+                val content = "WIFI:S:$ssid;T:WPA;P:$pass;;"
+                val size = 1024
+
+                val hints = mutableMapOf<EncodeHintType, Any>()
+                hints[EncodeHintType.MARGIN] = 0
+                hints[EncodeHintType.ERROR_CORRECTION] = com.google.zxing.qrcode.decoder.ErrorCorrectionLevel.H
+                
+                val bitMatrix = QRCodeWriter().encode(content, BarcodeFormat.QR_CODE, 0, 0, hints)
+                
+                val matrixWidth = bitMatrix.width
+                val matrixHeight = bitMatrix.height
+                
+                val marginModules = 4
+                val totalModules = matrixWidth + (marginModules * 2)
+                val moduleSize = size.toFloat() / totalModules
+                
+                val bitmap = Bitmap.createBitmap(size, size, Bitmap.Config.ARGB_8888)
+                val canvas = Canvas(bitmap)
+                val paint = Paint(Paint.ANTI_ALIAS_FLAG)
+                
+                canvas.drawColor(Color.WHITE)
+                
+                val offset = marginModules * moduleSize
+
+                fun isFinder(x: Int, y: Int): Boolean {
+                    return (x < 7 && y < 7) || 
+                           (x >= matrixWidth - 7 && y < 7) || 
+                           (x < 7 && y >= matrixHeight - 7)
+                }
+
+                paint.color = Color.BLACK
+                val dotRadius = moduleSize / 2 * 0.95f
+                
+                for (x in 0 until matrixWidth) {
+                    for (y in 0 until matrixHeight) {
+                        if (bitMatrix.get(x, y) && !isFinder(x, y)) {
+                            val centerX = offset + (x * moduleSize) + (moduleSize / 2)
+                            val centerY = offset + (y * moduleSize) + (moduleSize / 2)
+                            canvas.drawCircle(centerX, centerY, dotRadius, paint)
+                        }
+                    }
+                }
+
+                fun drawCircularFinder(moduleX: Int, moduleY: Int) {
+                    val centerX = offset + (moduleX + 3.5f) * moduleSize
+                    val centerY = offset + (moduleY + 3.5f) * moduleSize
+                    
+                    paint.color = Color.BLACK
+                    canvas.drawCircle(centerX, centerY, moduleSize * 3.5f, paint)
+                    
+                    paint.color = Color.WHITE
+                    canvas.drawCircle(centerX, centerY, moduleSize * 2.5f, paint)
+                    
+                    paint.color = Color.BLACK
+                    canvas.drawCircle(centerX, centerY, moduleSize * 1.5f, paint)
+                }
+
+                drawCircularFinder(0, 0)
+                drawCircularFinder(matrixWidth - 7, 0)
+                drawCircularFinder(0, matrixHeight - 7)
+
+                withContext(Dispatchers.Main) {
+                    binding.qrCodeImage.setImageBitmap(bitmap)
+                }
+            } catch (e: Exception) {
+                e.printStackTrace()
+            }
+        }
+    }
+
+    private fun updateInstructions(ip: String) {
+        val displayIp = if (ip == "0.0.0.0") "WAITING FOR IP..." else ip
+        val instructions = """
+            Android / iOS (Recommended):
+            1. Connect to Wi-Fi '${binding.ssidText.text.toString().removePrefix("SSID: ")}'
+            2. Wi-Fi Settings -> Proxy -> Manual
+            3. Host: $displayIp, Port: 8080
+            
+            Windows / macOS (SOCKS5):
+            1. Network Settings -> Proxy
+            2. Protocol: SOCKS5
+            3. Server: $displayIp, Port: 1080
+            
+            Note: If internet doesn't work, ensure mobile data is switched on.
+        """.trimIndent()
+        binding.instructionsText.text = instructions
+        
+        if (ip == "0.0.0.0") {
+            binding.proxyIpText.setTextColor(Color.RED)
+            binding.proxyIpText.text = "IP: Detecting..."
+        } else {
+            binding.proxyIpText.setTextColor(Color.WHITE)
+            binding.proxyIpText.text = "IP: $ip"
+        }
+    }
+
+    override fun onStart() {
+        super.onStart()
+        val intent = Intent(this, HotspotForegroundService::class.java)
+        bindService(intent, connection, BIND_AUTO_CREATE)
+    }
+
+    override fun onStop() {
+        super.onStop()
+        bleManager.stopDiscovery()
+        if (isBound) {
+            hotspotService?.listener = null
+            unbindService(connection)
+            isBound = false
+        }
+    }
+}

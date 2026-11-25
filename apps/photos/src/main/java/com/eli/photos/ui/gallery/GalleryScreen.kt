@@ -1,0 +1,173 @@
+package com.eli.photos.ui.gallery
+
+import android.content.Context
+import android.graphics.drawable.BitmapDrawable
+import android.net.Uri
+import android.util.Size
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.lazy.grid.GridCells
+import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
+import androidx.compose.foundation.lazy.grid.itemsIndexed
+import androidx.compose.foundation.lazy.grid.rememberLazyGridState
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.PlayArrow
+import androidx.compose.material3.Icon
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import coil.ImageLoader
+import coil.compose.AsyncImage
+import coil.decode.DataSource
+import coil.decode.VideoFrameDecoder
+import coil.fetch.DrawableResult
+import coil.fetch.FetchResult
+import coil.fetch.Fetcher
+import coil.request.Options
+import com.eli.photos.data.MediaItem
+import com.eli.photos.ui.MediaViewModel
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
+
+@Composable
+fun GalleryScreen(
+    viewModel: MediaViewModel,
+    onMediaClick: (Int) -> Unit
+) {
+    val context = LocalContext.current
+    val mediaItems by viewModel.mediaItems.collectAsState()
+    val gridState = rememberLazyGridState()
+    val imageLoader = remember(context) { createVideoAwareImageLoader(context) }
+
+    if (mediaItems.isEmpty()) {
+        Box(
+            modifier = Modifier
+                .fillMaxSize()
+                .background(Color(0xFF121212)),
+            contentAlignment = Alignment.Center
+        ) {
+            Text(
+                text = "No photos or videos yet",
+                color = Color.White.copy(alpha = 0.7f),
+                fontSize = 15.sp
+            )
+        }
+    } else {
+        LazyVerticalGrid(
+            columns = GridCells.Fixed(4),
+            state = gridState,
+            modifier = Modifier
+                .fillMaxSize()
+                .background(Color(0xFF121212)),
+            contentPadding = PaddingValues(2.dp),
+            horizontalArrangement = Arrangement.spacedBy(2.dp),
+            verticalArrangement = Arrangement.spacedBy(2.dp)
+        ) {
+            itemsIndexed(mediaItems, key = { _, item -> item.id }) { index, item ->
+                MediaGridItem(
+                    item = item,
+                    imageLoader = imageLoader,
+                    onClick = { onMediaClick(index) }
+                )
+            }
+        }
+    }
+}
+
+@Composable
+fun MediaGridItem(
+    item: MediaItem,
+    imageLoader: ImageLoader,
+    onClick: () -> Unit
+) {
+    val isVideo = item.mimeType.startsWith("video", ignoreCase = true)
+    Box(
+        modifier = Modifier
+            .aspectRatio(1f)
+            .clip(RoundedCornerShape(8.dp))
+            .background(Color(0xFF1E1E1E))
+            .clickable(onClick = onClick)
+    ) {
+        AsyncImage(
+            model = item.uri,
+            imageLoader = imageLoader,
+            contentDescription = item.displayName,
+            modifier = Modifier.fillMaxSize(),
+            contentScale = ContentScale.Crop
+        )
+
+        if (isVideo) {
+            Row(
+                modifier = Modifier
+                    .align(Alignment.BottomEnd)
+                    .padding(4.dp)
+                    .background(Color.Black.copy(alpha = 0.6f), CircleShape)
+                    .padding(horizontal = 5.dp, vertical = 2.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(2.dp)
+            ) {
+                Icon(
+                    imageVector = Icons.Default.PlayArrow,
+                    contentDescription = "Video",
+                    tint = Color.White,
+                    modifier = Modifier.size(12.dp)
+                )
+                if (item.durationMs > 0L) {
+                    val totalSec = (item.durationMs / 1000L).coerceAtLeast(1L)
+                    val mins = totalSec / 60L
+                    val secs = totalSec % 60L
+                    Text(
+                        text = String.format(java.util.Locale.UK, "%d:%02d", mins, secs),
+                        color = Color.White,
+                        fontSize = 10.sp,
+                        fontWeight = FontWeight.Medium
+                    )
+                }
+            }
+        }
+    }
+}
+
+private fun createVideoAwareImageLoader(context: Context): ImageLoader {
+    val appContext = context.applicationContext
+    val videoThumbFetcherFactory = Fetcher.Factory<Uri> { data, options, _ ->
+        val uriStr = data.toString()
+        val isVideoUri = uriStr.contains("/video/") ||
+            (appContext.contentResolver.getType(data)?.startsWith("video") == true)
+        if (!isVideoUri) return@Factory null
+
+        object : Fetcher {
+            override suspend fun fetch(): FetchResult? = withContext(Dispatchers.IO) {
+                val bmp = runCatching {
+                    appContext.contentResolver.loadThumbnail(data, Size(512, 512), null)
+                }.getOrNull() ?: return@withContext null
+                DrawableResult(
+                    drawable = BitmapDrawable(options.context.resources, bmp),
+                    isSampled = true,
+                    dataSource = DataSource.DISK
+                )
+            }
+        }
+    }
+
+    return ImageLoader.Builder(appContext)
+        .components {
+            add(videoThumbFetcherFactory)
+            add(VideoFrameDecoder.Factory())
+        }
+        .build()
+}

@@ -1,0 +1,23 @@
+<resources>
+    <string name="hotspot_app_name">Hotspot</string>
+    <string name="status_stopped">Status: Stopped</string>
+    <string name="status_enabled">Enabled</string>
+    <string name="status_disabled">Disabled</string>
+    <string name="wifi_details">WiFi Details</string>
+    <string name="proxy_details">Proxy Details</string>
+    <string name="settings">Settings</string>
+    <string name="qr_code">QR Code</string>
+    <string name="connected_clients">Connected Clients: %1$d</string>
+    <string name="how_to_connect">How to connect</string>
+    <string name="nearby_host_found">Nearby Host Found</string>
+    <string name="connect">Connect</string>
+    <string name="hotspot_band">Hotspot Band</string>
+    <string name="band_24ghz">2.4 GHz</string>
+    <string name="band_5ghz">5.0 GHz</string>
+    <string name="apply_and_restart">Apply and Restart</string>
+    <string name="note_band_restart">Note: 5.0 GHz may not be supported on all devices. Changes take effect on next restart.</string>
+    <string name="connection_request_title">Connection request</string>
+    <string name="connection_request_content">From %1$s</string>
+    <string name="allow">Allow</string>
+    <string name="deny">Deny</string>
+</resources>

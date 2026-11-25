@@ -1,0 +1,26 @@
+# Keep Android components instantiated by the OS or WorkManager
+-keep public class com.eli.screentime.ScreenTimeApp { *; }
+-keep public class com.eli.screentime.service.ScreenTimeService { *; }
+-keep public class com.eli.screentime.service.FocusTileService { *; }
+-keep public class com.eli.screentime.service.UsageSyncWorker { public <init>(android.content.Context, androidx.work.WorkerParameters); }
+-keep public class com.eli.screentime.widget.CompactScreenTimeWidget { *; }
+-keep public class com.eli.screentime.widget.MediumScreenTimeWidget { *; }
+
+# Keep RoomDatabase_Impl constructors (e.g., WorkManager's WorkDatabase_Impl) under R8 full mode
+-keep class * extends androidx.room.RoomDatabase {
+    public <init>();
+}
+-keep class * extends androidx.room.RoomOpenHelper$Delegate { *; }
+
+# Keep AndroidX Startup Initializers & WorkManager workers
+-keep class * extends androidx.startup.Initializer {
+    public <init>();
+}
+-keep class * extends androidx.work.ListenableWorker {
+    public <init>(android.content.Context, androidx.work.WorkerParameters);
+}
+
+# Keep ViewModel constructors instantiated via reflection
+-keepclassmembers class * extends androidx.lifecycle.ViewModel {
+    public <init>(...);
+}

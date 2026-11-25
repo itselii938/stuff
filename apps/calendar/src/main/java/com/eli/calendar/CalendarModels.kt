@@ -1,0 +1,80 @@
+package com.eli.calendar
+
+import java.time.Instant
+import java.time.LocalDate
+import java.time.LocalTime
+import java.time.YearMonth
+import java.time.ZoneId
+import java.time.format.DateTimeFormatter
+import java.util.Locale
+
+data class CalendarEventItem(
+    val id: String,
+    val title: String,
+    val notes: String = "",
+    val startMillis: Long,
+    val endMillis: Long,
+    val remindMinutesBefore: Int = 15,
+    val isFromSystemCalendar: Boolean = false
+)
+
+object CalendarLogic {
+
+    private val timeFmt = DateTimeFormatter.ofPattern("HH:mm", Locale.UK)
+
+    fun buildMonthGridDays(month: YearMonth): List<LocalDate?> {
+        val firstDay = month.atDay(1)
+        val leadingEmpty = firstDay.dayOfWeek.value % 7 // Sunday = 0
+        val totalDays = month.lengthOfMonth()
+        val cells = ArrayList<LocalDate?>(42)
+        repeat(leadingEmpty) { cells.add(null) }
+        for (d in 1..totalDays) {
+            cells.add(month.atDay(d))
+        }
+        while (cells.size % 7 != 0) {
+            cells.add(null)
+        }
+        return cells
+    }
+
+    fun eventsForDate(
+        events: List<CalendarEventItem>,
+        date: LocalDate,
+        zone: ZoneId = ZoneId.systemDefault()
+    ): List<CalendarEventItem> {
+        val startOfDay = date.atStartOfDay(zone).toInstant().toEpochMilli()
+        val endOfDay = date.plusDays(1).atStartOfDay(zone).toInstant().toEpochMilli()
+        return events
+            .filter { it.startMillis in startOfDay until endOfDay }
+            .sortedBy { it.startMillis }
+    }
+
+    fun nextUpcomingEvent(
+        events: List<CalendarEventItem>,
+        nowMillis: Long = System.currentTimeMillis()
+    ): CalendarEventItem? {
+        return events
+            .filter { it.endMillis >= nowMillis }
+            .minByOrNull { it.startMillis }
+    }
+
+    fun formatEventTimeRange(
+        startMillis: Long,
+        endMillis: Long,
+        zone: ZoneId = ZoneId.systemDefault()
+    ): String {
+        val s = Instant.ofEpochMilli(startMillis).atZone(zone).toLocalTime()
+        val e = Instant.ofEpochMilli(endMillis).atZone(zone).toLocalTime()
+        return "${s.format(timeFmt)} – ${e.format(timeFmt)}"
+    }
+
+    fun combineDateAndTime(
+        date: LocalDate,
+        hour: Int,
+        minute: Int,
+        zone: ZoneId = ZoneId.systemDefault()
+    ): Long {
+        val time = LocalTime.of(hour.coerceIn(0, 23), minute.coerceIn(0, 59))
+        return date.atTime(time).atZone(zone).toInstant().toEpochMilli()
+    }
+}

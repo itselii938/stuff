@@ -1,0 +1,387 @@
+package com.eli.recorder
+
+import android.Manifest
+import android.content.Intent
+import android.media.MediaPlayer
+import android.media.MediaRecorder
+import android.os.Bundle
+import android.widget.Toast
+import androidx.activity.ComponentActivity
+import androidx.activity.compose.setContent
+import androidx.activity.enableEdgeToEdge
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.DeleteOutline
+import androidx.compose.material.icons.filled.Mic
+import androidx.compose.material.icons.filled.Pause
+import androidx.compose.material.icons.filled.PlayArrow
+import androidx.compose.material.icons.filled.Share
+import androidx.compose.material.icons.filled.Stop
+import androidx.compose.material3.Button
+import androidx.compose.material3.Card
+import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Scaffold
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
+import androidx.compose.material3.TopAppBar
+import androidx.compose.material3.dynamicDarkColorScheme
+import androidx.compose.material3.dynamicLightColorScheme
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableLongStateOf
+import androidx.compose.runtime.mutableStateListOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import androidx.core.content.FileProvider
+import com.yilai.stuff.core.StuffPermissionBroker
+import com.yilai.stuff.core.StuffThemeHelper
+import com.yilai.stuff.core.rememberStuffPermissionLauncher
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import java.io.File
+import java.text.SimpleDateFormat
+import java.util.Date
+import java.util.Locale
+
+open class MainActivity : ComponentActivity() {
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+        enableEdgeToEdge()
+        setContent {
+            val isDark = StuffThemeHelper.isDarkTheme()
+            val scheme = if (isDark) dynamicDarkColorScheme(this) else dynamicLightColorScheme(this)
+            MaterialTheme(colorScheme = scheme) {
+                RecorderAppRoot()
+            }
+        }
+    }
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun RecorderAppRoot() {
+    val context = LocalContext.current
+    val scope = rememberCoroutineScope()
+    val recDir = remember { File(context.filesDir, "recordings").apply { mkdirs() } }
+    val dateFormat = remember { SimpleDateFormat("d MMM, HH:mm", Locale.UK) }
+
+    fun loadMemosSync(): List<VoiceMemo> = recDir.listFiles()
+        ?.filter { it.isFile && it.extension.lowercase(Locale.ROOT) in setOf("m4a", "mp4", "aac") && it.length() > 0L }
+        ?.sortedByDescending { it.lastModified() }
+        ?.map { VoiceMemo(it.absolutePath, it.nameWithoutExtension, it.length(), it.lastModified()) }
+        .orEmpty()
+
+    var hasMicPermission by remember {
+        mutableStateOf(
+            StuffPermissionBroker.hasEffectivePermission(context, "recorder", Manifest.permission.RECORD_AUDIO)
+        )
+    }
+    val micLauncher = rememberStuffPermissionLauncher("recorder") { hasMicPermission = it }
+
+    var memos by remember { mutableStateOf<List<VoiceMemo>>(emptyList()) }
+    LaunchedEffect(Unit) {
+        memos = withContext(Dispatchers.IO) { loadMemosSync() }
+    }
+    var isRecording by remember { mutableStateOf(false) }
+    var isPaused by remember { mutableStateOf(false) }
+    var elapsedMs by remember { mutableLongStateOf(0L) }
+    var recorder by remember { mutableStateOf<MediaRecorder?>(null) }
+    var activeOutFile by remember { mutableStateOf<File?>(null) }
+    val waveBars = remember { mutableStateListOf<Float>() }
+
+    var playingPath by remember { mutableStateOf<String?>(null) }
+    var mediaPlayer by remember { mutableStateOf<MediaPlayer?>(null) }
+
+    fun stopPlayback() {
+        runCatching { mediaPlayer?.stop() }
+        runCatching { mediaPlayer?.release() }
+        mediaPlayer = null
+        playingPath = null
+    }
+
+    fun startRecording() {
+        if (!hasMicPermission) {
+            micLauncher.launch(Manifest.permission.RECORD_AUDIO)
+            return
+        }
+        stopPlayback()
+        val stamp = SimpleDateFormat("yyyyMMdd_HHmmss", Locale.UK).format(Date())
+        val out = File(recDir, "Memo_$stamp.m4a")
+        val mr = MediaRecorder(context)
+        try {
+            mr.apply {
+                setAudioSource(MediaRecorder.AudioSource.MIC)
+                setOutputFormat(MediaRecorder.OutputFormat.MPEG_4)
+                setAudioEncoder(MediaRecorder.AudioEncoder.AAC)
+                setAudioEncodingBitRate(128_000)
+                setAudioSamplingRate(44_100)
+                setOutputFile(out.absolutePath)
+                prepare()
+                start()
+            }
+            recorder = mr
+            activeOutFile = out
+            elapsedMs = 0L
+            waveBars.clear()
+            isRecording = true
+            isPaused = false
+        } catch (e: Exception) {
+            runCatching { mr.release() }
+            runCatching { if (out.exists() && out.length() == 0L) out.delete() }
+            Toast.makeText(context, "Unable to start recording", Toast.LENGTH_SHORT).show()
+        }
+    }
+
+    fun stopRecording() {
+        val stopOk = runCatching { recorder?.stop() }.isSuccess
+        runCatching { recorder?.release() }
+        recorder = null
+        isRecording = false
+        isPaused = false
+        val out = activeOutFile
+        activeOutFile = null
+        scope.launch {
+            memos = withContext(Dispatchers.IO) {
+                if (!stopOk && out != null && out.exists() && out.length() == 0L) {
+                    out.delete()
+                }
+                loadMemosSync()
+            }
+        }
+    }
+
+    LaunchedEffect(isRecording, isPaused) {
+        while (isRecording && !isPaused) {
+            delay(100L)
+            elapsedMs += 100L
+            val amp = runCatching { recorder?.maxAmplitude ?: 0 }.getOrDefault(0)
+            waveBars.add(RecorderLogic.normalizeAmplitude(amp))
+            if (waveBars.size > 40) waveBars.removeAt(0)
+        }
+    }
+
+    DisposableEffect(Unit) {
+        onDispose {
+            runCatching { recorder?.release() }
+            stopPlayback()
+        }
+    }
+
+    Scaffold(
+        topBar = {
+            TopAppBar(title = { Text("Voice Recorder", fontWeight = FontWeight.Bold) })
+        }
+    ) { innerPadding ->
+        Column(
+            modifier = Modifier
+                .fillMaxSize()
+                .padding(innerPadding)
+                .padding(16.dp)
+        ) {
+            if (!hasMicPermission) {
+                Card(
+                    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.secondaryContainer),
+                    modifier = Modifier.fillMaxWidth().padding(bottom = 12.dp)
+                ) {
+                    Row(modifier = Modifier.padding(12.dp), verticalAlignment = Alignment.CenterVertically) {
+                        Text("Microphone permission is needed to record.", modifier = Modifier.weight(1f))
+                        Button(onClick = { micLauncher.launch(Manifest.permission.RECORD_AUDIO) }) {
+                            Text("Grant")
+                        }
+                    }
+                }
+            }
+
+            Card(
+                shape = RoundedCornerShape(20.dp),
+                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerHigh),
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                Column(
+                    modifier = Modifier.padding(20.dp).fillMaxWidth(),
+                    horizontalAlignment = Alignment.CenterHorizontally
+                ) {
+                    Text(
+                        text = RecorderLogic.formatElapsed(elapsedMs),
+                        fontSize = 36.sp,
+                        fontWeight = FontWeight.Bold
+                    )
+                    Spacer(Modifier.height(12.dp))
+                    Row(
+                        modifier = Modifier.fillMaxWidth().height(48.dp),
+                        horizontalArrangement = Arrangement.spacedBy(3.dp, Alignment.CenterHorizontally),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        val bars = if (waveBars.isEmpty()) List(24) { 0.1f } else waveBars.toList()
+                        bars.forEach { level ->
+                            Box(
+                                modifier = Modifier
+                                    .width(4.dp)
+                                    .height((level * 44).dp.coerceAtLeast(4.dp))
+                                    .clip(RoundedCornerShape(2.dp))
+                                    .background(if (isRecording) Color(0xFFDC2626) else MaterialTheme.colorScheme.outline)
+                            )
+                        }
+                    }
+                    Spacer(Modifier.height(16.dp))
+                    Row(horizontalArrangement = Arrangement.spacedBy(20.dp), verticalAlignment = Alignment.CenterVertically) {
+                        if (isRecording) {
+                            IconButton(
+                                onClick = {
+                                    if (isPaused) {
+                                        runCatching { recorder?.resume() }
+                                        isPaused = false
+                                    } else {
+                                        runCatching { recorder?.pause() }
+                                        isPaused = true
+                                    }
+                                },
+                                modifier = Modifier.size(52.dp).clip(CircleShape).background(MaterialTheme.colorScheme.secondaryContainer)
+                            ) {
+                                Icon(if (isPaused) Icons.Default.PlayArrow else Icons.Default.Pause, contentDescription = "Pause/Resume")
+                            }
+                            IconButton(
+                                onClick = { stopRecording() },
+                                modifier = Modifier.size(64.dp).clip(CircleShape).background(Color(0xFFDC2626))
+                            ) {
+                                Icon(Icons.Default.Stop, contentDescription = "Stop", tint = Color.White, modifier = Modifier.size(30.dp))
+                            }
+                        } else {
+                            IconButton(
+                                onClick = { runCatching { startRecording() } },
+                                modifier = Modifier.size(64.dp).clip(CircleShape).background(Color(0xFFDC2626))
+                            ) {
+                                Icon(Icons.Default.Mic, contentDescription = "Record", tint = Color.White, modifier = Modifier.size(30.dp))
+                            }
+                        }
+                    }
+                }
+            }
+
+            Spacer(Modifier.height(16.dp))
+            Text("Recordings (${memos.size})", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+            Spacer(Modifier.height(8.dp))
+
+            if (memos.isEmpty()) {
+                Box(modifier = Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.Center) {
+                    Text("No voice memos yet", color = MaterialTheme.colorScheme.onSurfaceVariant)
+                }
+            } else {
+                LazyColumn(
+                    modifier = Modifier.weight(1f),
+                    contentPadding = PaddingValues(vertical = 4.dp),
+                    verticalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    items(memos, key = { it.path }) { memo ->
+                        val isPlayingThis = playingPath == memo.path
+                        Surface(
+                            shape = RoundedCornerShape(14.dp),
+                            tonalElevation = 1.dp,
+                            modifier = Modifier.fillMaxWidth().clickable {
+                                if (isPlayingThis) {
+                                    stopPlayback()
+                                } else {
+                                    stopPlayback()
+                                    val mp = MediaPlayer()
+                                    val started = runCatching {
+                                        mp.setDataSource(memo.path)
+                                        mp.setOnCompletionListener { stopPlayback() }
+                                        mp.prepare()
+                                        mp.start()
+                                    }.isSuccess
+                                    if (started) {
+                                        mediaPlayer = mp
+                                        playingPath = memo.path
+                                    } else {
+                                        runCatching { mp.release() }
+                                        Toast.makeText(context, "Unable to play this recording", Toast.LENGTH_SHORT).show()
+                                    }
+                                }
+                            }
+                        ) {
+                            Row(modifier = Modifier.padding(12.dp), verticalAlignment = Alignment.CenterVertically) {
+                                Icon(
+                                    if (isPlayingThis) Icons.Default.Pause else Icons.Default.PlayArrow,
+                                    contentDescription = "Play",
+                                    tint = MaterialTheme.colorScheme.primary
+                                )
+                                Spacer(Modifier.width(10.dp))
+                                Column(modifier = Modifier.weight(1f)) {
+                                    Text(memo.name, fontWeight = FontWeight.SemiBold)
+                                    Text(
+                                        "${RecorderLogic.formatSize(memo.sizeBytes)} • ${dateFormat.format(Date(memo.lastModifiedMs))}",
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                                    )
+                                }
+                                IconButton(onClick = {
+                                    runCatching {
+                                        val uri = FileProvider.getUriForFile(
+                                            context,
+                                            "${context.packageName}.fileprovider",
+                                            File(memo.path)
+                                        )
+                                        val share = Intent(Intent.ACTION_SEND).apply {
+                                            type = "audio/mp4"
+                                            putExtra(Intent.EXTRA_STREAM, uri)
+                                            addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                                        }
+                                        context.startActivity(Intent.createChooser(share, "Share Voice Memo"))
+                                    }
+                                }) {
+                                    Icon(Icons.Default.Share, contentDescription = "Share")
+                                }
+                                IconButton(onClick = {
+                                    if (isPlayingThis) stopPlayback()
+                                    scope.launch {
+                                        memos = withContext(Dispatchers.IO) {
+                                            File(memo.path).delete()
+                                            loadMemosSync()
+                                        }
+                                    }
+                                }) {
+                                    Icon(Icons.Default.DeleteOutline, contentDescription = "Delete")
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}

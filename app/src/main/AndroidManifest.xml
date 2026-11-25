@@ -1,0 +1,160 @@
+<?xml version="1.0" encoding="utf-8"?>
+<manifest xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:tools="http://schemas.android.com/tools">
+
+    <uses-permission android:name="android.permission.REQUEST_DELETE_PACKAGES" />
+    <uses-permission android:name="android.permission.QUERY_ALL_PACKAGES" tools:ignore="QueryAllPackagesPermission" />
+
+    <application
+        android:name=".StuffApplication"
+        android:allowBackup="true"
+        android:icon="@mipmap/ic_launcher"
+        android:roundIcon="@mipmap/ic_launcher_round"
+        android:label="@string/app_name"
+        android:largeHeap="true"
+        android:networkSecurityConfig="@xml/stuff_network_security_config"
+        android:supportsRtl="true"
+        android:theme="@style/Theme.Launcher"
+        android:usesCleartextTraffic="true"
+        tools:replace="android:label,android:theme,android:allowBackup">
+
+        <!-- Single system launcher entry point for Stuff (NO HOME intent-filter) -->
+        <activity
+            android:name=".StuffLauncherActivity"
+            android:exported="true"
+            android:launchMode="singleTask"
+            android:taskAffinity="com.yilai.stuff.task.hub"
+            android:theme="@style/Theme.Launcher">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity>
+
+        <!-- Unified FileProvider across all bundled mini-apps -->
+        <provider
+            android:name="androidx.core.content.FileProvider"
+            android:authorities="${applicationId}.fileprovider"
+            android:exported="false"
+            android:grantUriPermissions="true">
+            <meta-data
+                android:name="android.support.FILE_PROVIDER_PATHS"
+                android:resource="@xml/stuff_file_paths" />
+        </provider>
+
+        <!-- Remove default WorkManagerInitializer since StuffApplication implements Configuration.Provider -->
+        <provider
+            android:name="androidx.startup.InitializationProvider"
+            android:authorities="${applicationId}.androidx-startup"
+            android:exported="false"
+            tools:node="merge">
+            <meta-data
+                android:name="androidx.work.WorkManagerInitializer"
+                android:value="androidx.startup"
+                tools:node="remove" />
+        </provider>
+
+        <!-- Dedicated Stuff Settings mini-app (main + isolated proxy) -->
+        <activity
+            android:name="com.eli.launcher.StuffSettingsActivity"
+            android:exported="true"
+            android:label="Settings"
+            android:launchMode="singleTask"
+            android:configChanges="orientation|screenSize|screenLayout|keyboardHidden|uiMode"
+            android:taskAffinity="com.yilai.stuff.task.settings"
+            android:theme="@style/Theme.Launcher" />
+        <activity
+            android:name=".SettingsIsolatedActivity"
+            android:exported="false"
+            android:label="Settings"
+            android:launchMode="singleTask"
+            android:configChanges="orientation|screenSize|screenLayout|keyboardHidden|uiMode"
+            android:process=":iso_settings"
+            android:taskAffinity="com.yilai.stuff.task.settings"
+            android:theme="@style/Theme.Launcher" />
+
+        <!-- Isolated-process proxy Activities (user-toggleable per mini-app in Hub Settings) -->
+        <activity android:name=".ShallowSeekIsolatedActivity" android:exported="false" android:process=":iso_shallowseek" android:taskAffinity="com.yilai.stuff.task.shallowseek" android:label="@string/shallowseek_app_name" android:theme="@style/Theme.AI" />
+        <activity android:name=".WorkerIsolatedActivity" android:exported="false" android:process=":iso_worker" android:taskAffinity="com.yilai.stuff.task.worker" android:label="@string/worker_app_name" android:theme="@style/Theme.Worker" />
+        <activity android:name=".CalculatorIsolatedActivity" android:exported="false" android:process=":iso_calculator" android:taskAffinity="com.yilai.stuff.task.calculator" android:label="@string/calculator_app_name" android:theme="@style/Theme.Calculator" />
+        <activity android:name=".ClockIsolatedActivity" android:exported="false" android:process=":iso_clock" android:taskAffinity="com.yilai.stuff.task.clock" android:label="@string/clock_app_name" android:theme="@style/Theme.Clock" />
+        <activity android:name=".FilesIsolatedActivity" android:exported="false" android:process=":iso_files" android:taskAffinity="com.yilai.stuff.task.files" android:label="@string/files_app_name" android:theme="@style/Theme.Files" />
+        <activity android:name=".TranslateIsolatedActivity" android:exported="false" android:process=":iso_translate" android:taskAffinity="com.yilai.stuff.task.translate" android:label="@string/translate_app_name" android:theme="@style/Theme.Translate" />
+        <activity android:name=".HotspotIsolatedActivity" android:exported="false" android:process=":iso_hotspot" android:taskAffinity="com.yilai.stuff.task.hotspot" android:label="@string/hotspot_app_name" android:theme="@style/Theme.Hotspot" />
+        <activity android:name=".PaoIsolatedActivity" android:exported="false" android:process=":iso_pao" android:taskAffinity="com.yilai.stuff.task.pao" android:label="@string/pao_app_name" android:theme="@style/Theme.Pao" />
+        <activity android:name=".CameraIsolatedActivity" android:exported="false" android:process=":iso_camera" android:taskAffinity="com.yilai.stuff.task.camera" android:label="@string/camera_app_name" android:theme="@style/Theme.Camera" />
+        <activity android:name=".PhotosIsolatedActivity" android:exported="false" android:process=":iso_photos" android:taskAffinity="com.yilai.stuff.task.photos" android:label="@string/photos_app_name" android:theme="@style/Theme.Photos" />
+        <activity android:name=".LanIsolatedActivity" android:exported="false" android:process=":iso_lan" android:taskAffinity="com.yilai.stuff.task.lan" android:label="@string/lan_app_name" android:theme="@style/Theme.Lan" />
+        <activity android:name=".TowerDefenseIsolatedActivity" android:exported="false" android:process=":iso_towerdefense" android:taskAffinity="com.yilai.stuff.task.towerdefense" android:label="@string/towerdefense_app_name" android:theme="@style/Theme.TowerDefense" android:screenOrientation="landscape" android:configChanges="keyboard|keyboardHidden|navigation|orientation|screenSize|screenLayout" />
+        <activity android:name=".BlooketTd2IsolatedActivity" android:exported="false" android:process=":iso_blooket_td2" android:taskAffinity="com.yilai.stuff.task.blooket_td2" android:label="@string/blooket_td2_app_name" android:theme="@style/Theme.BlooketTD2" />
+        <activity android:name=".ParticlesIsolatedActivity" android:exported="false" android:process=":iso_particles" android:taskAffinity="com.yilai.stuff.task.particles" android:label="@string/particles_app_name" android:theme="@style/Theme.Cpp" />
+        <activity android:name=".ScreenTimeIsolatedActivity" android:exported="false" android:process=":iso_screentime" android:taskAffinity="com.yilai.stuff.task.screentime" android:label="@string/screentime_app_name" android:theme="@style/Theme.ScreenTime" />
+        <activity android:name=".KeyboardIsolatedActivity" android:exported="false" android:process=":iso_keyboard" android:taskAffinity="com.yilai.stuff.task.keyboard" android:label="@string/keyboard_app_name" android:theme="@style/Theme.Keyboard" />
+        <activity android:name=".AppStoreIsolatedActivity" android:exported="false" android:process=":iso_appstore" android:taskAffinity="com.yilai.stuff.task.appstore" android:label="@string/appstore_app_name" android:theme="@style/Theme.AppStore" />
+        <activity android:name=".RevengeIsolatedActivity" android:exported="false" android:process=":iso_revenge" android:taskAffinity="com.yilai.stuff.task.revenge" android:label="@string/revenge_app_name" android:theme="@style/Theme.App" />
+        <activity android:name=".Che1IsolatedActivity" android:exported="false" android:process=":iso_che1" android:taskAffinity="com.yilai.stuff.task.che1" android:label="@string/che1_app_name" android:theme="@style/Theme.Che1" />
+        <activity android:name=".SmsIsolatedActivity" android:exported="false" android:process=":iso_sms" android:taskAffinity="com.yilai.stuff.task.sms" android:label="@string/sms_app_name" android:theme="@style/Theme.Sms" android:windowSoftInputMode="adjustResize" />
+        <activity android:name=".NotesIsolatedActivity" android:exported="false" android:process=":iso_notes" android:taskAffinity="com.yilai.stuff.task.notes" android:label="@string/notes_app_name" android:theme="@style/Theme.Notes" android:windowSoftInputMode="adjustResize" />
+        <activity android:name=".LockIsolatedActivity" android:exported="false" android:process=":iso_lock" android:taskAffinity="com.yilai.stuff.task.lock" android:label="@string/lock_app_name" android:theme="@style/Theme.Lock" android:windowSoftInputMode="adjustResize" />
+        <activity android:name=".MusicIsolatedActivity" android:exported="false" android:process=":iso_music" android:taskAffinity="com.yilai.stuff.task.music" android:label="@string/music_app_name" android:theme="@style/Theme.Music" android:windowSoftInputMode="adjustResize" />
+        <activity android:name=".PhoneIsolatedActivity" android:exported="false" android:process=":iso_phone" android:taskAffinity="com.yilai.stuff.task.phone" android:label="@string/phone_app_name" android:theme="@style/Theme.Phone" android:windowSoftInputMode="adjustResize" />
+        <activity android:name=".CalendarIsolatedActivity" android:exported="false" android:process=":iso_calendar" android:taskAffinity="com.yilai.stuff.task.calendar" android:label="@string/calendar_app_name" android:theme="@style/Theme.Calendar" android:windowSoftInputMode="adjustResize" />
+        <activity android:name=".RecorderIsolatedActivity" android:exported="false" android:process=":iso_recorder" android:taskAffinity="com.yilai.stuff.task.recorder" android:label="@string/recorder_app_name" android:theme="@style/Theme.Recorder" android:windowSoftInputMode="adjustResize" />
+        <activity android:name=".WeatherIsolatedActivity" android:exported="false" android:process=":iso_weather" android:taskAffinity="com.yilai.stuff.task.weather" android:label="@string/weather_app_name" android:theme="@style/Theme.Weather" android:windowSoftInputMode="adjustResize" />
+
+        <!-- Default SMS handler components (matching apps/sms/src/main/AndroidManifest.xml FQCNs) -->
+        <activity
+            android:name="com.eli.sms.MainActivity"
+            android:exported="true"
+            android:label="@string/sms_app_name"
+            android:launchMode="singleTop"
+            android:taskAffinity="com.yilai.stuff.task.sms"
+            android:theme="@style/Theme.Sms"
+            android:windowSoftInputMode="adjustResize">
+            <intent-filter>
+                <action android:name="android.intent.action.SENDTO" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <category android:name="android.intent.category.BROWSABLE" />
+                <data android:scheme="sms" />
+                <data android:scheme="smsto" />
+                <data android:scheme="mms" />
+                <data android:scheme="mmsto" />
+            </intent-filter>
+        </activity>
+
+        <receiver
+            android:name="com.eli.sms.SmsReceiver"
+            android:exported="true"
+            android:permission="android.permission.BROADCAST_SMS">
+            <intent-filter>
+                <action android:name="android.provider.Telephony.SMS_DELIVER" />
+            </intent-filter>
+        </receiver>
+
+        <receiver
+            android:name="com.eli.sms.MmsReceiver"
+            android:exported="true"
+            android:permission="android.permission.BROADCAST_WAP_PUSH">
+            <intent-filter>
+                <action android:name="android.provider.Telephony.WAP_PUSH_DELIVER" />
+                <data android:mimeType="application/vnd.wap.mms-message" />
+            </intent-filter>
+        </receiver>
+
+        <service
+            android:name="com.eli.sms.HeadlessSmsSendService"
+            android:exported="true"
+            android:permission="android.permission.SEND_RESPOND_VIA_MESSAGE">
+            <intent-filter>
+                <action android:name="android.intent.action.RESPOND_VIA_MESSAGE" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <data android:scheme="sms" />
+                <data android:scheme="smsto" />
+                <data android:scheme="mms" />
+                <data android:scheme="mmsto" />
+            </intent-filter>
+        </service>
+
+    </application>
+
+</manifest>
