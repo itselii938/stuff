@@ -21,6 +21,9 @@ class StuffCoreHubTest {
             ),
             themeMode = StuffThemeMode.DARK,
             dynamicColor = false,
+            surfacePalette = StuffSurfacePalette.MIDNIGHT,
+            glassDarkness = 0.72f,
+            glassBlurDp = 18f,
             onboardingDone = true,
             otaBaseUrl = "https://ota-wogongzuo.cloud.run"
         )

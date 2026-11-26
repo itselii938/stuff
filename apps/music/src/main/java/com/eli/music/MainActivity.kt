@@ -101,6 +101,10 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.viewmodel.compose.viewModel
 import coil.compose.AsyncImage
+import com.yilai.stuff.core.StuffFloatingNavBar
+import com.yilai.stuff.core.StuffFloatingPillRow
+import com.yilai.stuff.core.StuffFloatingSearchBar
+import com.yilai.stuff.core.StuffNavTab
 import com.yilai.stuff.core.StuffPermissionBroker
 import com.yilai.stuff.core.StuffThemeHelper
 import com.yilai.stuff.core.rememberStuffPermissionLauncher
@@ -111,8 +115,7 @@ open class MainActivity : ComponentActivity() {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
         setContent {
-            val isDark = StuffThemeHelper.isDarkTheme()
-            val colorScheme = if (isDark) dynamicDarkColorScheme(this) else dynamicLightColorScheme(this)
+            val colorScheme = com.yilai.stuff.core.rememberStuffColorScheme(this)
             MaterialTheme(colorScheme = colorScheme) {
                 MusicAppRoot()
             }
@@ -213,48 +216,28 @@ fun MusicAppRoot(viewModel: MusicViewModel = viewModel()) {
         },
         floatingActionButton = {
             if (selectedTab == 1 && selectedPlaylist == null) {
-                FloatingActionButton(onClick = { showCreatePlaylistDialog = true }) {
+                FloatingActionButton(
+                    onClick = { showCreatePlaylistDialog = true },
+                    modifier = Modifier.padding(bottom = 80.dp)
+                ) {
                     Icon(Icons.Default.Add, contentDescription = "New Playlist")
-                }
-            }
-        },
-        bottomBar = {
-            Column(modifier = Modifier.navigationBarsPadding()) {
-                uiState.currentTrack?.let { current ->
-                    MiniPlayerBar(
-                        track = current,
-                        isPlaying = uiState.isPlaying,
-                        positionMs = uiState.positionMs,
-                        durationMs = uiState.durationMs,
-                        onTogglePlay = { viewModel.togglePlayPause() },
-                        onNext = { viewModel.skipNext() },
-                        onClick = { showNowPlayingSheet = true }
-                    )
-                }
-                NavigationBar {
-                    NavigationBarItem(
-                        selected = selectedTab == 0,
-                        onClick = {
-                            selectedTab = 0
-                            selectedPlaylistId = null
-                        },
-                        icon = { Icon(Icons.Default.LibraryMusic, contentDescription = null) },
-                        label = { Text("Library") }
-                    )
-                    NavigationBarItem(
-                        selected = selectedTab == 1,
-                        onClick = { selectedTab = 1 },
-                        icon = { Icon(Icons.AutoMirrored.Filled.QueueMusic, contentDescription = null) },
-                        label = { Text("Playlists") }
-                    )
                 }
             }
         }
     ) { innerPadding ->
+        androidx.activity.compose.BackHandler(
+            enabled = showNowPlayingSheet || uiState.selectedGroupFilter != null || selectedPlaylistId != null
+        ) {
+            when {
+                showNowPlayingSheet -> showNowPlayingSheet = false
+                uiState.selectedGroupFilter != null -> viewModel.onSelectGroupFilter(null)
+                selectedPlaylistId != null -> selectedPlaylistId = null
+            }
+        }
         Box(
             modifier = Modifier
                 .fillMaxSize()
-                .padding(innerPadding)
+                .padding(top = innerPadding.calculateTopPadding())
         ) {
             if (selectedTab == 0) {
                 LibraryTab(
@@ -300,6 +283,43 @@ fun MusicAppRoot(viewModel: MusicViewModel = viewModel()) {
                     onRemoveTrack = { plId, uri ->
                         viewModel.removeTrackFromPlaylist(plId, uri)
                     }
+                )
+            }
+
+            Column(
+                modifier = Modifier
+                    .align(Alignment.BottomCenter)
+                    .fillMaxWidth()
+                    .navigationBarsPadding()
+            ) {
+                uiState.currentTrack?.let { current ->
+                    MiniPlayerBar(
+                        track = current,
+                        isPlaying = uiState.isPlaying,
+                        positionMs = uiState.positionMs,
+                        durationMs = uiState.durationMs,
+                        onTogglePlay = { viewModel.togglePlayPause() },
+                        onNext = { viewModel.skipNext() },
+                        onClick = { showNowPlayingSheet = true }
+                    )
+                }
+                StuffFloatingNavBar(
+                    tabs = listOf(
+                        StuffNavTab("library", "Library", Icons.Default.LibraryMusic),
+                        StuffNavTab("playlists", "Playlists", Icons.AutoMirrored.Filled.QueueMusic)
+                    ),
+                    selectedId = if (selectedTab == 0) "library" else "playlists",
+                    onSelect = { id ->
+                        if (id == "library") {
+                            selectedTab = 0
+                            selectedPlaylistId = null
+                        } else {
+                            selectedTab = 1
+                        }
+                    },
+                    modifier = Modifier
+                        .align(Alignment.CenterHorizontally)
+                        .padding(horizontal = 24.dp, vertical = 10.dp)
                 )
             }
         }
@@ -404,42 +424,9 @@ private fun LibraryTab(
     onToggleFavorite: (AudioTrack) -> Unit,
     onAddToPlaylist: (AudioTrack) -> Unit
 ) {
-    Column(modifier = Modifier.fillMaxSize()) {
-        OutlinedTextField(
-            value = uiState.searchQuery,
-            onValueChange = onSearchChange,
-            placeholder = { Text("Search songs, artists, albums") },
-            leadingIcon = { Icon(Icons.Default.Search, contentDescription = null) },
-            trailingIcon = {
-                if (uiState.searchQuery.isNotEmpty()) {
-                    IconButton(onClick = { onSearchChange("") }) {
-                        Icon(Icons.Default.Close, contentDescription = "Clear")
-                    }
-                }
-            },
-            singleLine = true,
-            shape = CircleShape,
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = 16.dp, vertical = 8.dp)
-        )
-
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .horizontalScroll(rememberScrollState())
-                .padding(horizontal = 16.dp, vertical = 4.dp),
-            horizontalArrangement = Arrangement.spacedBy(8.dp)
-        ) {
-            LibraryBrowseTab.entries.forEach { tab ->
-                FilterChip(
-                    selected = uiState.browseTab == tab,
-                    onClick = { onBrowseTabSelected(tab) },
-                    label = { Text(tab.label) },
-                    shape = CircleShape
-                )
-            }
-        }
+    Box(modifier = Modifier.fillMaxSize()) {
+        Column(modifier = Modifier.fillMaxSize()) {
+            Spacer(Modifier.height(114.dp))
 
         if (!uiState.hasAudioPermission) {
             Card(
@@ -593,7 +580,7 @@ private fun LibraryTab(
             }
 
             LazyColumn(
-                contentPadding = PaddingValues(horizontal = 16.dp, vertical = 8.dp),
+                contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 140.dp),
                 verticalArrangement = Arrangement.spacedBy(8.dp)
             ) {
                 items(tracks, key = { it.id }) { track ->
@@ -608,6 +595,36 @@ private fun LibraryTab(
                         onAddToQueue = { onAddToQueue(track) },
                         onToggleFavorite = { onToggleFavorite(track) },
                         onAddToPlaylist = { onAddToPlaylist(track) }
+                    )
+                }
+            }
+        }
+    }
+
+        Column(
+            modifier = Modifier
+                .align(Alignment.TopCenter)
+                .fillMaxWidth()
+                .padding(top = 8.dp),
+            verticalArrangement = Arrangement.spacedBy(6.dp)
+        ) {
+            StuffFloatingSearchBar(
+                query = uiState.searchQuery,
+                onQueryChange = onSearchChange,
+                placeholder = "Search songs, artists, albums",
+                modifier = Modifier.padding(horizontal = 16.dp)
+            )
+
+            StuffFloatingPillRow(
+                modifier = Modifier.padding(horizontal = 16.dp)
+            ) {
+                LibraryBrowseTab.entries.forEach { tab ->
+                    FilterChip(
+                        selected = uiState.browseTab == tab,
+                        onClick = { onBrowseTabSelected(tab) },
+                        label = { Text(tab.label, maxLines = 1, softWrap = false) },
+                        shape = CircleShape,
+                        modifier = Modifier.height(34.dp)
                     )
                 }
             }

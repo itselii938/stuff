@@ -72,22 +72,15 @@ fun ClockTheme(
     isOledMode: Boolean = false,
     content: @Composable () -> Unit
 ) {
-    var colorScheme = when {
-        dynamicColor && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S -> {
-            val context = LocalContext.current
-            if (darkTheme) dynamicDarkColorScheme(context) else dynamicLightColorScheme(context)
-        }
-
-        darkTheme -> DarkColorScheme
-        else -> LightColorScheme
-    }
+    val context = LocalContext.current
+    var colorScheme = com.yilai.stuff.core.rememberStuffColorScheme(context)
 
     if (darkTheme && isOledMode) {
         colorScheme = colorScheme.copy(
             background = androidx.compose.ui.graphics.Color.Black,
             surface = androidx.compose.ui.graphics.Color.Black,
             surfaceVariant = androidx.compose.ui.graphics.Color.Black,
-            onSurfaceVariant = colorScheme.onSurfaceVariant.copy(alpha = 0.7f) // Slightly dim text on black
+            onSurfaceVariant = colorScheme.onSurfaceVariant.copy(alpha = 0.7f)
         )
     }
 

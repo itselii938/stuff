@@ -5,6 +5,8 @@ import androidx.compose.animation.core.tween
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
@@ -67,8 +69,8 @@ fun MoneyCountingScreen(viewModel: MoneyCountingViewModel = viewModel()) {
         // History and Aggregation
         Surface(
             modifier = Modifier.fillMaxWidth().weight(1f),
-            color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.3f),
-            shape = MaterialTheme.shapes.large
+            color = MaterialTheme.colorScheme.surfaceContainerLow,
+            shape = RoundedCornerShape(32.dp)
         ) {
             Column(modifier = Modifier.padding(16.dp)) {
                 Row(
@@ -166,6 +168,7 @@ fun RateInput(onStart: (Double, Double?, Double) -> Unit) {
         },
         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
         singleLine = true,
+        shape = CircleShape,
         modifier = Modifier.fillMaxWidth()
     )
 
@@ -177,6 +180,7 @@ fun RateInput(onStart: (Double, Double?, Double) -> Unit) {
         label = { Text("Target Goal ($) (Optional)") },
         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
         singleLine = true,
+        shape = CircleShape,
         modifier = Modifier.fillMaxWidth()
     )
 
@@ -188,6 +192,7 @@ fun RateInput(onStart: (Double, Double?, Double) -> Unit) {
         label = { Text("Tax Rate (%) (Optional)") },
         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
         singleLine = true,
+        shape = CircleShape,
         modifier = Modifier.fillMaxWidth()
     )
 
@@ -203,7 +208,7 @@ fun RateInput(onStart: (Double, Double?, Double) -> Unit) {
             }
         },
         modifier = Modifier.fillMaxWidth().height(56.dp),
-        shape = MaterialTheme.shapes.extraLarge
+        shape = CircleShape
     ) {
         Text("Start Work Session")
     }

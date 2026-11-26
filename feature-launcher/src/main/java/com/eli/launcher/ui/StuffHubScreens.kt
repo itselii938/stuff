@@ -62,11 +62,16 @@ import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SegmentedButton
 import androidx.compose.material3.SegmentedButtonDefaults
 import androidx.compose.material3.SingleChoiceSegmentedButtonRow
+import androidx.compose.material3.Slider
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
+import com.yilai.stuff.core.StuffFloatingSearchBar
+import com.yilai.stuff.core.StuffLiquidGlassSurface
+import com.yilai.stuff.core.StuffMotion
+import com.yilai.stuff.core.StuffSurfacePalette
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
@@ -488,25 +493,6 @@ fun StuffHubSettingsScreen(
                 .navigationBarsPadding()
         ) {
             if (activeSection == SettingsSection.MAIN) {
-                OutlinedTextField(
-                    value = searchQuery,
-                    onValueChange = { searchQuery = it },
-                    placeholder = { Text("Search settings") },
-                    leadingIcon = { Icon(Icons.Rounded.Search, contentDescription = null) },
-                    trailingIcon = {
-                        if (searchQuery.isNotEmpty()) {
-                            IconButton(onClick = { searchQuery = "" }) {
-                                Icon(Icons.Rounded.Close, contentDescription = "Clear")
-                            }
-                        }
-                    },
-                    singleLine = true,
-                    shape = CircleShape,
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(horizontal = 16.dp, vertical = 8.dp)
-                )
-
                 val q = searchQuery.trim()
                 val visibleEntries = if (q.isBlank()) {
                     allEntries
@@ -518,68 +504,79 @@ fun StuffHubSettingsScreen(
                     }
                 }
 
-                LazyColumn(
-                    state = listState,
-                    modifier = Modifier.weight(1f).fillMaxWidth(),
-                    contentPadding = PaddingValues(horizontal = 16.dp, vertical = 8.dp),
-                    verticalArrangement = Arrangement.spacedBy(12.dp)
-                ) {
-                    if (q.isNotBlank()) {
-                        if (visibleEntries.isEmpty()) {
-                            item {
-                                Box(
-                                    modifier = Modifier.fillMaxWidth().padding(vertical = 32.dp),
-                                    contentAlignment = Alignment.Center
-                                ) {
-                                    Text(
-                                        "No matching settings",
-                                        style = MaterialTheme.typography.bodyMedium,
-                                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                Box(modifier = Modifier.weight(1f).fillMaxWidth()) {
+                    LazyColumn(
+                        state = listState,
+                        modifier = Modifier.fillMaxSize(),
+                        contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 74.dp, bottom = 16.dp),
+                        verticalArrangement = Arrangement.spacedBy(12.dp)
+                    ) {
+                        if (q.isNotBlank()) {
+                            if (visibleEntries.isEmpty()) {
+                                item {
+                                    Box(
+                                        modifier = Modifier.fillMaxWidth().padding(vertical = 32.dp),
+                                        contentAlignment = Alignment.Center
+                                    ) {
+                                        Text(
+                                            "No matching settings",
+                                            style = MaterialTheme.typography.bodyMedium,
+                                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                                        )
+                                    }
+                                }
+                            } else {
+                                item {
+                                    SettingsGroupCard(
+                                        entries = visibleEntries,
+                                        onSelect = { activeSectionName = it.name }
                                     )
                                 }
                             }
                         } else {
                             item {
+                                SettingsGroupHeader("Personalisation")
                                 SettingsGroupCard(
-                                    entries = visibleEntries,
+                                    entries = visibleEntries.filter {
+                                        it.section == SettingsSection.APPEARANCE ||
+                                            it.section == SettingsSection.HOME_DOCK
+                                    },
+                                    onSelect = { activeSectionName = it.name }
+                                )
+                            }
+                            item {
+                                SettingsGroupHeader("Apps & System")
+                                SettingsGroupCard(
+                                    entries = visibleEntries.filter {
+                                        it.section == SettingsSection.UPDATES ||
+                                            it.section == SettingsSection.APPS_ISOLATION ||
+                                            it.section == SettingsSection.PERMISSIONS
+                                    },
+                                    onSelect = { activeSectionName = it.name }
+                                )
+                            }
+                            item {
+                                SettingsGroupHeader("Device & Support")
+                                SettingsGroupCard(
+                                    entries = visibleEntries.filter {
+                                        it.section == SettingsSection.CLEANUP ||
+                                            it.section == SettingsSection.ABOUT
+                                    },
                                     onSelect = { activeSectionName = it.name }
                                 )
                             }
                         }
-                    } else {
-                        item {
-                            SettingsGroupHeader("Personalisation")
-                            SettingsGroupCard(
-                                entries = visibleEntries.filter {
-                                    it.section == SettingsSection.APPEARANCE ||
-                                        it.section == SettingsSection.HOME_DOCK
-                                },
-                                onSelect = { activeSectionName = it.name }
-                            )
-                        }
-                        item {
-                            SettingsGroupHeader("Apps & System")
-                            SettingsGroupCard(
-                                entries = visibleEntries.filter {
-                                    it.section == SettingsSection.UPDATES ||
-                                        it.section == SettingsSection.APPS_ISOLATION ||
-                                        it.section == SettingsSection.PERMISSIONS
-                                },
-                                onSelect = { activeSectionName = it.name }
-                            )
-                        }
-                        item {
-                            SettingsGroupHeader("Device & Support")
-                            SettingsGroupCard(
-                                entries = visibleEntries.filter {
-                                    it.section == SettingsSection.CLEANUP ||
-                                        it.section == SettingsSection.ABOUT
-                                },
-                                onSelect = { activeSectionName = it.name }
-                            )
-                        }
+                        item { Spacer(Modifier.height(16.dp)) }
                     }
-                    item { Spacer(Modifier.height(16.dp)) }
+
+                    StuffFloatingSearchBar(
+                        query = searchQuery,
+                        onQueryChange = { searchQuery = it },
+                        placeholder = "Search settings",
+                        modifier = Modifier
+                            .align(Alignment.TopCenter)
+                            .padding(horizontal = 16.dp, vertical = 10.dp)
+                    )
                 }
             } else {
                 when (activeSection) {
@@ -617,7 +614,7 @@ fun StuffHubSettingsScreen(
                                             Column(Modifier.weight(1f)) {
                                                 Text("Material You Dynamic Colour", style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.Medium)
                                                 Text(
-                                                    "Sync wallpaper accent across Compose mini-apps",
+                                                    "Sync wallpaper accent across mini-apps",
                                                     style = MaterialTheme.typography.bodySmall,
                                                     color = MaterialTheme.colorScheme.onSurfaceVariant
                                                 )
@@ -626,6 +623,63 @@ fun StuffHubSettingsScreen(
                                             Switch(
                                                 checked = hubState.dynamicColor,
                                                 onCheckedChange = { StuffHubPrefs.setTheme(context, hubState.themeMode, it) }
+                                            )
+                                        }
+
+                                        HorizontalDivider()
+
+                                        Text("Surface Palette", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
+                                        FlowRow(
+                                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                            verticalArrangement = Arrangement.spacedBy(6.dp)
+                                        ) {
+                                            StuffSurfacePalette.entries.forEach { palette ->
+                                                FilterChip(
+                                                    selected = hubState.surfacePalette == palette,
+                                                    onClick = { StuffHubPrefs.setSurfacePalette(context, palette) },
+                                                    label = { Text(palette.label) },
+                                                    shape = CircleShape
+                                                )
+                                            }
+                                        }
+
+                                        HorizontalDivider()
+
+                                        Text("Liquid Glass", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
+                                        Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                                            Row(
+                                                modifier = Modifier.fillMaxWidth(),
+                                                horizontalArrangement = Arrangement.SpaceBetween
+                                            ) {
+                                                Text("Darkness", style = MaterialTheme.typography.bodySmall)
+                                                Text("${(hubState.glassDarkness * 100).toInt()}%", style = MaterialTheme.typography.bodySmall, fontWeight = FontWeight.Medium)
+                                            }
+                                            Slider(
+                                                value = hubState.glassDarkness,
+                                                onValueChange = { StuffHubPrefs.setGlass(context, it, hubState.glassBlurDp) },
+                                                valueRange = 0.15f..0.90f
+                                            )
+                                            Row(
+                                                modifier = Modifier.fillMaxWidth(),
+                                                horizontalArrangement = Arrangement.SpaceBetween
+                                            ) {
+                                                Text("Blur", style = MaterialTheme.typography.bodySmall)
+                                                Text("${hubState.glassBlurDp.toInt()} dp", style = MaterialTheme.typography.bodySmall, fontWeight = FontWeight.Medium)
+                                            }
+                                            Slider(
+                                                value = hubState.glassBlurDp,
+                                                onValueChange = { StuffHubPrefs.setGlass(context, hubState.glassDarkness, it) },
+                                                valueRange = 0f..28f
+                                            )
+                                        }
+                                        StuffLiquidGlassSurface(
+                                            modifier = Modifier.fillMaxWidth(),
+                                            shape = CircleShape
+                                        ) {
+                                            Text(
+                                                "Liquid Glass bar preview",
+                                                style = MaterialTheme.typography.labelLarge,
+                                                modifier = Modifier.padding(horizontal = 16.dp, vertical = 12.dp)
                                             )
                                         }
 
@@ -1313,8 +1367,8 @@ private val LEGACY_STANDALONE_PACKAGES = listOf(
     "com.yilai.photos" to "Photos",
     "com.yilai.revenge" to "Revenge",
     "com.yilai.screentime" to "Screen Time",
-    "com.yilai.towerdefense" to "Tower Defense",
-    "com.yilai.towerdefense2" to "Blooket TD2"
+    "com.yilai.towerdefense" to "TD",
+    "com.yilai.towerdefense2" to "TD2"
 )
 
 @Composable

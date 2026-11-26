@@ -78,6 +78,8 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.rememberSwipeToDismissBoxState
+import com.yilai.stuff.core.StuffFloatingPillRow
+import com.yilai.stuff.core.StuffFloatingSearchBar
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.derivedStateOf
@@ -189,7 +191,7 @@ fun ConversationListScreen(
                     title = { Text("${selectedThreadIds.size} selected", fontWeight = FontWeight.SemiBold) },
                     actions = {
                         IconButton(onClick = {
-                            performXinHaptic(context, vibrations)
+                            performSmsHaptic(context, vibrations)
                             selectedThreadIds.forEach { onTogglePin(it) }
                             selectedThreadIds = emptySet()
                         }) {
@@ -197,7 +199,7 @@ fun ConversationListScreen(
                         }
                         if (state.activeFilter != ConversationFilter.BIN) {
                             IconButton(onClick = {
-                                performXinHaptic(context, vibrations)
+                                performSmsHaptic(context, vibrations)
                                 val nextArchive = state.activeFilter != ConversationFilter.ARCHIVED
                                 selectedThreadIds.forEach { onToggleArchive(it, nextArchive) }
                                 selectedThreadIds = emptySet()
@@ -209,14 +211,14 @@ fun ConversationListScreen(
                             }
                         }
                         IconButton(onClick = {
-                            performXinHaptic(context, vibrations)
+                            performSmsHaptic(context, vibrations)
                             selectedThreadIds.forEach { onMarkRead(it, true) }
                             selectedThreadIds = emptySet()
                         }) {
                             Icon(Icons.Default.MarkChatRead, contentDescription = "Mark read")
                         }
                         IconButton(onClick = {
-                            performXinHaptic(context, vibrations, heavy = true)
+                            performSmsHaptic(context, vibrations, heavy = true)
                             selectedThreadIds.forEach { onDeleteThread(it) }
                             selectedThreadIds = emptySet()
                         }) {
@@ -309,7 +311,7 @@ fun ConversationListScreen(
                             }
                         }
                         IconButton(onClick = {
-                            performXinHaptic(context, vibrations)
+                            performSmsHaptic(context, vibrations)
                             onOpenSettings()
                         }) {
                             Icon(Icons.Default.Settings, contentDescription = "Messages settings")
@@ -322,7 +324,7 @@ fun ConversationListScreen(
             if (!inSelectionMode) {
                 FloatingActionButton(
                     onClick = {
-                        performXinHaptic(context, vibrations)
+                        performSmsHaptic(context, vibrations)
                         onNewMessageClick()
                     },
                     containerColor = MaterialTheme.colorScheme.primary,
@@ -367,125 +369,52 @@ fun ConversationListScreen(
                     )
                 }
 
-                OutlinedTextField(
-                    value = state.searchQuery,
-                    onValueChange = onSearchQueryChange,
-                    placeholder = { Text("Search messages & contacts") },
-                    leadingIcon = { Icon(Icons.Default.Search, contentDescription = null) },
-                    trailingIcon = {
-                        if (state.searchQuery.isNotEmpty()) {
-                            IconButton(
-                                onClick = { onSearchQueryChange("") },
-                                modifier = Modifier.testTag(SmsTestTags.BTN_CLEAR_SEARCH)
-                            ) {
-                                Icon(Icons.Default.Close, contentDescription = "Clear search")
+                Box(modifier = Modifier.weight(1f).fillMaxWidth()) {
+                    androidx.compose.animation.AnimatedVisibility(visible = state.isLoading && state.conversations.isEmpty()) {
+                        LinearProgressIndicator(modifier = Modifier.fillMaxWidth())
+                    }
+
+                    if (state.visibleConversations.isEmpty()) {
+                        Box(
+                            contentAlignment = Alignment.Center,
+                            modifier = Modifier
+                                .fillMaxSize()
+                                .padding(top = 110.dp, start = 32.dp, end = 32.dp, bottom = 32.dp)
+                        ) {
+                            Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                                Icon(
+                                    imageVector = when (state.activeFilter) {
+                                        ConversationFilter.BIN -> Icons.Default.DeleteSweep
+                                        ConversationFilter.ARCHIVED -> Icons.Default.Archive
+                                        else -> Icons.Default.MarkChatUnread
+                                    },
+                                    contentDescription = null,
+                                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    modifier = Modifier.size(44.dp)
+                                )
+                                Spacer(Modifier.height(10.dp))
+                                Text(
+                                    text = when {
+                                        state.searchQuery.isNotBlank() -> "No matching conversations"
+                                        state.activeFilter == ConversationFilter.UNREAD -> "All caught up — no unread messages"
+                                        state.activeFilter == ConversationFilter.ARCHIVED -> "No archived conversations"
+                                        state.activeFilter == ConversationFilter.BIN -> "Bin is empty"
+                                        else -> "No messages yet"
+                                    },
+                                    style = MaterialTheme.typography.bodyLarge,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
                             }
                         }
-                    },
-                    singleLine = true,
-                    shape = RoundedCornerShape(28.dp),
-                    colors = OutlinedTextFieldDefaults.colors(
-                        focusedContainerColor = MaterialTheme.colorScheme.surfaceContainerHigh.copy(
-                            alpha = if (glassUi) 0.72f else 1f
-                        ),
-                        unfocusedContainerColor = MaterialTheme.colorScheme.surfaceContainer.copy(
-                            alpha = if (glassUi) 0.6f else 1f
-                        ),
-                        focusedBorderColor = MaterialTheme.colorScheme.primary.copy(alpha = 0.55f),
-                        unfocusedBorderColor = Color.Gray.copy(alpha = 0.25f)
-                    ),
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(horizontal = 16.dp, vertical = 4.dp)
-                        .testTag(SmsTestTags.INBOX_SEARCH_FIELD)
-                )
-
-                Row(
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .horizontalScroll(rememberScrollState())
-                        .padding(horizontal = 16.dp, vertical = 6.dp)
-                ) {
-                    FilterChip(
-                        selected = state.activeFilter == ConversationFilter.ALL,
-                        onClick = { onFilterSelected(ConversationFilter.ALL) },
-                        label = { Text("All") },
-                        shape = CircleShape,
-                        modifier = Modifier.testTag(SmsTestTags.FILTER_ALL)
-                    )
-                    FilterChip(
-                        selected = state.activeFilter == ConversationFilter.UNREAD,
-                        onClick = { onFilterSelected(ConversationFilter.UNREAD) },
-                        label = { Text("Unread") },
-                        shape = CircleShape,
-                        modifier = Modifier.testTag(SmsTestTags.FILTER_UNREAD)
-                    )
-                    FilterChip(
-                        selected = state.activeFilter == ConversationFilter.ARCHIVED,
-                        onClick = { onFilterSelected(ConversationFilter.ARCHIVED) },
-                        label = {
-                            Text(if (state.archivedCount > 0) "Archived (${state.archivedCount})" else "Archived")
-                        },
-                        shape = CircleShape,
-                        modifier = Modifier.testTag(SmsTestTags.FILTER_ARCHIVED)
-                    )
-                    FilterChip(
-                        selected = state.activeFilter == ConversationFilter.BIN,
-                        onClick = { onFilterSelected(ConversationFilter.BIN) },
-                        label = {
-                            Text(if (state.binnedCount > 0) "Bin (${state.binnedCount})" else "Bin")
-                        },
-                        shape = CircleShape,
-                        modifier = Modifier.testTag(SmsTestTags.FILTER_BIN)
-                    )
-                }
-
-                AnimatedVisibility(visible = state.isLoading && state.conversations.isEmpty()) {
-                    LinearProgressIndicator(modifier = Modifier.fillMaxWidth())
-                }
-
-                if (state.visibleConversations.isEmpty()) {
-                    Box(
-                        contentAlignment = Alignment.Center,
-                        modifier = Modifier
-                            .fillMaxSize()
-                            .padding(32.dp)
-                    ) {
-                        Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                            Icon(
-                                imageVector = when (state.activeFilter) {
-                                    ConversationFilter.BIN -> Icons.Default.DeleteSweep
-                                    ConversationFilter.ARCHIVED -> Icons.Default.Archive
-                                    else -> Icons.Default.MarkChatUnread
-                                },
-                                contentDescription = null,
-                                tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                                modifier = Modifier.size(44.dp)
-                            )
-                            Spacer(Modifier.height(10.dp))
-                            Text(
-                                text = when {
-                                    state.searchQuery.isNotBlank() -> "No matching conversations"
-                                    state.activeFilter == ConversationFilter.UNREAD -> "All caught up — no unread messages"
-                                    state.activeFilter == ConversationFilter.ARCHIVED -> "No archived conversations"
-                                    state.activeFilter == ConversationFilter.BIN -> "Bin is empty"
-                                    else -> "No messages yet"
-                                },
-                                style = MaterialTheme.typography.bodyLarge,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant
-                            )
-                        }
-                    }
-                } else {
-                    LazyColumn(
-                        state = listState,
-                        contentPadding = PaddingValues(top = 4.dp, bottom = 104.dp),
-                        verticalArrangement = Arrangement.spacedBy(8.dp),
-                        modifier = Modifier
-                            .fillMaxSize()
-                            .testTag(SmsTestTags.CONVERSATION_LIST)
-                    ) {
+                    } else {
+                        LazyColumn(
+                            state = listState,
+                            contentPadding = PaddingValues(top = 122.dp, bottom = 104.dp),
+                            verticalArrangement = Arrangement.spacedBy(8.dp),
+                            modifier = Modifier
+                                .fillMaxSize()
+                                .testTag(SmsTestTags.CONVERSATION_LIST)
+                        ) {
                         items(
                             items = state.visibleConversations,
                             key = { it.threadId }
@@ -496,13 +425,13 @@ fun ConversationListScreen(
                                     when (value) {
                                         SwipeToDismissBoxValue.StartToEnd -> {
                                             if (state.activeFilter != ConversationFilter.BIN) {
-                                                performXinHaptic(context, vibrations)
+                                                performSmsHaptic(context, vibrations)
                                                 onToggleArchive(convo.threadId, !convo.isArchived)
                                             }
                                             false
                                         }
                                         SwipeToDismissBoxValue.EndToStart -> {
-                                            performXinHaptic(context, vibrations, heavy = true)
+                                            performSmsHaptic(context, vibrations, heavy = true)
                                             pendingDelete = convo
                                             false
                                         }
@@ -556,7 +485,7 @@ fun ConversationListScreen(
                                     glassUi = glassUi,
                                     vibrations = vibrations,
                                     onClick = {
-                                        performXinHaptic(context, vibrations)
+                                        performSmsHaptic(context, vibrations)
                                         if (inSelectionMode) {
                                             selectedThreadIds = if (isSelected) {
                                                 selectedThreadIds - convo.threadId
@@ -581,6 +510,56 @@ fun ConversationListScreen(
                                     onToggleRead = { onMarkRead(convo.threadId, convo.unreadCount > 0) },
                                     onRestore = { onRestoreThread(convo.threadId) },
                                     onDeleteRequest = { pendingDelete = convo }
+                                )
+                            }
+                        }
+                    }
+                    }
+
+                    Column(
+                        modifier = Modifier
+                            .align(Alignment.TopCenter)
+                            .fillMaxWidth()
+                            .padding(top = 8.dp),
+                        verticalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        StuffFloatingSearchBar(
+                            query = state.searchQuery,
+                            onQueryChange = onSearchQueryChange,
+                            placeholder = "Search messages or contacts",
+                            modifier = Modifier.padding(horizontal = 12.dp)
+                        )
+                        StuffFloatingPillRow(
+                            modifier = Modifier.padding(horizontal = 12.dp)
+                        ) {
+                            ConversationFilter.entries.forEach { filter ->
+                                val selected = state.activeFilter == filter
+                                val filterLabel = when (filter) {
+                                    ConversationFilter.ALL -> "All"
+                                    ConversationFilter.UNREAD -> "Unread"
+                                    ConversationFilter.ARCHIVED -> "Archived"
+                                    ConversationFilter.BIN -> "Bin"
+                                }
+                                val badge = when (filter) {
+                                    ConversationFilter.ALL -> null
+                                    ConversationFilter.UNREAD -> state.conversations.count {
+                                        it.unreadCount > 0 && !it.isArchived && !it.isBinned
+                                    }.takeIf { it > 0 }
+                                    ConversationFilter.ARCHIVED -> state.archivedCount.takeIf { it > 0 }
+                                    ConversationFilter.BIN -> state.binnedCount.takeIf { it > 0 }
+                                }
+                                FilterChip(
+                                    selected = selected,
+                                    onClick = { onFilterSelected(filter) },
+                                    shape = CircleShape,
+                                    modifier = Modifier.height(34.dp),
+                                    label = {
+                                        Text(
+                                            text = if (badge != null) "$filterLabel ($badge)" else filterLabel,
+                                            maxLines = 1,
+                                            softWrap = false
+                                        )
+                                    }
                                 )
                             }
                         }
@@ -811,7 +790,7 @@ private fun ConversationRowItem(
                 indication = androidx.compose.foundation.LocalIndication.current,
                 onClick = onClick,
                 onLongClick = {
-                    performXinHaptic(context, vibrations, heavy = true)
+                    performSmsHaptic(context, vibrations, heavy = true)
                     haptics.performHapticFeedback(HapticFeedbackType.LongPress)
                     onLongClick()
                 }

@@ -24,6 +24,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -100,7 +101,10 @@ import androidx.compose.ui.unit.sp
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
+import com.yilai.stuff.core.StuffFloatingNavBar
+import com.yilai.stuff.core.StuffFloatingSearchBar
 import com.yilai.stuff.core.StuffHandoffs
+import com.yilai.stuff.core.StuffNavTab
 import com.yilai.stuff.core.StuffThemeHelper
 import com.yilai.stuff.core.rememberStuffMultiplePermissionsLauncher
 import kotlinx.coroutines.Dispatchers
@@ -115,8 +119,7 @@ open class MainActivity : ComponentActivity() {
         enableEdgeToEdge()
         extractDialUri(intent)
         setContent {
-            val isDark = StuffThemeHelper.isDarkTheme()
-            val scheme = if (isDark) dynamicDarkColorScheme(this) else dynamicLightColorScheme(this)
+            val scheme = com.yilai.stuff.core.rememberStuffColorScheme(this)
             MaterialTheme(colorScheme = scheme) {
                 PhoneAppRoot(initialDialNumber = initialDialNumber)
             }
@@ -324,45 +327,22 @@ fun PhoneAppRoot(initialDialNumber: String = "") {
                     onClick = {
                         addDialogPrefillPhone = ""
                         showAddDialog = true
-                    }
+                    },
+                    modifier = Modifier.padding(bottom = 76.dp)
                 ) {
                     Icon(Icons.Default.Add, contentDescription = "New contact")
                 }
             }
-        },
-        bottomBar = {
-            val missedCount = remember(callLog) {
-                callLog.count { it.direction == CallDirection.MISSED }
-            }
-            NavigationBar {
-                NavigationBarItem(
-                    selected = selectedTab == 0,
-                    onClick = { selectedTab = 0 },
-                    icon = { Icon(Icons.Default.Dialpad, contentDescription = null) },
-                    label = { Text("Keypad") }
-                )
-                NavigationBarItem(
-                    selected = selectedTab == 1,
-                    onClick = { selectedTab = 1 },
-                    icon = { Icon(Icons.Default.History, contentDescription = null) },
-                    label = {
-                        Text(if (missedCount > 0) "Recents ($missedCount)" else "Recents")
-                    }
-                )
-                NavigationBarItem(
-                    selected = selectedTab == 2,
-                    onClick = { selectedTab = 2 },
-                    icon = { Icon(Icons.Default.Contacts, contentDescription = null) },
-                    label = { Text("Contacts") }
-                )
-            }
         }
     ) { innerPadding ->
-        Column(
+        Box(
             modifier = Modifier
                 .fillMaxSize()
-                .padding(innerPadding)
+                .padding(top = innerPadding.calculateTopPadding())
         ) {
+            Column(
+                modifier = Modifier.fillMaxSize()
+            ) {
             if (!hasAllPerms) {
                 Card(
                     colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.secondaryContainer),
@@ -439,6 +419,38 @@ fun PhoneAppRoot(initialDialNumber: String = "") {
                     onMessage = { number -> StuffHandoffs.openSms(context, number) }
                 )
             }
+            }
+
+            val missedCount = remember(callLog) {
+                callLog.count { it.direction == CallDirection.MISSED }
+            }
+            StuffFloatingNavBar(
+                tabs = listOf(
+                    StuffNavTab("keypad", "Keypad", Icons.Default.Dialpad),
+                    StuffNavTab(
+                        "recents",
+                        if (missedCount > 0) "Recents ($missedCount)" else "Recents",
+                        Icons.Default.History
+                    ),
+                    StuffNavTab("contacts", "Contacts", Icons.Default.Contacts)
+                ),
+                selectedId = when (selectedTab) {
+                    0 -> "keypad"
+                    1 -> "recents"
+                    else -> "contacts"
+                },
+                onSelect = { id ->
+                    selectedTab = when (id) {
+                        "keypad" -> 0
+                        "recents" -> 1
+                        else -> 2
+                    }
+                },
+                modifier = Modifier
+                    .align(Alignment.BottomCenter)
+                    .navigationBarsPadding()
+                    .padding(horizontal = 24.dp, vertical = 10.dp)
+            )
         }
     }
 
@@ -649,7 +661,8 @@ private fun KeypadTab(
     Column(
         modifier = Modifier
             .fillMaxSize()
-            .padding(horizontal = 20.dp)
+            .navigationBarsPadding()
+            .padding(start = 20.dp, end = 20.dp, bottom = 84.dp)
     ) {
         LazyColumn(
             modifier = Modifier
@@ -1023,32 +1036,7 @@ private fun ContactsTab(
         filtered.groupBy { PhoneLogic.contactSectionLetter(it.displayName) }
     }
 
-    Column(modifier = Modifier.fillMaxSize()) {
-        OutlinedTextField(
-            value = query,
-            onValueChange = onQueryChange,
-            placeholder = { Text("Search contacts & numbers") },
-            leadingIcon = { Icon(Icons.Default.Search, contentDescription = null) },
-            trailingIcon = {
-                if (query.isNotEmpty()) {
-                    IconButton(onClick = { onQueryChange("") }) {
-                        Icon(Icons.Default.Close, contentDescription = "Clear search")
-                    }
-                }
-            },
-            singleLine = true,
-            shape = CircleShape,
-            colors = OutlinedTextFieldDefaults.colors(
-                focusedContainerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
-                unfocusedContainerColor = MaterialTheme.colorScheme.surfaceContainer,
-                focusedBorderColor = MaterialTheme.colorScheme.primary.copy(alpha = 0.5f),
-                unfocusedBorderColor = Color.Transparent
-            ),
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = 16.dp, vertical = 8.dp)
-        )
-
+    Box(modifier = Modifier.fillMaxSize()) {
         if (filtered.isEmpty()) {
             Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
                 Column(horizontalAlignment = Alignment.CenterHorizontally) {
@@ -1065,13 +1053,11 @@ private fun ContactsTab(
                     )
                 }
             }
-            return
-        }
-
-        LazyColumn(
-            contentPadding = PaddingValues(bottom = 88.dp),
-            verticalArrangement = Arrangement.spacedBy(6.dp)
-        ) {
+        } else {
+            LazyColumn(
+                contentPadding = PaddingValues(top = 74.dp, bottom = 100.dp),
+                verticalArrangement = Arrangement.spacedBy(6.dp)
+            ) {
             if (query.isBlank() && favorites.isNotEmpty()) {
                 item(key = "favourites_header") {
                     DaySectionHeader(title = "Favourites")
@@ -1161,5 +1147,15 @@ private fun ContactsTab(
                 }
             }
         }
+        }
+
+        StuffFloatingSearchBar(
+            query = query,
+            onQueryChange = onQueryChange,
+            placeholder = "Search contacts & numbers",
+            modifier = Modifier
+                .align(Alignment.TopCenter)
+                .padding(horizontal = 16.dp, vertical = 8.dp)
+        )
     }
 }

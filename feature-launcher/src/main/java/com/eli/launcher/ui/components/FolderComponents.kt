@@ -32,6 +32,14 @@ import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.activity.compose.BackHandler
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.scaleIn
+import androidx.compose.animation.scaleOut
+import com.yilai.stuff.core.StuffMotion
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
@@ -41,9 +49,11 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -251,35 +261,60 @@ fun FolderDialog(
     var isEditingName by remember(folder.id, startInRenameMode) { mutableStateOf(startInRenameMode) }
     var draftName by remember(folder.id, folder.name) { mutableStateOf(folder.name) }
     var showAddPicker by remember { mutableStateOf(false) }
+    var visible by remember { mutableStateOf(false) }
+    val coroutineScope = rememberCoroutineScope()
 
-    BackHandler(onBack = onDismiss)
+    LaunchedEffect(Unit) {
+        visible = true
+    }
+
+    fun dismissAnimated() {
+        if (!visible) return
+        visible = false
+        coroutineScope.launch {
+            delay(220L)
+            onDismiss()
+        }
+    }
+
+    BackHandler(onBack = ::dismissAnimated)
 
     // In-window overlay (NOT a separate Dialog window) so dragging an app out of the folder
     // delivers onDrop smoothly onto the Home Screen grid, dock, or another folder underneath!
-    Box(
-        modifier = Modifier
-            .fillMaxSize()
-            .background(Color.Black.copy(alpha = 0.52f))
-            .clickable(
-                interactionSource = remember { MutableInteractionSource() },
-                indication = null,
-                onClick = onDismiss
-            ),
-        contentAlignment = Alignment.Center
+    AnimatedVisibility(
+        visible = visible,
+        enter = fadeIn(StuffMotion.spec(220)),
+        exit = fadeOut(StuffMotion.spec(200))
     ) {
-        Surface(
-            shape = RoundedCornerShape(28.dp),
-            color = MaterialTheme.colorScheme.surfaceContainerHigh,
-            tonalElevation = 8.dp,
+        Box(
             modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = 24.dp)
+                .fillMaxSize()
+                .background(Color.Black.copy(alpha = 0.56f))
                 .clickable(
                     interactionSource = remember { MutableInteractionSource() },
                     indication = null,
-                    onClick = {}
-                )
+                    onClick = ::dismissAnimated
+                ),
+            contentAlignment = Alignment.Center
         ) {
+            AnimatedVisibility(
+                visible = visible,
+                enter = scaleIn(initialScale = 0.28f, animationSpec = StuffMotion.spec(260)) + fadeIn(StuffMotion.spec(220)),
+                exit = scaleOut(targetScale = 0.28f, animationSpec = StuffMotion.spec(220)) + fadeOut(StuffMotion.spec(180))
+            ) {
+                Surface(
+                    shape = RoundedCornerShape(28.dp),
+                    color = MaterialTheme.colorScheme.surfaceContainerHigh,
+                    tonalElevation = 8.dp,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 24.dp)
+                        .clickable(
+                            interactionSource = remember { MutableInteractionSource() },
+                            indication = null,
+                            onClick = {}
+                        )
+                ) {
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -419,6 +454,8 @@ fun FolderDialog(
                 }
             }
         }
+    }
+    }
     }
 
     if (showAddPicker) {

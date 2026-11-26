@@ -124,15 +124,11 @@ class LockActivity : FragmentActivity() {
         }
         LockUiRegistry.register(this)
         UnlockSessionManager.onLockUiVisible(pkg)
-        window.decorView.post {
-            OverlayShieldManager.hide()
-        }
         if (!hasPromptedCurrentSession && !unlockedSuccessfully) {
             hasPromptedCurrentSession = true
-            window.decorView.post {
-                triggerBiometricAuth()
-            }
+            triggerBiometricAuth()
         }
+        OverlayShieldManager.hide()
     }
 
     override fun onStop() {

@@ -356,21 +356,28 @@ fun AppDrawer(
                         items = filteredApps,
                         key = { "search_${it.uniqueKey}" }
                     ) { app ->
-                        AppIcon(
-                            app = app,
-                            iconShape = settings.iconShape,
-                            notificationCount = notificationCounts[app.packageName] ?: 0,
-                            instanceKey = "search_${app.uniqueKey}",
-                            dragPayload = DragPayload.HomeApp(app.appId),
-                            showPinToHomeOption = pinnedApps.none { it.appId == app.appId },
-                            onPinToHome = {
-                                viewModel.pinApp(app.appId, IntOffset(0, 0))
-                                onAppClick(app.packageName)
-                            },
-                            showPinToDockOption = dockApps.none { it.appId == app.appId },
-                            onPinToDock = { viewModel.pinToDock(app.appId) },
-                            onClick = { launchOrOpenSettings(app) }
-                        )
+                        Box(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .height(106.dp),
+                            contentAlignment = Alignment.TopCenter
+                        ) {
+                            AppIcon(
+                                app = app,
+                                iconShape = settings.iconShape,
+                                notificationCount = notificationCounts[app.packageName] ?: 0,
+                                instanceKey = "search_${app.uniqueKey}",
+                                dragPayload = DragPayload.HomeApp(app.appId),
+                                showPinToHomeOption = pinnedApps.none { it.appId == app.appId },
+                                onPinToHome = {
+                                    viewModel.pinApp(app.appId, IntOffset(0, 0))
+                                    onAppClick(app.packageName)
+                                },
+                                showPinToDockOption = dockApps.none { it.appId == app.appId },
+                                onPinToDock = { viewModel.pinToDock(app.appId) },
+                                onClick = { launchOrOpenSettings(app) }
+                            )
+                        }
                     }
                 }
             } else {
@@ -433,22 +440,29 @@ fun AppDrawer(
                                     items = folders,
                                     key = { "drawer_folder_${it.id}" }
                                 ) { folder ->
-                                    FolderIcon(
-                                        folder = folder,
-                                        iconShape = settings.iconShape,
-                                        notificationCount = 0,
-                                        labelColor = Color.White,
-                                        labelShadow = null,
-                                        onClick = {
-                                            openDrawerFolderRename = false
-                                            openDrawerFolderId = folder.id
-                                        },
-                                        onRenameRequest = {
-                                            openDrawerFolderRename = true
-                                            openDrawerFolderId = folder.id
-                                        },
-                                        onDeleteFolder = { viewModel.deleteFolder(folder.id) }
-                                    )
+                                    Box(
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .height(106.dp),
+                                        contentAlignment = Alignment.TopCenter
+                                    ) {
+                                        FolderIcon(
+                                            folder = folder,
+                                            iconShape = settings.iconShape,
+                                            notificationCount = 0,
+                                            labelColor = Color.White,
+                                            labelShadow = null,
+                                            onClick = {
+                                                openDrawerFolderRename = false
+                                                openDrawerFolderId = folder.id
+                                            },
+                                            onRenameRequest = {
+                                                openDrawerFolderRename = true
+                                                openDrawerFolderId = folder.id
+                                            },
+                                            onDeleteFolder = { viewModel.deleteFolder(folder.id) }
+                                        )
+                                    }
                                 }
                                 item(span = { GridItemSpan(4) }, key = "drawer_apps_header") {
                                     Text(
@@ -464,32 +478,42 @@ fun AppDrawer(
                                 items = pageApps,
                                 key = { _, app -> "drawer_${app.uniqueKey}" }
                             ) { index, app ->
-                                AppIconWithReorder(
-                                    app = app,
-                                    iconShape = settings.iconShape,
-                                    notificationCount = notificationCounts[app.packageName] ?: 0,
-                                    pageIndex = pageIndex,
-                                    index = index,
-                                    dragController = dragController,
-                                    showPinToHomeOption = pinnedApps.none { it.appId == app.appId },
-                                    onPinToHome = {
-                                        viewModel.pinApp(app.appId, IntOffset(0, 0))
-                                        onAppClick(app.packageName)
-                                    },
-                                    showPinToDockOption = dockApps.none { it.appId == app.appId },
-                                    onPinToDock = { viewModel.pinToDock(app.appId) },
-                                    onReorder = { fromPage, fromIndex, toPage, toIndex ->
-                                        viewModel.reorderAppInDrawer(fromPage, fromIndex, toPage, toIndex)
-                                    },
-                                    onClick = { launchOrOpenSettings(app) }
-                                )
+                                Box(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .height(106.dp),
+                                    contentAlignment = Alignment.TopCenter
+                                ) {
+                                    AppIconWithReorder(
+                                        app = app,
+                                        iconShape = settings.iconShape,
+                                        notificationCount = notificationCounts[app.packageName] ?: 0,
+                                        pageIndex = pageIndex,
+                                        index = index,
+                                        dragController = dragController,
+                                        showPinToHomeOption = pinnedApps.none { it.appId == app.appId },
+                                        onPinToHome = {
+                                            viewModel.pinApp(app.appId, IntOffset(0, 0))
+                                            onAppClick(app.packageName)
+                                        },
+                                        showPinToDockOption = dockApps.none { it.appId == app.appId },
+                                        onPinToDock = { viewModel.pinToDock(app.appId) },
+                                        onReorder = { fromPage, fromIndex, toPage, toIndex ->
+                                            viewModel.reorderAppInDrawer(fromPage, fromIndex, toPage, toIndex)
+                                        },
+                                        onClick = { launchOrOpenSettings(app) }
+                                    )
+                                }
                             }
 
                             if (pageIndex == drawerPages.size - 1) {
                                 item(key = "add_page_button") {
                                     Box(
-                                        modifier = Modifier.padding(8.dp),
-                                        contentAlignment = Alignment.Center
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .height(106.dp)
+                                            .padding(top = 8.dp),
+                                        contentAlignment = Alignment.TopCenter
                                     ) {
                                         IconButton(
                                             onClick = { viewModel.createNewDrawerPage() },

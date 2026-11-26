@@ -56,8 +56,6 @@ import androidx.compose.ui.unit.dp
 import com.eli.sms.ConversationFilter
 import com.eli.sms.SmsMessageTextSize
 import com.eli.sms.SmsSettings
-import com.eli.sms.SmsThemeMode
-import com.eli.sms.ui.theme.XIN_ACCENT_PRESETS
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -97,94 +95,23 @@ fun SmsSettingsScreen(
             item { Spacer(Modifier.height(4.dp)) }
 
             item {
-                SettingsSectionHeader(icon = Icons.Default.Palette, title = "Appearance")
+                SettingsSectionHeader(icon = Icons.Default.Palette, title = "Display & Haptics")
                 Card(
-                    shape = RoundedCornerShape(16.dp),
-                    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainer),
+                    shape = RoundedCornerShape(20.dp),
+                    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow),
                     modifier = Modifier.fillMaxWidth()
                 ) {
                     Column(
                         modifier = Modifier.padding(16.dp),
                         verticalArrangement = Arrangement.spacedBy(12.dp)
                     ) {
-                        Text("Theme", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
-                        SingleChoiceSegmentedButtonRow(modifier = Modifier.fillMaxWidth()) {
-                            SmsThemeMode.entries.forEachIndexed { index, mode ->
-                                SegmentedButton(
-                                    selected = settings.themeMode == mode,
-                                    onClick = { onUpdateSettings { it.copy(themeMode = mode) } },
-                                    shape = SegmentedButtonDefaults.itemShape(
-                                        index = index,
-                                        count = SmsThemeMode.entries.size
-                                    ),
-                                    modifier = Modifier.testTag("sms_theme_${mode.name.lowercase()}")
-                                ) {
-                                    Text(mode.label)
-                                }
-                            }
-                        }
-                        Text("Accent colour", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
-                        Row(
-                            horizontalArrangement = Arrangement.spacedBy(10.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .horizontalScroll(rememberScrollState())
-                                .padding(vertical = 2.dp)
-                        ) {
-                            val isSys = settings.accentColor.equals("System", ignoreCase = true)
-                            Surface(
-                                onClick = { onUpdateSettings { it.copy(accentColor = "System") } },
-                                shape = CircleShape,
-                                color = if (isSys) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surfaceVariant,
-                                modifier = Modifier.border(
-                                    width = if (isSys) 2.dp else 1.dp,
-                                    color = if (isSys) MaterialTheme.colorScheme.primary else Color.Transparent,
-                                    shape = CircleShape
-                                )
-                            ) {
-                                Text(
-                                    text = "Dynamic",
-                                    style = MaterialTheme.typography.labelMedium,
-                                    fontWeight = FontWeight.SemiBold,
-                                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp)
-                                )
-                            }
-                            XIN_ACCENT_PRESETS.forEach { preset ->
-                                val selected = settings.accentColor.equals(preset.key, ignoreCase = true)
-                                Box(
-                                    modifier = Modifier
-                                        .size(34.dp)
-                                        .clip(CircleShape)
-                                        .background(preset.color)
-                                        .border(
-                                            width = if (selected) 3.dp else 1.dp,
-                                            color = if (selected) MaterialTheme.colorScheme.onSurface else Color.Gray.copy(alpha = 0.4f),
-                                            shape = CircleShape
-                                        )
-                                        .clickable { onUpdateSettings { it.copy(accentColor = preset.key) } }
-                                )
-                            }
-                        }
-                        SettingsSwitchRow(
-                            title = "OLED pure black",
-                            subtitle = "Use true black backgrounds when in dark theme",
-                            checked = settings.oledBlackMode,
-                            onCheckedChange = { v -> onUpdateSettings { it.copy(oledBlackMode = v) } }
-                        )
-                        SettingsSwitchRow(
-                            title = "Glass & motion UI",
-                            subtitle = "Translucent Xin-style cards, collapsing headers, and spring motion",
-                            checked = settings.glassUiEnabled,
-                            onCheckedChange = { v -> onUpdateSettings { it.copy(glassUiEnabled = v) } }
-                        )
                         SettingsSwitchRow(
                             title = "Haptic feedback",
-                            subtitle = "Subtle vibrations on key presses, swipes, and bubble taps",
+                            subtitle = "Tactile taps and swipes",
                             checked = settings.vibrationsEnabled,
                             onCheckedChange = { v -> onUpdateSettings { it.copy(vibrationsEnabled = v) } }
                         )
-                        Text("Message text size", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
+                        Text("Text size", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
                         SingleChoiceSegmentedButtonRow(modifier = Modifier.fillMaxWidth()) {
                             SmsMessageTextSize.entries.forEachIndexed { index, sz ->
                                 SegmentedButton(
@@ -200,8 +127,8 @@ fun SmsSettingsScreen(
                             }
                         }
                         SettingsSwitchRow(
-                            title = "Show message timestamps",
-                            subtitle = "Display exact send/receive times under bubbles",
+                            title = "Timestamps",
+                            subtitle = "Show time under bubbles",
                             checked = settings.showTimestamps,
                             onCheckedChange = { v -> onUpdateSettings { it.copy(showTimestamps = v) } }
                         )
@@ -210,10 +137,10 @@ fun SmsSettingsScreen(
             }
 
             item {
-                SettingsSectionHeader(icon = Icons.Default.Sms, title = "Messaging & QoL")
+                SettingsSectionHeader(icon = Icons.Default.Sms, title = "Messaging")
                 Card(
-                    shape = RoundedCornerShape(16.dp),
-                    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainer),
+                    shape = RoundedCornerShape(20.dp),
+                    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow),
                     modifier = Modifier.fillMaxWidth()
                 ) {
                     Column(
@@ -221,26 +148,26 @@ fun SmsSettingsScreen(
                         verticalArrangement = Arrangement.spacedBy(12.dp)
                     ) {
                         SettingsSwitchRow(
-                            title = "Enter key sends message",
-                            subtitle = "Pressing Enter in the composer sends instead of adding a newline",
+                            title = "Enter sends message",
+                            subtitle = "Send instead of newline",
                             checked = settings.enterToSend,
                             onCheckedChange = { v -> onUpdateSettings { it.copy(enterToSend = v) } }
                         )
                         SettingsSwitchRow(
-                            title = "SMS delivery reports",
-                            subtitle = "Request carrier delivery confirmation when supported",
+                            title = "Delivery reports",
+                            subtitle = "Carrier confirmation",
                             checked = settings.deliveryReportsEnabled,
                             onCheckedChange = { v -> onUpdateSettings { it.copy(deliveryReportsEnabled = v) } }
                         )
                         SettingsSwitchRow(
-                            title = "Confirm before deleting",
-                            subtitle = "Ask before moving conversations to Bin or deleting forever",
+                            title = "Confirm delete",
+                            subtitle = "Prompt before deleting",
                             checked = settings.confirmDelete,
                             onCheckedChange = { v -> onUpdateSettings { it.copy(confirmDelete = v) } }
                         )
                         SettingsSwitchRow(
-                            title = "Append signature",
-                            subtitle = "Automatically add a custom signature to outgoing messages",
+                            title = "Signature",
+                            subtitle = "Append to outgoing SMS",
                             checked = settings.signatureEnabled,
                             onCheckedChange = { v -> onUpdateSettings { it.copy(signatureEnabled = v) } }
                         )
@@ -287,8 +214,8 @@ fun SmsSettingsScreen(
                             }
                         }
                         SettingsSwitchRow(
-                            title = "Auto-empty Bin after 30 days",
-                            subtitle = "Automatically purge deleted conversations older than 30 days",
+                            title = "Auto-empty Bin (30d)",
+                            subtitle = "Purge old Bin chats",
                             checked = settings.autoEmptyBin30Days,
                             onCheckedChange = { v -> onUpdateSettings { it.copy(autoEmptyBin30Days = v) } }
                         )
@@ -317,14 +244,14 @@ fun SmsSettingsScreen(
                         verticalArrangement = Arrangement.spacedBy(12.dp)
                     ) {
                         SettingsSwitchRow(
-                            title = "Incoming message notifications",
-                            subtitle = "Show notification alerts for new SMS and MMS",
+                            title = "Notifications",
+                            subtitle = "Alert on new SMS/MMS",
                             checked = settings.notificationsEnabled,
                             onCheckedChange = { v -> onUpdateSettings { it.copy(notificationsEnabled = v) } }
                         )
                         SettingsSwitchRow(
-                            title = "Show message preview",
-                            subtitle = "Hide sender message text in notifications when turned off",
+                            title = "Message preview",
+                            subtitle = "Show text in alerts",
                             checked = settings.showNotificationPreview,
                             onCheckedChange = { v -> onUpdateSettings { it.copy(showNotificationPreview = v) } }
                         )

@@ -153,100 +153,19 @@ fun NotesHomeScreen(
             }
         }
     ) { innerPadding ->
-        Column(
+        androidx.activity.compose.BackHandler(
+            enabled = folderDialogState != FolderDialogState.None || uiState.searchQuery.isNotEmpty()
+        ) {
+            when {
+                folderDialogState != FolderDialogState.None -> folderDialogState = FolderDialogState.None
+                uiState.searchQuery.isNotEmpty() -> onSearchQueryChange("")
+            }
+        }
+        Box(
             modifier = Modifier
                 .fillMaxSize()
                 .padding(innerPadding)
         ) {
-            OutlinedTextField(
-                value = uiState.searchQuery,
-                onValueChange = onSearchQueryChange,
-                placeholder = { Text("Search notes...") },
-                leadingIcon = {
-                    Icon(imageVector = Icons.Default.Search, contentDescription = null)
-                },
-                trailingIcon = {
-                    if (uiState.searchQuery.isNotEmpty()) {
-                        IconButton(
-                            onClick = { onSearchQueryChange("") },
-                            modifier = Modifier.testTag("notes_search_clear")
-                        ) {
-                            Icon(imageVector = Icons.Default.Close, contentDescription = "Clear search")
-                        }
-                    }
-                },
-                singleLine = true,
-                shape = CircleShape,
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = 16.dp, vertical = 6.dp)
-                    .testTag("notes_search_input")
-            )
-
-            LazyRow(
-                contentPadding = PaddingValues(horizontal = 16.dp, vertical = 6.dp),
-                horizontalArrangement = Arrangement.spacedBy(8.dp)
-            ) {
-                item(key = FOLDER_ALL_ID) {
-                    val count = uiState.folderCounts[FOLDER_ALL_ID] ?: 0
-                    FilterChip(
-                        selected = uiState.folderFilter == FolderFilter.All,
-                        onClick = { onSelectFolder(FolderFilter.All) },
-                        label = { Text("$FOLDER_ALL_NAME ($count)") },
-                        modifier = Modifier.testTag("folder_chip_all")
-                    )
-                }
-                item(key = FOLDER_UNFILED_ID) {
-                    val count = uiState.folderCounts[FOLDER_UNFILED_ID] ?: 0
-                    FilterChip(
-                        selected = uiState.folderFilter == FolderFilter.Unfiled,
-                        onClick = { onSelectFolder(FolderFilter.Unfiled) },
-                        label = { Text("$FOLDER_UNFILED_NAME ($count)") },
-                        modifier = Modifier.testTag("folder_chip_unfiled")
-                    )
-                }
-                items(uiState.folders, key = { it.id }) { folder ->
-                    val count = uiState.folderCounts[folder.id] ?: 0
-                    val isSelected = uiState.folderFilter == FolderFilter.Custom(folder.id)
-                    FilterChip(
-                        selected = isSelected,
-                        onClick = { onSelectFolder(FolderFilter.Custom(folder.id)) },
-                        label = { Text("${folder.name} ($count)") },
-                        leadingIcon = {
-                            Icon(
-                                imageVector = Icons.Default.Folder,
-                                contentDescription = null,
-                                modifier = Modifier.size(16.dp)
-                            )
-                        },
-                        modifier = Modifier
-                            .testTag("folder_chip_${folder.id}")
-                            .combinedClickable(
-                                onClick = { onSelectFolder(FolderFilter.Custom(folder.id)) },
-                                onLongClick = { folderDialogState = FolderDialogState.Manage }
-                            )
-                    )
-                }
-                item(key = "add_folder") {
-                    AssistChip(
-                        onClick = {
-                            onClearFolderError()
-                            folderNameDraft = ""
-                            folderDialogState = FolderDialogState.CreateOrRename(editingFolder = null)
-                        },
-                        label = { Text("+ Folder") },
-                        leadingIcon = {
-                            Icon(
-                                imageVector = Icons.Default.CreateNewFolder,
-                                contentDescription = null,
-                                modifier = Modifier.size(16.dp)
-                            )
-                        },
-                        modifier = Modifier.testTag("folder_add_chip")
-                    )
-                }
-            }
-
             if (uiState.visibleNotes.isEmpty()) {
                 EmptyNotesState(
                     hasQuery = uiState.searchQuery.trim().isNotEmpty(),
@@ -254,18 +173,17 @@ fun NotesHomeScreen(
                     onSearchAllNotes = { onSelectFolder(FolderFilter.All) },
                     modifier = Modifier
                         .fillMaxSize()
-                        .weight(1f)
+                        .padding(top = 114.dp)
                 )
             } else if (uiState.viewMode == NotesViewMode.LIST) {
                 LazyColumn(
                     modifier = Modifier
                         .fillMaxSize()
-                        .weight(1f)
                         .testTag("notes_list"),
                     contentPadding = PaddingValues(
                         start = 16.dp,
                         end = 16.dp,
-                        top = 6.dp,
+                        top = 118.dp,
                         bottom = 88.dp
                     ),
                     verticalArrangement = Arrangement.spacedBy(10.dp)
@@ -285,12 +203,11 @@ fun NotesHomeScreen(
                     columns = GridCells.Fixed(2),
                     modifier = Modifier
                         .fillMaxSize()
-                        .weight(1f)
                         .testTag("notes_grid"),
                     contentPadding = PaddingValues(
                         start = 16.dp,
                         end = 16.dp,
-                        top = 6.dp,
+                        top = 118.dp,
                         bottom = 88.dp
                     ),
                     verticalArrangement = Arrangement.spacedBy(10.dp),
@@ -305,6 +222,85 @@ fun NotesHomeScreen(
                             onDelete = { onDeleteNote(item.note.id) }
                         )
                     }
+                }
+            }
+
+            Column(
+                modifier = Modifier
+                    .align(Alignment.TopCenter)
+                    .fillMaxWidth()
+                    .padding(top = 6.dp),
+                verticalArrangement = Arrangement.spacedBy(6.dp)
+            ) {
+                com.yilai.stuff.core.StuffFloatingSearchBar(
+                    query = uiState.searchQuery,
+                    onQueryChange = onSearchQueryChange,
+                    placeholder = "Search notes...",
+                    modifier = Modifier
+                        .padding(horizontal = 16.dp)
+                        .testTag("notes_search_input")
+                )
+
+                com.yilai.stuff.core.StuffFloatingPillRow(
+                    modifier = Modifier.padding(horizontal = 16.dp)
+                ) {
+                    val allCount = uiState.folderCounts[FOLDER_ALL_ID] ?: 0
+                    FilterChip(
+                        selected = uiState.folderFilter == FolderFilter.All,
+                        onClick = { onSelectFolder(FolderFilter.All) },
+                        shape = CircleShape,
+                        label = { Text("$FOLDER_ALL_NAME ($allCount)", maxLines = 1, softWrap = false) },
+                        modifier = Modifier.height(34.dp).testTag("folder_chip_all")
+                    )
+                    val unfiledCount = uiState.folderCounts[FOLDER_UNFILED_ID] ?: 0
+                    FilterChip(
+                        selected = uiState.folderFilter == FolderFilter.Unfiled,
+                        onClick = { onSelectFolder(FolderFilter.Unfiled) },
+                        shape = CircleShape,
+                        label = { Text("$FOLDER_UNFILED_NAME ($unfiledCount)", maxLines = 1, softWrap = false) },
+                        modifier = Modifier.height(34.dp).testTag("folder_chip_unfiled")
+                    )
+                    uiState.folders.forEach { folder ->
+                        val count = uiState.folderCounts[folder.id] ?: 0
+                        val isSelected = uiState.folderFilter == FolderFilter.Custom(folder.id)
+                        FilterChip(
+                            selected = isSelected,
+                            onClick = { onSelectFolder(FolderFilter.Custom(folder.id)) },
+                            shape = CircleShape,
+                            label = { Text("${folder.name} ($count)", maxLines = 1, softWrap = false) },
+                            leadingIcon = {
+                                Icon(
+                                    imageVector = Icons.Default.Folder,
+                                    contentDescription = null,
+                                    modifier = Modifier.size(16.dp)
+                                )
+                            },
+                            modifier = Modifier
+                                .height(34.dp)
+                                .testTag("folder_chip_${folder.id}")
+                                .combinedClickable(
+                                    onClick = { onSelectFolder(FolderFilter.Custom(folder.id)) },
+                                    onLongClick = { folderDialogState = FolderDialogState.Manage }
+                                )
+                        )
+                    }
+                    AssistChip(
+                        onClick = {
+                            onClearFolderError()
+                            folderNameDraft = ""
+                            folderDialogState = FolderDialogState.CreateOrRename(editingFolder = null)
+                        },
+                        shape = CircleShape,
+                        label = { Text("+ Folder", maxLines = 1, softWrap = false) },
+                        leadingIcon = {
+                            Icon(
+                                imageVector = Icons.Default.CreateNewFolder,
+                                contentDescription = null,
+                                modifier = Modifier.size(16.dp)
+                            )
+                        },
+                        modifier = Modifier.height(34.dp).testTag("folder_add_chip")
+                    )
                 }
             }
         }

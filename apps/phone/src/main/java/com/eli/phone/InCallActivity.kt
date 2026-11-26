@@ -99,7 +99,7 @@ class InCallActivity : ComponentActivity() {
                 )
             )
 
-            MaterialTheme(colorScheme = darkColorScheme()) {
+            MaterialTheme(colorScheme = com.yilai.stuff.core.rememberStuffColorScheme(this)) {
                 Box(
                     modifier = Modifier
                         .fillMaxSize()

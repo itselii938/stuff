@@ -23,6 +23,7 @@ import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.grid.GridCells
@@ -499,7 +500,7 @@ private fun LiveCardsStrip(
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(6.dp)
                 ) {
-                    Column(modifier = Modifier.weight(1f, fill = false)) {
+                    Column(modifier = Modifier.widthIn(min = 84.dp, max = 196.dp)) {
                         Text(card.title, style = MaterialTheme.typography.labelLarge, color = titleColor, maxLines = 1)
                         Text(card.subtitle, style = MaterialTheme.typography.labelSmall, color = subColor, maxLines = 1)
                     }

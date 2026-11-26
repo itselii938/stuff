@@ -78,8 +78,7 @@ open class MainActivity : ComponentActivity() {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
         setContent {
-            val isDark = StuffThemeHelper.isDarkTheme()
-            val scheme = if (isDark) dynamicDarkColorScheme(this) else dynamicLightColorScheme(this)
+            val scheme = com.yilai.stuff.core.rememberStuffColorScheme(this)
             MaterialTheme(colorScheme = scheme) {
                 CalendarAppRoot()
             }

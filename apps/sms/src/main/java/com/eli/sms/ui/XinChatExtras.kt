@@ -90,22 +90,39 @@ import java.util.Locale
 import java.util.concurrent.TimeUnit
 import kotlin.math.roundToInt
 
-fun performXinHaptic(context: Context, enabled: Boolean, heavy: Boolean = false) {
+fun performSmsHaptic(context: Context, enabled: Boolean, heavy: Boolean = false) {
     if (!enabled) return
-    runCatching {
-        val vm = context.getSystemService(Context.VIBRATOR_MANAGER_SERVICE) as? VibratorManager
-        val vib = vm?.defaultVibrator ?: return
-        if (!vib.hasVibrator()) return
-        val duration = if (heavy) 20L else 10L
-        val amp = if (heavy) 90 else VibrationEffect.DEFAULT_AMPLITUDE
-        vib.vibrate(VibrationEffect.createOneShot(duration, amp))
+    val performed = runCatching {
+        val decor = (context as? android.app.Activity)?.window?.decorView ?: return@runCatching false
+        val constant = if (heavy) {
+            android.view.HapticFeedbackConstants.LONG_PRESS
+        } else {
+            android.view.HapticFeedbackConstants.KEYBOARD_TAP
+        }
+        decor.performHapticFeedback(
+            constant,
+            android.view.HapticFeedbackConstants.FLAG_IGNORE_VIEW_SETTING
+        )
+    }.getOrDefault(false)
+    if (!performed) {
+        runCatching {
+            val vm = context.getSystemService(Context.VIBRATOR_MANAGER_SERVICE) as? VibratorManager
+            val vib = vm?.defaultVibrator ?: return
+            if (!vib.hasVibrator()) return
+            val effect = if (heavy) {
+                VibrationEffect.createPredefined(VibrationEffect.EFFECT_HEAVY_CLICK)
+            } else {
+                VibrationEffect.createPredefined(VibrationEffect.EFFECT_CLICK)
+            }
+            vib.vibrate(effect)
+        }
     }
 }
 
-val XIN_REACTION_CHOICES = listOf("👍", "❤️", "😂", "‼️", "❓", "👎")
+val SMS_REACTION_CHOICES = listOf("👍", "❤️", "😂", "‼️", "❓", "👎")
 
 @Composable
-fun XinReactionRow(
+fun SmsReactionRow(
     reactions: List<String>,
     onClick: () -> Unit,
     modifier: Modifier = Modifier
@@ -134,7 +151,7 @@ fun XinReactionRow(
 }
 
 @Composable
-fun XinReactionPickerDialog(
+fun SmsReactionPickerDialog(
     onPick: (String) -> Unit,
     onDismiss: () -> Unit
 ) {
@@ -150,7 +167,7 @@ fun XinReactionPickerDialog(
                 verticalAlignment = Alignment.CenterVertically,
                 modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp)
             ) {
-                XIN_REACTION_CHOICES.forEach { emoji ->
+                SMS_REACTION_CHOICES.forEach { emoji ->
                     Surface(
                         onClick = { onPick(emoji) },
                         shape = CircleShape,
@@ -167,33 +184,33 @@ fun XinReactionPickerDialog(
     }
 }
 
-data class XinChatCommand(
+data class SmsChatCommand(
     val command: String,
     val description: String,
     val takesArgs: Boolean = false
 )
 
-val XIN_CHAT_COMMANDS = listOf(
-    XinChatCommand("/help", "Show all slash commands"),
-    XinChatCommand("/schedule", "Send later, e.g. 17:30 or 25m", takesArgs = true),
-    XinChatCommand("/pin", "Pin or unpin chat to top"),
-    XinChatCommand("/mute", "Mute or unmute notifications"),
-    XinChatCommand("/lock", "Require biometrics to open chat"),
-    XinChatCommand("/export", "Export chat transcript"),
-    XinChatCommand("/archive", "Archive this conversation"),
-    XinChatCommand("/delete", "Move conversation to Bin")
+val SMS_CHAT_COMMANDS = listOf(
+    SmsChatCommand("/help", "List commands"),
+    SmsChatCommand("/schedule", "Send later (e.g. 17:30)", takesArgs = true),
+    SmsChatCommand("/pin", "Pin or unpin chat"),
+    SmsChatCommand("/mute", "Mute notifications"),
+    SmsChatCommand("/lock", "Lock with biometrics"),
+    SmsChatCommand("/export", "Export transcript"),
+    SmsChatCommand("/archive", "Archive chat"),
+    SmsChatCommand("/delete", "Move to Bin")
 )
 
 @Composable
-fun XinCommandSuggestionsBar(
+fun SmsCommandSuggestionsBar(
     inputText: String,
-    onSelectCommand: (XinChatCommand) -> Unit
+    onSelectCommand: (SmsChatCommand) -> Unit
 ) {
     val trimmed = inputText.trimStart()
     if (!trimmed.startsWith("/")) return
     val token = trimmed.substringBefore(' ').lowercase(Locale.ROOT)
     val matches = remember(token) {
-        XIN_CHAT_COMMANDS.filter { it.command.startsWith(token) || token == "/" }
+        SMS_CHAT_COMMANDS.filter { it.command.startsWith(token) || token == "/" }
     }
     AnimatedVisibility(visible = matches.isNotEmpty() && !trimmed.contains(' ')) {
         Surface(
@@ -310,7 +327,7 @@ class VoiceRecorderSession(private val context: Context) {
 }
 
 @Composable
-fun XinVoiceRecordingBar(
+fun SmsVoiceRecordingBar(
     session: VoiceRecorderSession,
     accentColor: Color,
     onCancel: () -> Unit,
@@ -389,7 +406,7 @@ fun XinVoiceRecordingBar(
 }
 
 @Composable
-fun XinAudioBubble(
+fun SmsAudioBubble(
     uriString: String,
     tint: Color,
     modifier: Modifier = Modifier
@@ -506,7 +523,7 @@ private fun formatVoiceMillis(millis: Long): String {
 }
 
 @Composable
-fun XinImageViewer(imageUri: String, onDismiss: () -> Unit) {
+fun SmsImageViewer(imageUri: String, onDismiss: () -> Unit) {
     var scale by remember { mutableFloatStateOf(1f) }
     var offsetX by remember { mutableFloatStateOf(0f) }
     var offsetY by remember { mutableFloatStateOf(0f) }
@@ -579,7 +596,7 @@ fun XinImageViewer(imageUri: String, onDismiss: () -> Unit) {
 }
 
 @Composable
-fun XinChatLockGate(
+fun SmsChatLockGate(
     contactTitle: String,
     onUnlocked: () -> Unit,
     onCancel: () -> Unit

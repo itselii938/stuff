@@ -71,9 +71,7 @@ class PopupLockActivity : FragmentActivity() {
         UnlockSessionManager.onLockUiVisible(pkg)
         if (!hasPromptedCurrentSession && !unlockedSuccessfully) {
             hasPromptedCurrentSession = true
-            window.decorView.post {
-                triggerBiometricAuth()
-            }
+            triggerBiometricAuth()
         }
     }
 

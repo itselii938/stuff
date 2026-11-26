@@ -1,6 +1,7 @@
 package com.yilai.pao.ui
 
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.navigationBarsPadding
@@ -40,6 +41,8 @@ import com.yilai.pao.ui.history.HistoryScreen
 import com.yilai.pao.ui.home.HomeScreen
 import com.yilai.pao.ui.settings.SettingsScreen
 import com.yilai.pao.ui.tracking.ActiveRunScreen
+import com.yilai.stuff.core.StuffFloatingNavBar
+import com.yilai.stuff.core.StuffNavTab
 
 sealed class BottomNavItem(
     val route: String,
@@ -73,53 +76,13 @@ fun AppNavigation(
 
     val showBottomBar = currentRoute in bottomNavItems.map { it.route }
 
-    Scaffold(
-        bottomBar = {
-            if (showBottomBar) {
-                Box(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .navigationBarsPadding()
-                        .padding(horizontal = 24.dp, vertical = 8.dp),
-                    contentAlignment = Alignment.Center
-                ) {
-                    Card(
-                        modifier = Modifier.fillMaxWidth(),
-                        shape = RoundedCornerShape(28.dp),
-                        elevation = CardDefaults.cardElevation(defaultElevation = 6.dp),
-                        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainer)
-                    ) {
-                        NavigationBar(
-                            containerColor = Color.Transparent,
-                            tonalElevation = 0.dp,
-                            modifier = Modifier.height(56.dp)
-                        ) {
-                            bottomNavItems.forEach { item ->
-                                NavigationBarItem(
-                                    selected = currentRoute == item.route,
-                                    onClick = {
-                                        navController.navigate(item.route) {
-                                            popUpTo(navController.graph.findStartDestination().id) {
-                                                saveState = true
-                                            }
-                                            launchSingleTop = true
-                                            restoreState = true
-                                        }
-                                    },
-                                    icon = { Icon(item.icon, contentDescription = item.title) },
-                                    label = { Text(item.title) }
-                                )
-                            }
-                        }
-                    }
-                }
-            }
-        }
-    ) { innerPadding ->
+    Box(modifier = Modifier.fillMaxSize()) {
         NavHost(
             navController = navController,
             startDestination = BottomNavItem.Home.route,
-            modifier = Modifier.padding(innerPadding)
+            modifier = Modifier
+                .fillMaxSize()
+                .padding(bottom = if (showBottomBar) 82.dp else 0.dp)
         ) {
             composable(BottomNavItem.Home.route) {
                 HomeScreen(
@@ -177,6 +140,26 @@ fun AppNavigation(
                     }
                 )
             }
+        }
+
+        if (showBottomBar) {
+            StuffFloatingNavBar(
+                tabs = bottomNavItems.map { StuffNavTab(it.route, it.title, it.icon) },
+                selectedId = currentRoute ?: BottomNavItem.Home.route,
+                onSelect = { route ->
+                    navController.navigate(route) {
+                        popUpTo(navController.graph.findStartDestination().id) {
+                            saveState = true
+                        }
+                        launchSingleTop = true
+                        restoreState = true
+                    }
+                },
+                modifier = Modifier
+                    .align(Alignment.BottomCenter)
+                    .navigationBarsPadding()
+                    .padding(horizontal = 24.dp, vertical = 12.dp)
+            )
         }
     }
 }

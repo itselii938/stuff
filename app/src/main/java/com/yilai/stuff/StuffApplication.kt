@@ -147,7 +147,7 @@ class StuffApplication : ScreenTimeApp(), Configuration.Provider {
                 ),
                 MiniAppSpec(
                     id = "towerdefense",
-                    name = "Tower Defense",
+                    name = "TD",
                     defaultFolder = "Games",
                     mainActivityClass = "com.eli.towerdefense.MainActivity",
                     isolatedActivityClass = "com.yilai.stuff.TowerDefenseIsolatedActivity",
@@ -155,7 +155,7 @@ class StuffApplication : ScreenTimeApp(), Configuration.Provider {
                 ),
                 MiniAppSpec(
                     id = "blooket_td2",
-                    name = "Blooket TD2",
+                    name = "TD2",
                     defaultFolder = "Games",
                     mainActivityClass = "com.blooket.td2.MainActivity",
                     isolatedActivityClass = "com.yilai.stuff.BlooketTd2IsolatedActivity",

@@ -33,7 +33,7 @@ fun RevengeTheme(
     content: @Composable () -> Unit
 ) {
     MaterialTheme(
-        colorScheme = DarkColorScheme,
+        colorScheme = com.yilai.stuff.core.rememberStuffColorScheme(androidx.compose.ui.platform.LocalContext.current),
         typography = MaterialTheme.typography,
         shapes = RevengeShapes,
         content = content

@@ -17,6 +17,13 @@ enum class StuffThemeMode {
     SYSTEM, LIGHT, DARK
 }
 
+enum class StuffSurfacePalette(val label: String) {
+    OBSIDIAN("Obsidian"),
+    MIDNIGHT("Midnight"),
+    SLATE("Slate"),
+    SYSTEM("System")
+}
+
 enum class InternalPermissionDecision {
     UNSET, ALLOW, DENY
 }
@@ -26,6 +33,9 @@ data class StuffHubState(
     val permissionDecisions: Map<String, Map<String, InternalPermissionDecision>> = emptyMap(),
     val themeMode: StuffThemeMode = StuffThemeMode.SYSTEM,
     val dynamicColor: Boolean = true,
+    val surfacePalette: StuffSurfacePalette = StuffSurfacePalette.OBSIDIAN,
+    val glassDarkness: Float = 0.58f,
+    val glassBlurDp: Float = 14f,
     val onboardingDone: Boolean = false,
     val otaBaseUrl: String = "https://ota-wogongzuo.cloud.run"
 )
@@ -82,6 +92,19 @@ class StuffHubProvider : ContentProvider() {
                     val url = arg?.trim().orEmpty().ifBlank { current.otaBaseUrl }
                     current.copy(otaBaseUrl = url)
                 }
+                METHOD_SET_GLASS -> {
+                    val darkness = extras?.getFloat(KEY_GLASS_DARKNESS, current.glassDarkness)
+                        ?.coerceIn(0.15f, 0.90f) ?: current.glassDarkness
+                    val blur = extras?.getFloat(KEY_GLASS_BLUR, current.glassBlurDp)
+                        ?.coerceIn(0f, 28f) ?: current.glassBlurDp
+                    current.copy(glassDarkness = darkness, glassBlurDp = blur)
+                }
+                METHOD_SET_PALETTE -> {
+                    val palette = runCatching {
+                        StuffSurfacePalette.valueOf(arg ?: current.surfacePalette.name)
+                    }.getOrDefault(current.surfacePalette)
+                    current.copy(surfacePalette = palette)
+                }
                 else -> current
             }
             writeToDisk(updated)
@@ -121,12 +144,16 @@ class StuffHubProvider : ContentProvider() {
         const val METHOD_SET_THEME = "set_theme"
         const val METHOD_SET_ONBOARDING_DONE = "set_onboarding_done"
         const val METHOD_SET_OTA_URL = "set_ota_url"
+        const val METHOD_SET_GLASS = "set_glass"
+        const val METHOD_SET_PALETTE = "set_palette"
         const val KEY_JSON = "json"
         const val KEY_BOOL = "bool"
         const val KEY_GROUP = "group"
         const val KEY_DECISION = "decision"
         const val KEY_THEME_MODE = "theme_mode"
         const val KEY_DYNAMIC_COLOR = "dynamic_color"
+        const val KEY_GLASS_DARKNESS = "glass_darkness"
+        const val KEY_GLASS_BLUR = "glass_blur"
 
         internal fun encodeState(state: StuffHubState): String {
             val root = JSONObject()
@@ -143,6 +170,9 @@ class StuffHubProvider : ContentProvider() {
             root.put("permissions", permsObj)
             root.put("themeMode", state.themeMode.name)
             root.put("dynamicColor", state.dynamicColor)
+            root.put("surfacePalette", state.surfacePalette.name)
+            root.put("glassDarkness", state.glassDarkness.toDouble())
+            root.put("glassBlurDp", state.glassBlurDp.toDouble())
             root.put("onboardingDone", state.onboardingDone)
             root.put("otaBaseUrl", state.otaBaseUrl)
             return root.toString()
@@ -184,11 +214,17 @@ class StuffHubProvider : ContentProvider() {
             val themeMode = runCatching {
                 StuffThemeMode.valueOf(root.optString("themeMode", StuffThemeMode.SYSTEM.name))
             }.getOrDefault(StuffThemeMode.SYSTEM)
+            val surfacePalette = runCatching {
+                StuffSurfacePalette.valueOf(root.optString("surfacePalette", StuffSurfacePalette.OBSIDIAN.name))
+            }.getOrDefault(StuffSurfacePalette.OBSIDIAN)
             return StuffHubState(
                 isolatedAppIds = isoSet,
                 permissionDecisions = permsMap,
                 themeMode = themeMode,
                 dynamicColor = root.optBoolean("dynamicColor", true),
+                surfacePalette = surfacePalette,
+                glassDarkness = root.optDouble("glassDarkness", 0.58).toFloat().coerceIn(0.15f, 0.90f),
+                glassBlurDp = root.optDouble("glassBlurDp", 14.0).toFloat().coerceIn(0f, 28f),
                 onboardingDone = root.optBoolean("onboardingDone", false),
                 otaBaseUrl = root.optString("otaBaseUrl", "https://ota-wogongzuo.cloud.run")
             )
@@ -279,6 +315,28 @@ object StuffHubPrefs {
         val clean = url.trim().ifBlank { "https://ota-wogongzuo.cloud.run" }
         val bundle = runCatching {
             context.contentResolver.call(providerUri(context), StuffHubProvider.METHOD_SET_OTA_URL, clean, null)
+        }.getOrNull()
+        bundle?.getString(StuffHubProvider.KEY_JSON)?.let {
+            runCatching { StuffHubProvider.decodeState(it) }.getOrNull()?.let { s -> _state.value = s }
+        }
+    }
+
+    fun setGlass(context: Context, darkness: Float, blurDp: Float) {
+        val extras = Bundle().apply {
+            putFloat(StuffHubProvider.KEY_GLASS_DARKNESS, darkness.coerceIn(0.15f, 0.90f))
+            putFloat(StuffHubProvider.KEY_GLASS_BLUR, blurDp.coerceIn(0f, 28f))
+        }
+        val bundle = runCatching {
+            context.contentResolver.call(providerUri(context), StuffHubProvider.METHOD_SET_GLASS, null, extras)
+        }.getOrNull()
+        bundle?.getString(StuffHubProvider.KEY_JSON)?.let {
+            runCatching { StuffHubProvider.decodeState(it) }.getOrNull()?.let { s -> _state.value = s }
+        }
+    }
+
+    fun setSurfacePalette(context: Context, palette: StuffSurfacePalette) {
+        val bundle = runCatching {
+            context.contentResolver.call(providerUri(context), StuffHubProvider.METHOD_SET_PALETTE, palette.name, null)
         }.getOrNull()
         bundle?.getString(StuffHubProvider.KEY_JSON)?.let {
             runCatching { StuffHubProvider.decodeState(it) }.getOrNull()?.let { s -> _state.value = s }

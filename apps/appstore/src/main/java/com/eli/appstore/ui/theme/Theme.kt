@@ -73,10 +73,7 @@ fun AppStoreTheme(
     pureBlack: Boolean = false,
     content: @Composable () -> Unit
 ) {
-    val colorScheme = when {
-        darkTheme -> if (pureBlack) PureBlackColorScheme else DarkColorScheme
-        else -> LightColorScheme
-    }
+    val colorScheme = com.yilai.stuff.core.rememberStuffColorScheme(androidx.compose.ui.platform.LocalContext.current)
 
     MaterialTheme(
         colorScheme = colorScheme,

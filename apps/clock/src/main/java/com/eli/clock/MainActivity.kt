@@ -4,19 +4,20 @@ import android.Manifest
 import android.os.Build
 import android.os.Bundle
 import androidx.activity.ComponentActivity
+import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.*
-import androidx.compose.animation.core.tween
-import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
+import com.yilai.stuff.core.StuffLiquidGlassSurface
+import com.yilai.stuff.core.StuffMotion
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
@@ -141,6 +142,7 @@ fun MainScreen(
     }
 
     if (showSettings) {
+        BackHandler { showSettings = false }
         ModalBottomSheet(
             onDismissRequest = { showSettings = false },
             sheetState = sheetState,
@@ -203,24 +205,70 @@ fun MainScreen(
     }
 
     Scaffold(
-        modifier = Modifier.nestedScroll(nestedScrollConnection),
-        bottomBar = {
+        modifier = Modifier.nestedScroll(nestedScrollConnection)
+    ) { innerPadding ->
+        Box(modifier = Modifier.fillMaxSize().padding(innerPadding)) {
+            NavHost(
+                navController = navController,
+                startDestination = Screen.Alarm.route,
+                modifier = Modifier.fillMaxSize().padding(bottom = 86.dp),
+                enterTransition = {
+                    val initialIndex = items.indexOfFirst { it.route == initialState.destination.route }
+                    val targetIndex = items.indexOfFirst { it.route == targetState.destination.route }
+                    if (targetIndex > initialIndex) {
+                        slideInHorizontally(animationSpec = StuffMotion.spec(280), initialOffsetX = { it }) + fadeIn(animationSpec = StuffMotion.spec(280))
+                    } else {
+                        slideInHorizontally(animationSpec = StuffMotion.spec(280), initialOffsetX = { -it }) + fadeIn(animationSpec = StuffMotion.spec(280))
+                    }
+                },
+                exitTransition = {
+                    val initialIndex = items.indexOfFirst { it.route == initialState.destination.route }
+                    val targetIndex = items.indexOfFirst { it.route == targetState.destination.route }
+                    if (targetIndex > initialIndex) {
+                        slideOutHorizontally(animationSpec = StuffMotion.spec(280), targetOffsetX = { -it }) + fadeOut(animationSpec = StuffMotion.spec(280))
+                    } else {
+                        slideOutHorizontally(animationSpec = StuffMotion.spec(280), targetOffsetX = { it }) + fadeOut(animationSpec = StuffMotion.spec(280))
+                    }
+                },
+                popEnterTransition = {
+                    val initialIndex = items.indexOfFirst { it.route == initialState.destination.route }
+                    val targetIndex = items.indexOfFirst { it.route == targetState.destination.route }
+                    if (targetIndex > initialIndex) {
+                        slideInHorizontally(animationSpec = StuffMotion.spec(280), initialOffsetX = { it }) + fadeIn(animationSpec = StuffMotion.spec(280))
+                    } else {
+                        slideInHorizontally(animationSpec = StuffMotion.spec(280), initialOffsetX = { -it }) + fadeIn(animationSpec = StuffMotion.spec(280))
+                    }
+                },
+                popExitTransition = {
+                    val initialIndex = items.indexOfFirst { it.route == initialState.destination.route }
+                    val targetIndex = items.indexOfFirst { it.route == targetState.destination.route }
+                    if (targetIndex > initialIndex) {
+                        slideOutHorizontally(animationSpec = StuffMotion.spec(280), targetOffsetX = { -it }) + fadeOut(animationSpec = StuffMotion.spec(280))
+                    } else {
+                        slideOutHorizontally(animationSpec = StuffMotion.spec(280), targetOffsetX = { it }) + fadeOut(animationSpec = StuffMotion.spec(280))
+                    }
+                }
+            ) {
+                composable(Screen.Alarm.route) { AlarmScreen(viewModel) }
+                composable(Screen.Clock.route) { ClockScreen(clockViewModel) }
+                composable(Screen.Timer.route) { TimerScreen() }
+                composable(Screen.Stopwatch.route) { StopwatchScreen() }
+                composable(Screen.MoneyCounting.route) { MoneyCountingScreen(moneyViewModel) }
+            }
+
             Box(
                 modifier = Modifier
+                    .align(Alignment.BottomCenter)
                     .fillMaxWidth()
-                    .padding(bottom = 24.dp),
+                    .navigationBarsPadding()
+                    .padding(bottom = 18.dp),
                 contentAlignment = Alignment.Center
             ) {
-                val itemWidth = 80.dp
-                Surface(
-                    modifier = Modifier
-                        .width(itemWidth * 3)
-                        .clip(CircleShape),
+                val itemWidth = 60.dp
+                StuffLiquidGlassSurface(
+                    modifier = Modifier.width(itemWidth * items.size + 16.dp),
                     shape = CircleShape,
-                    color = MaterialTheme.colorScheme.surface,
-                    border = BorderStroke(1.dp, Color.LightGray.copy(alpha = 0.3f)),
-                    tonalElevation = if (isOledMode) 0.dp else 8.dp,
-                    shadowElevation = if (isOledMode) 0.dp else 8.dp
+                    elevation = 10.dp
                 ) {
                     val navBackStackEntry by navController.currentBackStackEntryAsState()
                     val currentDestination = navBackStackEntry?.destination
@@ -228,12 +276,13 @@ fun MainScreen(
                     LazyRow(
                         modifier = Modifier
                             .fillMaxWidth()
+                            .padding(horizontal = 8.dp)
                             .height(56.dp),
                         verticalAlignment = Alignment.CenterVertically
                     ) {
                         items(items) { screen ->
                             val selected = currentDestination?.hierarchy?.any { it.route == screen.route } == true
-                            
+
                             Box(
                                 modifier = Modifier
                                     .width(itemWidth)
@@ -263,54 +312,6 @@ fun MainScreen(
                     }
                 }
             }
-        }
-    ) { innerPadding ->
-        NavHost(
-            navController = navController,
-            startDestination = Screen.Alarm.route,
-            modifier = Modifier.padding(innerPadding),
-            enterTransition = {
-                val initialIndex = items.indexOfFirst { it.route == initialState.destination.route }
-                val targetIndex = items.indexOfFirst { it.route == targetState.destination.route }
-                if (targetIndex > initialIndex) {
-                    slideInHorizontally(animationSpec = tween(300), initialOffsetX = { it }) + fadeIn(animationSpec = tween(300))
-                } else {
-                    slideInHorizontally(animationSpec = tween(300), initialOffsetX = { -it }) + fadeIn(animationSpec = tween(300))
-                }
-            },
-            exitTransition = {
-                val initialIndex = items.indexOfFirst { it.route == initialState.destination.route }
-                val targetIndex = items.indexOfFirst { it.route == targetState.destination.route }
-                if (targetIndex > initialIndex) {
-                    slideOutHorizontally(animationSpec = tween(300), targetOffsetX = { -it }) + fadeOut(animationSpec = tween(300))
-                } else {
-                    slideOutHorizontally(animationSpec = tween(300), targetOffsetX = { it }) + fadeOut(animationSpec = tween(300))
-                }
-            },
-            popEnterTransition = {
-                val initialIndex = items.indexOfFirst { it.route == initialState.destination.route }
-                val targetIndex = items.indexOfFirst { it.route == targetState.destination.route }
-                if (targetIndex > initialIndex) {
-                    slideInHorizontally(animationSpec = tween(300), initialOffsetX = { it }) + fadeIn(animationSpec = tween(300))
-                } else {
-                    slideInHorizontally(animationSpec = tween(300), initialOffsetX = { -it }) + fadeIn(animationSpec = tween(300))
-                }
-            },
-            popExitTransition = {
-                val initialIndex = items.indexOfFirst { it.route == initialState.destination.route }
-                val targetIndex = items.indexOfFirst { it.route == targetState.destination.route }
-                if (targetIndex > initialIndex) {
-                    slideOutHorizontally(animationSpec = tween(300), targetOffsetX = { -it }) + fadeOut(animationSpec = tween(300))
-                } else {
-                    slideOutHorizontally(animationSpec = tween(300), targetOffsetX = { it }) + fadeOut(animationSpec = tween(300))
-                }
-            }
-        ) {
-            composable(Screen.Alarm.route) { AlarmScreen(viewModel) }
-            composable(Screen.Clock.route) { ClockScreen(clockViewModel) }
-            composable(Screen.Timer.route) { TimerScreen() }
-            composable(Screen.Stopwatch.route) { StopwatchScreen() }
-            composable(Screen.MoneyCounting.route) { MoneyCountingScreen(moneyViewModel) }
         }
     }
 }

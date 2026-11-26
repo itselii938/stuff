@@ -9,6 +9,7 @@ import android.speech.RecognitionListener
 import android.speech.RecognizerIntent
 import android.speech.SpeechRecognizer
 import android.widget.Toast
+import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.AnimatedVisibility
@@ -202,7 +203,7 @@ fun ThreadScreen(
 
     var chatUnlocked by remember(isThreadLocked, title) { mutableStateOf(!isThreadLocked) }
     if (isThreadLocked && !chatUnlocked) {
-        XinChatLockGate(
+        SmsChatLockGate(
             contactTitle = title.ifBlank { subtitle },
             onUnlocked = { chatUnlocked = true },
             onCancel = onBack
@@ -224,6 +225,18 @@ fun ThreadScreen(
     var showSearch by remember { mutableStateOf(false) }
     var searchQuery by remember { mutableStateOf("") }
     var searchMatchCursor by remember { mutableIntStateOf(0) }
+
+    BackHandler(enabled = fullscreenImageUri != null || selectedMessageIds.isNotEmpty() || showSearch || overflowExpanded) {
+        when {
+            fullscreenImageUri != null -> fullscreenImageUri = null
+            selectedMessageIds.isNotEmpty() -> selectedMessageIds = emptySet()
+            showSearch -> {
+                showSearch = false
+                searchQuery = ""
+            }
+            overflowExpanded -> overflowExpanded = false
+        }
+    }
 
     val matchedIndices = remember(messages, searchQuery) {
         if (searchQuery.isBlank()) emptyList()
@@ -467,7 +480,7 @@ fun ThreadScreen(
                         ),
                         navigationIcon = {
                             IconButton(onClick = {
-                                performXinHaptic(context, vibrations)
+                                performSmsHaptic(context, vibrations)
                                 onBack()
                             }) {
                                 Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back")
@@ -816,7 +829,7 @@ fun ThreadScreen(
                             isSearchMatch = index in matchedIndices,
                             reactions = reactionsForMsg,
                             onBubbleClick = {
-                                performXinHaptic(context, vibrations)
+                                performSmsHaptic(context, vibrations)
                                 if (inSelectionMode) {
                                     selectedMessageIds = if (msg.id in selectedMessageIds) {
                                         selectedMessageIds - msg.id
@@ -828,7 +841,7 @@ fun ThreadScreen(
                                 }
                             },
                             onBubbleLongClick = {
-                                performXinHaptic(context, vibrations, heavy = true)
+                                performSmsHaptic(context, vibrations, heavy = true)
                                 selectedMessageIds = if (msg.id in selectedMessageIds) {
                                     selectedMessageIds - msg.id
                                 } else {
@@ -854,10 +867,10 @@ fun ThreadScreen(
                 }
             }
 
-            XinCommandSuggestionsBar(
+            SmsCommandSuggestionsBar(
                 inputText = composerText,
                 onSelectCommand = { cmd ->
-                    performXinHaptic(context, vibrations)
+                    performSmsHaptic(context, vibrations)
                     if (cmd.takesArgs) {
                         onComposerTextChange("${cmd.command} ")
                     } else {
@@ -868,7 +881,7 @@ fun ThreadScreen(
 
             val activeVoice = voiceSession
             if (activeVoice != null) {
-                XinVoiceRecordingBar(
+                SmsVoiceRecordingBar(
                     session = activeVoice,
                     accentColor = MaterialTheme.colorScheme.primary,
                     onCancel = {
@@ -916,7 +929,7 @@ fun ThreadScreen(
                     },
                     onRemoveAttachment = onRemoveAttachment,
                     onSend = {
-                        performXinHaptic(context, vibrations)
+                        performSmsHaptic(context, vibrations)
                         handleSendOrCommand()
                     }
                 )
@@ -925,9 +938,9 @@ fun ThreadScreen(
     }
 
     reactingTarget?.let { target ->
-        XinReactionPickerDialog(
+        SmsReactionPickerDialog(
             onPick = { emoji ->
-                performXinHaptic(context, vibrations)
+                performSmsHaptic(context, vibrations)
                 onToggleReaction(target, emoji)
                 reactingTarget = null
                 selectedMessageIds = emptySet()
@@ -994,7 +1007,7 @@ fun ThreadScreen(
             title = { Text("Slash commands") },
             text = {
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    XIN_CHAT_COMMANDS.forEach { cmd ->
+                    SMS_CHAT_COMMANDS.forEach { cmd ->
                         Row {
                             Text(
                                 text = cmd.command,
@@ -1055,7 +1068,7 @@ fun ThreadScreen(
     }
 
     fullscreenImageUri?.let { imageUri ->
-        XinImageViewer(imageUri = imageUri, onDismiss = { fullscreenImageUri = null })
+        SmsImageViewer(imageUri = imageUri, onDismiss = { fullscreenImageUri = null })
     }
 }
 
@@ -1154,7 +1167,7 @@ private fun MessageBubbleItem(
                     indication = androidx.compose.foundation.LocalIndication.current,
                     onClick = onBubbleClick,
                     onLongClick = {
-                        performXinHaptic(context, vibrations, heavy = true)
+                        performSmsHaptic(context, vibrations, heavy = true)
                         haptics.performHapticFeedback(HapticFeedbackType.LongPress)
                         onBubbleLongClick()
                     }
@@ -1212,7 +1225,7 @@ private fun MessageBubbleItem(
                             Spacer(Modifier.height(6.dp))
                         }
                         att.isAudio -> {
-                            XinAudioBubble(
+                            SmsAudioBubble(
                                 uriString = att.contentUri,
                                 tint = bubbleFg
                             )
@@ -1267,7 +1280,7 @@ private fun MessageBubbleItem(
         }
 
         if (reactions.isNotEmpty()) {
-            XinReactionRow(reactions = reactions, onClick = onReactionRowClick)
+            SmsReactionRow(reactions = reactions, onClick = onReactionRowClick)
         }
 
         if (otpCode != null) {

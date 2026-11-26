@@ -6,8 +6,11 @@ import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.Shape
 import com.eli.launcher.data.IconShape
 import kotlin.math.PI
+import kotlin.math.abs
 import kotlin.math.cos
 import kotlin.math.min
+import kotlin.math.pow
+import kotlin.math.sign
 import kotlin.math.sin
 
 fun getIconShape(shapeType: IconShape): Shape {
@@ -20,17 +23,24 @@ fun getIconShape(shapeType: IconShape): Shape {
     }
 }
 
+/**
+ * True Android superellipse squircle (|x|^n + |y|^n = 1, n = 4.2) rather than a soft square.
+ */
 val SquircleShape: Shape = GenericShape { size, _ ->
-    val width = size.width
-    val height = size.height
-    val halfW = width / 2f
-    val halfH = height / 2f
-
-    moveTo(0f, halfH)
-    cubicTo(0f, 0f, 0f, 0f, halfW, 0f)
-    cubicTo(width, 0f, width, 0f, width, halfH)
-    cubicTo(width, height, width, height, halfW, height)
-    cubicTo(0f, height, 0f, height, 0f, halfH)
+    val cx = size.width / 2f
+    val cy = size.height / 2f
+    val rx = cx
+    val ry = cy
+    val exp = 2.0 / 4.2
+    val steps = 72
+    for (i in 0..steps) {
+        val theta = (2.0 * PI * i) / steps
+        val cosT = cos(theta)
+        val sinT = sin(theta)
+        val x = cx + rx * (abs(cosT).pow(exp) * sign(cosT)).toFloat()
+        val y = cy + ry * (abs(sinT).pow(exp) * sign(sinT)).toFloat()
+        if (i == 0) moveTo(x, y) else lineTo(x, y)
+    }
     close()
 }
 

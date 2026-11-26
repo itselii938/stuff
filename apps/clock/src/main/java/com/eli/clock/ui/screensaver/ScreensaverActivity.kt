@@ -9,6 +9,7 @@ import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.*
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
@@ -21,6 +22,9 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.core.view.WindowCompat
+import androidx.core.view.WindowInsetsCompat
+import androidx.core.view.WindowInsetsControllerCompat
 import com.eli.clock.ui.theme.ClockTheme
 import kotlinx.coroutines.delay
 import java.text.SimpleDateFormat
@@ -33,7 +37,12 @@ class ScreensaverActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
-        
+        WindowCompat.setDecorFitsSystemWindows(window, false)
+        WindowInsetsControllerCompat(window, window.decorView).apply {
+            systemBarsBehavior = WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
+            hide(WindowInsetsCompat.Type.systemBars())
+        }
+
         // Keep screen on
         window.addFlags(android.view.WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
 
@@ -43,7 +52,7 @@ class ScreensaverActivity : ComponentActivity() {
                     modifier = Modifier.fillMaxSize().background(Color.Black),
                     color = Color.Black
                 ) {
-                    OledScreensaver()
+                    OledScreensaver(onClose = { finish() })
                 }
             }
         }
@@ -51,7 +60,7 @@ class ScreensaverActivity : ComponentActivity() {
 }
 
 @Composable
-fun OledScreensaver() {
+fun OledScreensaver(onClose: () -> Unit) {
     var currentTime by remember { mutableStateOf(Calendar.getInstance()) }
     var position by remember { mutableStateOf(IntOffset(0, 0)) }
     var visible by remember { mutableStateOf(true) }
@@ -72,7 +81,15 @@ fun OledScreensaver() {
         }
     }
 
-    BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
+    BoxWithConstraints(
+        modifier = Modifier
+            .fillMaxSize()
+            .clickable(
+                interactionSource = remember { MutableInteractionSource() },
+                indication = null,
+                onClick = onClose
+            )
+    ) {
         val maxWidth = constraints.maxWidth
         val maxHeight = constraints.maxHeight
         
@@ -85,15 +102,18 @@ fun OledScreensaver() {
 
         AnimatedVisibility(
             visible = visible,
-            enter = fadeIn(tween(1000)),
-            exit = fadeOut(tween(1000)),
+            enter = fadeIn(com.yilai.stuff.core.StuffMotion.spec(900)),
+            exit = fadeOut(com.yilai.stuff.core.StuffMotion.spec(900)),
             modifier = Modifier.offset { position }
         ) {
             var useAnalogue by remember { mutableStateOf(false) }
             
             Column(
                 horizontalAlignment = Alignment.CenterHorizontally,
-                modifier = Modifier.clickable { useAnalogue = !useAnalogue }
+                modifier = Modifier.clickable(
+                    interactionSource = remember { MutableInteractionSource() },
+                    indication = null
+                ) { useAnalogue = !useAnalogue }
             ) {
                 if (useAnalogue) {
                     AnalogueClock(currentTime)
@@ -111,7 +131,7 @@ fun OledScreensaver() {
                 Text(
                     text = SimpleDateFormat("EEEE, d MMMM", Locale.UK).format(currentTime.time),
                     style = MaterialTheme.typography.titleLarge,
-                    color = MaterialTheme.colorScheme.primary.copy(alpha = 0.7f)
+                    color = Color.White.copy(alpha = 0.78f)
                 )
             }
         }

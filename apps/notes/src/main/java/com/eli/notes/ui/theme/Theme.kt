@@ -58,14 +58,7 @@ fun NotesTheme(
     content: @Composable () -> Unit
 ) {
     val context = LocalContext.current
-    val colorScheme = when {
-        dynamicColor -> {
-            if (darkTheme) dynamicDarkColorScheme(context) else dynamicLightColorScheme(context)
-        }
-
-        darkTheme -> DarkColorScheme
-        else -> LightColorScheme
-    }
+    val colorScheme = com.yilai.stuff.core.rememberStuffColorScheme(context)
 
     val view = LocalView.current
     if (!view.isInEditMode) {
