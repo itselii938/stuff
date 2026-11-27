@@ -40,14 +40,14 @@ object NotificationScheduler {
     private val postedIds = mutableListOf<Int>()
 
     private val RANDOM_POOL = listOf(
-        "ShallowSeek · Quick ping!" to "Just checking in from your AI assistant.",
+        "ShallowSeek" to "Just checking in.",
         "ShallowSeek · Heads up" to "Did you know octopuses have three hearts?",
         "ShallowSeek · Reminder" to "Take a quick stretch and drink some water.",
         "ShallowSeek · Ping" to "Your scheduled notification pulse is running.",
-        "ShallowSeek · Thought" to "Honey never spoils — 3,000-year-old honey is still edible.",
+        "ShallowSeek · Thought" to "Honey never spoils. 3,000-year-old honey is still edible.",
         "ShallowSeek · Alert" to "Beep boop! Another notification from ShallowSeek.",
         "ShallowSeek · Update" to "A day on Venus is longer than a year on Venus.",
-        "ShallowSeek · Hey there" to "Tap to open ShallowSeek anytime.",
+        "ShallowSeek" to "Open ShallowSeek to pick up where you left off.",
     )
 
     private fun ensureChannel(context: Context) {
@@ -150,7 +150,7 @@ object NotificationScheduler {
             "ShallowSeek" to spec
         }
         postSingle(appCtx, title, body)
-        return "Posted notification from ShallowSeek: \"$title — $body\""
+        return "Posted notification from ShallowSeek: \"$title · $body\""
     }
 
     private fun postSingle(context: Context, title: String, body: String) {

@@ -65,7 +65,7 @@ fun AppIcon(
     modifier: Modifier = Modifier,
     iconShape: IconShape = IconShape.SQUIRCLE,
     notificationCount: Int = app.notificationCount,
-    labelColor: Color = Color.White,
+    labelColor: Color = MaterialTheme.colorScheme.onSurface,
     labelShadow: Shadow? = null,
     showLabel: Boolean = true,
     enableDrag: Boolean = true,
@@ -214,7 +214,15 @@ fun AppIcon(
         horizontalAlignment = Alignment.CenterHorizontally
     ) {
         Box {
-            app.iconBitmap?.let { bitmap ->
+            if (com.yilai.stuff.core.StuffAppIcons.has(app.appId)) {
+                com.yilai.stuff.core.StuffAppIcons.StuffAppIcon(
+                    appId = app.appId,
+                    modifier = Modifier
+                        .size(56.dp)
+                        .padding(4.dp),
+                    shape = getIconShape(iconShape)
+                )
+            } else app.iconBitmap?.let { bitmap ->
                 Image(
                     bitmap = bitmap,
                     contentDescription = app.label,

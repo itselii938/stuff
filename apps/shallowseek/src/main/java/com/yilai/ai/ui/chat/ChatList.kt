@@ -49,7 +49,9 @@ fun ChatList(
     connectionState: LMStudioBleClient.ConnectionStatus = LMStudioBleClient.ConnectionStatus.READY,
     isTempChat: Boolean = false,
     textingMode: Boolean = false,
-    greeting: String = "How can I help you today?",
+    greeting: String = "Start a chat.",
+    needsLocalModel: Boolean = false,
+    onOpenSettings: () -> Unit = {},
     onRegenerate: () -> Unit = {},
 ) {
     val listState = rememberLazyListState()
@@ -92,6 +94,8 @@ fun ChatList(
             isTempChat = isTempChat,
             textingMode = textingMode,
             greeting = greeting,
+            needsLocalModel = needsLocalModel,
+            onOpenSettings = onOpenSettings,
             modifier = modifier,
         )
     } else {

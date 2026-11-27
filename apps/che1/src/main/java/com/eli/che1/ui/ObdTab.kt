@@ -193,7 +193,7 @@ fun ObdTab(
                         Text(
                             text = when (permissionsState.bluetoothStatus) {
                                 Che1GroupPermissionStatus.HUB_DENIED ->
-                                    "Nearby & Bluetooth permission was denied in Stuff Hub."
+                                    "Nearby & Bluetooth permission was denied in Stuff."
                                 Che1GroupPermissionStatus.OS_PERMANENTLY_DENIED ->
                                     "Bluetooth permission permanently denied in Android Settings."
                                 else ->

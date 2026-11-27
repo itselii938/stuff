@@ -11,8 +11,8 @@ android {
         applicationId = "com.yilai.stuff"
         minSdk = 33
         targetSdk = 37
-        versionCode = 11
-        versionName = "1.5"
+        versionCode = 15
+        versionName = "1.5.15"
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
 
         ndk {

@@ -59,7 +59,7 @@ fun ControllerScreen(viewModel: MainViewModel) {
                         style = MaterialTheme.typography.headlineMedium
                     )
                     Text(
-                        "Signed in as @${session.username} — ${devicesList.size} registered devices",
+                        "Signed in as @${session.username} · ${devicesList.size} registered devices",
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )

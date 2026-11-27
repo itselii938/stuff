@@ -88,6 +88,7 @@ import java.io.File
 @Composable
 fun ChatScreen(
     onOpenDrawer: () -> Unit,
+    onOpenSettings: () -> Unit,
     viewModel: ChatViewModel,
     modifier: Modifier = Modifier,
 ) {
@@ -609,6 +610,8 @@ fun ChatScreen(
                     isTempChat = isTempChat,
                     textingMode = textingMode,
                     greeting = viewModel.launchGreeting,
+                    needsLocalModel = isLocalMode && localEngineState !is LocalEngineState.Loaded && crashedLocalModelId == null,
+                    onOpenSettings = onOpenSettings,
                     onRegenerate = { viewModel.regenerateLastResponse() },
                     modifier = Modifier.weight(1f),
                 )

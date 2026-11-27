@@ -3,14 +3,22 @@ package com.eli.files
 import android.net.Uri
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.Send
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import java.io.InputStream
 
@@ -72,7 +80,7 @@ fun MainScreen(viewModel: MainViewModel) {
                         }
                     } catch (e: Exception) {
                         e.printStackTrace()
-                        viewModel.statusMessage = "Error selecting file: ${e.message}"
+                        viewModel.statusMessage = "Could not read that file"
                     }
                 }
             }
@@ -82,53 +90,107 @@ fun MainScreen(viewModel: MainViewModel) {
             modifier = Modifier
                 .fillMaxSize()
                 .verticalScroll(rememberScrollState())
-                .padding(horizontal = 16.dp)
-                .padding(top = 50.dp, bottom = 100.dp),
-            horizontalAlignment = Alignment.CenterHorizontally
+                .windowInsetsPadding(WindowInsets.statusBars)
+                .padding(horizontal = 20.dp)
+                .padding(top = 8.dp, bottom = 100.dp),
+            horizontalAlignment = Alignment.Start
         ) {
-            Text("Share Files", style = MaterialTheme.typography.headlineMedium)
-            Spacer(modifier = Modifier.height(16.dp))
+            Text(
+                "Files",
+                style = MaterialTheme.typography.headlineMedium,
+                fontWeight = androidx.compose.ui.text.font.FontWeight.SemiBold
+            )
+            Spacer(modifier = Modifier.height(18.dp))
 
-            Button(onClick = { fileLauncher.launch("*/*") }) {
-                Text("Pick File to Send")
+            Surface(
+                shape = RoundedCornerShape(24.dp),
+                color = MaterialTheme.colorScheme.surfaceContainer,
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                Column(modifier = Modifier.padding(18.dp)) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Box(
+                            modifier = Modifier
+                                .size(8.dp)
+                                .clip(CircleShape)
+                                .background(
+                                    if (viewModel.peers.isEmpty()) MaterialTheme.colorScheme.outline
+                                    else MaterialTheme.colorScheme.primary
+                                )
+                        )
+                        Spacer(modifier = Modifier.width(8.dp))
+                        Text(
+                            "Ready",
+                            style = MaterialTheme.typography.titleSmall,
+                            color = MaterialTheme.colorScheme.onSurface
+                        )
+                    }
+                    Spacer(modifier = Modifier.height(4.dp))
+                    Text(
+                        if (viewModel.peers.isEmpty()) "Searching for nearby devices" else "${viewModel.peers.size} nearby",
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                    Spacer(modifier = Modifier.height(14.dp))
+                    Button(
+                        onClick = { fileLauncher.launch("*/*") },
+                        shape = RoundedCornerShape(16.dp),
+                        modifier = Modifier.fillMaxWidth().height(52.dp)
+                    ) {
+                        Text("Send a file")
+                    }
+                    viewModel.selectedFileUri?.let {
+                        Spacer(modifier = Modifier.height(10.dp))
+                        Text(
+                            viewModel.selectedFileName ?: "",
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
+                }
             }
 
-            Spacer(modifier = Modifier.height(8.dp))
-
-            viewModel.selectedFileUri?.let {
-                Text("File Selected: ${viewModel.selectedFileName}")
-            } ?: Text("Select a file to send, or wait to receive.", style = MaterialTheme.typography.bodyMedium)
-
-            Spacer(modifier = Modifier.height(24.dp))
-
             if (viewModel.isTransferring) {
+                Spacer(modifier = Modifier.height(16.dp))
                 TransferProgress(
                     transferred = viewModel.totalBytesTransferred,
                     total = viewModel.totalBytesExpected,
                     progress = viewModel.uploadProgress
                 )
-                Spacer(modifier = Modifier.height(16.dp))
             }
 
-            Text("Status: ${viewModel.statusMessage}", style = MaterialTheme.typography.bodyMedium)
-            Spacer(modifier = Modifier.height(24.dp))
-
             if (viewModel.peers.isNotEmpty()) {
-                Text("Nearby Peers:", style = MaterialTheme.typography.titleMedium)
+                Spacer(modifier = Modifier.height(24.dp))
+                Text(
+                    "Nearby",
+                    style = MaterialTheme.typography.labelLarge,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
                 Spacer(modifier = Modifier.height(8.dp))
-                Column(modifier = Modifier.fillMaxWidth()) {
-                    viewModel.peers.forEach { device ->
-                        Button(
-                            onClick = { viewModel.sendToPeer(device) },
-                            modifier = Modifier.fillMaxWidth().padding(vertical = 4.dp),
-                            enabled = !viewModel.isTransferring
+                viewModel.peers.forEach { device ->
+                    Surface(
+                        shape = RoundedCornerShape(18.dp),
+                        color = MaterialTheme.colorScheme.surfaceContainerHigh,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(vertical = 4.dp)
+                            .clickable(enabled = !viewModel.isTransferring) { viewModel.sendToPeer(device) }
+                    ) {
+                        Row(
+                            modifier = Modifier.padding(horizontal = 18.dp, vertical = 16.dp),
+                            verticalAlignment = Alignment.CenterVertically
                         ) {
-                            Text(device.deviceName)
+                            Icon(
+                                Icons.AutoMirrored.Filled.Send,
+                                contentDescription = null,
+                                tint = MaterialTheme.colorScheme.primary,
+                                modifier = Modifier.size(20.dp)
+                            )
+                            Spacer(modifier = Modifier.width(12.dp))
+                            Text(device.deviceName, style = MaterialTheme.typography.bodyLarge)
                         }
                     }
                 }
-            } else {
-                Text("Looking for peers...", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
         }
     }

@@ -3,6 +3,7 @@ package com.eli.hotspot
 import android.Manifest
 import android.bluetooth.BluetoothDevice
 import android.content.*
+import android.content.res.Configuration
 import android.content.pm.PackageManager
 import android.graphics.Bitmap
 import android.graphics.Canvas
@@ -22,6 +23,7 @@ import android.widget.Toast
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.appcompat.app.AppCompatActivity
 import androidx.core.content.ContextCompat
+import androidx.core.view.WindowCompat
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.lifecycleScope
 import androidx.lifecycle.repeatOnLifecycle
@@ -108,6 +110,12 @@ open class MainActivity : AppCompatActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         setTheme(R.style.Theme_Hotspot)
         super.onCreate(savedInstanceState)
+        val nightMode = (resources.configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK) ==
+            Configuration.UI_MODE_NIGHT_YES
+        WindowCompat.getInsetsController(window, window.decorView).apply {
+            isAppearanceLightStatusBars = !nightMode
+            isAppearanceLightNavigationBars = !nightMode
+        }
         binding = ActivityMainBinding.inflate(layoutInflater)
         setContentView(binding.root)
 
@@ -257,6 +265,7 @@ open class MainActivity : AppCompatActivity() {
         isUpdatingToggle = false
         if (running && info != null) {
             binding.infoLayout.visibility = View.VISIBLE
+            binding.hotspotHint.visibility = View.GONE
             binding.statusText.text = getString(R.string.status_enabled)
             binding.ssidText.text = "SSID: ${info.ssid}"
             binding.passphraseText.text = "Password: ${info.passphrase}"
@@ -270,6 +279,7 @@ open class MainActivity : AppCompatActivity() {
             binding.wifiDetailsContent.visibility = View.GONE
         } else {
             binding.infoLayout.visibility = View.GONE
+            binding.hotspotHint.visibility = View.VISIBLE
             binding.statusText.text = getString(R.string.status_disabled)
             binding.qrCodeImage.setImageBitmap(null)
             

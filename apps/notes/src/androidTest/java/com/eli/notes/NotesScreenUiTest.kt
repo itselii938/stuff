@@ -49,7 +49,7 @@ class NotesScreenUiTest {
         // Blank FAB draft discarded on back
         composeRule.onNodeWithTag("notes_create_fab").performClick()
         composeRule.onNodeWithTag("editor_back_button").performClick()
-        composeRule.onNodeWithText("No notes yet").assertIsDisplayed()
+        composeRule.onNodeWithText("Nothing here").assertIsDisplayed()
 
         // Create real note with checklist
         composeRule.onNodeWithTag("notes_create_fab").performClick()

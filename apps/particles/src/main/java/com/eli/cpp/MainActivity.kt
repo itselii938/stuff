@@ -55,10 +55,7 @@ open class MainActivity : ComponentActivity(), SensorEventListener {
 
         setContent {
             MaterialTheme(
-                colorScheme = darkColorScheme(
-                    primary = Color.White,
-                    surface = Color(0xFF1A1A1A)
-                )
+                colorScheme = com.yilai.stuff.core.rememberStuffColorScheme()
             ) {
                 Surface(modifier = Modifier.fillMaxSize()) {
                     ParticleSimulationScreen()

@@ -9,6 +9,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
@@ -23,7 +24,9 @@ fun EmptyChatHero(
     modifier: Modifier = Modifier,
     isTempChat: Boolean = false,
     textingMode: Boolean = false,
-    greeting: String = "How can I help you today?",
+    greeting: String = "Start a chat.",
+    needsLocalModel: Boolean = false,
+    onOpenSettings: () -> Unit = {},
 ) {
     Column(
         modifier = modifier
@@ -37,11 +40,29 @@ fun EmptyChatHero(
         Spacer(Modifier.height(14.dp))
 
         Text(
-            text = if (isTempChat) "Temporary Chat" else greeting,
+            text = when {
+                needsLocalModel -> "No local model yet."
+                isTempChat -> "Temporary Chat"
+                else -> greeting
+            },
             style = MaterialTheme.typography.titleLarge,
             color = MaterialTheme.colorScheme.onBackground,
             textAlign = TextAlign.Center,
         )
+
+        if (needsLocalModel) {
+            Spacer(Modifier.height(6.dp))
+            Text(
+                text = "Add a model in Settings to chat on this device. Audio dictation is already installed.",
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                textAlign = TextAlign.Center,
+            )
+            Spacer(Modifier.height(14.dp))
+            OutlinedButton(onClick = onOpenSettings) {
+                Text("Open model settings")
+            }
+        }
 
         Spacer(Modifier.height(6.dp))
 

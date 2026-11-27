@@ -1,33 +1,31 @@
 package com.blooket.td2.ui
 
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Button
-import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
-import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
 
 @Composable
@@ -35,19 +33,12 @@ fun OnboardingDialog(
     onLaunchTargetSet: () -> Unit,
     onDismiss: () -> Unit
 ) {
-    val animatedBorder = rememberAnimatedCyberpunkBrush(durationMillis = 8000)
-
     Dialog(onDismissRequest = onDismiss) {
         Card(
             shape = RoundedCornerShape(24.dp),
-            colors = CardDefaults.cardColors(containerColor = Color(0xFF111422)),
-            modifier = Modifier
-                .fillMaxWidth()
-                .border(
-                    width = 2.dp,
-                    brush = animatedBorder,
-                    shape = RoundedCornerShape(24.dp)
-                )
+            colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerHigh),
+            border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.25f)),
+            modifier = Modifier.fillMaxWidth()
         ) {
             Column(
                 modifier = Modifier
@@ -55,108 +46,75 @@ fun OnboardingDialog(
                     .padding(22.dp)
                     .verticalScroll(rememberScrollState())
             ) {
-                // Header
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically
+                    verticalAlignment = Alignment.Top
                 ) {
-                    Column {
+                    Column(modifier = Modifier.weight(1f)) {
                         Text(
-                            text = "🛡️ TD2 SMART COMPANION",
-                            color = Color(0xFF00FFCC),
-                            fontSize = 17.sp,
-                            fontWeight = FontWeight.ExtraBold
+                            text = "Tower Defense 2",
+                            style = MaterialTheme.typography.titleLarge,
+                            fontWeight = FontWeight.SemiBold,
+                            color = MaterialTheme.colorScheme.onSurface
                         )
                         Text(
-                            text = "Autonomous Neuroevolution Pilot",
-                            color = Color(0xFFA0AEC0),
-                            fontSize = 12.sp
+                            text = "Blooket companion",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
                     }
-
-                    Box(
-                        modifier = Modifier
-                            .background(Color(0xFF22283A), RoundedCornerShape(12.dp))
-                            .clickable { onDismiss() }
-                            .padding(horizontal = 10.dp, vertical = 6.dp)
-                    ) {
-                        Text("✕", color = Color.White, fontSize = 14.sp, fontWeight = FontWeight.Bold)
+                    TextButton(onClick = onDismiss) {
+                        Text("Close")
                     }
                 }
 
-                Spacer(modifier = Modifier.height(16.dp))
-                HorizontalDivider(color = Color(0xFF22283A), thickness = 1.dp)
-                Spacer(modifier = Modifier.height(14.dp))
+                Spacer(modifier = Modifier.height(18.dp))
 
-                // Steps
                 OnboardingStep(
                     stepNum = "1",
-                    title = "Sign In to Blooket",
-                    description = "Sign in normally with your account in the webview. Google Sign-In and regular passwords work seamlessly.",
-                    icon = "🔑"
+                    title = "Sign in to Blooket",
+                    description = "Use your own account in the web view."
                 )
-
-                Spacer(modifier = Modifier.height(12.dp))
-
                 OnboardingStep(
                     stepNum = "2",
-                    title = "Target Game Set Integration",
-                    description = "Once signed in, the companion automatically opens your question set, ready for Tower Defense 2.",
-                    icon = "🎯"
+                    title = "Pick a game set",
+                    description = "The companion opens the question set you selected."
                 )
-
-                Spacer(modifier = Modifier.height(12.dp))
-
                 OnboardingStep(
                     stepNum = "3",
-                    title = "Automatic Champion Model Sync",
-                    description = "When you choose a map (Sunny Meadow, Abandoned Mine, Crossroads, etc.) and difficulty on Blooket, the companion automatically loads the matching Round 130 Champion!",
-                    icon = "🧠"
+                    title = "Champion loads with the map",
+                    description = "Map and difficulty choose the matching champion automatically."
                 )
-
-                Spacer(modifier = Modifier.height(12.dp))
-
                 OnboardingStep(
                     stepNum = "4",
-                    title = "HUD vs Autonomous Pilot",
-                    description = "Use HUD Mode for non-blocking neon tile overlays, or flip the AUTO switch to let the bot answer questions and play hands-free.",
-                    icon = "⚡"
+                    title = "HUD or auto play",
+                    description = "HUD shows tiles without blocking input. Auto answers for you."
                 )
 
                 Spacer(modifier = Modifier.height(20.dp))
 
-                // Action buttons
                 Button(
                     onClick = {
                         onLaunchTargetSet()
                         onDismiss()
                     },
-                    colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF00FFCC)),
-                    shape = RoundedCornerShape(14.dp),
+                    shape = RoundedCornerShape(16.dp),
                     modifier = Modifier.fillMaxWidth()
                 ) {
                     Text(
-                        text = "🚀 Launch TD2 Game Set",
-                        color = Color(0xFF0A0D18),
-                        fontWeight = FontWeight.Bold,
-                        fontSize = 14.sp
+                        text = "Launch game set",
+                        fontWeight = FontWeight.Medium
                     )
                 }
 
-                Spacer(modifier = Modifier.height(8.dp))
+                Spacer(modifier = Modifier.height(4.dp))
 
-                Button(
+                TextButton(
                     onClick = onDismiss,
-                    colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF22283A)),
-                    shape = RoundedCornerShape(14.dp),
                     modifier = Modifier.fillMaxWidth()
                 ) {
-                    Text(
-                        text = "Got It, Let's Play",
-                        color = Color.White,
-                        fontSize = 13.sp
-                    )
+                    Text("Start")
                 }
             }
         }
@@ -167,26 +125,26 @@ fun OnboardingDialog(
 private fun OnboardingStep(
     stepNum: String,
     title: String,
-    description: String,
-    icon: String
+    description: String
 ) {
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .background(Color(0xFF181C2E), RoundedCornerShape(14.dp))
-            .padding(12.dp),
+            .padding(vertical = 8.dp),
         verticalAlignment = Alignment.Top
     ) {
-        Box(
+        Column(
             modifier = Modifier
-                .background(Color(0xFF00FFCC).copy(alpha = 0.15f), RoundedCornerShape(10.dp))
-                .padding(horizontal = 8.dp, vertical = 6.dp)
+                .size(26.dp)
+                .background(MaterialTheme.colorScheme.surfaceContainerHighest, CircleShape),
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.Center
         ) {
             Text(
-                text = "$icon $stepNum",
-                color = Color(0xFF00FFCC),
-                fontSize = 12.sp,
-                fontWeight = FontWeight.Bold
+                text = stepNum,
+                style = MaterialTheme.typography.labelMedium,
+                color = MaterialTheme.colorScheme.onSurface,
+                fontWeight = FontWeight.SemiBold
             )
         }
 
@@ -195,16 +153,15 @@ private fun OnboardingStep(
         Column(modifier = Modifier.weight(1f)) {
             Text(
                 text = title,
-                color = Color.White,
-                fontSize = 13.sp,
-                fontWeight = FontWeight.Bold
+                style = MaterialTheme.typography.bodyLarge,
+                fontWeight = FontWeight.Medium,
+                color = MaterialTheme.colorScheme.onSurface
             )
             Spacer(modifier = Modifier.height(2.dp))
             Text(
                 text = description,
-                color = Color(0xFFA0AEC0),
-                fontSize = 11.sp,
-                lineHeight = 15.sp
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
             )
         }
     }

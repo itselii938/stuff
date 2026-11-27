@@ -16,7 +16,7 @@ object ChatJobs {
     private const val MAX_RUNNING = 3
 
     /** Last outcome, shown on the worker's own screen. Never contains prompt text. */
-    @Volatile var lastOutcome: String = "No request yet."
+    @Volatile var lastOutcome: String = "Idle"
         private set
 
     fun start(request: ChatRequest, apiKey: String): ChatJob? {

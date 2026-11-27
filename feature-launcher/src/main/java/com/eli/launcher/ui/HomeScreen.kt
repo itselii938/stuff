@@ -7,9 +7,11 @@ import android.widget.Toast
 import androidx.biometric.BiometricManager
 import androidx.biometric.BiometricPrompt
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.background
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
@@ -56,8 +58,12 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.graphics.Shadow
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.onGloballyPositioned
@@ -407,7 +413,15 @@ private data class BottomWidgetItem(
     val appId: String,
     val title: String,
     val subtitle: String,
-    val isMusicControls: Boolean = false
+    val isMusicControls: Boolean = false,
+    val skin: WidgetSkin? = null
+)
+
+private data class WidgetSkin(
+    val start: Color,
+    val end: Color,
+    val content: Color,
+    val border: Color
 )
 
 @Composable
@@ -430,11 +444,25 @@ private fun LiveCardsStrip(
     val cards = buildList {
         if (showWeather) {
             if (!snapshot.weatherTemp.isNullOrBlank()) {
+                val skin = if (snapshot.weatherCode >= 0) {
+                    val (start, end) = com.yilai.stuff.core.StuffWeatherPalette.gradient(
+                        com.yilai.stuff.core.StuffWeatherPalette.moodFor(snapshot.weatherCode),
+                        snapshot.weatherIsDay,
+                        isDark
+                    )
+                    WidgetSkin(
+                        start = start,
+                        end = end,
+                        content = com.yilai.stuff.core.StuffWeatherPalette.contentColor(start, end),
+                        border = Color.White.copy(alpha = 0.14f)
+                    )
+                } else null
                 add(
                     BottomWidgetItem(
                         appId = "weather",
                         title = "${snapshot.weatherTemp} • ${snapshot.weatherCity.orEmpty()}",
-                        subtitle = snapshot.weatherSummary ?: "Weather"
+                        subtitle = snapshot.weatherSummary ?: "Weather",
+                        skin = skin
                     )
                 )
             } else {
@@ -443,16 +471,28 @@ private fun LiveCardsStrip(
         }
         if (showMusic) {
             if (!snapshot.musicTitle.isNullOrBlank()) {
+                val art = snapshot.musicArtColor?.let { Color(it) }
+                val artSkin = art?.let {
+                    val start = androidx.compose.ui.graphics.lerp(it, Color.Black, if (isDark) 0.30f else 0.20f)
+                    val end = androidx.compose.ui.graphics.lerp(it, Color.Black, if (isDark) 0.62f else 0.46f)
+                    WidgetSkin(
+                        start = start,
+                        end = end,
+                        content = if (start.luminance() > 0.55f) Color(0xFF101215) else Color.White,
+                        border = Color.White.copy(alpha = 0.16f)
+                    )
+                }
                 add(
                     BottomWidgetItem(
                         appId = "music",
                         title = snapshot.musicTitle!!,
                         subtitle = snapshot.musicSubtitle ?: "Music",
-                        isMusicControls = true
+                        isMusicControls = true,
+                        skin = artSkin
                     )
                 )
             } else {
-                add(BottomWidgetItem("music", "Music", "Tap to play"))
+                add(BottomWidgetItem("music", "Music", "Nothing playing"))
             }
         }
         if (showCalendar) {
@@ -480,29 +520,56 @@ private fun LiveCardsStrip(
     }
     if (cards.isEmpty()) return
 
+    val fadeTo = MaterialTheme.colorScheme.background
     LazyRow(
         horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.End),
+        contentPadding = PaddingValues(end = 10.dp),
         modifier = Modifier
             .fillMaxWidth()
             .padding(horizontal = 14.dp, vertical = 6.dp)
+            .drawWithContent {
+                drawContent()
+                val fadeWidth = 26.dp.toPx()
+                drawRect(
+                    brush = Brush.horizontalGradient(
+                        colors = listOf(Color.Transparent, fadeTo),
+                        startX = size.width - fadeWidth,
+                        endX = size.width
+                    ),
+                    topLeft = Offset(size.width - fadeWidth, 0f),
+                    size = Size(fadeWidth, size.height)
+                )
+            }
     ) {
         items(cards.size) { index ->
             val card = cards[index]
+            val skin = card.skin
+            val labelColor = skin?.content ?: titleColor
+            val subLabelColor = skin?.content?.copy(alpha = 0.72f) ?: subColor
             Surface(
                 onClick = { onOpenMiniApp(card.appId) },
                 shape = RoundedCornerShape(14.dp),
-                color = containerColor,
-                contentColor = titleColor,
-                border = BorderStroke(1.dp, borderColor)
+                color = if (skin == null) containerColor else Color.Transparent,
+                contentColor = labelColor,
+                border = BorderStroke(1.dp, skin?.border ?: borderColor)
             ) {
                 Row(
-                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
+                    modifier = Modifier
+                        .then(
+                            if (skin == null) Modifier
+                            else Modifier.background(
+                                androidx.compose.ui.graphics.Brush.linearGradient(
+                                    listOf(skin.start, skin.end)
+                                )
+                            )
+                        )
+                        .padding(horizontal = 12.dp, vertical = 8.dp),
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(6.dp)
                 ) {
                     Column(modifier = Modifier.widthIn(min = 84.dp, max = 196.dp)) {
-                        Text(card.title, style = MaterialTheme.typography.labelLarge, color = titleColor, maxLines = 1)
-                        Text(card.subtitle, style = MaterialTheme.typography.labelSmall, color = subColor, maxLines = 1)
+                        Text(card.title, style = MaterialTheme.typography.labelLarge, color = labelColor, maxLines = 1)
+                        Text(card.subtitle, style = MaterialTheme.typography.labelSmall, color = subLabelColor, maxLines = 1)
                     }
                     if (card.isMusicControls) {
                         IconButton(
@@ -512,7 +579,7 @@ private fun LiveCardsStrip(
                             Icon(
                                 imageVector = if (snapshot.musicPlaying) Icons.Rounded.Pause else Icons.Rounded.PlayArrow,
                                 contentDescription = if (snapshot.musicPlaying) "Pause" else "Play",
-                                tint = titleColor,
+                                tint = labelColor,
                                 modifier = Modifier.size(18.dp)
                             )
                         }
@@ -523,7 +590,7 @@ private fun LiveCardsStrip(
                             Icon(
                                 imageVector = Icons.Rounded.SkipNext,
                                 contentDescription = "Next track",
-                                tint = titleColor,
+                                tint = labelColor,
                                 modifier = Modifier.size(18.dp)
                             )
                         }

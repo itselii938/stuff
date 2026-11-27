@@ -84,9 +84,10 @@ fun ClockTheme(
         )
     }
 
-    MaterialTheme(
-        colorScheme = colorScheme,
-        typography = Typography,
-        content = content
-    )
+    com.yilai.stuff.core.StuffThemeRoot {
+        MaterialTheme(
+            typography = Typography,
+            content = content
+        )
+    }
 }

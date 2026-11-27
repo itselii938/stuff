@@ -81,7 +81,7 @@ fun BrowserScreen(
             }
         },
         bottomBar = {
-            OmniboxBar(
+            if (currentTab == null || (currentTab!!.url != "lan://home" && currentTab!!.url.isNotBlank())) OmniboxBar(
                 tab = currentTab,
                 tabCount = tabViewModel.tabs.size,
                 searchEngine = currentSearchEngine,

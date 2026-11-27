@@ -58,7 +58,6 @@ fun NotesTheme(
     content: @Composable () -> Unit
 ) {
     val context = LocalContext.current
-    val colorScheme = com.yilai.stuff.core.rememberStuffColorScheme(context)
 
     val view = LocalView.current
     if (!view.isInEditMode) {
@@ -72,11 +71,12 @@ fun NotesTheme(
         }
     }
 
-    MaterialTheme(
-        colorScheme = colorScheme,
-        typography = Typography,
-        content = content
-    )
+    com.yilai.stuff.core.StuffThemeRoot {
+        MaterialTheme(
+            typography = Typography,
+            content = content
+        )
+    }
 }
 
 private tailrec fun Context.findActivity(): Activity? = when (this) {

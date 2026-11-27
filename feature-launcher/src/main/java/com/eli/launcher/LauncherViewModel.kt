@@ -405,6 +405,7 @@ class LauncherViewModel(context: Context) : ViewModel() {
     }
 
     fun launchApp(context: Context, app: AppInfo) {
+        com.yilai.stuff.core.telemetry.StuffTelemetry.recordLaunch(context, app.appId)
         MiniAppWindowLauncher.launch(context, app.appId)
     }
 
@@ -768,11 +769,19 @@ class LauncherViewModel(context: Context) : ViewModel() {
         }
     }
 
+    private var lastWeatherAttemptMs = 0L
+
     private suspend fun refreshWeatherWidgetIfNeeded(force: Boolean) {
         val current = StuffLiveCardStore.read(appContext)
+        val powerSave = (appContext.getSystemService(Context.POWER_SERVICE) as? android.os.PowerManager)
+            ?.isPowerSaveMode == true
+        val thresholdMs = if (powerSave) 2L * 60L * 60L * 1000L else 30L * 60L * 1000L
         val stale = current.weatherTemp.isNullOrBlank() ||
-            System.currentTimeMillis() - current.weatherUpdatedAtMs > 15L * 60L * 1000L
+            System.currentTimeMillis() - current.weatherUpdatedAtMs > thresholdMs
         if (!force && !stale) return
+        val nowMs = System.currentTimeMillis()
+        if (!force && nowMs - lastWeatherAttemptMs < 5L * 60L * 1000L) return
+        lastWeatherAttemptMs = nowMs
 
         var lat: Double? = null
         var lon: Double? = null
@@ -803,7 +812,7 @@ class LauncherViewModel(context: Context) : ViewModel() {
         val resolvedLon = lon ?: return
         runCatching {
             val url = "https://api.open-meteo.com/v1/forecast?latitude=$resolvedLat&longitude=$resolvedLon" +
-                "&current=temperature_2m,weather_code&timezone=auto"
+                "&current=temperature_2m,weather_code,is_day&timezone=auto"
             val conn = (URL(url).openConnection() as HttpURLConnection).apply {
                 connectTimeout = 5_000
                 readTimeout = 5_000
@@ -816,12 +825,15 @@ class LauncherViewModel(context: Context) : ViewModel() {
             val curObj = JSONObject(body).optJSONObject("current") ?: return
             val tempC = curObj.optDouble("temperature_2m", Double.NaN)
             val code = curObj.optInt("weather_code", 0)
+            val isDay = curObj.optInt("is_day", 1) == 1
             if (!tempC.isNaN()) {
                 StuffLiveCardStore.updateWeather(
                     appContext,
                     "${tempC.roundToInt()}°C",
                     weatherCodeLabel(code),
-                    cityLabel
+                    cityLabel,
+                    code,
+                    isDay
                 )
             }
         }

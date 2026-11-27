@@ -21,7 +21,7 @@ enum class SortOrder(val label: String) {
 
 enum class LibraryBrowseTab(val label: String) {
     TRACKS("Tracks"),
-    FAVOURITES("Favourites"),
+    FAVOURITES("Liked"),
     ALBUMS("Albums"),
     ARTISTS("Artists"),
     FOLDERS("Folders")

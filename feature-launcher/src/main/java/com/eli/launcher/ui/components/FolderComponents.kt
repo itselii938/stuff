@@ -176,7 +176,13 @@ fun FolderIcon(
                             for (c in 0..1) {
                                 val idx = r * 2 + c
                                 val app = previewApps.getOrNull(idx)
-                                if (app?.iconBitmap != null) {
+                                if (app != null && com.yilai.stuff.core.StuffAppIcons.has(app.appId)) {
+                                    com.yilai.stuff.core.StuffAppIcons.StuffAppIcon(
+                                        appId = app.appId,
+                                        modifier = Modifier.size(19.dp),
+                                        shape = shape
+                                    )
+                                } else if (app?.iconBitmap != null) {
                                     Image(
                                         bitmap = app.iconBitmap,
                                         contentDescription = null,
@@ -482,7 +488,14 @@ fun FolderDialog(
                                     .padding(vertical = 8.dp, horizontal = 4.dp),
                                 verticalAlignment = Alignment.CenterVertically
                             ) {
-                                app.iconBitmap?.let { bmp ->
+                                if (com.yilai.stuff.core.StuffAppIcons.has(app.appId)) {
+                                    com.yilai.stuff.core.StuffAppIcons.StuffAppIcon(
+                                        appId = app.appId,
+                                        modifier = Modifier.size(32.dp),
+                                        shape = getIconShape(iconShape)
+                                    )
+                                    Spacer(Modifier.width(12.dp))
+                                } else app.iconBitmap?.let { bmp ->
                                     Image(
                                         bitmap = bmp,
                                         contentDescription = null,

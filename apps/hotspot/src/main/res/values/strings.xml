@@ -20,4 +20,7 @@
     <string name="connection_request_content">From %1$s</string>
     <string name="allow">Allow</string>
     <string name="deny">Deny</string>
+    <string name="hotspot_screen_title">Hotspot</string>
+    <string name="hotspot_screen_subtitle">Share this connection with other devices.</string>
+    <string name="hotspot_screen_hint">Turn on to see the network name, password and connected devices.</string>
 </resources>

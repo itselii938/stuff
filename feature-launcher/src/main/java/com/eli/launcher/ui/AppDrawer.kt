@@ -172,7 +172,7 @@ fun AppDrawer(
     Column(
         modifier = modifier
             .fillMaxSize()
-            .background(Color.Black.copy(alpha = 0.85f))
+            .background(MaterialTheme.colorScheme.surface)
             .windowInsetsPadding(WindowInsets.statusBars)
             .windowInsetsPadding(WindowInsets.navigationBars)
             .imePadding()
@@ -197,12 +197,12 @@ fun AppDrawer(
                     .focusProperties {
                         canFocus = isExpanded
                     },
-                placeholder = { Text("Search", color = Color.Gray) },
+                placeholder = { Text("Search", color = MaterialTheme.colorScheme.onSurfaceVariant) },
                 leadingIcon = {
                     Icon(
                         painter = painterResource(R.drawable.ic_search),
                         contentDescription = null,
-                        tint = Color.Gray
+                        tint = MaterialTheme.colorScheme.onSurfaceVariant
                     )
                 },
                 trailingIcon = {
@@ -211,7 +211,7 @@ fun AppDrawer(
                             Icon(
                                 painter = painterResource(R.drawable.ic_close),
                                 contentDescription = "Clear search",
-                                tint = Color.Gray
+                                tint = MaterialTheme.colorScheme.onSurfaceVariant
                             )
                         }
                     }
@@ -230,12 +230,12 @@ fun AppDrawer(
                     }
                 ),
                 colors = OutlinedTextFieldDefaults.colors(
-                    unfocusedContainerColor = Color.White.copy(alpha = 0.1f),
-                    focusedContainerColor = Color.White.copy(alpha = 0.15f),
+                    unfocusedContainerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
+                    focusedContainerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
                     unfocusedBorderColor = Color.Transparent,
-                    focusedBorderColor = Color.White.copy(alpha = 0.3f),
-                    unfocusedTextColor = Color.White,
-                    focusedTextColor = Color.White
+                    focusedBorderColor = MaterialTheme.colorScheme.outline,
+                    unfocusedTextColor = MaterialTheme.colorScheme.onSurface,
+                    focusedTextColor = MaterialTheme.colorScheme.onSurface
                 )
             )
 
@@ -245,12 +245,12 @@ fun AppDrawer(
                     onClick = { viewModel.sortDrawerAlphabetically() },
                     modifier = Modifier
                         .size(48.dp)
-                        .background(Color.White.copy(alpha = 0.1f), CircleShape)
+                        .background(MaterialTheme.colorScheme.surfaceContainerHigh, CircleShape)
                 ) {
                     Icon(
                         painter = painterResource(R.drawable.ic_sort),
                         contentDescription = "Sort Apps A-Z",
-                        tint = Color.White
+                        tint = MaterialTheme.colorScheme.onSurface
                     )
                 }
             }
@@ -270,8 +270,8 @@ fun AppDrawer(
                                 .padding(horizontal = 8.dp, vertical = 8.dp)
                                 .fillMaxWidth(),
                             shape = RoundedCornerShape(28.dp),
-                            color = Color.White.copy(alpha = 0.15f),
-                            contentColor = Color.White
+                            color = MaterialTheme.colorScheme.surfaceContainerHigh,
+                            contentColor = MaterialTheme.colorScheme.onSurface
                         ) {
                             Row(
                                 modifier = Modifier.padding(horizontal = 16.dp, vertical = 12.dp),
@@ -293,7 +293,7 @@ fun AppDrawer(
                             Text(
                                 text = "Files",
                                 style = MaterialTheme.typography.labelLarge,
-                                color = Color.Gray,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
                                 modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp)
                             )
                         }
@@ -303,12 +303,12 @@ fun AppDrawer(
                             span = { GridItemSpan(4) }
                         ) { file ->
                             ListItem(
-                                headlineContent = { Text(file.displayName, color = Color.White) },
+                                headlineContent = { Text(file.displayName, color = MaterialTheme.colorScheme.onSurface) },
                                 leadingContent = {
                                     Icon(
                                         painter = painterResource(R.drawable.ic_file),
                                         contentDescription = null,
-                                        tint = Color.Gray
+                                        tint = MaterialTheme.colorScheme.onSurfaceVariant
                                     )
                                 },
                                 colors = ListItemDefaults.colors(containerColor = Color.Transparent),
@@ -322,7 +322,7 @@ fun AppDrawer(
                             Text(
                                 text = "Notes",
                                 style = MaterialTheme.typography.labelLarge,
-                                color = Color.Gray,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
                                 modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp)
                             )
                         }
@@ -332,7 +332,7 @@ fun AppDrawer(
                             span = { GridItemSpan(4) }
                         ) { (_, title) ->
                             ListItem(
-                                headlineContent = { Text(title, color = Color.White) },
+                                headlineContent = { Text(title, color = MaterialTheme.colorScheme.onSurface) },
                                 colors = ListItemDefaults.colors(containerColor = Color.Transparent),
                                 modifier = Modifier.clickable {
                                     com.yilai.stuff.core.StuffHandoffs.openMiniApp(context, "notes")
@@ -346,7 +346,7 @@ fun AppDrawer(
                             Text(
                                 text = "Apps",
                                 style = MaterialTheme.typography.labelLarge,
-                                color = Color.Gray,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
                                 modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp)
                             )
                         }
@@ -432,7 +432,7 @@ fun AppDrawer(
                                     Text(
                                         text = "Folders",
                                         style = MaterialTheme.typography.labelLarge,
-                                        color = Color.LightGray,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
                                         modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)
                                     )
                                 }
@@ -450,7 +450,7 @@ fun AppDrawer(
                                             folder = folder,
                                             iconShape = settings.iconShape,
                                             notificationCount = 0,
-                                            labelColor = Color.White,
+                                            labelColor = MaterialTheme.colorScheme.onSurface,
                                             labelShadow = null,
                                             onClick = {
                                                 openDrawerFolderRename = false
@@ -468,7 +468,7 @@ fun AppDrawer(
                                     Text(
                                         text = "All Apps",
                                         style = MaterialTheme.typography.labelLarge,
-                                        color = Color.LightGray,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
                                         modifier = Modifier.padding(start = 8.dp, end = 8.dp, top = 12.dp, bottom = 4.dp)
                                     )
                                 }
@@ -519,12 +519,12 @@ fun AppDrawer(
                                             onClick = { viewModel.createNewDrawerPage() },
                                             modifier = Modifier
                                                 .size(56.dp)
-                                                .background(Color.White.copy(alpha = 0.1f), CircleShape)
+                                                .background(MaterialTheme.colorScheme.surfaceContainerHigh, CircleShape)
                                         ) {
                                             Icon(
                                                 painter = painterResource(R.drawable.ic_add),
                                                 contentDescription = "Add Page",
-                                                tint = Color.White
+                                                tint = MaterialTheme.colorScheme.onSurface
                                             )
                                         }
                                     }
@@ -537,7 +537,7 @@ fun AppDrawer(
                                 onClick = { viewModel.removeEmptyDrawerPage(pageIndex) },
                                 modifier = Modifier.align(Alignment.Center)
                             ) {
-                                Text("Remove Empty Page", color = Color.White)
+                                Text("Remove Empty Page", color = MaterialTheme.colorScheme.onSurface)
                             }
                         }
 
@@ -662,9 +662,9 @@ fun AppDrawer(
                     ) {
                         repeat(drawerPages.size) { i ->
                             val color = if (pagerState.currentPage == i) {
-                                Color.White
+                                MaterialTheme.colorScheme.onSurface
                             } else {
-                                Color.White.copy(alpha = 0.3f)
+                                MaterialTheme.colorScheme.outline
                             }
                             Box(
                                 modifier = Modifier
@@ -707,7 +707,7 @@ fun AppDrawer(
                     .align(Alignment.TopCenter)
                     .background(
                         Brush.verticalGradient(
-                            colors = listOf(Color.Black.copy(alpha = 0.85f), Color.Transparent)
+                            colors = listOf(MaterialTheme.colorScheme.surface, Color.Transparent)
                         )
                     )
             )
@@ -720,7 +720,7 @@ fun AppDrawer(
                     .align(Alignment.BottomCenter)
                     .background(
                         Brush.verticalGradient(
-                            colors = listOf(Color.Transparent, Color.Black.copy(alpha = 0.85f))
+                            colors = listOf(Color.Transparent, MaterialTheme.colorScheme.surface)
                         )
                     )
             )

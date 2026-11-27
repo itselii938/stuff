@@ -36,7 +36,7 @@ class MusicRepository(private val context: Context) {
             MediaStore.Audio.Media.RELATIVE_PATH,
             MediaStore.Audio.Media.IS_MUSIC
         )
-        val selection = "${MediaStore.Audio.Media.IS_MUSIC} != 0 OR ${MediaStore.Audio.Media.MIME_TYPE} IN ('audio/mpeg', 'audio/mp3', 'audio/mp4', 'audio/flac', 'audio/ogg', 'audio/wav')"
+        val selection = "${MediaStore.Audio.Media.IS_MUSIC} != 0 OR ${MediaStore.Audio.Media.MIME_TYPE} IN ('audio/mpeg', 'audio/mp3', 'audio/mp4', 'audio/flac', 'audio/ogg', 'audio/wav', 'audio/x-wav', 'audio/wave')"
         val sortOrder = "${MediaStore.Audio.Media.TITLE} ASC"
 
         runCatching {

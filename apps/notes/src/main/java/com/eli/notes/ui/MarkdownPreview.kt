@@ -55,7 +55,7 @@ fun MarkdownPreview(
     onToggleChecklist: (lineIndex: Int) -> Unit,
     modifier: Modifier = Modifier,
     onLinkClick: ((String) -> Unit)? = null,
-    emptyPlaceholder: String = "Nothing to preview yet"
+    emptyPlaceholder: String = "Nothing to preview"
 ) {
     val blocks = remember(markdown) { MarkdownParser.parse(markdown) }
     val uriHandler = LocalUriHandler.current

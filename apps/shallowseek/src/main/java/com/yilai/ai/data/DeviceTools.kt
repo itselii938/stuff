@@ -696,7 +696,7 @@ object DeviceTools {
         return if (AppUpdater.openFilesApp(context)) {
             Result("Opened Files / Downloads folder.", "App control")
         } else {
-            Result("(Could not open the Files app — open your device's Files -> Downloads folder manually.)", null)
+            Result("(Could not open the Files app. Open your device's Files -> Downloads folder manually.)", null)
         }
     }
 

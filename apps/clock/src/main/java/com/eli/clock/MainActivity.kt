@@ -14,8 +14,10 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
+import com.yilai.stuff.core.StuffGlassHost
 import com.yilai.stuff.core.StuffLiquidGlassSurface
 import com.yilai.stuff.core.StuffMotion
 import androidx.compose.ui.Alignment
@@ -207,11 +209,11 @@ fun MainScreen(
     Scaffold(
         modifier = Modifier.nestedScroll(nestedScrollConnection)
     ) { innerPadding ->
-        Box(modifier = Modifier.fillMaxSize().padding(innerPadding)) {
+        StuffGlassHost(modifier = Modifier.fillMaxSize().padding(innerPadding)) { sourceModifier ->
             NavHost(
                 navController = navController,
                 startDestination = Screen.Alarm.route,
-                modifier = Modifier.fillMaxSize().padding(bottom = 86.dp),
+                modifier = sourceModifier.fillMaxSize().padding(bottom = 86.dp),
                 enterTransition = {
                     val initialIndex = items.indexOfFirst { it.route == initialState.destination.route }
                     val targetIndex = items.indexOfFirst { it.route == targetState.destination.route }
@@ -264,11 +266,13 @@ fun MainScreen(
                     .padding(bottom = 18.dp),
                 contentAlignment = Alignment.Center
             ) {
-                val itemWidth = 60.dp
+                val itemWidth = 68.dp
                 StuffLiquidGlassSurface(
-                    modifier = Modifier.width(itemWidth * items.size + 16.dp),
-                    shape = CircleShape,
-                    elevation = 10.dp
+                    modifier = Modifier.width(itemWidth * items.size + 12.dp),
+                    shape = RoundedCornerShape(28.dp),
+                    elevation = 10.dp,
+                    // Pure black OLED has nothing to refract, so a glass bar would vanish.
+                    hazeState = if (isOledMode) null else com.yilai.stuff.core.LocalStuffHazeState.current
                 ) {
                     val navBackStackEntry by navController.currentBackStackEntryAsState()
                     val currentDestination = navBackStackEntry?.destination
@@ -276,8 +280,8 @@ fun MainScreen(
                     LazyRow(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .padding(horizontal = 8.dp)
-                            .height(56.dp),
+                            .padding(horizontal = 6.dp)
+                            .height(64.dp),
                         verticalAlignment = Alignment.CenterVertically
                     ) {
                         items(items) { screen ->
@@ -302,11 +306,20 @@ fun MainScreen(
                                     ),
                                 contentAlignment = Alignment.Center
                             ) {
-                                Icon(
-                                    imageVector = screen.icon,
-                                    contentDescription = screen.title,
-                                    tint = if (selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant
-                                )
+                                Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                                    Icon(
+                                        imageVector = screen.icon,
+                                        contentDescription = screen.title,
+                                        tint = if (selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
+                                        modifier = Modifier.size(22.dp)
+                                    )
+                                    Text(
+                                        text = screen.title,
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = if (selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
+                                        maxLines = 1
+                                    )
+                                }
                             }
                         }
                     }

@@ -14,6 +14,9 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.windowInsetsPadding
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.systemBars
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
@@ -22,7 +25,6 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.Backspace
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -45,7 +47,6 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import com.eli.calculator.ui.theme.ActionRed
 import com.eli.calculator.ui.theme.CalculatorTheme
 import java.math.BigDecimal
 import java.math.MathContext
@@ -56,9 +57,7 @@ open class MainActivity : ComponentActivity() {
         enableEdgeToEdge()
         setContent {
             CalculatorTheme {
-                Scaffold(modifier = Modifier.fillMaxSize()) { innerPadding ->
-                    CalculatorApp(modifier = Modifier.padding(innerPadding))
-                }
+                CalculatorApp()
             }
         }
     }
@@ -69,17 +68,19 @@ fun CalculatorApp(modifier: Modifier = Modifier) {
     var expression by remember { mutableStateOf(TextFieldValue("")) }
     var result by remember { mutableStateOf("") }
     val haptics = LocalHapticFeedback.current
+
     @Suppress("DEPRECATION")
     val clipboard = LocalClipboardManager.current
+    val scheme = MaterialTheme.colorScheme
 
     Column(
         modifier = modifier
             .fillMaxSize()
-            .background(Color.Black)
-            .padding(16.dp),
-        verticalArrangement = Arrangement.spacedBy(16.dp)
+            .background(scheme.background)
+            .windowInsetsPadding(WindowInsets.systemBars)
+            .padding(horizontal = 16.dp, vertical = 8.dp),
+        verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {
-        // Display area
         Column(
             modifier = Modifier
                 .fillMaxWidth()
@@ -90,19 +91,19 @@ fun CalculatorApp(modifier: Modifier = Modifier) {
             BasicTextField(
                 value = expression,
                 onValueChange = { expression = it },
-                textStyle = MaterialTheme.typography.displaySmall.copy(
-                    color = Color.White,
+                textStyle = MaterialTheme.typography.headlineSmall.copy(
+                    color = scheme.onSurfaceVariant,
                     textAlign = TextAlign.End
                 ),
-                cursorBrush = SolidColor(Color.White),
+                cursorBrush = SolidColor(scheme.primary),
                 modifier = Modifier.fillMaxWidth(),
-                readOnly = true // Prevents keyboard but allows cursor movement
+                readOnly = true
             )
             Text(
-                text = result,
-                style = MaterialTheme.typography.displayLarge,
-                color = if (result == "Error") Color(0xFFEF4444) else Color.White,
-                fontWeight = FontWeight.Bold,
+                text = if (result.isEmpty()) "0" else result,
+                style = MaterialTheme.typography.displayLarge.copy(fontSize = 60.sp),
+                color = if (result == "Error") scheme.error else scheme.onSurface,
+                fontWeight = FontWeight.Light,
                 textAlign = TextAlign.End,
                 maxLines = 1,
                 modifier = Modifier
@@ -111,38 +112,36 @@ fun CalculatorApp(modifier: Modifier = Modifier) {
                         haptics.performHapticFeedback(HapticFeedbackType.LongPress)
                         clipboard.setText(AnnotatedString(result))
                     }
+                    .padding(vertical = 4.dp)
             )
-        }
-
-        // DEL button above the grid, aligned to the right
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.End
-        ) {
-            Icon(
-                imageVector = Icons.AutoMirrored.Filled.Backspace,
-                contentDescription = "Delete",
-                tint = Color.White,
-                modifier = Modifier
-                    .size(48.dp)
-                    .clip(CircleShape)
-                    .clickable {
-                        haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                        val text = expression.text
-                        val selection = expression.selection
-                        if (selection.start > 0) {
-                            val newText = text.substring(0, selection.start - 1) + text.substring(selection.end)
-                            expression = TextFieldValue(newText, TextRange(selection.start - 1))
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.End
+            ) {
+                Icon(
+                    imageVector = Icons.AutoMirrored.Filled.Backspace,
+                    contentDescription = "Delete",
+                    tint = scheme.onSurfaceVariant,
+                    modifier = Modifier
+                        .size(44.dp)
+                        .clip(CircleShape)
+                        .clickable {
+                            haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                            val text = expression.text
+                            val selection = expression.selection
+                            if (selection.start > 0) {
+                                val newText = text.substring(0, selection.start - 1) + text.substring(selection.end)
+                                expression = TextFieldValue(newText, TextRange(selection.start - 1))
+                            }
                         }
-                    }
-                    .padding(10.dp)
-            )
+                        .padding(9.dp)
+                )
+            }
         }
 
-        // Buttons Grid
         val buttons = listOf(
-            listOf("AC", "( )", "%", "÷"),
-            listOf("7", "8", "9", "×"),
+            listOf("AC", "( )", "%", "\u00f7"),
+            listOf("7", "8", "9", "\u00d7"),
             listOf("4", "5", "6", "-"),
             listOf("1", "2", "3", "+"),
             listOf("0", ".", "+/-", "=")
@@ -151,7 +150,7 @@ fun CalculatorApp(modifier: Modifier = Modifier) {
         buttons.forEach { row ->
             Row(
                 modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(16.dp)
+                horizontalArrangement = Arrangement.spacedBy(12.dp)
             ) {
                 row.forEach { buttonText ->
                     CalculatorButton(
@@ -169,14 +168,10 @@ fun CalculatorApp(modifier: Modifier = Modifier) {
                                         result = evaluateExpression(expression.text)
                                     }
                                 }
-                                "( )" -> {
-                                    expression = handleParentheses(expression)
-                                }
-                                "+/-" -> {
-                                    expression = handlePlusMinus(expression)
-                                }
+                                "( )" -> expression = handleParentheses(expression)
+                                "+/-" -> expression = handlePlusMinus(expression)
                                 else -> {
-                                    val ops = setOf("+", "-", "×", "÷", "%")
+                                    val ops = setOf("+", "-", "\u00d7", "\u00f7", "%")
                                     if (result.isNotEmpty() && result != "Error" && buttonText in ops && expression.text.isNotEmpty()) {
                                         val nextExpr = result + buttonText
                                         expression = TextFieldValue(nextExpr, TextRange(nextExpr.length))
@@ -203,29 +198,37 @@ fun CalculatorButton(
     modifier: Modifier = Modifier,
     onClick: () -> Unit
 ) {
-    val isAction = text in listOf("÷", "×", "-", "+", "=")
-    val backgroundColor = if (isAction) ActionRed else Color.DarkGray
-    val contentColor = Color.White
-    val borderModifier = if (!isAction) {
-        Modifier.border(1.dp, Color.Gray, CircleShape)
-    } else {
-        Modifier
+    val scheme = MaterialTheme.colorScheme
+    val isDigit = text.firstOrNull()?.isDigit() == true || text == "."
+    val isEquals = text == "="
+    val isOperator = text in listOf("\u00f7", "\u00d7", "-", "+")
+
+    val background = when {
+        isEquals -> scheme.primary
+        isOperator -> scheme.primaryContainer
+        isDigit -> scheme.surfaceContainerHigh
+        else -> scheme.surfaceContainerHighest
+    }
+    val content = when {
+        isEquals -> scheme.onPrimary
+        isOperator -> scheme.onPrimaryContainer
+        isDigit -> scheme.onSurface
+        else -> scheme.onSurfaceVariant
     }
 
     Box(
         contentAlignment = Alignment.Center,
         modifier = modifier
-            .aspectRatio(1f)
+            .aspectRatio(1.12f)
             .clip(CircleShape)
-            .background(backgroundColor)
-            .then(borderModifier)
+            .background(background)
             .clickable { onClick() }
     ) {
         Text(
             text = text,
-            fontSize = 32.sp,
-            color = contentColor,
-            fontWeight = FontWeight.Bold
+            fontSize = if (isDigit) 30.sp else 26.sp,
+            color = content,
+            fontWeight = if (isDigit) FontWeight.Normal else FontWeight.Medium
         )
     }
 }

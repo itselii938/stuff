@@ -80,6 +80,7 @@ import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.rememberSwipeToDismissBoxState
 import com.yilai.stuff.core.StuffFloatingPillRow
 import com.yilai.stuff.core.StuffFloatingSearchBar
+import com.yilai.stuff.core.StuffGlassHost
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.derivedStateOf
@@ -344,11 +345,12 @@ fun ConversationListScreen(
             }
         }
     ) { paddingValues ->
-        Box(
+        StuffGlassHost(
             modifier = Modifier
                 .fillMaxSize()
                 .padding(paddingValues)
-        ) {
+        ) { sourceModifier ->
+        Box(modifier = sourceModifier.fillMaxSize()) {
             Column(modifier = Modifier.fillMaxSize()) {
                 if (!state.isDefaultSmsApp && !state.nonDefaultBannerDismissed) {
                     NonDefaultSmsBanner(
@@ -396,10 +398,10 @@ fun ConversationListScreen(
                                 Text(
                                     text = when {
                                         state.searchQuery.isNotBlank() -> "No matching conversations"
-                                        state.activeFilter == ConversationFilter.UNREAD -> "All caught up — no unread messages"
+                                        state.activeFilter == ConversationFilter.UNREAD -> "Nothing unread"
                                         state.activeFilter == ConversationFilter.ARCHIVED -> "No archived conversations"
                                         state.activeFilter == ConversationFilter.BIN -> "Bin is empty"
-                                        else -> "No messages yet"
+                                        else -> "No messages"
                                     },
                                     style = MaterialTheme.typography.bodyLarge,
                                     color = MaterialTheme.colorScheme.onSurfaceVariant
@@ -581,6 +583,7 @@ fun ConversationListScreen(
                         )
                 )
             }
+        }
         }
     }
 

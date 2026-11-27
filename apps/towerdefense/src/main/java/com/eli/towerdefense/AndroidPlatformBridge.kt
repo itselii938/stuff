@@ -10,6 +10,7 @@ class AndroidPlatformBridge(
     context: Context,
     private val isHapticsEnabled: () -> Boolean
 ) : PlatformBridge {
+    private val appContext = context.applicationContext
     private val vibrator = context.getSystemService(VibratorManager::class.java)?.defaultVibrator
 
     @Volatile
@@ -29,5 +30,12 @@ class AndroidPlatformBridge(
 
     override fun setPanicButtonEnabled(enabled: Boolean) {
         panicButtonEnabled = enabled
+    }
+
+    override fun onRunFinished(victory: Boolean) {
+        runCatching {
+            com.yilai.stuff.core.telemetry.StuffTelemetry
+                .recordTowerDefenseResult(appContext, victory)
+        }
     }
 }

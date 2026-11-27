@@ -130,7 +130,7 @@ fun MapScreen(viewModel: MainViewModel) {
                     .padding(16.dp)
             ) {
                 Text(
-                    "No location fixes reported yet for @${session.username}'s devices. Ensure location permissions are granted on receiver devices.",
+                    "No fixes from @${session.username}'s devices.",
                     modifier = Modifier.padding(12.dp),
                     style = MaterialTheme.typography.bodyMedium
                 )

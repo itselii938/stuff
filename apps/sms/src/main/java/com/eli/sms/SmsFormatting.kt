@@ -254,6 +254,49 @@ object SmsFormatting {
 
     fun messageReactionKey(isMms: Boolean, id: Long): String = "${if (isMms) "m" else "s"}_$id"
 
+    data class SmsTapback(val emoji: String, val quotedText: String, val removed: Boolean)
+
+    private val TAPBACK_VERBS = mapOf(
+        "liked" to "\uD83D\uDC4D",
+        "loved" to "❤️",
+        "disliked" to "\uD83D\uDC4E",
+        "laughed at" to "\uD83D\uDE02",
+        "emphasized" to "‼️",
+        "questioned" to "❓"
+    )
+
+    private val TAPBACK_ADD_REGEX = Regex(
+        "^(liked|loved|disliked|laughed at|emphasized|questioned)\\s+[“\"](.+)[”\"]\\s*$",
+        setOf(RegexOption.IGNORE_CASE, RegexOption.DOT_MATCHES_ALL)
+    )
+
+    private val TAPBACK_REMOVE_REGEX = Regex(
+        "^removed\\s+(?:a|an)\\s+(.+?)\\s+from\\s+[“\"](.+)[”\"]\\s*$",
+        setOf(RegexOption.IGNORE_CASE, RegexOption.DOT_MATCHES_ALL)
+    )
+
+    private val TAPBACK_REMOVE_NOUNS = mapOf(
+        "heart" to "❤️", "like" to "\uD83D\uDC4D", "dislike" to "\uD83D\uDC4E",
+        "laugh" to "\uD83D\uDE02", "emphasis" to "‼️", "question" to "❓"
+    )
+
+    /**
+     * Detects an incoming tapback-style SMS (iOS / Google Messages reaction sent as plain text)
+     * such as `Loved "nice one"` or `Removed a heart from "nice one"`. Returns null for normal messages.
+     */
+    fun parseTapback(body: String): SmsTapback? {
+        val trimmed = body.trim()
+        TAPBACK_ADD_REGEX.matchEntire(trimmed)?.let { m ->
+            val emoji = TAPBACK_VERBS[m.groupValues[1].lowercase()] ?: return null
+            return SmsTapback(emoji, m.groupValues[2].trim(), removed = false)
+        }
+        TAPBACK_REMOVE_REGEX.matchEntire(trimmed)?.let { m ->
+            val emoji = TAPBACK_REMOVE_NOUNS[m.groupValues[1].lowercase()] ?: return null
+            return SmsTapback(emoji, m.groupValues[2].trim(), removed = true)
+        }
+        return null
+    }
+
     /**
      * Parses `/schedule` arguments like `"17:30 Pick up milk"`, `"25m Check in"`, or `"2h Call back"`.
      * Returns pair of (targetEpochMs, messageBody), or null if invalid.

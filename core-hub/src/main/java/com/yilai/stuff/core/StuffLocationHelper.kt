@@ -60,6 +60,7 @@ object StuffLocationHelper {
             val signals = mutableListOf<CancellationSignal>()
             val lock = Any()
             var remaining = candidates.size
+            val oldestAcceptableMillis = System.currentTimeMillis() - 3 * 60_000L
 
             val live = try {
                 withTimeoutOrNull(timeoutMs) {
@@ -67,7 +68,7 @@ object StuffLocationHelper {
                         val signal = CancellationSignal()
                         signals.add(signal)
                         val callback = java.util.function.Consumer<Location> { loc ->
-                            if (loc != null && !winner.isCompleted) {
+                            if (loc != null && loc.time >= oldestAcceptableMillis && !winner.isCompleted) {
                                 winner.complete(loc)
                             } else {
                                 val done = synchronized(lock) {

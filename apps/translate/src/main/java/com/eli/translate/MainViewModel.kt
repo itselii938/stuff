@@ -293,6 +293,8 @@ class MainViewModel(
                         }
                         val romanized = transliterator.transliterate(translatedText)
                         val displayRomanization = if (romanized != translatedText) romanized else null
+                        com.yilai.stuff.core.telemetry.StuffTelemetry
+                            .recordTranslatePair(getApplication(), src, dst)
 
                         _uiState.value = _uiState.value.copy(
                             translatedText = translatedText,

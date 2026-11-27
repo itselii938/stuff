@@ -230,21 +230,14 @@ fun ChatScaffold(
                 }
 
                 if (chats.isEmpty()) {
-                    Box(
-                        modifier = Modifier
-                            .weight(1f)
-                            .fillMaxWidth()
-                            .padding(24.dp),
-                        contentAlignment = Alignment.Center,
-                    ) {
-                        Text(
-                            text = if (guestTempMode) "Temp conversations are ephemeral\nand not stored."
-                            else "No saved conversations yet.\nStart a new one!",
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.outline,
-                            textAlign = TextAlign.Center,
-                        )
-                    }
+                    Text(
+                        text = if (guestTempMode) "Temp chats disappear when you close them."
+                        else "Conversations you start will show up here.",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.outline,
+                        modifier = Modifier.padding(horizontal = 20.dp, vertical = 8.dp),
+                    )
+                    Spacer(Modifier.weight(1f))
                 } else {
                     LazyColumn(
                         modifier = Modifier.weight(1f),
@@ -435,6 +428,7 @@ fun ChatScaffold(
     ) {
         ChatScreen(
             onOpenDrawer = { scope.launch { drawerState.open() } },
+            onOpenSettings = { showSettings = true },
             viewModel = viewModel,
         )
     }

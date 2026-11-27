@@ -10,6 +10,8 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.border
+import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -28,6 +30,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
@@ -37,6 +40,7 @@ import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.ExpandLess
 import androidx.compose.material.icons.filled.ExpandMore
 import androidx.compose.material.icons.filled.Security
+import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material.icons.filled.SystemUpdate
 import androidx.compose.material.icons.rounded.Apps
 import androidx.compose.material.icons.rounded.Close
@@ -45,6 +49,8 @@ import androidx.compose.material.icons.rounded.Home
 import androidx.compose.material.icons.rounded.Info
 import androidx.compose.material.icons.rounded.Palette
 import androidx.compose.material.icons.rounded.Search
+import androidx.compose.material.icons.rounded.Code
+import androidx.compose.material.icons.rounded.Lock
 import androidx.compose.material.icons.rounded.Shield
 import androidx.compose.material.icons.rounded.SystemUpdate
 import androidx.compose.material3.Button
@@ -72,6 +78,9 @@ import com.yilai.stuff.core.StuffFloatingSearchBar
 import com.yilai.stuff.core.StuffLiquidGlassSurface
 import com.yilai.stuff.core.StuffMotion
 import com.yilai.stuff.core.StuffSurfacePalette
+import com.yilai.stuff.core.StuffAccent
+import com.yilai.stuff.core.telemetry.StuffTelemetry
+import com.yilai.stuff.core.stuffColorScheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
@@ -113,7 +122,9 @@ private data class OnboardingGroup(
 @Composable
 fun StuffOnboardingScreen(onComplete: () -> Unit) {
     val context = LocalContext.current
+    val scope = rememberCoroutineScope()
     var refreshTick by remember { mutableStateOf(0) }
+    var telemetryOptIn by remember { mutableStateOf<Boolean?>(null) }
 
     val groups = remember {
         listOf(
@@ -273,6 +284,49 @@ fun StuffOnboardingScreen(onComplete: () -> Unit) {
                         }
                     }
                 }
+
+                item {
+                    Card(
+                        shape = RoundedCornerShape(20.dp),
+                        colors = CardDefaults.cardColors(
+                            containerColor = MaterialTheme.colorScheme.surfaceContainerLow
+                        )
+                    ) {
+                        Column(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(16.dp),
+                            verticalArrangement = Arrangement.spacedBy(10.dp)
+                        ) {
+                            Text("Usage insights", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
+                            Text(
+                                "A weekly summary of which mini-apps you open, crashes, and device specs. Anonymous and aggregated, never used to train anything. Off any time in Settings.",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                if (telemetryOptIn == true) {
+                                    Button(onClick = { telemetryOptIn = true }, shape = RoundedCornerShape(20.dp)) {
+                                        Text("Share anonymously", fontWeight = FontWeight.Bold)
+                                    }
+                                } else {
+                                    OutlinedButton(onClick = { telemetryOptIn = true }, shape = RoundedCornerShape(20.dp)) {
+                                        Text("Share anonymously", fontWeight = FontWeight.Bold)
+                                    }
+                                }
+                                if (telemetryOptIn == false) {
+                                    Button(onClick = { telemetryOptIn = false }, shape = RoundedCornerShape(20.dp)) {
+                                        Text("Keep local")
+                                    }
+                                } else {
+                                    OutlinedButton(onClick = { telemetryOptIn = false }, shape = RoundedCornerShape(20.dp)) {
+                                        Text("Keep local")
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
             }
 
             Spacer(Modifier.height(12.dp))
@@ -284,6 +338,7 @@ fun StuffOnboardingScreen(onComplete: () -> Unit) {
                 TextButton(
                     onClick = {
                         StuffHubPrefs.setOnboardingDone(context, true)
+                        scope.launch { StuffTelemetry.setOptedIn(context, telemetryOptIn == true) }
                         onComplete()
                     }
                 ) {
@@ -292,6 +347,7 @@ fun StuffOnboardingScreen(onComplete: () -> Unit) {
                 Button(
                     onClick = {
                         StuffHubPrefs.setOnboardingDone(context, true)
+                        scope.launch { StuffTelemetry.setOptedIn(context, telemetryOptIn == true) }
                         onComplete()
                     },
                     shape = RoundedCornerShape(24.dp)
@@ -307,11 +363,38 @@ private enum class SettingsSection(val title: String) {
     MAIN("Settings"),
     APPEARANCE("Appearance & wallpaper"),
     HOME_DOCK("Home, dock & widgets"),
-    UPDATES("Software updates"),
+    UPDATES("App update"),
     APPS_ISOLATION("Apps & process isolation"),
     PERMISSIONS("Permissions & services"),
     CLEANUP("Storage & cleanup"),
-    ABOUT("About Stuff")
+    PRIVACY("Privacy policy"),
+    ABOUT("About Stuff"),
+    DEVELOPER("Developer options")
+}
+
+/**
+ * Search reaches inside each submenu, not just row titles, so a query like
+ * "isolated" or "dark" still surfaces the right section.
+ */
+private object SettingsDeepIndex {
+    private val terms: Map<SettingsSection, String> = mapOf(
+        SettingsSection.APPEARANCE to "theme mode system light dark material you dynamic colour wallpaper accent palette paper ink cobalt racing green burnt ember oxblood aged brass squircle circle icon shape",
+        SettingsSection.HOME_DOCK to "dock home widgets grid columns rows icon size badges notification bottom widget toggle layout",
+        SettingsSection.UPDATES to "update version changelog download install preparing progress check for updates ota over the air new build",
+        SettingsSection.APPS_ISOLATION to "isolation isolated process sandbox memory crash restart per app mini app isolate",
+        SettingsSection.PERMISSIONS to "permission broker accessibility keyboard notifications camera microphone location contacts sms storage granted denied allow",
+        SettingsSection.CLEANUP to "storage cleanup cache clear legacy standalone duplicates remove uninstall free space",
+        SettingsSection.PRIVACY to "privacy policy data telemetry local anonymous collection consent",
+        SettingsSection.ABOUT to "about version build package github repository source mini apps developer options tap seven",
+        SettingsSection.DEVELOPER to "developer options process isolation ota server url host wake log debug advanced"
+    )
+
+    fun matches(section: SettingsSection, query: String): Boolean {
+        val hay = terms[section] ?: return false
+        return query.split(Regex("\\s+"))
+            .filter { it.length >= 2 }
+            .any { hay.contains(it, ignoreCase = true) }
+    }
 }
 
 private data class SettingsCategoryEntry(
@@ -342,12 +425,17 @@ fun StuffHubSettingsScreen(
         runCatching { SettingsSection.valueOf(activeSectionName) }.getOrDefault(SettingsSection.MAIN)
     }
     var searchQuery by rememberSaveable { mutableStateOf("") }
+    var devOptionsUnlocked by rememberSaveable { mutableStateOf(false) }
+    var devTapCount by remember { mutableStateOf(0) }
     var appFilterQuery by rememberSaveable { mutableStateOf("") }
 
     var expandedPermAppId by remember { mutableStateOf<String?>(null) }
     var otaStatus by remember { mutableStateOf<String?>(null) }
     var availableRelease by remember { mutableStateOf<StuffOtaRelease?>(null) }
     var checkingOta by remember { mutableStateOf(false) }
+    var installingOta by remember { mutableStateOf(false) }
+    var otaProgress by remember { mutableStateOf<Float?>(null) }
+    var preparingOta by remember { mutableStateOf(false) }
     var editingOtaUrl by remember(hubState.otaBaseUrl) { mutableStateOf(hubState.otaBaseUrl) }
 
     val packageInfo = remember {
@@ -407,7 +495,8 @@ fun StuffHubSettingsScreen(
         availableRelease,
         versionName,
         hubState.isolatedAppIds.size,
-        allMiniApps.size
+        allMiniApps.size,
+        devOptionsUnlocked
     ) {
         listOf(
             SettingsCategoryEntry(
@@ -429,20 +518,12 @@ fun StuffHubSettingsScreen(
             ),
             SettingsCategoryEntry(
                 section = SettingsSection.UPDATES,
-                title = "Software updates",
-                subtitle = availableRelease?.let { "Update v${it.versionName} ready to install" }
-                    ?: "Installed v$versionName • Check for OTA updates",
+                title = "App update",
+                subtitle = availableRelease?.let { "Version ${it.versionName} ready to install" }
+                    ?: "Installed v$versionName",
                 icon = Icons.Rounded.SystemUpdate,
                 badgeColor = Color(0xFF43A047),
                 keywords = "updates ota download zip version server url release changelog"
-            ),
-            SettingsCategoryEntry(
-                section = SettingsSection.APPS_ISOLATION,
-                title = "Apps & process isolation",
-                subtitle = "${hubState.isolatedAppIds.size} isolated • ${allMiniApps.size - 1} mini-apps",
-                icon = Icons.Rounded.Apps,
-                badgeColor = Color(0xFF5E35B1),
-                keywords = "apps process isolation iso crash sandbox memory"
             ),
             SettingsCategoryEntry(
                 section = SettingsSection.PERMISSIONS,
@@ -461,6 +542,14 @@ fun StuffHubSettingsScreen(
                 keywords = "cleanup legacy standalone apps uninstall duplicates"
             ),
             SettingsCategoryEntry(
+                section = SettingsSection.PRIVACY,
+                title = "Privacy policy",
+                subtitle = "What stays on your device and what leaves it",
+                icon = Icons.Rounded.Lock,
+                badgeColor = Color(0xFF2E7D5B),
+                keywords = "privacy policy data local telemetry deepseek update model anonymous"
+            ),
+            SettingsCategoryEntry(
                 section = SettingsSection.ABOUT,
                 title = "About Stuff",
                 subtitle = "Stuff v$versionName (Build $versionCode)",
@@ -468,7 +557,89 @@ fun StuffHubSettingsScreen(
                 badgeColor = Color(0xFF546E7A),
                 keywords = "about version build github repository miniapps"
             )
-        )
+        ) + if (devOptionsUnlocked) {
+            listOf(
+                SettingsCategoryEntry(
+                    section = SettingsSection.DEVELOPER,
+                    title = "Developer options",
+                    subtitle = "Process isolation, update server, wake log",
+                    icon = Icons.Rounded.Code,
+                    badgeColor = Color(0xFF37474F),
+                    keywords = "developer options process isolation ota server url wake log debug advanced"
+                )
+            )
+        } else {
+            emptyList()
+        }
+    }
+
+    if (activeSection == SettingsSection.MAIN) {
+        val q = searchQuery.trim()
+        val visibleEntries = if (q.isBlank()) {
+            allEntries
+        } else {
+            allEntries.filter { entry ->
+                entry.title.contains(q, ignoreCase = true) ||
+                    entry.subtitle.contains(q, ignoreCase = true) ||
+                    entry.keywords.contains(q, ignoreCase = true) ||
+                    SettingsDeepIndex.matches(entry.section, q)
+            }
+        }
+
+        Scaffold(
+            containerColor = MaterialTheme.colorScheme.surface
+        ) { padding ->
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .padding(padding)
+                    .navigationBarsPadding()
+            ) {
+                LazyColumn(
+                    state = listState,
+                    modifier = Modifier.fillMaxSize(),
+                    contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 110.dp),
+                    verticalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
+                    item {
+                        Text(
+                            "Settings",
+                            style = MaterialTheme.typography.headlineLarge,
+                            fontWeight = FontWeight.Normal,
+                            modifier = Modifier.padding(start = 8.dp, top = 24.dp, bottom = 20.dp)
+                        )
+                    }
+                    if (visibleEntries.isEmpty()) {
+                        item {
+                            Box(
+                                modifier = Modifier.fillMaxWidth().padding(vertical = 32.dp),
+                                contentAlignment = Alignment.Center
+                            ) {
+                                Text(
+                                    "No matching settings",
+                                    style = MaterialTheme.typography.bodyMedium,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                            }
+                        }
+                    } else {
+                        items(visibleEntries) { entry ->
+                            SettingsEntryCard(entry = entry, onSelect = { activeSectionName = entry.section.name })
+                        }
+                    }
+                }
+
+                StuffFloatingSearchBar(
+                    query = searchQuery,
+                    onQueryChange = { searchQuery = it },
+                    placeholder = "Search settings",
+                    modifier = Modifier
+                        .align(Alignment.BottomCenter)
+                        .padding(horizontal = 20.dp, vertical = 16.dp)
+                )
+            }
+        }
+        return
     }
 
     Scaffold(
@@ -477,8 +648,7 @@ fun StuffHubSettingsScreen(
                 title = { Text(activeSection.title, fontWeight = FontWeight.SemiBold) },
                 navigationIcon = {
                     IconButton(onClick = {
-                        if (activeSection == SettingsSection.MAIN) onBack()
-                        else activeSectionName = SettingsSection.MAIN.name
+                        activeSectionName = SettingsSection.MAIN.name
                     }) {
                         Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back")
                     }
@@ -492,94 +662,7 @@ fun StuffHubSettingsScreen(
                 .padding(padding)
                 .navigationBarsPadding()
         ) {
-            if (activeSection == SettingsSection.MAIN) {
-                val q = searchQuery.trim()
-                val visibleEntries = if (q.isBlank()) {
-                    allEntries
-                } else {
-                    allEntries.filter {
-                        it.title.contains(q, ignoreCase = true) ||
-                            it.subtitle.contains(q, ignoreCase = true) ||
-                            it.keywords.contains(q, ignoreCase = true)
-                    }
-                }
-
-                Box(modifier = Modifier.weight(1f).fillMaxWidth()) {
-                    LazyColumn(
-                        state = listState,
-                        modifier = Modifier.fillMaxSize(),
-                        contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 74.dp, bottom = 16.dp),
-                        verticalArrangement = Arrangement.spacedBy(12.dp)
-                    ) {
-                        if (q.isNotBlank()) {
-                            if (visibleEntries.isEmpty()) {
-                                item {
-                                    Box(
-                                        modifier = Modifier.fillMaxWidth().padding(vertical = 32.dp),
-                                        contentAlignment = Alignment.Center
-                                    ) {
-                                        Text(
-                                            "No matching settings",
-                                            style = MaterialTheme.typography.bodyMedium,
-                                            color = MaterialTheme.colorScheme.onSurfaceVariant
-                                        )
-                                    }
-                                }
-                            } else {
-                                item {
-                                    SettingsGroupCard(
-                                        entries = visibleEntries,
-                                        onSelect = { activeSectionName = it.name }
-                                    )
-                                }
-                            }
-                        } else {
-                            item {
-                                SettingsGroupHeader("Personalisation")
-                                SettingsGroupCard(
-                                    entries = visibleEntries.filter {
-                                        it.section == SettingsSection.APPEARANCE ||
-                                            it.section == SettingsSection.HOME_DOCK
-                                    },
-                                    onSelect = { activeSectionName = it.name }
-                                )
-                            }
-                            item {
-                                SettingsGroupHeader("Apps & System")
-                                SettingsGroupCard(
-                                    entries = visibleEntries.filter {
-                                        it.section == SettingsSection.UPDATES ||
-                                            it.section == SettingsSection.APPS_ISOLATION ||
-                                            it.section == SettingsSection.PERMISSIONS
-                                    },
-                                    onSelect = { activeSectionName = it.name }
-                                )
-                            }
-                            item {
-                                SettingsGroupHeader("Device & Support")
-                                SettingsGroupCard(
-                                    entries = visibleEntries.filter {
-                                        it.section == SettingsSection.CLEANUP ||
-                                            it.section == SettingsSection.ABOUT
-                                    },
-                                    onSelect = { activeSectionName = it.name }
-                                )
-                            }
-                        }
-                        item { Spacer(Modifier.height(16.dp)) }
-                    }
-
-                    StuffFloatingSearchBar(
-                        query = searchQuery,
-                        onQueryChange = { searchQuery = it },
-                        placeholder = "Search settings",
-                        modifier = Modifier
-                            .align(Alignment.TopCenter)
-                            .padding(horizontal = 16.dp, vertical = 10.dp)
-                    )
-                }
-            } else {
-                when (activeSection) {
+            when (activeSection) {
                     SettingsSection.APPEARANCE -> {
                         LazyColumn(
                             modifier = Modifier.fillMaxSize(),
@@ -628,59 +711,58 @@ fun StuffHubSettingsScreen(
 
                                         HorizontalDivider()
 
-                                        Text("Surface Palette", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
+                                        Text("Theme", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
+                                        val previewDark = when (hubState.themeMode) {
+                                            StuffThemeMode.SYSTEM -> isSystemInDarkTheme()
+                                            StuffThemeMode.LIGHT -> false
+                                            StuffThemeMode.DARK -> true
+                                        }
                                         FlowRow(
-                                            horizontalArrangement = Arrangement.spacedBy(8.dp),
-                                            verticalArrangement = Arrangement.spacedBy(6.dp)
+                                            horizontalArrangement = Arrangement.spacedBy(10.dp),
+                                            verticalArrangement = Arrangement.spacedBy(10.dp)
                                         ) {
-                                            StuffSurfacePalette.entries.forEach { palette ->
-                                                FilterChip(
-                                                    selected = hubState.surfacePalette == palette,
-                                                    onClick = { StuffHubPrefs.setSurfacePalette(context, palette) },
-                                                    label = { Text(palette.label) },
-                                                    shape = CircleShape
-                                                )
+                                            StuffAccent.entries.forEach { accent ->
+                                                val scheme = stuffColorScheme(previewDark, accent)
+                                                val selected = hubState.accent == accent && !hubState.dynamicColor
+                                                Column(
+                                                    modifier = Modifier
+                                                        .width(150.dp)
+                                                        .clip(RoundedCornerShape(16.dp))
+                                                        .background(scheme.background)
+                                                        .border(
+                                                            width = if (selected) 2.dp else 1.dp,
+                                                            color = if (selected) scheme.primary else scheme.surfaceVariant,
+                                                            shape = RoundedCornerShape(16.dp)
+                                                        )
+                                                        .clickable {
+                                                            StuffHubPrefs.setAccent(context, accent)
+                                                            StuffHubPrefs.setTheme(context, hubState.themeMode, false)
+                                                        }
+                                                        .padding(12.dp),
+                                                    verticalArrangement = Arrangement.spacedBy(8.dp)
+                                                ) {
+                                                    Box(
+                                                        Modifier
+                                                            .fillMaxWidth()
+                                                            .height(26.dp)
+                                                            .clip(RoundedCornerShape(8.dp))
+                                                            .background(scheme.primary)
+                                                    )
+                                                    Box(
+                                                        Modifier
+                                                            .width(64.dp)
+                                                            .height(14.dp)
+                                                            .clip(RoundedCornerShape(7.dp))
+                                                            .background(scheme.primaryContainer)
+                                                    )
+                                                    Text(
+                                                        accent.label,
+                                                        style = MaterialTheme.typography.labelMedium,
+                                                        color = scheme.onBackground,
+                                                        maxLines = 1
+                                                    )
+                                                }
                                             }
-                                        }
-
-                                        HorizontalDivider()
-
-                                        Text("Liquid Glass", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
-                                        Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                                            Row(
-                                                modifier = Modifier.fillMaxWidth(),
-                                                horizontalArrangement = Arrangement.SpaceBetween
-                                            ) {
-                                                Text("Darkness", style = MaterialTheme.typography.bodySmall)
-                                                Text("${(hubState.glassDarkness * 100).toInt()}%", style = MaterialTheme.typography.bodySmall, fontWeight = FontWeight.Medium)
-                                            }
-                                            Slider(
-                                                value = hubState.glassDarkness,
-                                                onValueChange = { StuffHubPrefs.setGlass(context, it, hubState.glassBlurDp) },
-                                                valueRange = 0.15f..0.90f
-                                            )
-                                            Row(
-                                                modifier = Modifier.fillMaxWidth(),
-                                                horizontalArrangement = Arrangement.SpaceBetween
-                                            ) {
-                                                Text("Blur", style = MaterialTheme.typography.bodySmall)
-                                                Text("${hubState.glassBlurDp.toInt()} dp", style = MaterialTheme.typography.bodySmall, fontWeight = FontWeight.Medium)
-                                            }
-                                            Slider(
-                                                value = hubState.glassBlurDp,
-                                                onValueChange = { StuffHubPrefs.setGlass(context, hubState.glassDarkness, it) },
-                                                valueRange = 0f..28f
-                                            )
-                                        }
-                                        StuffLiquidGlassSurface(
-                                            modifier = Modifier.fillMaxWidth(),
-                                            shape = CircleShape
-                                        ) {
-                                            Text(
-                                                "Liquid Glass bar preview",
-                                                style = MaterialTheme.typography.labelLarge,
-                                                modifier = Modifier.padding(horizontal = 16.dp, vertical = 12.dp)
-                                            )
                                         }
 
                                         HorizontalDivider()
@@ -885,117 +967,110 @@ fun StuffHubSettingsScreen(
                                     shape = RoundedCornerShape(20.dp),
                                     colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow)
                                 ) {
-                                    Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                                    Column(Modifier.padding(20.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
                                         Row(verticalAlignment = Alignment.CenterVertically) {
-                                            Icon(Icons.Default.SystemUpdate, contentDescription = null, tint = MaterialTheme.colorScheme.primary)
-                                            Spacer(Modifier.width(10.dp))
+                                            Icon(Icons.Rounded.SystemUpdate, contentDescription = null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(30.dp))
+                                            Spacer(Modifier.width(12.dp))
                                             Column {
-                                                Text("Stuff Software Updates", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
-                                                Text(
-                                                    "Installed: v$versionName (Build $versionCode)",
-                                                    style = MaterialTheme.typography.bodySmall,
-                                                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                                                )
+                                                Text("App update", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
+                                                Text("Installed v$versionName", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                                             }
                                         }
 
-                                        otaStatus?.let {
-                                            Text(it, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.primary)
+                                        val statusText = when {
+                                            preparingOta -> "Preparing update…"
+                                            otaStatus != null -> otaStatus
+                                            availableRelease != null -> "A new version is ready."
+                                            else -> null
+                                        }
+                                        if (statusText != null) {
+                                            Text(statusText, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
                                         }
 
                                         availableRelease?.let { rel ->
-                                            Surface(
-                                                shape = RoundedCornerShape(14.dp),
-                                                color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.4f),
-                                                modifier = Modifier.fillMaxWidth()
-                                            ) {
-                                                Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                                                    Text(
-                                                        "Update v${rel.versionName} (Build ${rel.versionCode})",
-                                                        style = MaterialTheme.typography.titleSmall,
-                                                        fontWeight = FontWeight.SemiBold
-                                                    )
-                                                    if (rel.changelog.isNotBlank()) {
-                                                        Text(rel.changelog, style = MaterialTheme.typography.bodySmall)
+                                            if (rel.changelog.isNotBlank()) {
+                                                Surface(shape = RoundedCornerShape(14.dp), color = MaterialTheme.colorScheme.surfaceContainerHigh, modifier = Modifier.fillMaxWidth()) {
+                                                    Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                                                        Text("Version ${rel.versionName}", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
+                                                        Text(rel.changelog, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                                                     }
                                                 }
                                             }
                                         }
 
-                                        FlowRow(
-                                            horizontalArrangement = Arrangement.spacedBy(8.dp),
-                                            verticalArrangement = Arrangement.spacedBy(8.dp)
-                                        ) {
-                                            OutlinedButton(
+                                        if (installingOta) {
+                                            Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                                                val progress = otaProgress
+                                                if (preparingOta || progress == null || progress < 0f) {
+                                                    LinearProgressIndicator(modifier = Modifier.fillMaxWidth())
+                                                } else {
+                                                    LinearProgressIndicator(progress = { progress }, modifier = Modifier.fillMaxWidth())
+                                                    Text("${(progress * 100).toInt()}%", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                                }
+                                            }
+                                        }
+
+                                        if (availableRelease == null) {
+                                            Button(
                                                 enabled = !checkingOta,
                                                 onClick = {
                                                     checkingOta = true
-                                                    otaStatus = "Checking ${hubState.otaBaseUrl}…"
+                                                    otaStatus = null
                                                     scope.launch {
                                                         val res = StuffOtaUpdater.checkForUpdate(context)
                                                         checkingOta = false
                                                         res.onSuccess { rel ->
                                                             availableRelease = rel
-                                                            otaStatus = if (rel != null) {
-                                                                "Update v${rel.versionName} available!"
-                                                            } else {
-                                                                "Your Stuff build (v$versionName) is up to date."
+                                                            rel?.let {
+                                                                StuffTelemetry.noteAvailableVersion(context, it.versionName)
                                                             }
-                                                        }.onFailure { err ->
-                                                            otaStatus = "Check failed: ${err.message}"
+                                                            otaStatus = if (rel != null) null else "You're up to date."
+                                                        }.onFailure {
+                                                            otaStatus = "Couldn't check for updates. Try again."
                                                         }
                                                     }
-                                                }
+                                                },
+                                                modifier = Modifier.fillMaxWidth()
                                             ) {
-                                                Text("Check for Updates")
+                                                Text(if (checkingOta) "Checking…" else "Check for updates")
                                             }
-                                            availableRelease?.let { rel ->
-                                                Button(
-                                                    onClick = {
-                                                        otaStatus = "Downloading & extracting v${rel.versionName}…"
-                                                        scope.launch {
-                                                            StuffOtaUpdater.downloadAndInstall(context, rel)
-                                                                .onSuccess { otaStatus = "Installer ready for v${rel.versionName}." }
-                                                                .onFailure {
-                                                                    otaStatus = "Install failed: ${it.message}"
-                                                                    Toast.makeText(context, "Install failed: ${it.message}", Toast.LENGTH_LONG).show()
+                                        } else {
+                                            Button(
+                                                enabled = !installingOta,
+                                                onClick = {
+                                                    val rel = availableRelease ?: return@Button
+                                                    installingOta = true
+                                                    preparingOta = false
+                                                    otaProgress = 0f
+                                                    scope.launch {
+                                                        StuffOtaUpdater.downloadAndInstall(
+                                                            context,
+                                                            rel,
+                                                            onProgress = { p -> otaProgress = p },
+                                                            onPreparing = { preparingOta = true }
+                                                        )
+                                                            .onSuccess {
+                                                                installingOta = false
+                                                                preparingOta = false
+                                                                otaProgress = null
+                                                                otaStatus = "Ready to install."
+                                                            }
+                                                            .onFailure { err ->
+                                                                android.util.Log.w("StuffOta", "Update failed", err)
+                                                                installingOta = false
+                                                                preparingOta = false
+                                                                otaProgress = null
+                                                                otaStatus = if (err.message?.contains("install permission") == true) {
+                                                                    "Allow installs for Stuff, then try again."
+                                                                } else {
+                                                                    "Install didn't finish. Try again."
                                                                 }
-                                                        }
+                                                            }
                                                     }
-                                                ) {
-                                                    Text("Download & Install v${rel.versionName}")
-                                                }
-                                            }
-                                        }
-
-                                        HorizontalDivider()
-
-                                        Text("OTA Update Server", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
-                                        OutlinedTextField(
-                                            value = editingOtaUrl,
-                                            onValueChange = { editingOtaUrl = it },
-                                            label = { Text("Server URL") },
-                                            singleLine = true,
-                                            shape = RoundedCornerShape(14.dp),
-                                            modifier = Modifier.fillMaxWidth()
-                                        )
-                                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                                            OutlinedButton(
-                                                onClick = {
-                                                    StuffHubPrefs.setOtaBaseUrl(context, editingOtaUrl)
-                                                    Toast.makeText(context, "OTA server URL saved", Toast.LENGTH_SHORT).show()
-                                                }
+                                                },
+                                                modifier = Modifier.fillMaxWidth()
                                             ) {
-                                                Text("Save URL")
-                                            }
-                                            TextButton(
-                                                onClick = {
-                                                    val defUrl = "https://ota-wogongzuo.cloud.run"
-                                                    editingOtaUrl = defUrl
-                                                    StuffHubPrefs.setOtaBaseUrl(context, defUrl)
-                                                }
-                                            ) {
-                                                Text("Reset Default")
+                                                Text(if (installingOta) "Downloading…" else "Download and install")
                                             }
                                         }
                                     }
@@ -1201,6 +1276,47 @@ fun StuffHubSettingsScreen(
                         }
                     }
 
+                    SettingsSection.PRIVACY -> {
+                        var optedIn by remember {
+                            mutableStateOf(StuffTelemetry.isOptedIn(context))
+                        }
+                        Column(Modifier.fillMaxSize()) {
+                            Card(
+                                shape = RoundedCornerShape(20.dp),
+                                colors = CardDefaults.cardColors(
+                                    containerColor = MaterialTheme.colorScheme.surfaceContainerLow
+                                ),
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(start = 16.dp, end = 16.dp, top = 16.dp)
+                            ) {
+                                Row(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .padding(16.dp),
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    Column(Modifier.weight(1f)) {
+                                        Text("Usage insights", style = MaterialTheme.typography.bodyLarge)
+                                        Text(
+                                            "Anonymous weekly summary",
+                                            style = MaterialTheme.typography.bodySmall,
+                                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                                        )
+                                    }
+                                    Switch(
+                                        checked = optedIn,
+                                        onCheckedChange = { checked ->
+                                            optedIn = checked
+                                            scope.launch { StuffTelemetry.setOptedIn(context, checked) }
+                                        }
+                                    )
+                                }
+                            }
+                            Box(Modifier.weight(1f)) { PrivacyPolicyContent() }
+                        }
+                    }
+
                     SettingsSection.ABOUT -> {
                         LazyColumn(
                             modifier = Modifier.fillMaxSize(),
@@ -1217,11 +1333,40 @@ fun StuffHubSettingsScreen(
                                         HorizontalDivider()
                                         AboutRow("Package", context.packageName)
                                         HorizontalDivider()
-                                        AboutRow("Version", "v$versionName (Build $versionCode)")
+                                        Row(
+                                            modifier = Modifier
+                                                .fillMaxWidth()
+                                                .clickable {
+                                                    if (!devOptionsUnlocked) {
+                                                        devTapCount++
+                                                        if (devTapCount >= 7) {
+                                                            devOptionsUnlocked = true
+                                                            devTapCount = 0
+                                                            com.yilai.stuff.core.telemetry.StuffTelemetry
+                                                                .discoverEgg(context, "developer_options")
+                                                        }
+                                                    }
+                                                }
+                                                .padding(vertical = 10.dp)
+                                        ) {
+                                            AboutRow("Version", "v$versionName (Build $versionCode)")
+                                        }
+                                        if (!devOptionsUnlocked && devTapCount >= 3) {
+                                            Text(
+                                                "${7 - devTapCount} more taps to enable Developer options",
+                                                style = MaterialTheme.typography.bodySmall,
+                                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                                            )
+                                        }
+                                        if (devOptionsUnlocked) {
+                                            Text(
+                                                "Developer options enabled",
+                                                style = MaterialTheme.typography.bodySmall,
+                                                color = MaterialTheme.colorScheme.primary
+                                            )
+                                        }
                                         HorizontalDivider()
                                         AboutRow("Bundled Mini-Apps", "${allMiniApps.size}")
-                                        HorizontalDivider()
-                                        AboutRow("OTA Host", hubState.otaBaseUrl)
                                         HorizontalDivider()
                                         AboutRow("Source Repo", "github.com/itselii938/stuff")
                                     }
@@ -1230,9 +1375,153 @@ fun StuffHubSettingsScreen(
                         }
                     }
 
+                    SettingsSection.DEVELOPER -> {
+                        LazyColumn(
+                            modifier = Modifier.fillMaxSize(),
+                            contentPadding = PaddingValues(16.dp),
+                            verticalArrangement = Arrangement.spacedBy(12.dp)
+                        ) {
+                            item {
+                                Card(
+                                    shape = RoundedCornerShape(20.dp),
+                                    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow)
+                                ) {
+                                    Text(
+                                        "Only change these if something's broken. They affect how Stuff runs under the hood.",
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                        modifier = Modifier.padding(16.dp)
+                                    )
+                                }
+                            }
+                            item {
+                                SettingsEntryCard(
+                                    entry = SettingsCategoryEntry(
+                                        section = SettingsSection.APPS_ISOLATION,
+                                        title = "Apps & process isolation",
+                                        subtitle = "${hubState.isolatedAppIds.size} isolated • ${allMiniApps.size - 1} mini-apps",
+                                        icon = Icons.Rounded.Apps,
+                                        badgeColor = Color(0xFF5E35B1),
+                                        keywords = ""
+                                    ),
+                                    onSelect = { activeSectionName = SettingsSection.APPS_ISOLATION.name }
+                                )
+                            }
+                            item {
+                                Card(
+                                    shape = RoundedCornerShape(20.dp),
+                                    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow)
+                                ) {
+                                    Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                                        AboutRow("Update server", hubState.otaBaseUrl)
+                                        HorizontalDivider()
+                                        AboutRow("Version", "v$versionName (Build $versionCode)")
+                                    }
+                                }
+                            }
+                            item {
+                                var sendStatus by remember { mutableStateOf<String?>(null) }
+                                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                                    Button(
+                                        onClick = {
+                                            sendStatus = "Sending…"
+                                            scope.launch {
+                                                val report = StuffTelemetry.buildReport(context)
+                                                if (report == null) {
+                                                    sendStatus = "Usage insights is off"
+                                                    return@launch
+                                                }
+                                                sendStatus = if (StuffTelemetry.postReport(context, report)) {
+                                                    "Sent"
+                                                } else {
+                                                    "Couldn't reach the server"
+                                                }
+                                            }
+                                        },
+                                        shape = RoundedCornerShape(20.dp)
+                                    ) {
+                                        Text("Send usage report now")
+                                    }
+                                    sendStatus?.let {
+                                        Text(
+                                            it,
+                                            style = MaterialTheme.typography.bodySmall,
+                                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                                        )
+                                    }
+                                }
+                            }
+                        }
+                    }
+
                     SettingsSection.MAIN -> Unit
                 }
-            }
+        }
+    }
+}
+
+@Composable
+private fun PrivacyPolicyContent() {
+    LazyColumn(
+        modifier = Modifier.fillMaxSize(),
+        contentPadding = PaddingValues(16.dp),
+        verticalArrangement = Arrangement.spacedBy(12.dp)
+    ) {
+        item {
+            Text(
+                "Your data stays on your device",
+                style = MaterialTheme.typography.headlineSmall,
+                fontWeight = FontWeight.Bold
+            )
+        }
+        item {
+            Text(
+                "Stuff keeps your notes, messages, files, settings and activity on this phone. " +
+                    "Nothing leaves the device except the four cases below.",
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+        }
+        item {
+            PrivacyBlock(
+                "App updates",
+                "Checking for or installing an update contacts the update server to download the new build. No personal data is sent with the request."
+            )
+        }
+        item {
+            PrivacyBlock(
+                "AI model downloads",
+                "Downloading a local AI model fetches the model file from its host. The request carries no identifiers."
+            )
+        }
+        item {
+            PrivacyBlock(
+                "DeepSeek API",
+                "If you use DeepSeek through ShallowSeek, your prompts are sent to DeepSeek and are governed by DeepSeek's own privacy policy."
+            )
+        }
+        item {
+            PrivacyBlock(
+                "Usage telemetry (optional)",
+                "If you opt in, anonymous usage counts are uploaded once a week over Wi-Fi. Data is aggregated only, tied to a random install ID, never reviewed individually and never used to train AI. You can turn it off at any time."
+            )
+        }
+    }
+}
+
+@Composable
+private fun PrivacyBlock(title: String, body: String) {
+    Card(
+        shape = RoundedCornerShape(20.dp),
+        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow)
+    ) {
+        Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            Text(title, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
+            Text(
+                body,
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
         }
     }
 }
@@ -1246,6 +1535,48 @@ private fun SettingsGroupHeader(title: String) {
         color = MaterialTheme.colorScheme.primary,
         modifier = Modifier.padding(start = 6.dp, bottom = 6.dp)
     )
+}
+
+@Composable
+private fun SettingsEntryCard(
+    entry: SettingsCategoryEntry,
+    onSelect: () -> Unit
+) {
+    Surface(
+        onClick = onSelect,
+        shape = RoundedCornerShape(28.dp),
+        color = MaterialTheme.colorScheme.surfaceContainerLow,
+        modifier = Modifier.fillMaxWidth()
+    ) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 20.dp, vertical = 18.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Icon(
+                imageVector = entry.icon,
+                contentDescription = null,
+                tint = MaterialTheme.colorScheme.primary,
+                modifier = Modifier.size(26.dp)
+            )
+            Spacer(Modifier.width(18.dp))
+            Column(Modifier.weight(1f)) {
+                Text(
+                    entry.title,
+                    style = MaterialTheme.typography.bodyLarge,
+                    fontWeight = FontWeight.Normal
+                )
+                Text(
+                    entry.subtitle,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+            }
+        }
+    }
 }
 
 @Composable
@@ -1271,15 +1602,15 @@ private fun SettingsGroupCard(
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     Surface(
-                        shape = CircleShape,
-                        color = entry.badgeColor.copy(alpha = 0.16f),
+                        shape = RoundedCornerShape(12.dp),
+                        color = MaterialTheme.colorScheme.primaryContainer,
                         modifier = Modifier.size(40.dp)
                     ) {
                         Box(contentAlignment = Alignment.Center) {
                             Icon(
                                 imageVector = entry.icon,
                                 contentDescription = null,
-                                tint = entry.badgeColor,
+                                tint = MaterialTheme.colorScheme.onPrimaryContainer,
                                 modifier = Modifier.size(22.dp)
                             )
                         }

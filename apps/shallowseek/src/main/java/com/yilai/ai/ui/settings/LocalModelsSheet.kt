@@ -552,7 +552,7 @@ private fun DeviceTelemetryCard(
                 is LocalEngineState.Error ->
                     "Engine error: ${engineState.message}"
                 LocalEngineState.Unloaded ->
-                    "Engine idle (unloaded — loads on first message or Load button)"
+                    "Engine idle, loads on first message or Load button"
             }
             Text(
                 text = statusLine,

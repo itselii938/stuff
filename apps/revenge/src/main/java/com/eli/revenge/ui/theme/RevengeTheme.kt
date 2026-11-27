@@ -32,10 +32,11 @@ private val RevengeShapes = Shapes(
 fun RevengeTheme(
     content: @Composable () -> Unit
 ) {
-    MaterialTheme(
-        colorScheme = com.yilai.stuff.core.rememberStuffColorScheme(androidx.compose.ui.platform.LocalContext.current),
-        typography = MaterialTheme.typography,
-        shapes = RevengeShapes,
-        content = content
-    )
+    com.yilai.stuff.core.StuffThemeRoot {
+        MaterialTheme(
+            typography = MaterialTheme.typography,
+            shapes = RevengeShapes,
+            content = content
+        )
+    }
 }

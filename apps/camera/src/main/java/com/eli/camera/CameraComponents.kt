@@ -81,14 +81,32 @@ fun PermissionRationale(
         ) {
             Column(
                 horizontalAlignment = Alignment.CenterHorizontally,
-                verticalArrangement = Arrangement.spacedBy(16.dp)
+                verticalArrangement = Arrangement.spacedBy(16.dp),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clip(RoundedCornerShape(28.dp))
+                    .background(MaterialTheme.colorScheme.surfaceContainer.copy(alpha = 0.72f))
+                    .border(
+                        1.dp,
+                        MaterialTheme.colorScheme.outline.copy(alpha = 0.22f),
+                        RoundedCornerShape(28.dp)
+                    )
+                    .padding(horizontal = 24.dp, vertical = 28.dp)
             ) {
-                Icon(
-                    imageVector = Icons.Default.PhotoCamera,
-                    contentDescription = null,
-                    tint = MaterialTheme.colorScheme.primary,
-                    modifier = Modifier.size(56.dp)
-                )
+                Box(
+                    modifier = Modifier
+                        .size(88.dp)
+                        .clip(CircleShape)
+                        .background(MaterialTheme.colorScheme.primary.copy(alpha = 0.14f)),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Icon(
+                        imageVector = Icons.Default.PhotoCamera,
+                        contentDescription = null,
+                        tint = MaterialTheme.colorScheme.primary,
+                        modifier = Modifier.size(42.dp)
+                    )
+                }
                 Text(
                     text = "Camera Access",
                     style = MaterialTheme.typography.headlineSmall,
@@ -109,7 +127,9 @@ fun PermissionRationale(
                             onRequestPermission()
                         }
                     },
-                    modifier = Modifier.testTag("permission_primary_button")
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .testTag("permission_primary_button")
                 ) {
                     Text(evaluation.primaryButtonLabel)
                 }
@@ -454,6 +474,7 @@ fun HoldDragZoomControl(
             }
         }
 
+        if (isScrubbing || abs(displayZoom - 1f) > 0.001f) {
         Text(
             text = CameraPolicy.formatZoomLabel(displayZoom),
             color = if (isScrubbing) Color(0xFFFFD54F) else Color.White,
@@ -523,5 +544,6 @@ fun HoldDragZoomControl(
                 .padding(horizontal = 12.dp, vertical = 5.dp)
                 .testTag("camera_zoom_badge")
         )
+        }
     }
 }

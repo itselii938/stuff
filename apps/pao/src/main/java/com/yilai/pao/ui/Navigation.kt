@@ -42,6 +42,7 @@ import com.yilai.pao.ui.home.HomeScreen
 import com.yilai.pao.ui.settings.SettingsScreen
 import com.yilai.pao.ui.tracking.ActiveRunScreen
 import com.yilai.stuff.core.StuffFloatingNavBar
+import com.yilai.stuff.core.StuffGlassHost
 import com.yilai.stuff.core.StuffNavTab
 
 sealed class BottomNavItem(
@@ -76,12 +77,13 @@ fun AppNavigation(
 
     val showBottomBar = currentRoute in bottomNavItems.map { it.route }
 
-    Box(modifier = Modifier.fillMaxSize()) {
+    StuffGlassHost(modifier = Modifier.fillMaxSize()) { sourceModifier ->
         NavHost(
             navController = navController,
             startDestination = BottomNavItem.Home.route,
             modifier = Modifier
                 .fillMaxSize()
+                .then(sourceModifier)
                 .padding(bottom = if (showBottomBar) 82.dp else 0.dp)
         ) {
             composable(BottomNavItem.Home.route) {

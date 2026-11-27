@@ -280,7 +280,7 @@ fun TripsEvTab(
         when (activeSubTab) {
             TripsEvSubTab.TRIPS -> {
                 if (state.trips.isEmpty()) {
-                    EmptySectionCard("No trips logged yet", "Tap 'Add Trip' to record distance and duration.")
+                    EmptySectionCard("No trips", "Add Trip to log one.")
                 } else {
                     state.trips.forEach { trip ->
                         Card(modifier = Modifier.fillMaxWidth()) {

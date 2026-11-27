@@ -232,7 +232,7 @@ fun LimitsScreen(
 
                     if (state.limits.isEmpty()) {
                         item(key = "no_limits") {
-                            EmptySectionCard("No app limits set yet. Tap above to pick any installed app — even ones you haven't opened today.")
+                            EmptySectionCard("No limits.")
                         }
                     } else {
                         items(state.limits, key = { it.packageName }) { limit ->

@@ -23,6 +23,7 @@ data class WeatherForecast(
     val humidityPercent: Int,
     val windKmh: Double,
     val weatherCode: Int,
+    val isDay: Boolean = true,
     val hourly: List<HourlyPoint>,
     val daily: List<DailyPoint>
 )
@@ -57,9 +58,13 @@ object WeatherParser {
             val hTimes = hourlyObj.getJSONArray("time")
             val hTemps = hourlyObj.getJSONArray("temperature_2m")
             val hCodes = hourlyObj.getJSONArray("weather_code")
+            val currentTime = current.optString("time", "")
+            val currentHour = currentTime.substringBefore(':')
+            val startIndex = (0 until hTimes.length())
+                .firstOrNull { hTimes.getString(it) >= "$currentHour:00" } ?: 0
             val hourlyList = buildList {
-                val count = minOf(24, hTimes.length(), hTemps.length(), hCodes.length())
-                for (i in 0 until count) {
+                val end = minOf(hTimes.length(), hTemps.length(), hCodes.length(), startIndex + 24)
+                for (i in startIndex until end) {
                     val rawTime = hTimes.getString(i)
                     val hhmm = rawTime.substringAfter('T', rawTime).take(5)
                     add(HourlyPoint(hhmm, hTemps.getDouble(i), hCodes.getInt(i)))
@@ -72,7 +77,9 @@ object WeatherParser {
             val dCodes = dailyObj.getJSONArray("weather_code")
             val dailyList = buildList {
                 val count = minOf(7, dTimes.length(), dMax.length(), dMin.length(), dCodes.length())
+                val todayIso = currentTime.substringBefore('T').ifEmpty { java.time.LocalDate.now().toString() }
                 for (i in 0 until count) {
+                    if (dTimes.getString(i) < todayIso) continue
                     add(
                         DailyPoint(
                             dateLabel = dTimes.getString(i),
@@ -90,6 +97,7 @@ object WeatherParser {
                 humidityPercent = current.optInt("relative_humidity_2m", 0),
                 windKmh = current.optDouble("wind_speed_10m", 0.0),
                 weatherCode = current.optInt("weather_code", 0),
+                isDay = current.optInt("is_day", 1) == 1,
                 hourly = hourlyList,
                 daily = dailyList
             )

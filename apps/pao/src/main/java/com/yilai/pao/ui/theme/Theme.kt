@@ -40,11 +40,10 @@ fun PaoTheme(
     dynamicColor: Boolean = com.yilai.stuff.core.StuffThemeHelper.useDynamicColor(),
     content: @Composable () -> Unit
 ) {
-    val colorScheme = com.yilai.stuff.core.rememberStuffColorScheme(LocalContext.current)
-
-    MaterialTheme(
-        colorScheme = colorScheme,
-        typography = Typography,
-        content = content
-    )
+    com.yilai.stuff.core.StuffThemeRoot {
+        androidx.compose.material3.MaterialTheme(
+            typography = Typography,
+            content = content
+        )
+    }
 }

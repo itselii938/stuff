@@ -10,6 +10,9 @@ enum class HapticKind {
 interface PlatformBridge {
     fun triggerHaptic(kind: HapticKind)
     fun setPanicButtonEnabled(enabled: Boolean)
+
+    /** Called once when a run ends, so hosts can record the outcome locally. */
+    fun onRunFinished(victory: Boolean) = Unit
 }
 
 object NoOpPlatformBridge : PlatformBridge {

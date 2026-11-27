@@ -7,6 +7,8 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.luminance
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
@@ -99,9 +101,11 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import androidx.lifecycle.viewmodel.compose.viewModel
 import coil.compose.AsyncImage
 import com.yilai.stuff.core.StuffFloatingNavBar
+import com.yilai.stuff.core.StuffGlassHost
 import com.yilai.stuff.core.StuffFloatingPillRow
 import com.yilai.stuff.core.StuffFloatingSearchBar
 import com.yilai.stuff.core.StuffNavTab
@@ -115,8 +119,7 @@ open class MainActivity : ComponentActivity() {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
         setContent {
-            val colorScheme = com.yilai.stuff.core.rememberStuffColorScheme(this)
-            MaterialTheme(colorScheme = colorScheme) {
+            com.yilai.stuff.core.StuffThemeRoot {
                 MusicAppRoot()
             }
         }
@@ -234,11 +237,12 @@ fun MusicAppRoot(viewModel: MusicViewModel = viewModel()) {
                 selectedPlaylistId != null -> selectedPlaylistId = null
             }
         }
-        Box(
+        StuffGlassHost(
             modifier = Modifier
                 .fillMaxSize()
                 .padding(top = innerPadding.calculateTopPadding())
-        ) {
+        ) { sourceModifier ->
+        Box(modifier = sourceModifier.fillMaxSize()) {
             if (selectedTab == 0) {
                 LibraryTab(
                     uiState = uiState,
@@ -323,10 +327,18 @@ fun MusicAppRoot(viewModel: MusicViewModel = viewModel()) {
                 )
             }
         }
+        }
     }
 
     if (showNowPlayingSheet && uiState.currentTrack != null) {
-        ModalBottomSheet(onDismissRequest = { showNowPlayingSheet = false }) {
+        val sheetArt = rememberTrackArtColor(uiState.currentTrack?.albumArtUri)
+        ModalBottomSheet(
+            onDismissRequest = { showNowPlayingSheet = false },
+            containerColor = if (sheetArt == null) MaterialTheme.colorScheme.surfaceContainerLow
+            else androidx.compose.ui.graphics.lerp(
+                MaterialTheme.colorScheme.surfaceContainerLow, sheetArt, 0.22f
+            )
+        ) {
             NowPlayingSheetContent(
                 uiState = uiState,
                 onTogglePlay = viewModel::togglePlayPause,
@@ -378,7 +390,7 @@ fun MusicAppRoot(viewModel: MusicViewModel = viewModel()) {
             title = { Text("Add to Playlist") },
             text = {
                 if (uiState.playlists.isEmpty()) {
-                    Text("No playlists yet. Create one in the Playlists tab first.")
+                    Text("No playlists.")
                 } else {
                     Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
                         uiState.playlists.forEach { pl ->
@@ -542,9 +554,9 @@ private fun LibraryTab(
                         text = if (uiState.searchQuery.isNotBlank()) {
                             "No matching tracks"
                         } else if (uiState.browseTab == LibraryBrowseTab.FAVOURITES) {
-                            "No favourite tracks yet"
+                            "No favourites"
                         } else {
-                            "No MP3 / audio files found"
+                            "No audio files"
                         },
                         style = MaterialTheme.typography.titleMedium
                     )
@@ -616,16 +628,33 @@ private fun LibraryTab(
             )
 
             StuffFloatingPillRow(
-                modifier = Modifier.padding(horizontal = 16.dp)
+                modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp)
             ) {
                 LibraryBrowseTab.entries.forEach { tab ->
-                    FilterChip(
-                        selected = uiState.browseTab == tab,
+                    val selected = uiState.browseTab == tab
+                    Surface(
                         onClick = { onBrowseTabSelected(tab) },
-                        label = { Text(tab.label, maxLines = 1, softWrap = false) },
                         shape = CircleShape,
-                        modifier = Modifier.height(34.dp)
-                    )
+                        color = if (selected) MaterialTheme.colorScheme.primaryContainer
+                        else Color.Transparent,
+                        contentColor = if (selected) MaterialTheme.colorScheme.onPrimaryContainer
+                        else MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.height(30.dp)
+                    ) {
+                        Box(
+                            modifier = Modifier.padding(horizontal = 10.dp),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Text(
+                                text = tab.label,
+                                style = MaterialTheme.typography.labelMedium,
+                                fontSize = 12.sp,
+                                fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal,
+                                maxLines = 1,
+                                softWrap = false
+                            )
+                        }
+                    }
                 }
             }
         }
@@ -721,19 +750,20 @@ private fun TrackArtwork(artUri: String?, sizeDp: Int) {
         color = MaterialTheme.colorScheme.surfaceContainerHigh,
         modifier = Modifier.size(sizeDp.dp)
     ) {
-        if (artUri != null) {
-            AsyncImage(
-                model = artUri,
+        // Placeholder stays underneath the artwork. A URI that fails to decode then falls back
+        // to a note glyph instead of an empty grey square.
+        Box(contentAlignment = Alignment.Center, modifier = Modifier.fillMaxSize()) {
+            Icon(
+                Icons.Default.MusicNote,
                 contentDescription = null,
-                contentScale = ContentScale.Crop,
-                modifier = Modifier.fillMaxSize()
+                tint = MaterialTheme.colorScheme.onSurfaceVariant
             )
-        } else {
-            Box(contentAlignment = Alignment.Center) {
-                Icon(
-                    Icons.Default.MusicNote,
+            if (artUri != null) {
+                AsyncImage(
+                    model = artUri,
                     contentDescription = null,
-                    tint = MaterialTheme.colorScheme.primary
+                    contentScale = ContentScale.Crop,
+                    modifier = Modifier.fillMaxSize()
                 )
             }
         }
@@ -803,6 +833,9 @@ private fun NowPlayingSheetContent(
     val track = uiState.currentTrack ?: return
     val duration = uiState.durationMs.coerceAtLeast(1L)
     val isFavorite = track.uriString in uiState.favoriteUris
+    val artColor = rememberTrackArtColor(track.albumArtUri)
+    val accent = artColor ?: MaterialTheme.colorScheme.primary
+    val onAccent = if (accent.luminance() > 0.55f) Color(0xFF101215) else Color.White
     var showEqMenu by remember { mutableStateOf(false) }
     var showSleepMenu by remember { mutableStateOf(false) }
     var showQueue by remember { mutableStateOf(false) }
@@ -810,6 +843,14 @@ private fun NowPlayingSheetContent(
     Column(
         modifier = Modifier
             .fillMaxWidth()
+            .background(
+                androidx.compose.ui.graphics.Brush.verticalGradient(
+                    listOf(
+                        artColor?.copy(alpha = 0.10f) ?: Color.Transparent,
+                        Color.Transparent
+                    )
+                )
+            )
             .padding(horizontal = 24.dp, vertical = 12.dp)
             .navigationBarsPadding(),
         horizontalAlignment = Alignment.CenterHorizontally
@@ -881,7 +922,12 @@ private fun NowPlayingSheetContent(
         Slider(
             value = uiState.positionMs.toFloat().coerceIn(0f, duration.toFloat()),
             onValueChange = { onSeek(it.toLong()) },
-            valueRange = 0f..duration.toFloat()
+            valueRange = 0f..duration.toFloat(),
+            colors = androidx.compose.material3.SliderDefaults.colors(
+                thumbColor = accent,
+                activeTrackColor = accent,
+                inactiveTrackColor = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.14f)
+            )
         )
         Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
             Text(MusicQueueLogic.formatDuration(uiState.positionMs), style = MaterialTheme.typography.labelSmall)
@@ -907,14 +953,14 @@ private fun NowPlayingSheetContent(
                 modifier = Modifier
                     .size(64.dp)
                     .clip(CircleShape)
-                    .background(MaterialTheme.colorScheme.primary)
+                    .background(accent)
                     .clickable(onClick = onTogglePlay),
                 contentAlignment = Alignment.Center
             ) {
                 Icon(
                     if (uiState.isPlaying) Icons.Default.Pause else Icons.Default.PlayArrow,
                     contentDescription = if (uiState.isPlaying) "Pause" else "Play",
-                    tint = MaterialTheme.colorScheme.onPrimary,
+                    tint = onAccent,
                     modifier = Modifier.size(34.dp)
                 )
             }
@@ -1058,7 +1104,7 @@ private fun PlaylistsTab(
 
     if (playlists.isEmpty()) {
         Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-            Text("Tap + to create a playlist")
+            Text("Playlists you make show up here.")
         }
     } else {
         LazyColumn(

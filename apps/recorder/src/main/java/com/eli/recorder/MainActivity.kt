@@ -218,7 +218,7 @@ fun RecorderAppRoot() {
                     modifier = Modifier.fillMaxWidth().padding(bottom = 12.dp)
                 ) {
                     Row(modifier = Modifier.padding(12.dp), verticalAlignment = Alignment.CenterVertically) {
-                        Text("Microphone permission is needed to record.", modifier = Modifier.weight(1f))
+                        Text("Microphone access needed", modifier = Modifier.weight(1f))
                         Button(onClick = { micLauncher.launch(Manifest.permission.RECORD_AUDIO) }) {
                             Text("Grant")
                         }
@@ -237,27 +237,28 @@ fun RecorderAppRoot() {
                 ) {
                     Text(
                         text = RecorderLogic.formatElapsed(elapsedMs),
-                        fontSize = 36.sp,
-                        fontWeight = FontWeight.Bold
+                        fontSize = 34.sp,
+                        fontWeight = FontWeight.Medium
                     )
-                    Spacer(Modifier.height(12.dp))
-                    Row(
-                        modifier = Modifier.fillMaxWidth().height(48.dp),
-                        horizontalArrangement = Arrangement.spacedBy(3.dp, Alignment.CenterHorizontally),
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        val bars = if (waveBars.isEmpty()) List(24) { 0.1f } else waveBars.toList()
-                        bars.forEach { level ->
-                            Box(
-                                modifier = Modifier
-                                    .width(4.dp)
-                                    .height((level * 44).dp.coerceAtLeast(4.dp))
-                                    .clip(RoundedCornerShape(2.dp))
-                                    .background(if (isRecording) Color(0xFFDC2626) else MaterialTheme.colorScheme.outline)
-                            )
+                    if (isRecording) {
+                        Spacer(Modifier.height(12.dp))
+                        Row(
+                            modifier = Modifier.fillMaxWidth().height(48.dp),
+                            horizontalArrangement = Arrangement.spacedBy(3.dp, Alignment.CenterHorizontally),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            waveBars.forEach { level ->
+                                Box(
+                                    modifier = Modifier
+                                        .width(4.dp)
+                                        .height((level * 44).dp.coerceAtLeast(4.dp))
+                                        .clip(RoundedCornerShape(2.dp))
+                                        .background(MaterialTheme.colorScheme.primary)
+                                )
+                            }
                         }
                     }
-                    Spacer(Modifier.height(16.dp))
+                    Spacer(Modifier.height(18.dp))
                     Row(horizontalArrangement = Arrangement.spacedBy(20.dp), verticalAlignment = Alignment.CenterVertically) {
                         if (isRecording) {
                             IconButton(
@@ -297,8 +298,13 @@ fun RecorderAppRoot() {
             Spacer(Modifier.height(8.dp))
 
             if (memos.isEmpty()) {
-                Box(modifier = Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.Center) {
-                    Text("No voice memos yet", color = MaterialTheme.colorScheme.onSurfaceVariant)
+                Column(modifier = Modifier.weight(1f).fillMaxWidth()) {
+                    Text(
+                        "No recordings",
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.padding(vertical = 6.dp)
+                    )
                 }
             } else {
                 LazyColumn(

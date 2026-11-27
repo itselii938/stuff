@@ -37,11 +37,11 @@ fun CameraTheme(
     dynamicColor: Boolean = com.yilai.stuff.core.StuffThemeHelper.useDynamicColor(),
     content: @Composable () -> Unit
 ) {
-    val colorScheme = com.yilai.stuff.core.rememberStuffColorScheme(LocalContext.current)
 
-    MaterialTheme(
-        colorScheme = colorScheme,
-        typography = Typography,
-        content = content
-    )
+    com.yilai.stuff.core.StuffThemeRoot {
+        MaterialTheme(
+            typography = Typography,
+            content = content
+        )
+    }
 }

@@ -668,7 +668,7 @@ object CameraPolicy {
                 action = PermissionUiAction.REQUEST_PERMISSION,
                 isOsPermanentlyDenied = false,
                 isStuffDenied = true,
-                message = "Camera access is blocked in Stuff Hub permissions. Tap Grant to allow Camera for photos and video.",
+                message = "Camera access is blocked in Stuff permissions. Tap Grant to allow Camera for photos and video.",
                 primaryButtonLabel = "Grant Camera Permission"
             )
         }

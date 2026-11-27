@@ -1136,6 +1136,7 @@ class SimulationWorld(
         if (isLose && !map.isSandbox) {
             resultRecorded = true
             progressStore.recordMapAttempt(map.index, currentWave, 0, map.startingLives, victory = false)
+            platform.onRunFinished(victory = false)
             audio.playSfx(SoundId.DEFEAT)
             return
         }
@@ -1143,6 +1144,7 @@ class SimulationWorld(
             isWin = true
             resultRecorded = true
             progressStore.recordMapAttempt(map.index, currentWave, lives, map.startingLives, victory = true)
+            platform.onRunFinished(victory = true)
             audio.playSfx(SoundId.VICTORY)
             platform.triggerHaptic(HapticKind.MEDIUM)
         }

@@ -880,7 +880,7 @@ class ChatViewModel(application: Application) : AndroidViewModel(application) {
                     packageName = packageName,
                     versionName = "latest",
                     stage = UpdateBannerStage.READY_TO_INSTALL,
-                    statusText = "Saved $savedName to Downloads — open Files to install App Store, then AI Worker",
+                    statusText = "Saved $savedName to Downloads. Open Files to install App Store, then AI Worker",
                     isDownloadsFile = true,
                 )
             } catch (ce: CancellationException) {
@@ -1155,7 +1155,7 @@ class ChatViewModel(application: Application) : AndroidViewModel(application) {
             return
         }
         if (connectionState.value != LMStudioBleClient.ConnectionStatus.READY) {
-            _authError.value = "Not connected yet."
+            _authError.value = "Not connected."
             ensureConnected()
             return
         }
@@ -1759,7 +1759,7 @@ class ChatViewModel(application: Application) : AndroidViewModel(application) {
                 if (leftoverReasoning.isNotEmpty() && !isTexting && !sawExplicitNoReply) {
                     _messages.add(
                         ChatMessage(
-                            content = "(Tool or response did not complete — tap Regenerate to retry.)",
+                            content = "(Tool or response did not complete. Tap Regenerate to retry.)",
                             isAssistant = true,
                             reasoning = leftoverReasoning,
                             modelLabel = activeTurnModelLabel,
@@ -1811,7 +1811,7 @@ class ChatViewModel(application: Application) : AndroidViewModel(application) {
         // If no key is stored on the phone yet, try the internet /ai endpoint for Temp Chat if signed in.
         if (!hasOnDeviceKey && token != null && transport !== httpClient && isHttpAiReachable()) {
             usingHttpTempFallback = true
-            showLocalBanner("Bridge offline — answering Temp Chat via internet service")
+            showLocalBanner("Bridge offline, using internet service for Temp Chat")
             val sent = dispatchPromptToTransport(
                 targetTransport = httpClient,
                 promptText = promptText,
@@ -1827,7 +1827,7 @@ class ChatViewModel(application: Application) : AndroidViewModel(application) {
             usingHttpTempFallback = false
         }
 
-        // Direct on-device execution (WorkerChat or DirectDeepSeekClient) — zero server / bridge dependency!
+        // Direct on-device execution (WorkerChat or DirectDeepSeekClient), zero server / bridge dependency!
         val currentImage = pendingImage
         val preparedMessages = buildDirectTempMessages(
             history = history,
@@ -1949,7 +1949,7 @@ class ChatViewModel(application: Application) : AndroidViewModel(application) {
             localClient.hasInstallableOrLoadedModel()
         ) {
             usingLocalTempFallback = true
-            showLocalBanner("Offline — answering Temp Chat via local model", seconds = 4)
+            showLocalBanner("Offline, answering Temp Chat via local model", seconds = 4)
             val sentLocal = dispatchPromptToTransport(
                 targetTransport = localClient,
                 promptText = promptText,
@@ -2031,7 +2031,7 @@ class ChatViewModel(application: Application) : AndroidViewModel(application) {
         systemParts.add(
             storeLines + "\nPHONE DATA & ASSISTANT ACTIONS (executed on the user's Android phone): $tagList\n" +
                 "Emit a tag on its own line when needed; the phone runs it and supplies <tool-output>...</tool-output>. " +
-                "NEVER write <tool-output> tags yourself — only emit the action tag and wait for the result:\n" +
+                "NEVER write <tool-output> tags yourself, only emit the action tag and wait for the result:\n" +
                 "- <timer>duration | optional label</timer> (e.g. <timer>5m | Pasta</timer> or <timer>300</timer>)\n" +
                 "- <alarm>HH:MM | optional label</alarm> (e.g. <alarm>07:30 | Wake up</alarm>)\n" +
                 "- <clipboard_copy>exact text to copy</clipboard_copy> (copies text to the user's phone clipboard)\n" +
@@ -2048,7 +2048,7 @@ class ChatViewModel(application: Application) : AndroidViewModel(application) {
                 "- <location>current</location>, <contacts>name</contacts>, <health>steps</health>" +
                 (if (stores.hasWorker) ", <sms>recent</sms>, <calls>recent</calls>, <photos>recent</photos>" else "") + "\n" +
                 "- <update_check/>, <update_start/>, <open_appstore>full|lite|play</open_appstore>, <download_appstore/>, <open_files/>\n" +
-                "Note: This is a Temp Chat — chat history is not saved, long-term memory is off, and server code execution is disabled."
+                "Note: This is a Temp Chat, chat history is not saved, long-term memory is off, and server code execution is disabled."
         )
         val out = mutableListOf(
             BleProtocol.ChatMessagePayload(role = "system", content = systemParts.joinToString("\n\n"))
@@ -2504,17 +2504,6 @@ class ChatViewModel(application: Application) : AndroidViewModel(application) {
         const val UPSTREAM_ISSUE =
             "There's an issue connecting to the upstream server. Messages will not send."
 
-        val LAUNCH_GREETINGS = listOf(
-            "How can I help you today?",
-            "Where should we begin?",
-            "What's on your mind?",
-            "Ready when you are.",
-            "What would you like to explore?",
-            "Ask me anything.",
-            "What are we working on today?",
-            "Good to see you! How can I help?",
-            "What can I do for you today?",
-            "Got a question? Let's dive in.",
-        )
+        val LAUNCH_GREETINGS = listOf("Start a chat.")
     }
 }

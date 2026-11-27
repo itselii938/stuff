@@ -54,6 +54,7 @@ import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -405,7 +406,7 @@ private fun MasterStatusCard(
 ) {
     val containerColor = when {
         !isLockerEnabled -> MaterialTheme.colorScheme.surfaceVariant
-        !allCoreReady -> MaterialTheme.colorScheme.errorContainer
+        !allCoreReady -> MaterialTheme.colorScheme.errorContainer.copy(alpha = 0.62f)
         else -> MaterialTheme.colorScheme.primaryContainer
     }
     val contentColor = when {
@@ -552,7 +553,7 @@ private fun SetupChecklistCard(
                                 verticalArrangement = Arrangement.spacedBy(6.dp)
                             ) {
                                 Text(
-                                    text = "One UI 9 / Android 17 Note: Turn off Advanced Protection if Accessibility is blocked. If the toggle is grayed out, open App info -> ⋮ -> Allow restricted settings.",
+                                    text = "If Accessibility keeps turning off, disable Advanced Protection in App Info. If the toggle is grayed out, use ⋮ > Allow restricted settings there.",
                                     style = MaterialTheme.typography.bodySmall,
                                     color = MaterialTheme.colorScheme.onSurfaceVariant
                                 )
@@ -585,7 +586,7 @@ private fun SetupChecklistCard(
                         subtitle = if (status.isBatteryUnrestricted) {
                             "Exempted from battery optimization"
                         } else {
-                            "Recommended on One UI so the service isn't killed"
+                            "Recommended so Android doesn't kill the service in the background"
                         },
                         isGranted = status.isBatteryUnrestricted,
                         actionLabel = if (status.isBatteryUnrestricted) "Granted" else "Allow",
@@ -626,7 +627,7 @@ private fun PermissionRow(
         Icon(
             imageVector = icon,
             contentDescription = null,
-            tint = if (isGranted) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.error,
+            tint = if (isGranted) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
             modifier = Modifier.size(22.dp)
         )
         Spacer(modifier = Modifier.width(12.dp))
@@ -651,7 +652,7 @@ private fun PermissionRow(
                 Text(actionLabel)
             }
         } else {
-            Button(
+            FilledTonalButton(
                 onClick = onActionClick,
                 contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp)
             ) {

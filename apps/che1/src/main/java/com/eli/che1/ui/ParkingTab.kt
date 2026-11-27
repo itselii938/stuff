@@ -36,6 +36,9 @@ import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.ui.graphics.Color
+import androidx.compose.material3.TextFieldDefaults
+import androidx.compose.material3.TextField
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
@@ -274,17 +277,17 @@ fun ParkingTab(
         } else {
             Card(
                 modifier = Modifier.fillMaxWidth(),
-                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant)
+                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainer)
             ) {
                 Column(modifier = Modifier.padding(16.dp)) {
                     Text(
-                        text = "No Active Parking Spot",
+                        text = "No spot saved",
                         style = MaterialTheme.typography.titleMedium,
                         fontWeight = FontWeight.Medium
                     )
                     Spacer(Modifier.height(4.dp))
                     Text(
-                        text = "Save your GPS spot, floor/bay note, and optional photo to start the parking timer.",
+                        text = "Save where you parked to start the timer.",
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
@@ -296,11 +299,11 @@ fun ParkingTab(
         if (!permissionsState.locationGranted) {
             PermissionActionCard(
                 title = when (permissionsState.locationStatus) {
-                    Che1GroupPermissionStatus.HUB_DENIED -> "Location denied in Stuff Hub"
+                    Che1GroupPermissionStatus.HUB_DENIED -> "Location denied in Stuff"
                     Che1GroupPermissionStatus.OS_PERMANENTLY_DENIED -> "Location permanently denied in Settings"
-                    else -> "Location permission needed for GPS"
+                    else -> "Location needed"
                 },
-                body = "Grant Location to capture GPS coordinates, or use Manual Save below.",
+                body = "Needed for GPS. You can save manually instead.",
                 primaryLabel = if (permissionsState.locationStatus == Che1GroupPermissionStatus.OS_PERMANENTLY_DENIED) {
                     "App Settings"
                 } else {
@@ -340,28 +343,37 @@ fun ParkingTab(
         }
 
         // Input fields + Actions
-        Card(modifier = Modifier.fillMaxWidth()) {
-            Column(
-                modifier = Modifier.padding(16.dp),
-                verticalArrangement = Arrangement.spacedBy(10.dp)
-            ) {
-                OutlinedTextField(
+        Column(
+            modifier = Modifier.fillMaxWidth(),
+            verticalArrangement = Arrangement.spacedBy(10.dp)
+        ) {
+                val fieldColors = TextFieldDefaults.colors(
+                    focusedContainerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
+                    unfocusedContainerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
+                    focusedIndicatorColor = Color.Transparent,
+                    unfocusedIndicatorColor = Color.Transparent
+                )
+                TextField(
                     value = floorInput,
                     onValueChange = { floorInput = it },
                     label = { Text("Floor / Zone / Bay") },
-                    placeholder = { Text("e.g., B2 • Pillar 14") },
+                    placeholder = { Text("B2 · Pillar 14") },
                     singleLine = true,
+                    shape = RoundedCornerShape(20.dp),
+                    colors = fieldColors,
                     modifier = Modifier
                         .fillMaxWidth()
                         .testTag(Che1TestTags.PARKING_FLOOR_INPUT)
                 )
 
-                OutlinedTextField(
+                TextField(
                     value = noteInput,
                     onValueChange = { noteInput = it },
                     label = { Text("Notes") },
                     placeholder = { Text("Near north elevator") },
                     maxLines = 2,
+                    shape = RoundedCornerShape(20.dp),
+                    colors = fieldColors,
                     modifier = Modifier
                         .fillMaxWidth()
                         .testTag(Che1TestTags.PARKING_NOTE_INPUT)
@@ -471,7 +483,6 @@ fun ParkingTab(
                     }
                 }
             }
-        }
     }
 }
 

@@ -1,6 +1,7 @@
 package com.eli.files
 
 import android.os.Bundle
+import com.yilai.stuff.core.StuffGlassHost
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
@@ -44,89 +45,10 @@ open class MainActivity : ComponentActivity() {
                 val navBackStackEntry by navController.currentBackStackEntryAsState()
                 val currentRoute = navBackStackEntry?.destination?.route
                 
-                val sheetState = rememberStandardBottomSheetState(
-                    initialValue = SheetValue.PartiallyExpanded,
-                    skipHiddenState = false
-                )
-                val scaffoldState = rememberBottomSheetScaffoldState(
-                    bottomSheetState = sheetState
-                )
-                val context = androidx.compose.ui.platform.LocalContext.current
-                val otaChecker = remember { OtaChecker(context) }
-                val scope = rememberCoroutineScope()
-                var updateStatus by remember { mutableStateOf("Check for Updates") }
-                var updateInfo by remember { mutableStateOf<OtaChecker.UpdateInfo?>(null) }
-
-                val sheetNavBottom = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
-                BottomSheetScaffold(
-                    scaffoldState = scaffoldState,
-                    sheetPeekHeight = 38.dp + sheetNavBottom,
-                    sheetContainerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
-                    sheetContent = {
-                        Column(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .navigationBarsPadding()
-                                .padding(horizontal = 24.dp, vertical = 16.dp),
-                            horizontalAlignment = Alignment.CenterHorizontally
-                        ) {
-                            Text("Settings & Updates", style = MaterialTheme.typography.titleLarge)
-                            Spacer(modifier = Modifier.height(16.dp))
-                            val pkgInfo = context.packageManager.getPackageInfo(context.packageName, 0)
-                            Text("Current Version: ${pkgInfo.versionName} (${pkgInfo.longVersionCode})", style = MaterialTheme.typography.bodyMedium)
-                            
-                            Spacer(modifier = Modifier.height(24.dp))
-                            
-                            Button(onClick = {
-                                if (updateInfo != null) {
-                                    updateStatus = "Downloading..."
-                                    scope.launch {
-                                        try {
-                                            otaChecker.downloadAndInstall(updateInfo!!)
-                                            updateStatus = "Install prompted"
-                                        } catch (e: Exception) {
-                                            updateStatus = "Update failed: ${e.message}"
-                                        }
-                                    }
-                                } else {
-                                    updateStatus = "Checking..."
-                                    scope.launch {
-                                        val info = otaChecker.check()
-                                        if (info != null && info.available) {
-                                            updateInfo = info
-                                            updateStatus = "Update Available: ${info.versionName}\nTap to Install"
-                                        } else {
-                                            updateStatus = "You are on the latest version."
-                                        }
-                                    }
-                                }
-                            }) {
-                                Text(updateStatus, textAlign = androidx.compose.ui.text.style.TextAlign.Center)
-                            }
-                            
-                            Spacer(modifier = Modifier.height(32.dp))
-                        }
-                    },
-                    modifier = Modifier.fillMaxSize(),
-                    containerColor = MaterialTheme.colorScheme.background,
-                ) { padding ->
+                StuffGlassHost(modifier = Modifier.fillMaxSize()) { sourceModifier ->
+                Box(modifier = Modifier.fillMaxSize()) {
                     
-                    val scrollConnection = remember {
-                        object : NestedScrollConnection {
-                            override fun onPostScroll(
-                                consumed: Offset,
-                                available: Offset,
-                                source: NestedScrollSource
-                            ): Offset {
-                                if (available.y < -10f) {
-                                    scope.launch { scaffoldState.bottomSheetState.expand() }
-                                }
-                                return Offset.Zero
-                            }
-                        }
-                    }
-                    
-                    Box(modifier = Modifier.fillMaxSize().padding(padding).nestedScroll(scrollConnection)) {
+                    Box(modifier = sourceModifier.fillMaxSize()) {
                         NavHost(
                             navController = navController, 
                             startDestination = "home",
@@ -144,8 +66,8 @@ open class MainActivity : ComponentActivity() {
                                 .fillMaxWidth()
                                 .height(58.dp)
                                 .clip(CircleShape)
-                                .background(Color(0xFF1A1A1A).copy(alpha = 0.7f))
-                                .border(0.4.dp, Color(0xFFFFFFFF), CircleShape)
+                                .background(MaterialTheme.colorScheme.surfaceContainerHigh.copy(alpha = 0.92f))
+                                .border(0.8.dp, MaterialTheme.colorScheme.outlineVariant, CircleShape)
                         ) {
                             Row(
                                 modifier = Modifier.fillMaxSize(),
@@ -188,6 +110,7 @@ open class MainActivity : ComponentActivity() {
                         }
                     }
                 }
+                }
             }
         }
     }
@@ -200,7 +123,7 @@ fun RowScope.FloatingNavItem(
     selected: Boolean,
     onClick: () -> Unit
 ) {
-    val color = if (selected) MaterialTheme.colorScheme.primary else Color.Gray
+    val color = if (selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant
     
     IconButton(
         onClick = onClick,

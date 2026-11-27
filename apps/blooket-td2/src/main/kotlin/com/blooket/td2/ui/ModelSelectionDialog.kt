@@ -57,26 +57,19 @@ fun ModelSelectionDialog(
         }
     }
 
-    val animatedBorder = rememberAnimatedCyberpunkBrush(durationMillis = 8000)
-
     Dialog(onDismissRequest = onDismiss) {
         Card(
-            shape = RoundedCornerShape(24.dp),
-            colors = CardDefaults.cardColors(containerColor = Color(0xFF111424)),
+            shape = RoundedCornerShape(20.dp),
+            colors = CardDefaults.cardColors(containerColor = Color(0xFF1A1C20)),
             modifier = Modifier
                 .fillMaxWidth()
-                .border(
-                    width = 2.dp,
-                    brush = animatedBorder,
-                    shape = RoundedCornerShape(24.dp)
-                )
+                .border(1.dp, Color(0x338AB4F8), RoundedCornerShape(20.dp))
         ) {
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
                     .padding(20.dp)
             ) {
-                // Header
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.SpaceBetween,
@@ -84,16 +77,16 @@ fun ModelSelectionDialog(
                 ) {
                     Column(modifier = Modifier.weight(1f)) {
                         Text(
-                            text = "🧠 Neural Champions Vault",
-                            color = Color(0xFF00FFCC),
+                            text = "Tower Defense models",
+                            color = Color.White,
                             fontSize = 17.sp,
-                            fontWeight = FontWeight.ExtraBold,
+                            fontWeight = FontWeight.Bold,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis
                         )
                         Text(
-                            text = "Select trained neuroevolution agent",
-                            color = Color(0xFF8892B0),
+                            text = "Choose a model for the selected map",
+                            color = Color(0xFF9AA0A6),
                             fontSize = 12.sp,
                             maxLines = 1
                         )
@@ -101,17 +94,16 @@ fun ModelSelectionDialog(
 
                     Box(
                         modifier = Modifier
-                            .background(Color(0xFF22283E), RoundedCornerShape(12.dp))
+                            .background(Color(0xFF30343C), RoundedCornerShape(10.dp))
                             .clickable { onDismiss() }
                             .padding(horizontal = 12.dp, vertical = 6.dp)
                     ) {
-                        Text("✕", color = Color.White, fontSize = 14.sp, fontWeight = FontWeight.Bold)
+                        Text("Close", color = Color.White, fontSize = 11.sp, fontWeight = FontWeight.SemiBold)
                     }
                 }
 
                 Spacer(modifier = Modifier.height(14.dp))
 
-                // Filter Chips Row
                 LazyRow(
                     horizontalArrangement = Arrangement.spacedBy(8.dp),
                     modifier = Modifier.fillMaxWidth()
@@ -121,15 +113,15 @@ fun ModelSelectionDialog(
                         Box(
                             modifier = Modifier
                                 .background(
-                                    color = if (isSelected) Color(0xFF00FFCC) else Color(0xFF1E2235),
-                                    shape = RoundedCornerShape(12.dp)
+                                    color = if (isSelected) Color(0x2E8AB4F8) else Color(0xFF262A31),
+                                    shape = RoundedCornerShape(10.dp)
                                 )
                                 .clickable { selectedFilter = filter }
                                 .padding(horizontal = 12.dp, vertical = 6.dp)
                         ) {
                             Text(
                                 text = filter,
-                                color = if (isSelected) Color(0xFF0D0F18) else Color(0xFFCCCCCC),
+                                color = if (isSelected) Color(0xFF8AB4F8) else Color(0xFFCCCCCC),
                                 fontSize = 12.sp,
                                 fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Normal
                             )
@@ -138,10 +130,9 @@ fun ModelSelectionDialog(
                 }
 
                 Spacer(modifier = Modifier.height(14.dp))
-                HorizontalDivider(color = Color(0xFF22283E), thickness = 1.dp)
+                HorizontalDivider(color = Color(0xFF30343C), thickness = 1.dp)
                 Spacer(modifier = Modifier.height(10.dp))
 
-                // Models List
                 if (filteredModels.isEmpty()) {
                     Box(
                         modifier = Modifier
@@ -150,8 +141,8 @@ fun ModelSelectionDialog(
                         contentAlignment = Alignment.Center
                     ) {
                         Text(
-                            text = "No models found for '$selectedFilter'",
-                            color = Color(0xFF8892B0),
+                            text = "No models for $selectedFilter",
+                            color = Color(0xFF9AA0A6),
                             fontSize = 13.sp
                         )
                     }
@@ -165,31 +156,38 @@ fun ModelSelectionDialog(
                         items(filteredModels) { model ->
                             val isActive = model.filename == currentFilename
                             val badgeColor = when {
-                                model.badge.contains("RECORD") -> Color(0xFFFFD700) // Gold
-                                model.badge.contains("CHAMPION") -> Color(0xFF00FFCC) // Neon Mint
-                                model.badge.contains("CHECKPOINT") -> Color(0xFFAA88FF) // Purple
-                                model.badge.contains("VARIANT") -> Color(0xFFFF5E7E) // Pink
-                                else -> Color(0xFF8892B0) // Muted Grey
+                                model.badge.contains("RECORD") -> Color(0xFFE0A64B)
+                                model.badge.contains("CHAMPION") -> Color(0xFF7BC89A)
+                                model.badge.contains("CHECKPOINT") -> Color(0xFFA99BE8)
+                                model.badge.contains("VARIANT") -> Color(0xFFE07A8A)
+                                else -> Color(0xFF9AA0A6)
                             }
-
                             val diffColor = when (model.difficulty.lowercase()) {
-                                "nightmare" -> Color(0xFFFF416C)
-                                "hard" -> Color(0xFFFF9900)
-                                "normal" -> Color(0xFF00B4D8)
-                                else -> Color(0xFF00FFCC)
+                                "nightmare" -> Color(0xFFE07A8A)
+                                "hard" -> Color(0xFFE0A64B)
+                                "normal" -> Color(0xFF8AB4F8)
+                                else -> Color(0xFF7BC89A)
+                            }
+                            val badgeLabel = when {
+                                model.badge.contains("RECORD") -> "Record"
+                                model.badge.contains("CHAMPION") -> "Champion"
+                                model.badge.contains("CHECKPOINT") -> "Checkpoint"
+                                model.badge.contains("VARIANT") -> "Variant"
+                                model.badge.contains("PARKED") -> "Parked"
+                                else -> "Model"
                             }
 
                             Box(
                                 modifier = Modifier
                                     .fillMaxWidth()
                                     .background(
-                                        color = if (isActive) Color(0xFF1B243B) else Color(0xFF161A2C),
-                                        shape = RoundedCornerShape(16.dp)
+                                        color = if (isActive) Color(0xFF262A31) else Color(0xFF212429),
+                                        shape = RoundedCornerShape(12.dp)
                                     )
                                     .border(
-                                        width = if (isActive) 1.5.dp else 1.dp,
-                                        color = if (isActive) Color(0xFF00FFCC) else Color(0xFF252B42),
-                                        shape = RoundedCornerShape(16.dp)
+                                        width = 1.dp,
+                                        color = if (isActive) Color(0xFF8AB4F8) else Color(0xFF30343C),
+                                        shape = RoundedCornerShape(12.dp)
                                     )
                                     .clickable {
                                         onModelSelected(model)
@@ -198,47 +196,37 @@ fun ModelSelectionDialog(
                                     .padding(horizontal = 14.dp, vertical = 12.dp)
                             ) {
                                 Column(modifier = Modifier.fillMaxWidth()) {
-                                    // Row 1: Map Name & Difficulty Tag on Left | Badges on Right
                                     Row(
                                         modifier = Modifier.fillMaxWidth(),
                                         verticalAlignment = Alignment.CenterVertically,
                                         horizontalArrangement = Arrangement.SpaceBetween
                                     ) {
-                                        // Left: Map Name & Difficulty
                                         Row(
                                             verticalAlignment = Alignment.CenterVertically,
                                             modifier = Modifier.weight(1f, fill = false)
                                         ) {
                                             Text(
-                                                text = "${model.mapIcon} ${model.mapName}",
+                                                text = model.mapName,
                                                 color = Color.White,
                                                 fontSize = 13.5.sp,
-                                                fontWeight = FontWeight.Bold,
+                                                fontWeight = FontWeight.SemiBold,
                                                 maxLines = 1,
                                                 overflow = TextOverflow.Ellipsis
                                             )
 
                                             Spacer(modifier = Modifier.width(6.dp))
 
-                                            // Difficulty Pill
                                             Box(
                                                 modifier = Modifier
-                                                    .background(
-                                                        diffColor.copy(alpha = 0.15f),
-                                                        RoundedCornerShape(6.dp)
-                                                    )
-                                                    .border(
-                                                        0.8.dp,
-                                                        diffColor.copy(alpha = 0.4f),
-                                                        RoundedCornerShape(6.dp)
-                                                    )
+                                                    .background(diffColor.copy(alpha = 0.15f), RoundedCornerShape(6.dp))
+                                                    .border(0.8.dp, diffColor.copy(alpha = 0.4f), RoundedCornerShape(6.dp))
                                                     .padding(horizontal = 6.dp, vertical = 2.dp)
                                             ) {
                                                 Text(
                                                     text = model.difficulty.replaceFirstChar { it.uppercase() },
                                                     color = diffColor,
                                                     fontSize = 9.5.sp,
-                                                    fontWeight = FontWeight.Bold,
+                                                    fontWeight = FontWeight.SemiBold,
                                                     maxLines = 1,
                                                     softWrap = false
                                                 )
@@ -247,50 +235,40 @@ fun ModelSelectionDialog(
 
                                         Spacer(modifier = Modifier.width(8.dp))
 
-                                        // Right: Status Badge & Optional ACTIVE indicator
                                         Row(
                                             verticalAlignment = Alignment.CenterVertically,
                                             horizontalArrangement = Arrangement.End
                                         ) {
-                                            // Non-wrapping badge capsule
-                                            Box(
-                                                modifier = Modifier
-                                                    .background(
-                                                        badgeColor.copy(alpha = 0.15f),
-                                                        RoundedCornerShape(6.dp)
+                                            if (model.badge.isNotBlank()) {
+                                                Box(
+                                                    modifier = Modifier
+                                                        .background(badgeColor.copy(alpha = 0.15f), RoundedCornerShape(6.dp))
+                                                        .border(1.dp, badgeColor.copy(alpha = 0.5f), RoundedCornerShape(6.dp))
+                                                        .padding(horizontal = 7.dp, vertical = 3.dp)
+                                                ) {
+                                                    Text(
+                                                        text = badgeLabel,
+                                                        color = badgeColor,
+                                                        fontSize = 9.5.sp,
+                                                        fontWeight = FontWeight.SemiBold,
+                                                        maxLines = 1,
+                                                        softWrap = false
                                                     )
-                                                    .border(
-                                                        1.dp,
-                                                        badgeColor.copy(alpha = 0.5f),
-                                                        RoundedCornerShape(6.dp)
-                                                    )
-                                                    .padding(horizontal = 7.dp, vertical = 3.dp)
-                                            ) {
-                                                Text(
-                                                    text = model.badge,
-                                                    color = badgeColor,
-                                                    fontSize = 9.5.sp,
-                                                    fontWeight = FontWeight.ExtraBold,
-                                                    maxLines = 1,
-                                                    softWrap = false
-                                                )
+                                                }
                                             }
 
                                             if (isActive) {
                                                 Spacer(modifier = Modifier.width(6.dp))
                                                 Box(
                                                     modifier = Modifier
-                                                        .background(
-                                                            Color(0xFF00FFCC),
-                                                            RoundedCornerShape(6.dp)
-                                                        )
+                                                        .background(Color(0x2E8AB4F8), RoundedCornerShape(6.dp))
                                                         .padding(horizontal = 6.dp, vertical = 3.dp)
                                                 ) {
                                                     Text(
-                                                        text = "ACTIVE",
-                                                        color = Color(0xFF0D0F18),
+                                                        text = "Active",
+                                                        color = Color(0xFF8AB4F8),
                                                         fontSize = 9.sp,
-                                                        fontWeight = FontWeight.Black,
+                                                        fontWeight = FontWeight.SemiBold,
                                                         maxLines = 1,
                                                         softWrap = false
                                                     )
@@ -301,10 +279,9 @@ fun ModelSelectionDialog(
 
                                     Spacer(modifier = Modifier.height(6.dp))
 
-                                    // Row 2: Subtitle statistics
                                     Text(
                                         text = model.statsSubtitle,
-                                        color = Color(0xFFA0AEC0),
+                                        color = Color(0xFF9AA0A6),
                                         fontSize = 11.sp,
                                         maxLines = 1,
                                         overflow = TextOverflow.Ellipsis

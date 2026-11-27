@@ -102,6 +102,7 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import com.yilai.stuff.core.StuffFloatingNavBar
+import com.yilai.stuff.core.StuffGlassHost
 import com.yilai.stuff.core.StuffFloatingSearchBar
 import com.yilai.stuff.core.StuffHandoffs
 import com.yilai.stuff.core.StuffNavTab
@@ -335,11 +336,12 @@ fun PhoneAppRoot(initialDialNumber: String = "") {
             }
         }
     ) { innerPadding ->
-        Box(
+        StuffGlassHost(
             modifier = Modifier
                 .fillMaxSize()
                 .padding(top = innerPadding.calculateTopPadding())
-        ) {
+        ) { sourceModifier ->
+        Box(modifier = sourceModifier.fillMaxSize()) {
             Column(
                 modifier = Modifier.fillMaxSize()
             ) {
@@ -451,6 +453,7 @@ fun PhoneAppRoot(initialDialNumber: String = "") {
                     .navigationBarsPadding()
                     .padding(horizontal = 24.dp, vertical = 10.dp)
             )
+        }
         }
     }
 
@@ -1048,7 +1051,7 @@ private fun ContactsTab(
                     )
                     Spacer(Modifier.height(8.dp))
                     Text(
-                        text = if (query.isBlank()) "No contacts yet" else "No matching contacts",
+                        text = if (query.isBlank()) "No contacts" else "No matching contacts",
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
                 }

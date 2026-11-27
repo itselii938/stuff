@@ -8,6 +8,7 @@ import androidx.compose.animation.core.TweenSpec
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.interaction.MutableInteractionSource
@@ -51,6 +52,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.blur
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shape
@@ -60,6 +62,13 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import dev.chrisbanes.haze.HazeState
+import dev.chrisbanes.haze.HazeInput
+import dev.chrisbanes.haze.hazeSource
+import dev.chrisbanes.haze.rememberHazeState
+import dev.chrisbanes.haze.glass.GlassStyle
+import dev.chrisbanes.haze.glass.hazeGlass
+import dev.chrisbanes.haze.glass.material3.material3
 
 object StuffMotion {
     val EaseInOut: Easing = CubicBezierEasing(0.42f, 0f, 0.58f, 1.0f)
@@ -68,141 +77,98 @@ object StuffMotion {
         tween(durationMillis = durationMs, delayMillis = delayMs, easing = EaseInOut)
 }
 
+/**
+ * The backdrop source for real Liquid Glass. A screen marks its scrollable content with
+ * [StuffGlassHost]; floating chrome inside that host reads this local and refracts the content
+ * behind it. Null when a screen has not opted into glass, in which case chrome falls back to a
+ * clean solid surface rather than a fake self-blur.
+ */
+val LocalStuffHazeState = androidx.compose.runtime.staticCompositionLocalOf<HazeState?> { null }
+
+/**
+ * Wraps a screen so its content becomes the blur source for any floating glass chrome within.
+ * The lambda receives a [Modifier] to apply to the scrollable content (the backdrop); chrome
+ * placed alongside it in the same Box picks up the glass automatically via [LocalStuffHazeState].
+ */
 @Composable
-fun rememberStuffColorScheme(context: Context = LocalContext.current): ColorScheme {
-    val state by StuffHubPrefs.stateFlow.collectAsState()
-    val dark = when (state.themeMode) {
-        StuffThemeMode.SYSTEM -> isSystemInDarkTheme()
-        StuffThemeMode.LIGHT -> false
-        StuffThemeMode.DARK -> true
-    }
-    val base = if (state.dynamicColor && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
-        if (dark) dynamicDarkColorScheme(context) else dynamicLightColorScheme(context)
-    } else {
-        if (dark) {
-            darkColorScheme(
-                primary = Color(0xFF60A5FA),
-                onPrimary = Color(0xFF06162E),
-                primaryContainer = Color(0xFF172C4F),
-                onPrimaryContainer = Color(0xFFD8E7FF),
-                secondary = Color(0xFF93C5FD),
-                tertiary = Color(0xFF34D399)
-            )
-        } else {
-            lightColorScheme(
-                primary = Color(0xFF2563EB),
-                onPrimary = Color.White,
-                primaryContainer = Color(0xFFDBEAFE),
-                onPrimaryContainer = Color(0xFF0F2654),
-                secondary = Color(0xFF3B82F6),
-                tertiary = Color(0xFF059669)
-            )
-        }
-    }
-
-    if (!dark) {
-        return when (state.surfacePalette) {
-            StuffSurfacePalette.SYSTEM -> base
-            else -> base.copy(
-                background = Color(0xFFF4F6FB),
-                surface = Color(0xFFF4F6FB),
-                surfaceContainerLowest = Color.White,
-                surfaceContainerLow = Color(0xFFFFFFFF),
-                surfaceContainer = Color(0xFFEEF2F8),
-                surfaceContainerHigh = Color(0xFFE5EAF3),
-                surfaceContainerHighest = Color(0xFFDCE2EE)
-            )
-        }
-    }
-
-    return when (state.surfacePalette) {
-        StuffSurfacePalette.OBSIDIAN -> base.copy(
-            background = Color(0xFF07090E),
-            surface = Color(0xFF0B0E16),
-            surfaceVariant = Color(0xFF151A26),
-            surfaceContainerLowest = Color(0xFF05070B),
-            surfaceContainerLow = Color(0xFF10141F),
-            surfaceContainer = Color(0xFF151A28),
-            surfaceContainerHigh = Color(0xFF1B2133),
-            surfaceContainerHighest = Color(0xFF232B40)
-        )
-        StuffSurfacePalette.MIDNIGHT -> base.copy(
-            background = Color(0xFF080D1A),
-            surface = Color(0xFF0D1426),
-            surfaceVariant = Color(0xFF162038),
-            surfaceContainerLowest = Color(0xFF060912),
-            surfaceContainerLow = Color(0xFF10192E),
-            surfaceContainer = Color(0xFF15213B),
-            surfaceContainerHigh = Color(0xFF1C2B4B),
-            surfaceContainerHighest = Color(0xFF24365C)
-        )
-        StuffSurfacePalette.SLATE -> base.copy(
-            background = Color(0xFF0E131B),
-            surface = Color(0xFF131924),
-            surfaceVariant = Color(0xFF1D2636),
-            surfaceContainerLowest = Color(0xFF0A0E14),
-            surfaceContainerLow = Color(0xFF161D29),
-            surfaceContainer = Color(0xFF1C2534),
-            surfaceContainerHigh = Color(0xFF232E40),
-            surfaceContainerHighest = Color(0xFF2B384D)
-        )
-        StuffSurfacePalette.SYSTEM -> base
+fun StuffGlassHost(
+    modifier: Modifier = Modifier,
+    content: @Composable BoxScope.(sourceModifier: Modifier) -> Unit
+) {
+    val hazeState = rememberHazeState()
+    CompositionLocalProvider(LocalStuffHazeState provides hazeState) {
+        Box(modifier) { content(Modifier.hazeSource(hazeState)) }
     }
 }
 
 /**
- * Apple Liquid Glass-inspired floating surface whose darkened tint and frost blur
- * are driven live by Appearance settings ([StuffHubState.glassDarkness] and [StuffHubState.glassBlurDp]).
+ * Floating Liquid Glass surface. When a backdrop source is present (via [hazeState] or
+ * [LocalStuffHazeState]) it renders real refraction-driven glass that blurs the content behind it;
+ * otherwise it degrades to a clean translucent solid. Glass lives only on floating chrome, never
+ * on content cards (Apple HIG "deference").
  */
 @Composable
 fun StuffLiquidGlassSurface(
     modifier: Modifier = Modifier,
     shape: Shape = CircleShape,
     elevation: Dp = 8.dp,
+    hazeState: HazeState? = LocalStuffHazeState.current,
     content: @Composable BoxScope.() -> Unit
 ) {
-    val hubState by StuffHubPrefs.stateFlow.collectAsState()
-    val dark = StuffThemeHelper.isDarkTheme()
-    val darkness = hubState.glassDarkness.coerceIn(0.15f, 0.90f)
-    val blurDp = hubState.glassBlurDp.coerceIn(0f, 28f).dp
-
-    val containerColor = if (dark) {
-        Color(0xFF0A0D14).copy(alpha = darkness)
-    } else {
-        val lightAlpha = (0.90f - darkness * 0.35f).coerceIn(0.48f, 0.90f)
-        Color(0xFFFDFEFF).copy(alpha = lightAlpha)
-    }
-    val topSheen = Color.White.copy(alpha = if (dark) 0.12f else 0.42f)
-    val bottomTint = if (dark) Color.Black.copy(alpha = darkness * 0.25f) else Color(0xFFCBD5E1).copy(alpha = darkness * 0.16f)
-    val borderColor = if (dark) Color.White.copy(alpha = 0.18f) else Color.Black.copy(alpha = 0.11f)
-
-    Surface(
-        modifier = modifier,
-        shape = shape,
-        color = Color.Transparent,
-        tonalElevation = 0.dp,
-        shadowElevation = elevation,
-        border = BorderStroke(0.8.dp, borderColor)
-    ) {
-        Box(modifier = Modifier.clip(shape)) {
-            if (blurDp > 0.dp) {
-                Box(
-                    modifier = Modifier
-                        .matchParentSize()
-                        .blur(blurDp)
-                        .background(containerColor)
-                )
+    val glassShape = shape as? RoundedCornerShape ?: RoundedCornerShape(50)
+    if (hazeState != null) {
+        val dark = StuffThemeHelper.isDarkTheme()
+        val themed = GlassStyle.regular.material3()
+        val style = remember(themed, glassShape, dark) {
+            themed.then {
+                shape(glassShape)
+                if (dark) {
+                    // Over a near black canvas the stock pane disappears entirely, leaving only
+                    // its rim. Lift it just enough to read as a lighter pane of glass.
+                    backgroundColor(Color.White.copy(alpha = 0.10f))
+                    tint(Color.White.copy(alpha = 0.06f))
+                } else {
+                    // Stock glass over a white backdrop lands at a muddy grey. Lift the pane toward
+                    // white so it reads as frosted glass instead of a grey slab.
+                    backgroundColor(Color.White.copy(alpha = 0.62f))
+                    tint(Color.White.copy(alpha = 0.28f))
+                    alpha(0.55f)
+                }
             }
-            Box(
-                modifier = Modifier
-                    .matchParentSize()
-                    .background(
-                        Brush.verticalGradient(
-                            colors = listOf(topSheen, containerColor, bottomTint)
-                        )
-                    )
-            )
+        }
+        val hairline = if (dark) Color.White.copy(alpha = 0.12f) else Color.Black.copy(alpha = 0.08f)
+        // The stock glass pipeline ignores explicit pane colours, so over a near black canvas
+        // the pane reads as pure background plus a rim. A faint tint painted underneath gives
+        // it something to sit on without turning it into a solid card.
+        val underlay = if (dark) Color.White.copy(alpha = 0.07f) else Color.Transparent
+        Box(
+            modifier = modifier
+                .background(underlay, glassShape)
+                .hazeGlass(input = HazeInput.Backdrop(hazeState), style = style)
+                .clip(glassShape)
+        ) {
             content()
+            // A hairline keeps floating chrome legible on flat backdrops where refraction has
+            // nothing to show, without turning the glass into a solid card.
+            androidx.compose.foundation.layout.Box(
+                Modifier
+                    .matchParentSize()
+                    .border(BorderStroke(0.8.dp, hairline), glassShape)
+            )
+        }
+    } else {
+        val dark = StuffThemeHelper.isDarkTheme()
+        val container = MaterialTheme.colorScheme.surfaceContainerHigh.copy(alpha = if (dark) 0.94f else 0.96f)
+        val border = if (dark) Color.White.copy(alpha = 0.10f) else Color.Black.copy(alpha = 0.07f)
+        Surface(
+            modifier = modifier,
+            shape = shape,
+            color = container,
+            tonalElevation = 0.dp,
+            shadowElevation = elevation,
+            border = BorderStroke(0.8.dp, border)
+        ) {
+            Box(modifier = Modifier.clip(shape)) { content() }
         }
     }
 }
@@ -295,6 +261,7 @@ fun StuffFloatingNavBar(
     ) {
         Row(
             modifier = Modifier
+                .align(Alignment.Center)
                 .horizontalScroll(rememberScrollState())
                 .padding(horizontal = 8.dp),
             verticalAlignment = Alignment.CenterVertically,

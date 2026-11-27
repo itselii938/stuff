@@ -82,12 +82,11 @@ fun MainApp() {
     val navBackStackEntry by navController.currentBackStackEntryAsState()
     val currentRoute = navBackStackEntry?.destination?.route ?: "Controller"
 
-    val items = listOf("Controller", "Receiver", "Map", "Updates", "Advanced")
+    val items = listOf("Controller", "Receiver", "Map", "Advanced")
     val icons = listOf(
         Icons.Default.Build,
         Icons.Default.Settings,
         Icons.Default.LocationOn,
-        Icons.Default.Upgrade,
         Icons.Default.Shield
     )
 
@@ -206,7 +205,6 @@ fun MainApp() {
                 composable("Controller") { ControllerScreen(viewModel) }
                 composable("Receiver") { ReceiverScreen(viewModel) }
                 composable("Map") { MapScreen(viewModel) }
-                composable("Updates") { UpdatesScreen(viewModel) }
                 composable("Advanced") { AdvancedPermissionsScreen() }
             }
         }

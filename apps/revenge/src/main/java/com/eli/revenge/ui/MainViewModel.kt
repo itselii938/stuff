@@ -27,8 +27,8 @@ data class SessionState(
 class MainViewModel(application: Application) : AndroidViewModel(application) {
     val settingsManager = SettingsManager(application)
     val repository = RevengeRepository()
-    val updateManager = UpdateManager(application)
 
+    val updateManager = UpdateManager(application)
     private val json = Json { ignoreUnknownKeys = true }
 
     // Service state
@@ -118,11 +118,6 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             }
         }
 
-        // Check for updates on startup
-        viewModelScope.launch {
-            delay(1000)
-            updateManager.checkForUpdates()
-        }
     }
 
     private suspend fun pollDeviceState(token: String) {

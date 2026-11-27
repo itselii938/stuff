@@ -2,6 +2,7 @@ package com.yilai.stuff
 
 import androidx.work.Configuration
 import com.eli.screentime.ScreenTimeApp
+import com.yilai.stuff.core.telemetry.StuffTelemetry
 import com.yilai.stuff.core.MiniAppRegistry
 import com.yilai.stuff.core.MiniAppSpec
 import com.yilai.stuff.core.StuffPermissionGroup
@@ -18,6 +19,7 @@ class StuffApplication : ScreenTimeApp(), Configuration.Provider {
         registerMiniApps()
         super.onCreate()
         registerActivityLifecycleCallbacks(StuffTaskBrandingCallback())
+        StuffTelemetry.install(this)
     }
 
     private fun registerMiniApps() {

@@ -12,7 +12,6 @@ import android.content.pm.PackageManager
 import android.content.pm.ServiceInfo
 import android.os.BatteryManager
 import android.os.Build
-import android.os.Looper
 import android.os.PowerManager
 import android.util.Log
 import androidx.core.app.NotificationCompat
@@ -24,7 +23,7 @@ import com.eli.revenge.data.DeviceLocation
 import com.eli.revenge.data.HeartbeatRequest
 import com.eli.revenge.data.local.SettingsManager
 import com.eli.revenge.data.remote.RevengeRepository
-import com.google.android.gms.location.*
+import com.yilai.stuff.core.StuffLocationSource
 import kotlinx.coroutines.*
 import kotlinx.coroutines.flow.first
 import kotlin.time.Duration.Companion.milliseconds
@@ -34,8 +33,7 @@ class RevengeService : LifecycleService() {
     private lateinit var settingsManager: SettingsManager
     private lateinit var repository: RevengeRepository
     private lateinit var commandExecutor: CommandExecutor
-    private lateinit var fusedLocationClient: FusedLocationProviderClient
-    private var locationCallback: LocationCallback? = null
+    private var locationJob: Job? = null
     private var wakeLock: PowerManager.WakeLock? = null
 
     private var currentLocation: DeviceLocation? = null
@@ -54,7 +52,6 @@ class RevengeService : LifecycleService() {
         settingsManager = SettingsManager(this)
         repository = RevengeRepository()
         commandExecutor = CommandExecutor(this)
-        fusedLocationClient = LocationServices.getFusedLocationProviderClient(this)
 
         val powerManager = getSystemService(PowerManager::class.java)
         wakeLock = powerManager?.newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "Revenge::ServiceWakeLock")?.apply {
@@ -119,14 +116,13 @@ class RevengeService : LifecycleService() {
             return
         }
 
-        val locationRequest = LocationRequest.Builder(
-            Priority.PRIORITY_BALANCED_POWER_ACCURACY,
-            10_000L
-        ).setMinUpdateIntervalMillis(5_000L).build()
-
-        locationCallback = object : LocationCallback() {
-            override fun onLocationResult(result: LocationResult) {
-                val loc = result.lastLocation ?: return
+        locationJob = lifecycleScope.launch(Dispatchers.IO) {
+            StuffLocationSource.updates(
+                context = this@RevengeService,
+                intervalMs = 10_000L,
+                minDistanceM = 0f,
+                wantPrecise = finePerm == PackageManager.PERMISSION_GRANTED
+            ).collect { loc ->
                 currentLocation = DeviceLocation(
                     lat = loc.latitude,
                     lng = loc.longitude,
@@ -134,16 +130,6 @@ class RevengeService : LifecycleService() {
                     timestamp = System.currentTimeMillis()
                 )
             }
-        }
-
-        try {
-            fusedLocationClient.requestLocationUpdates(
-                locationRequest,
-                locationCallback!!,
-                Looper.getMainLooper()
-            )
-        } catch (e: Exception) {
-            Log.e(tag, "Error requesting location updates", e)
         }
     }
 
@@ -224,7 +210,7 @@ class RevengeService : LifecycleService() {
 
     override fun onDestroy() {
         ServiceStateHolder.setRunning(false)
-        locationCallback?.let { fusedLocationClient.removeLocationUpdates(it) }
+        locationJob?.cancel()
         wakeLock?.let { if (it.isHeld) it.release() }
         commandExecutor.release()
         super.onDestroy()

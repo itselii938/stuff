@@ -4,6 +4,9 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.statusBars
+import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
@@ -83,12 +86,13 @@ fun HomeScreen(
         modifier = Modifier
             .fillMaxSize()
             .verticalScroll(rememberScrollState())
+            .windowInsetsPadding(WindowInsets.statusBars)
             .padding(16.dp),
         verticalArrangement = Arrangement.spacedBy(16.dp)
     ) {
         // Header Banner
         Text(
-            text = "Welcome Back, Runner! 🏃",
+            text = "Welcome back",
             style = MaterialTheme.typography.headlineMedium,
             fontWeight = FontWeight.Bold
         )
@@ -140,10 +144,10 @@ fun HomeScreen(
         ) {
             Icon(Icons.Default.PlayArrow, contentDescription = "Start", modifier = Modifier.size(32.dp))
             Spacer(modifier = Modifier.width(8.dp))
-            Text(text = "START RUN NOW", fontSize = 20.sp, fontWeight = FontWeight.Bold)
+            Text(text = "Start run", fontSize = 20.sp, fontWeight = FontWeight.Bold)
         }
 
-        // DeepSeek AI Coaching Insights Card
+        // Training trends card
         Card(
             modifier = Modifier.fillMaxWidth(),
             colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.tertiaryContainer)
@@ -162,7 +166,7 @@ fun HomeScreen(
                         )
                         Spacer(modifier = Modifier.width(8.dp))
                         Text(
-                            text = "DeepSeek AI Coaching Trends",
+                            text = "Training trends",
                             style = MaterialTheme.typography.titleMedium,
                             fontWeight = FontWeight.Bold
                         )
@@ -182,11 +186,11 @@ fun HomeScreen(
                     ) {
                         CircularProgressIndicator(modifier = Modifier.size(24.dp))
                         Spacer(modifier = Modifier.width(12.dp))
-                        Text(text = "Analysing your run history with DeepSeek...")
+                        Text(text = "Reading your runs...")
                     }
                 } else {
                     Text(
-                        text = "Get personalised progression analysis and recovery advice based on your recent training history.",
+                        text = "Progression and recovery, based on your recent runs.",
                         style = MaterialTheme.typography.bodySmall
                     )
                 }
@@ -212,13 +216,13 @@ fun HomeScreen(
                             result.onSuccess { text ->
                                 historyInsightText = text
                             }.onFailure { err ->
-                                insightError = err.localizedMessage ?: "Failed to generate AI insights"
+                                insightError = err.localizedMessage ?: "Could not read your runs"
                             }
                         }
                     },
                     modifier = Modifier.align(Alignment.End)
                 ) {
-                    Text(if (historyInsightText == null) "Analyse Trends" else "Refresh Insights")
+                    Text(if (historyInsightText == null) "Analyse" else "Refresh")
                 }
             }
         }
@@ -238,7 +242,7 @@ fun HomeScreen(
                 contentAlignment = Alignment.Center
             ) {
                 Text(
-                    text = "No runs recorded yet. Press Start Run Now above to begin!",
+                    text = "No runs.",
                     style = MaterialTheme.typography.bodyMedium,
                     color = Color.Gray
                 )

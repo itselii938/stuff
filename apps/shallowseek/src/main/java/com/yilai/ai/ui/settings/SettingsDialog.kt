@@ -33,6 +33,7 @@ import androidx.compose.material.icons.filled.DeleteOutline
 import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.Memory
 import androidx.compose.material.icons.filled.Pause
+import androidx.compose.material.icons.filled.RecordVoiceOver
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.Tune
 import androidx.compose.material.icons.filled.Visibility
@@ -54,6 +55,7 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
@@ -71,6 +73,7 @@ import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import com.yilai.stuff.core.StuffSettingsIconTile
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
@@ -83,6 +86,8 @@ import com.yilai.ai.data.local.HfModelDownloadWorker
 import com.yilai.ai.data.local.LocalEngineState
 import com.yilai.ai.data.local.LocalModelEntry
 import com.yilai.ai.data.local.ModelInstallStatus
+import com.yilai.ai.data.voice.WhisperEngine
+import com.yilai.ai.data.voice.WhisperModelDownloader
 import com.yilai.ai.ui.ChatViewModel
 import kotlinx.coroutines.launch
 
@@ -109,6 +114,8 @@ fun SettingsDialog(
     val workerLinked by viewModel.workerLinkedSameAccount.collectAsStateWithLifecycle()
     val updatesState by viewModel.appUpdatesCheckState.collectAsStateWithLifecycle()
     val activeUpdateBanner by viewModel.appUpdateBanner.collectAsStateWithLifecycle()
+    val voiceModelState by WhisperModelDownloader.state.collectAsState()
+    val settingsContext = LocalContext.current
 
     val scope = rememberCoroutineScope()
     val lifecycleOwner = LocalLifecycleOwner.current
@@ -215,6 +222,49 @@ fun SettingsDialog(
                         }
                     }
 
+                    Surface(
+                        shape = RoundedCornerShape(12.dp),
+                        color = MaterialTheme.colorScheme.surfaceContainerHigh,
+                        modifier = Modifier.fillMaxWidth(),
+                    ) {
+                        Row(
+                            modifier = Modifier.padding(12.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            StuffSettingsIconTile(icon = Icons.Default.RecordVoiceOver)
+                            Spacer(Modifier.width(10.dp))
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text(
+                                    "Voice (whisper.cpp)",
+                                    style = MaterialTheme.typography.labelLarge,
+                                    color = MaterialTheme.colorScheme.onSurface,
+                                )
+                                Text(
+                                    when {
+                                        voiceModelState.running ->
+                                            "Downloading ${(voiceModelState.progress * 100).toInt()}%"
+                                        voiceModelState.error != null -> voiceModelState.error!!
+                                        voiceModelState.ready -> "Offline dictation ready"
+                                        else -> "One-time download, runs on device"
+                                    },
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = if (voiceModelState.error != null) MaterialTheme.colorScheme.error
+                                    else MaterialTheme.colorScheme.onSurfaceVariant,
+                                )
+                            }
+                            if (!voiceModelState.ready) {
+                                TextButton(
+                                    onClick = { WhisperModelDownloader.start(settingsContext) },
+                                    enabled = !voiceModelState.running,
+                                ) {
+                                    Text(if (voiceModelState.running) "Downloading" else "Download")
+                                }
+                            }
+                        }
+                    }
+
+                    LaunchedEffect(resumeTick) { WhisperModelDownloader.refresh(settingsContext) }
+
                     val installedCount = localModelEntries.count {
                         it.status == ModelInstallStatus.INSTALLED
                     }
@@ -247,13 +297,8 @@ fun SettingsDialog(
                                     verticalAlignment = Alignment.CenterVertically,
                                     modifier = Modifier.weight(1f),
                                 ) {
-                                    Icon(
-                                        imageVector = Icons.Default.Memory,
-                                        contentDescription = null,
-                                        tint = MaterialTheme.colorScheme.primary,
-                                        modifier = Modifier.size(18.dp),
-                                    )
-                                    Spacer(Modifier.width(8.dp))
+                                    StuffSettingsIconTile(icon = Icons.Default.Memory)
+                                    Spacer(Modifier.width(10.dp))
                                     Column {
                                         Text(
                                             "Local Models (.gguf & .litertlm)",

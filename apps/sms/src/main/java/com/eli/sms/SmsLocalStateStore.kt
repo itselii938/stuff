@@ -162,6 +162,26 @@ class SmsLocalStateStore(
 
     fun getReactionsMap(): Map<String, List<String>> = load().messageReactions
 
+    fun addReaction(messageKey: String, emoji: String): Map<String, List<String>> = synchronized(lock) {
+        val cur = load()
+        val existing = cur.messageReactions[messageKey].orEmpty()
+        if (emoji in existing) return@synchronized cur.messageReactions
+        val nextMap = cur.messageReactions + (messageKey to existing + emoji)
+        save(cur.copy(messageReactions = nextMap))
+        nextMap
+    }
+
+    fun removeReaction(messageKey: String, emoji: String): Map<String, List<String>> = synchronized(lock) {
+        val cur = load()
+        val existing = cur.messageReactions[messageKey].orEmpty()
+        if (emoji !in existing) return@synchronized cur.messageReactions
+        val updatedList = existing - emoji
+        val nextMap = if (updatedList.isEmpty()) cur.messageReactions - messageKey
+        else cur.messageReactions + (messageKey to updatedList)
+        save(cur.copy(messageReactions = nextMap))
+        nextMap
+    }
+
     fun toggleReaction(messageKey: String, emoji: String): Map<String, List<String>> = synchronized(lock) {
         val cur = load()
         val existing = cur.messageReactions[messageKey].orEmpty()

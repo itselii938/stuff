@@ -15,6 +15,7 @@ import okhttp3.OkHttpClient
 import okhttp3.Request
 import org.json.JSONObject
 import java.io.File
+import java.util.concurrent.TimeUnit
 import java.util.zip.ZipInputStream
 
 object StuffThemeHelper {
@@ -111,7 +112,12 @@ data class StuffOtaRelease(
 )
 
 object StuffOtaUpdater {
-    private val client = OkHttpClient()
+    private val client = OkHttpClient.Builder()
+        .connectTimeout(30, TimeUnit.SECONDS)
+        .readTimeout(120, TimeUnit.SECONDS)
+        .writeTimeout(120, TimeUnit.SECONDS)
+        .callTimeout(15, TimeUnit.MINUTES)
+        .build()
 
     suspend fun checkForUpdate(context: Context): Result<StuffOtaRelease?> = withContext(Dispatchers.IO) {
         runCatching {
@@ -138,7 +144,12 @@ object StuffOtaUpdater {
         }
     }
 
-    suspend fun downloadAndInstall(context: Context, release: StuffOtaRelease): Result<Unit> =
+    suspend fun downloadAndInstall(
+        context: Context,
+        release: StuffOtaRelease,
+        onProgress: (Float) -> Unit = {},
+        onPreparing: () -> Unit = {}
+    ): Result<Unit> =
         withContext(Dispatchers.IO) {
             runCatching {
                 val updatesDir = File(context.cacheDir, "updates").apply { mkdirs() }
@@ -158,11 +169,26 @@ object StuffOtaUpdater {
                     isZipResponse = finalUrlPath.endsWith(".zip", ignoreCase = true) ||
                         contentType.contains("zip", ignoreCase = true) ||
                         disposition.contains(".zip", ignoreCase = true)
-                    resp.body!!.byteStream().use { input ->
-                        rawFile.outputStream().use { output -> input.copyTo(output) }
+                    val body = resp.body!!
+                    val total = body.contentLength()
+                    if (total <= 0L) onProgress(-1f)
+                    body.byteStream().use { input ->
+                        rawFile.outputStream().use { output ->
+                            val buf = ByteArray(64 * 1024)
+                            var readTotal = 0L
+                            while (true) {
+                                val n = input.read(buf)
+                                if (n <= 0) break
+                                output.write(buf, 0, n)
+                                readTotal += n
+                                if (total > 0L) onProgress((readTotal.toFloat() / total.toFloat()).coerceIn(0f, 1f))
+                            }
+                        }
                     }
+                    onProgress(1f)
                 }
 
+                onPreparing()
                 if (isZipResponse || isZipArchive(rawFile)) {
                     extractApkFromZip(rawFile, apkFile)
                     rawFile.delete()

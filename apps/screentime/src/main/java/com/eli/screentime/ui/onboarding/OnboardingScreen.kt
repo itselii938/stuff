@@ -1,6 +1,8 @@
 package com.eli.screentime.ui.onboarding
 
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -32,6 +34,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
@@ -45,69 +48,64 @@ fun OnboardingScreen(
     onGrantNotifications: () -> Unit,
     onGrantBattery: () -> Unit
 ) {
-    Scaffold { padding ->
+    val requiredRemaining = listOf(permissions.hasUsageStats, permissions.hasAccessibilityEnabled).count { !it }
+    val statusLine = when (requiredRemaining) {
+        0 -> "Required permissions granted."
+        1 -> "One permission left."
+        else -> "Two permissions to grant."
+    }
+    Scaffold(containerColor = MaterialTheme.colorScheme.background) { padding ->
         Column(
             modifier = Modifier
                 .fillMaxSize()
                 .padding(padding)
                 .verticalScroll(rememberScrollState())
-                .padding(horizontal = 20.dp, vertical = 24.dp),
-            verticalArrangement = Arrangement.spacedBy(14.dp)
+                .padding(horizontal = 20.dp)
+                .padding(top = 8.dp, bottom = 24.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp)
         ) {
-            Spacer(modifier = Modifier.height(8.dp))
             Text(
-                text = "Screen Time Setup",
-                style = MaterialTheme.typography.headlineLarge,
-                fontWeight = FontWeight.Bold
+                text = "Screen Time",
+                style = MaterialTheme.typography.headlineMedium,
+                fontWeight = FontWeight.SemiBold
             )
             Text(
-                text = "Grant the two required permissions below. Status updates automatically when you return.",
+                text = statusLine,
                 style = MaterialTheme.typography.bodyMedium,
                 color = MaterialTheme.colorScheme.onSurfaceVariant
             )
+            Spacer(modifier = Modifier.height(6.dp))
 
-            // Privacy badge
-            Surface(
-                color = MaterialTheme.colorScheme.secondaryContainer,
-                shape = RoundedCornerShape(14.dp)
-            ) {
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(horizontal = 14.dp, vertical = 10.dp),
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Icon(
-                        imageVector = Icons.Default.Lock,
-                        contentDescription = null,
-                        tint = MaterialTheme.colorScheme.onSecondaryContainer,
-                        modifier = Modifier.size(18.dp)
-                    )
-                    Spacer(modifier = Modifier.width(10.dp))
-                    Text(
-                        text = "100% offline. No internet permission, no accounts, all stats stay on your phone.",
-                        style = MaterialTheme.typography.labelMedium,
-                        color = MaterialTheme.colorScheme.onSecondaryContainer
-                    )
-                }
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Icon(
+                    imageVector = Icons.Default.Lock,
+                    contentDescription = null,
+                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.size(15.dp)
+                )
+                Spacer(modifier = Modifier.width(8.dp))
+                Text(
+                    text = "Stays on this phone. No internet, no accounts.",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
             }
-
-            Spacer(modifier = Modifier.height(4.dp))
+            Spacer(modifier = Modifier.height(6.dp))
 
             PermissionCard(
                 icon = Icons.Default.QueryStats,
-                title = "Usage Data Access",
+                title = "Usage data",
                 badge = "Required",
-                description = "Reads accurate per-app screen time, launches, and unlock counts.",
+                description = "Per-app screen time, launches and unlocks.",
                 granted = permissions.hasUsageStats,
                 onAction = onGrantUsage
             )
 
             PermissionCard(
                 icon = Icons.Default.AccessibilityNew,
-                title = "Accessibility Service",
+                title = "Accessibility",
                 badge = "Required",
-                description = "Detects app switches to enforce limits, Focus Mode, and optional short-form blockers without needing overlay permission. If greyed out on Android 13+, open App Info → ⋮ → Allow restricted settings.",
+                description = "Enforces limits and Focus Mode. On Android 13+, allow restricted settings in App Info.",
                 granted = permissions.hasAccessibilityEnabled,
                 onAction = onGrantAccessibility
             )
@@ -116,21 +114,19 @@ fun OnboardingScreen(
                 icon = Icons.Default.Notifications,
                 title = "Notifications",
                 badge = "Recommended",
-                description = "Sends 5-minute & 1-minute heads-up warnings before an app pauses and daily goal alerts.",
+                description = "Warnings before a limit hits, plus daily goal alerts.",
                 granted = permissions.hasNotifications,
                 onAction = onGrantNotifications
             )
 
             PermissionCard(
                 icon = Icons.Default.BatteryChargingFull,
-                title = "Unrestricted Battery",
+                title = "Battery",
                 badge = "Recommended",
-                description = "Prevents Android / Samsung One UI from putting Screen Time to sleep in the background.",
+                description = "Keeps Screen Time running in the background.",
                 granted = permissions.isIgnoringBatteryOptimizations,
                 onAction = onGrantBattery
             )
-
-            Spacer(modifier = Modifier.height(16.dp))
         }
     }
 }
@@ -147,11 +143,7 @@ private fun PermissionCard(
     Card(
         shape = RoundedCornerShape(20.dp),
         colors = CardDefaults.cardColors(
-            containerColor = if (granted) {
-                MaterialTheme.colorScheme.surfaceContainerLow
-            } else {
-                MaterialTheme.colorScheme.surfaceContainerHigh
-            }
+            containerColor = MaterialTheme.colorScheme.surfaceContainer
         ),
         modifier = Modifier.fillMaxWidth()
     ) {
@@ -160,12 +152,20 @@ private fun PermissionCard(
                 verticalAlignment = Alignment.CenterVertically,
                 modifier = Modifier.fillMaxWidth()
             ) {
-                Icon(
-                    imageVector = if (granted) Icons.Default.CheckCircle else icon,
-                    contentDescription = null,
-                    tint = if (granted) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
-                    modifier = Modifier.size(26.dp)
-                )
+                Box(
+                    modifier = Modifier
+                        .size(34.dp)
+                        .clip(RoundedCornerShape(12.dp))
+                        .background(if (granted) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surfaceContainerHigh),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Icon(
+                        imageVector = if (granted) Icons.Default.CheckCircle else icon,
+                        contentDescription = null,
+                        tint = if (granted) MaterialTheme.colorScheme.onPrimaryContainer else MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.size(18.dp)
+                    )
+                }
                 Spacer(modifier = Modifier.width(12.dp))
                 Column(modifier = Modifier.weight(1f)) {
                     Text(
@@ -176,7 +176,11 @@ private fun PermissionCard(
                     Text(
                         text = if (granted) "Granted" else badge,
                         style = MaterialTheme.typography.labelSmall,
-                        color = if (granted) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.error
+                        color = when {
+                            granted -> MaterialTheme.colorScheme.primary
+                            badge == "Required" -> MaterialTheme.colorScheme.error
+                            else -> MaterialTheme.colorScheme.onSurfaceVariant
+                        }
                     )
                 }
                 if (!granted) {

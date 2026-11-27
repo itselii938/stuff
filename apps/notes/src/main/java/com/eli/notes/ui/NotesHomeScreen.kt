@@ -17,6 +17,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
+import com.yilai.stuff.core.StuffSwipeToDelete
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
@@ -161,11 +162,11 @@ fun NotesHomeScreen(
                 uiState.searchQuery.isNotEmpty() -> onSearchQueryChange("")
             }
         }
-        Box(
+        com.yilai.stuff.core.StuffGlassHost(
             modifier = Modifier
                 .fillMaxSize()
                 .padding(innerPadding)
-        ) {
+        ) { source ->
             if (uiState.visibleNotes.isEmpty()) {
                 EmptyNotesState(
                     hasQuery = uiState.searchQuery.trim().isNotEmpty(),
@@ -177,7 +178,7 @@ fun NotesHomeScreen(
                 )
             } else if (uiState.viewMode == NotesViewMode.LIST) {
                 LazyColumn(
-                    modifier = Modifier
+                    modifier = source
                         .fillMaxSize()
                         .testTag("notes_list"),
                     contentPadding = PaddingValues(
@@ -189,19 +190,23 @@ fun NotesHomeScreen(
                     verticalArrangement = Arrangement.spacedBy(10.dp)
                 ) {
                     items(uiState.visibleNotes, key = { it.note.id }) { item ->
-                        NoteCard(
-                            item = item,
-                            isGrid = false,
-                            onClick = { onOpenNote(item.note.id) },
-                            onTogglePin = { onTogglePinNote(item.note.id) },
+                        StuffSwipeToDelete(
                             onDelete = { onDeleteNote(item.note.id) }
-                        )
+                        ) {
+                            NoteCard(
+                                item = item,
+                                isGrid = false,
+                                onClick = { onOpenNote(item.note.id) },
+                                onTogglePin = { onTogglePinNote(item.note.id) },
+                                onDelete = { onDeleteNote(item.note.id) }
+                            )
+                        }
                     }
                 }
             } else {
                 LazyVerticalGrid(
                     columns = GridCells.Fixed(2),
-                    modifier = Modifier
+                    modifier = source
                         .fillMaxSize()
                         .testTag("notes_grid"),
                     contentPadding = PaddingValues(
@@ -235,7 +240,7 @@ fun NotesHomeScreen(
                 com.yilai.stuff.core.StuffFloatingSearchBar(
                     query = uiState.searchQuery,
                     onQueryChange = onSearchQueryChange,
-                    placeholder = "Search notes...",
+                    placeholder = "Search",
                     modifier = Modifier
                         .padding(horizontal = 16.dp)
                         .testTag("notes_search_input")
@@ -320,7 +325,7 @@ fun NotesHomeScreen(
                     ) {
                         if (uiState.folders.isEmpty()) {
                             Text(
-                                text = "No custom folders yet. Create one to organize your notes.",
+                                text = "No folders.",
                                 style = MaterialTheme.typography.bodyMedium,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant
                             )
@@ -566,35 +571,25 @@ private fun NoteCard(
             }
 
             Spacer(modifier = Modifier.height(8.dp))
-            @OptIn(ExperimentalLayoutApi::class)
-            FlowRow(
-                verticalArrangement = Arrangement.spacedBy(4.dp, Alignment.CenterVertically),
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
                 modifier = Modifier.fillMaxWidth()
             ) {
-                SuggestionChip(
-                    onClick = {},
-                    label = {
-                        Text(
-                            text = item.folderName,
-                            style = MaterialTheme.typography.labelSmall,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis
-                        )
-                    }
+                Text(
+                    text = item.folderName,
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
                 )
                 if (item.checklistSummary.hasChecklists) {
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        modifier = Modifier
-                            .align(Alignment.CenterVertically)
-                            .testTag("note_checklist_badge_${note.id}")
-                    ) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
                         Icon(
                             imageVector = Icons.Default.CheckBox,
                             contentDescription = null,
                             tint = MaterialTheme.colorScheme.primary,
-                            modifier = Modifier.size(14.dp)
+                            modifier = Modifier.size(13.dp)
                         )
                         Spacer(modifier = Modifier.width(3.dp))
                         Text(
@@ -605,10 +600,16 @@ private fun NoteCard(
                     }
                 }
                 Text(
+                    text = "·",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.outline
+                )
+                Text(
                     text = dateLabel,
                     style = MaterialTheme.typography.labelSmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    maxLines = 1
+                    maxLines = 1,
+                    modifier = Modifier.weight(1f)
                 )
             }
         }
@@ -631,14 +632,14 @@ private fun EmptyNotesState(
             verticalArrangement = Arrangement.spacedBy(10.dp)
         ) {
             Text(
-                text = if (hasQuery) "No matching notes" else "No notes yet",
+                text = if (hasQuery) "No matches" else "Nothing here",
                 style = MaterialTheme.typography.titleMedium
             )
             Text(
                 text = if (hasQuery) {
-                    "Try a different search term or folder."
+                    "Try another word, or look in a different folder."
                 } else {
-                    "Tap + to write your first Markdown note."
+                    "Notes you write will show up here."
                 },
                 style = MaterialTheme.typography.bodyMedium,
                 color = MaterialTheme.colorScheme.onSurfaceVariant

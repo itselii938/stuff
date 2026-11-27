@@ -75,6 +75,7 @@ import androidx.compose.material.icons.filled.FlashAuto
 import androidx.compose.material.icons.filled.FlashOff
 import androidx.compose.material.icons.filled.FlashOn
 import androidx.compose.material.icons.filled.FlipCameraAndroid
+import androidx.compose.material.icons.filled.PhotoLibrary
 import androidx.compose.material.icons.filled.Grid3x3
 import androidx.compose.material.icons.filled.GridOff
 import androidx.compose.material.icons.filled.PhotoCamera
@@ -1230,18 +1231,30 @@ fun CameraContent(cameraExecutor: ExecutorService) {
         ) {
             val exposureRange = boundCamera?.camera?.cameraInfo?.exposureState?.exposureCompensationRange
             if (exposureRange != null && exposureRange.lower != exposureRange.upper) {
-                Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                Column(
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    modifier = Modifier
+                        .clip(RoundedCornerShape(24.dp))
+                        .background(Color.Black.copy(alpha = 0.38f))
+                        .padding(horizontal = 6.dp, vertical = 10.dp)
+                ) {
                     Text("Exp", color = Color.White, style = MaterialTheme.typography.labelSmall)
-                    Slider(
-                        value = exposureIndex,
-                        onValueChange = { exposureIndex = it },
-                        valueRange = exposureRange.lower.toFloat()..exposureRange.upper.toFloat(),
+                    Box(
                         modifier = Modifier
-                            .height(200.dp)
                             .width(40.dp)
-                            .padding(vertical = 16.dp)
-                            .graphicsLayer(rotationZ = -90f)
-                    )
+                            .height(190.dp),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Slider(
+                            value = exposureIndex,
+                            onValueChange = { exposureIndex = it },
+                            valueRange = exposureRange.lower.toFloat()..exposureRange.upper.toFloat(),
+                            modifier = Modifier
+                                .width(190.dp)
+                                .height(40.dp)
+                                .graphicsLayer(rotationZ = -90f)
+                        )
+                    }
                 }
             }
         }
@@ -1542,7 +1555,11 @@ fun CameraContent(cameraExecutor: ExecutorService) {
                             .size(64.dp)
                             .clip(CircleShape)
                             .background(Color.Black.copy(alpha = 0.3f))
-                            .border(2.dp, Color.White, CircleShape)
+                            .border(
+                                width = if (lastCapturedUri != null) 2.dp else 1.dp,
+                                color = Color.White.copy(alpha = if (lastCapturedUri != null) 1f else 0.35f),
+                                shape = CircleShape
+                            )
                             .clickable(enabled = lastCapturedUri != null) {
                                 lastCapturedUri?.let { uri ->
                                     StuffHandoffs.openInPhotos(context, uri)
@@ -1556,6 +1573,13 @@ fun CameraContent(cameraExecutor: ExecutorService) {
                                 contentDescription = "Last Capture",
                                 modifier = Modifier.fillMaxSize(),
                                 contentScale = ContentScale.Crop
+                            )
+                        } else {
+                            Icon(
+                                Icons.Default.PhotoLibrary,
+                                contentDescription = "No recent photos",
+                                tint = Color.White.copy(alpha = 0.7f),
+                                modifier = Modifier.size(26.dp)
                             )
                         }
                     }

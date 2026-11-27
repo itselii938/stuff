@@ -55,6 +55,7 @@ import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.CenterAlignedTopAppBar
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
@@ -66,6 +67,8 @@ import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextField
+import androidx.compose.material3.TextFieldDefaults
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -78,6 +81,7 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
@@ -143,25 +147,21 @@ fun TranslatorApp(viewModel: MainViewModel, navController: NavHostController) {
     val clipboard = LocalClipboardManager.current
     val context = LocalContext.current
 
-    Scaffold(
-        topBar = {
-            CenterAlignedTopAppBar(
-                title = { 
-                    Text(
-                        "Translate",
-                        style = MaterialTheme.typography.headlineLarge.copy(fontWeight = FontWeight.Bold)
-                    ) 
-                }
-            )
-        }
-    ) { innerPadding ->
+    Scaffold(containerColor = MaterialTheme.colorScheme.background) { innerPadding ->
         Column(
             modifier = Modifier
                 .padding(innerPadding)
                 .fillMaxSize()
-                .padding(16.dp),
-            verticalArrangement = Arrangement.spacedBy(16.dp)
+                .padding(horizontal = 20.dp)
+                .padding(top = 6.dp),
+            verticalArrangement = Arrangement.spacedBy(14.dp)
         ) {
+            Text(
+                "Translate",
+                style = MaterialTheme.typography.headlineMedium,
+                fontWeight = FontWeight.SemiBold
+            )
+
             LanguageSelectionRow(
                 sourceLang = uiState.sourceLang,
                 targetLang = uiState.targetLang,
@@ -171,11 +171,11 @@ fun TranslatorApp(viewModel: MainViewModel, navController: NavHostController) {
                 onSwapClick = { viewModel.swapLanguages() }
             )
 
-            OutlinedTextField(
+            TextField(
                 value = uiState.sourceText,
                 onValueChange = viewModel::onSourceTextChange,
                 modifier = Modifier.fillMaxWidth(),
-                label = { Text("Enter text") },
+                placeholder = { Text("Type or paste text", color = MaterialTheme.colorScheme.onSurfaceVariant) },
                 trailingIcon = {
                     if (uiState.sourceText.isNotEmpty()) {
                         IconButton(onClick = { viewModel.onSourceTextChange("") }) {
@@ -183,56 +183,74 @@ fun TranslatorApp(viewModel: MainViewModel, navController: NavHostController) {
                         }
                     }
                 },
-                minLines = 3,
-                shape = RoundedCornerShape(24.dp)
+                minLines = 4,
+                shape = RoundedCornerShape(24.dp),
+                colors = TextFieldDefaults.colors(
+                    focusedContainerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
+                    unfocusedContainerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
+                    focusedIndicatorColor = Color.Transparent,
+                    unfocusedIndicatorColor = Color.Transparent
+                )
             )
 
             if (uiState.isTranslating) {
-                LinearProgressIndicator(modifier = Modifier.fillMaxWidth())
+                LinearProgressIndicator(
+                    modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(2.dp))
+                )
             }
 
             if (uiState.translatedText.isNotEmpty()) {
-                Card(
+                Surface(
                     modifier = Modifier.fillMaxWidth(),
                     shape = RoundedCornerShape(24.dp),
-                    colors = CardDefaults.cardColors(
-                        containerColor = MaterialTheme.colorScheme.surfaceVariant
-                    )
+                    color = MaterialTheme.colorScheme.surfaceContainer
                 ) {
-                    Row(
-                        modifier = Modifier.fillMaxWidth().padding(16.dp),
-                        verticalAlignment = Alignment.Top
-                    ) {
+                    Column(modifier = Modifier.padding(start = 20.dp, end = 8.dp, top = 14.dp, bottom = 18.dp)) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Text(
+                                getLanguageName(uiState.targetLang),
+                                style = MaterialTheme.typography.labelLarge,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                modifier = Modifier.weight(1f)
+                            )
+                            IconButton(onClick = {
+                                clipboard.setText(AnnotatedString(uiState.translatedText))
+                                Toast.makeText(context, "Copied", Toast.LENGTH_SHORT).show()
+                            }) {
+                                Icon(
+                                    Icons.Default.ContentCopy,
+                                    contentDescription = "Copy translation",
+                                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    modifier = Modifier.size(18.dp)
+                                )
+                            }
+                        }
                         Text(
                             text = uiState.translatedText,
-                            modifier = Modifier.weight(1f),
-                            style = MaterialTheme.typography.bodyLarge
+                            style = MaterialTheme.typography.bodyLarge,
+                            color = MaterialTheme.colorScheme.onSurface
                         )
-                        IconButton(onClick = {
-                            clipboard.setText(AnnotatedString(uiState.translatedText))
-                            Toast.makeText(context, "Copied translation", Toast.LENGTH_SHORT).show()
-                        }) {
-                            Icon(Icons.Default.ContentCopy, contentDescription = "Copy translation")
+                        uiState.romanization?.let { romanized ->
+                            Spacer(Modifier.height(6.dp))
+                            Text(
+                                romanized,
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
                         }
                     }
                 }
+            } else if (uiState.sourceText.isBlank()) {
+                Text(
+                    "Translation appears as you type",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
             }
-
-            if (uiState.romanization != null) {
-                Card(
-                    modifier = Modifier.fillMaxWidth(),
-                    shape = RoundedCornerShape(24.dp),
-                    colors = CardDefaults.cardColors(
-                        containerColor = MaterialTheme.colorScheme.secondaryContainer
-                    )
-                ) {
-                    Text(
-                        text = uiState.romanization!!,
-                        modifier = Modifier.padding(16.dp),
-                        style = MaterialTheme.typography.bodyMedium
-                    )
-                }
-            }
+            Spacer(Modifier.weight(1f))
         }
     }
 
@@ -559,13 +577,13 @@ fun LanguageSelectionRow(
                     sourceX = coordinates.localToWindow(androidx.compose.ui.geometry.Offset.Zero).x
                 }
                 .offset { IntOffset(sourceOffset.value.roundToInt(), 0) },
-            contentAlignment = Alignment.Center
+            contentAlignment = Alignment.CenterStart
         ) {
-            OutlinedButton(
+            FilledTonalButton(
                 onClick = { onSelectClick(true) },
-                shape = RoundedCornerShape(24.dp)
+                shape = RoundedCornerShape(22.dp)
             ) {
-                Text("From: ${getLanguageName(visualSourceLang)}")
+                Text(getLanguageName(visualSourceLang), maxLines = 1)
             }
         }
         
@@ -580,13 +598,13 @@ fun LanguageSelectionRow(
                     targetX = coordinates.localToWindow(androidx.compose.ui.geometry.Offset.Zero).x
                 }
                 .offset { IntOffset(targetOffset.value.roundToInt(), 0) },
-            contentAlignment = Alignment.Center
+            contentAlignment = Alignment.CenterStart
         ) {
-            OutlinedButton(
+            FilledTonalButton(
                 onClick = { onSelectClick(false) },
-                shape = RoundedCornerShape(24.dp)
+                shape = RoundedCornerShape(22.dp)
             ) {
-                Text("To: ${getLanguageName(visualTargetLang)}")
+                Text(getLanguageName(visualTargetLang), maxLines = 1)
             }
         }
     }

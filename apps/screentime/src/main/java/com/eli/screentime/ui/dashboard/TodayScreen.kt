@@ -285,7 +285,7 @@ fun TodayScreen(
                             colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow)
                         ) {
                             Text(
-                                text = "No app activity recorded yet today. Pull down to refresh.",
+                                text = "No activity today.",
                                 style = MaterialTheme.typography.bodyMedium,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                                 modifier = Modifier.padding(20.dp)

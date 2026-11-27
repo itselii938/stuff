@@ -16,6 +16,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material3.Icon
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
@@ -53,36 +54,55 @@ fun GalleryScreen(
     val gridState = rememberLazyGridState()
     val imageLoader = remember(context) { createVideoAwareImageLoader(context) }
 
-    if (mediaItems.isEmpty()) {
-        Box(
+    Column(modifier = Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background)) {
+        Column(
             modifier = Modifier
-                .fillMaxSize()
-                .background(Color(0xFF121212)),
-            contentAlignment = Alignment.Center
+                .windowInsetsPadding(WindowInsets.statusBars)
+                .padding(horizontal = 20.dp, vertical = 8.dp)
         ) {
             Text(
-                text = "No photos or videos yet",
-                color = Color.White.copy(alpha = 0.7f),
-                fontSize = 15.sp
+                "Photos",
+                style = MaterialTheme.typography.headlineMedium,
+                fontWeight = androidx.compose.ui.text.font.FontWeight.SemiBold
+            )
+            Text(
+                when {
+                    mediaItems.isEmpty() -> "No photos yet"
+                    mediaItems.size == 1 -> "1 item"
+                    else -> "${mediaItems.size} items"
+                },
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
             )
         }
-    } else {
-        LazyVerticalGrid(
-            columns = GridCells.Fixed(4),
-            state = gridState,
-            modifier = Modifier
-                .fillMaxSize()
-                .background(Color(0xFF121212)),
-            contentPadding = PaddingValues(2.dp),
-            horizontalArrangement = Arrangement.spacedBy(2.dp),
-            verticalArrangement = Arrangement.spacedBy(2.dp)
-        ) {
-            itemsIndexed(mediaItems, key = { _, item -> item.id }) { index, item ->
-                MediaGridItem(
-                    item = item,
-                    imageLoader = imageLoader,
-                    onClick = { onMediaClick(index) }
+
+        if (mediaItems.isEmpty()) {
+            Box(
+                modifier = Modifier.fillMaxSize(),
+                contentAlignment = Alignment.Center
+            ) {
+                Text(
+                    text = "Photos and videos will appear here.",
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    fontSize = 15.sp
                 )
+            }
+        } else {
+            LazyVerticalGrid(
+                columns = GridCells.Fixed(4),
+                state = gridState,
+                modifier = Modifier.fillMaxSize(),
+                contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 4.dp, bottom = 24.dp),
+                horizontalArrangement = Arrangement.spacedBy(4.dp),
+                verticalArrangement = Arrangement.spacedBy(4.dp)
+            ) {
+                itemsIndexed(mediaItems, key = { _, item -> item.id }) { index, item ->
+                    MediaGridItem(
+                        item = item,
+                        imageLoader = imageLoader,
+                        onClick = { onMediaClick(index) }
+                    )
+                }
             }
         }
     }
@@ -98,10 +118,20 @@ fun MediaGridItem(
     Box(
         modifier = Modifier
             .aspectRatio(1f)
-            .clip(RoundedCornerShape(8.dp))
-            .background(Color(0xFF1E1E1E))
+            .clip(RoundedCornerShape(10.dp))
+            .background(MaterialTheme.colorScheme.surfaceContainer)
             .clickable(onClick = onClick)
     ) {
+        if (isVideo) {
+            Icon(
+                imageVector = Icons.Default.PlayArrow,
+                contentDescription = null,
+                tint = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.45f),
+                modifier = Modifier
+                    .align(Alignment.Center)
+                    .size(26.dp)
+            )
+        }
         AsyncImage(
             model = item.uri,
             imageLoader = imageLoader,

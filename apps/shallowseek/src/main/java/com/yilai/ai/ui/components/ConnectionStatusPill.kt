@@ -109,6 +109,11 @@ fun ConnectionStatusPill(
     }
 }
 
+private fun friendlyHost(name: String?): String {
+    if (name.isNullOrBlank()) return "AI service"
+    return if (name.contains("cloud.run", ignoreCase = true)) "Stuff Cloud" else name
+}
+
 @Composable
 fun ConnectionStatusBanner(
     state: LMStudioBleClient.ConnectionStatus,
@@ -118,15 +123,15 @@ fun ConnectionStatusBanner(
 ) {
     val (color, label, actionHint) = when (state) {
         LMStudioBleClient.ConnectionStatus.READY ->
-            Triple(StatusReadyGreen, deviceName ?: "Connected", "Disconnect")
+            Triple(StatusReadyGreen, friendlyHost(deviceName), "Disconnect")
         LMStudioBleClient.ConnectionStatus.SCANNING ->
-            Triple(StatusConnectingAmber, "Scanning for bridge…", "Retry")
+            Triple(StatusConnectingAmber, "Looking for a host…", "Retry")
         LMStudioBleClient.ConnectionStatus.CONNECTING ->
             Triple(StatusConnectingAmber, "Connecting…", "Retry")
         LMStudioBleClient.ConnectionStatus.ERROR ->
-            Triple(StatusErrorRed, "Bridge unreachable", "Reconnect")
+            Triple(StatusErrorRed, "Can't reach the AI service", "Reconnect")
         LMStudioBleClient.ConnectionStatus.DISCONNECTED ->
-            Triple(StatusDisconnectedGray, "Bridge disconnected", "Connect")
+            Triple(StatusDisconnectedGray, "Not connected", "Connect")
     }
 
     Surface(

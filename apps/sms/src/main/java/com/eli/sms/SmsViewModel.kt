@@ -366,8 +366,30 @@ class SmsViewModel(
     }
 
     private suspend fun loadThreadMessagesInternal(threadId: Long) {
-        val msgs = repository.loadThreadMessages(threadId)
-        _uiState.update { it.copy(activeThreadMessages = msgs) }
+        val raw = repository.loadThreadMessages(threadId)
+        val normal = ArrayList<SmsMmsMessage>(raw.size)
+        val tapbacks = ArrayList<Pair<SmsMmsMessage, SmsFormatting.SmsTapback>>()
+        for (msg in raw) {
+            val tb = if (!msg.isOutgoing) SmsFormatting.parseTapback(msg.body) else null
+            if (tb != null) tapbacks.add(msg to tb) else normal.add(msg)
+        }
+        if (tapbacks.isNotEmpty()) {
+            for ((tbMsg, tb) in tapbacks) {
+                val target = normal.lastOrNull { it.body.trim() == tb.quotedText && it.timestampMs <= tbMsg.timestampMs }
+                    ?: normal.lastOrNull { it.body.trim() == tb.quotedText }
+                if (target != null) {
+                    val key = SmsFormatting.messageReactionKey(target.isMms, target.id)
+                    if (tb.removed) localStateStore.removeReaction(key, tb.emoji)
+                    else localStateStore.addReaction(key, tb.emoji)
+                }
+            }
+        }
+        _uiState.update {
+            it.copy(
+                activeThreadMessages = normal,
+                messageReactions = localStateStore.getReactionsMap()
+            )
+        }
     }
 
     fun openNewMessage(

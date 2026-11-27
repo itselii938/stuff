@@ -68,7 +68,7 @@ fun DownloadsScreen(
                     .padding(innerPadding),
                 contentAlignment = Alignment.Center
             ) {
-                Text("No downloads yet", color = MaterialTheme.colorScheme.onSurfaceVariant)
+                Text("No downloads", color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
         } else {
             LazyColumn(

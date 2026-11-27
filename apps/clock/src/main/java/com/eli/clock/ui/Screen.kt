@@ -13,5 +13,5 @@ sealed class Screen(val route: String, val title: String, val icon: ImageVector)
     object Clock : Screen("clock", "Clock", Icons.Default.Schedule)
     object Timer : Screen("timer", "Timer", Icons.Default.HourglassEmpty)
     object Stopwatch : Screen("stopwatch", "Stopwatch", Icons.Default.Timer)
-    object MoneyCounting : Screen("money_counting", "$ Counting", Icons.Default.AttachMoney)
+    object MoneyCounting : Screen("money_counting", "Money", Icons.Default.AttachMoney)
 }

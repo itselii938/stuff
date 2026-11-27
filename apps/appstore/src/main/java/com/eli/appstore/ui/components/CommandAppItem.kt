@@ -72,7 +72,10 @@ fun CommandAppItem(
                         }
                     }
                     Text(
-                        text = "${app.packageInfo.packageName} · v${app.packageInfo.versionName ?: "?"}",
+                        text = app.packageInfo.versionName
+                            ?.takeIf { it.isNotBlank() }
+                            ?.let { "${app.packageInfo.packageName} · v$it" }
+                            ?: app.packageInfo.packageName,
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                         maxLines = 1,

@@ -17,9 +17,10 @@ fun SmsTheme(
     val context = LocalContext.current
     val colorScheme = rememberStuffColorScheme(context)
 
-    MaterialTheme(
-        colorScheme = colorScheme,
-        typography = Typography,
-        content = content
-    )
+    com.yilai.stuff.core.StuffThemeRoot {
+        MaterialTheme(
+            typography = Typography,
+            content = content
+        )
+    }
 }

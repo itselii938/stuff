@@ -14,7 +14,6 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.ime
-import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.union
@@ -472,7 +471,6 @@ private fun MarkdownTextEditorPane(
     Box(
         modifier = modifier
             .onSizeChanged { viewportHeightPx = it.height }
-            .imePadding()
             .verticalScroll(scrollState)
             .padding(horizontal = 16.dp, vertical = 16.dp)
     ) {
@@ -501,7 +499,7 @@ private fun MarkdownTextEditorPane(
                     Box(modifier = Modifier.fillMaxWidth()) {
                         if (value.text.isEmpty()) {
                             Text(
-                                text = "Write here... (Markdown supported)",
+                                text = "Write here…",
                                 style = textStyle,
                                 color = colorScheme.onSurfaceVariant.copy(alpha = 0.6f)
                             )

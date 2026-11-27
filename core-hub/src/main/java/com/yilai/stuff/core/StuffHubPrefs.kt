@@ -32,7 +32,8 @@ data class StuffHubState(
     val isolatedAppIds: Set<String> = setOf("shallowseek", "particles"),
     val permissionDecisions: Map<String, Map<String, InternalPermissionDecision>> = emptyMap(),
     val themeMode: StuffThemeMode = StuffThemeMode.SYSTEM,
-    val dynamicColor: Boolean = true,
+    val dynamicColor: Boolean = false,
+    val accent: StuffAccent = StuffAccent.PAPER_INK,
     val surfacePalette: StuffSurfacePalette = StuffSurfacePalette.OBSIDIAN,
     val glassDarkness: Float = 0.58f,
     val glassBlurDp: Float = 14f,
@@ -105,6 +106,12 @@ class StuffHubProvider : ContentProvider() {
                     }.getOrDefault(current.surfacePalette)
                     current.copy(surfacePalette = palette)
                 }
+                METHOD_SET_ACCENT -> {
+                    val accent = runCatching {
+                        StuffAccent.valueOf(arg ?: current.accent.name)
+                    }.getOrDefault(current.accent)
+                    current.copy(accent = accent)
+                }
                 else -> current
             }
             writeToDisk(updated)
@@ -146,6 +153,7 @@ class StuffHubProvider : ContentProvider() {
         const val METHOD_SET_OTA_URL = "set_ota_url"
         const val METHOD_SET_GLASS = "set_glass"
         const val METHOD_SET_PALETTE = "set_palette"
+        const val METHOD_SET_ACCENT = "set_accent"
         const val KEY_JSON = "json"
         const val KEY_BOOL = "bool"
         const val KEY_GROUP = "group"
@@ -170,6 +178,7 @@ class StuffHubProvider : ContentProvider() {
             root.put("permissions", permsObj)
             root.put("themeMode", state.themeMode.name)
             root.put("dynamicColor", state.dynamicColor)
+            root.put("accent", state.accent.name)
             root.put("surfacePalette", state.surfacePalette.name)
             root.put("glassDarkness", state.glassDarkness.toDouble())
             root.put("glassBlurDp", state.glassBlurDp.toDouble())
@@ -217,11 +226,15 @@ class StuffHubProvider : ContentProvider() {
             val surfacePalette = runCatching {
                 StuffSurfacePalette.valueOf(root.optString("surfacePalette", StuffSurfacePalette.OBSIDIAN.name))
             }.getOrDefault(StuffSurfacePalette.OBSIDIAN)
+            val accent = runCatching {
+                StuffAccent.valueOf(root.optString("accent", StuffAccent.PAPER_INK.name))
+            }.getOrDefault(StuffAccent.PAPER_INK)
             return StuffHubState(
                 isolatedAppIds = isoSet,
                 permissionDecisions = permsMap,
                 themeMode = themeMode,
-                dynamicColor = root.optBoolean("dynamicColor", true),
+                dynamicColor = root.optBoolean("dynamicColor", false),
+                accent = accent,
                 surfacePalette = surfacePalette,
                 glassDarkness = root.optDouble("glassDarkness", 0.58).toFloat().coerceIn(0.15f, 0.90f),
                 glassBlurDp = root.optDouble("glassBlurDp", 14.0).toFloat().coerceIn(0f, 28f),
@@ -337,6 +350,15 @@ object StuffHubPrefs {
     fun setSurfacePalette(context: Context, palette: StuffSurfacePalette) {
         val bundle = runCatching {
             context.contentResolver.call(providerUri(context), StuffHubProvider.METHOD_SET_PALETTE, palette.name, null)
+        }.getOrNull()
+        bundle?.getString(StuffHubProvider.KEY_JSON)?.let {
+            runCatching { StuffHubProvider.decodeState(it) }.getOrNull()?.let { s -> _state.value = s }
+        }
+    }
+
+    fun setAccent(context: Context, accent: StuffAccent) {
+        val bundle = runCatching {
+            context.contentResolver.call(providerUri(context), StuffHubProvider.METHOD_SET_ACCENT, accent.name, null)
         }.getOrNull()
         bundle?.getString(StuffHubProvider.KEY_JSON)?.let {
             runCatching { StuffHubProvider.decodeState(it) }.getOrNull()?.let { s -> _state.value = s }

@@ -624,7 +624,8 @@ class MusicViewModel(application: Application) : AndroidViewModel(application) {
         val state = _uiState.value
         val track = state.currentTrack ?: return
         val app = getApplication<Application>()
-        StuffLiveCardStore.updateMusic(app, track.title, track.artist, state.isPlaying)
+        val artColor = TrackArtColors.cachedArgb(app, track.albumArtUri)
+        StuffLiveCardStore.updateMusic(app, track.title, track.artist, state.isPlaying, artColor)
         runCatching {
             app.startForegroundService(Intent(app, MusicPlaybackService::class.java))
             playbackService?.updatePlaybackNotification(

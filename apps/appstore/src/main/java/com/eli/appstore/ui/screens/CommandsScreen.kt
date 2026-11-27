@@ -44,7 +44,7 @@ private enum class AppFilter(val label: String) {
     DISABLED("Frozen")
 }
 
-@OptIn(ExperimentalMaterial3Api::class)
+@OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
 @Composable
 fun CommandsScreen(viewModel: MainViewModel) {
     val context = LocalContext.current
@@ -135,6 +135,19 @@ fun CommandsScreen(viewModel: MainViewModel) {
                 item {
                     Spacer(modifier = Modifier.height(92.dp))
 
+                    Text(
+                        text = "Commands",
+                        style = MaterialTheme.typography.headlineLarge.copy(fontWeight = FontWeight.Bold),
+                        color = MaterialTheme.colorScheme.onSurface
+                    )
+                    Spacer(modifier = Modifier.height(4.dp))
+                    Text(
+                        text = "Apps, APK export and privileged device actions",
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                    Spacer(modifier = Modifier.height(18.dp))
+
                     // --- Quick Device & Store Commands ---
                     Text(
                         text = "QUICK COMMANDS",
@@ -143,11 +156,11 @@ fun CommandsScreen(viewModel: MainViewModel) {
                     )
                     Spacer(modifier = Modifier.height(8.dp))
 
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .horizontalScroll(rememberScrollState()),
-                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    FlowRow(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        verticalArrangement = Arrangement.spacedBy(8.dp),
+                        maxItemsInEachRow = 3
                     ) {
                         QuickCommandChip("Ping Server", Icons.Default.NetworkCheck) {
                             pingResult = "Pinging..."
@@ -183,11 +196,11 @@ fun CommandsScreen(viewModel: MainViewModel) {
                     Spacer(modifier = Modifier.height(10.dp))
 
                     // --- System Settings Shortcuts ---
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .horizontalScroll(rememberScrollState()),
-                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    FlowRow(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        verticalArrangement = Arrangement.spacedBy(8.dp),
+                        maxItemsInEachRow = 3
                     ) {
                         QuickCommandChip("Dev Options", Icons.Default.DeveloperMode) {
                             openSettingsSafe(context, Settings.ACTION_APPLICATION_DEVELOPMENT_SETTINGS)
@@ -232,7 +245,7 @@ fun CommandsScreen(viewModel: MainViewModel) {
                                 Icon(
                                     imageVector = if (hasPrivileged) Icons.Default.Shield else Icons.Default.Terminal,
                                     contentDescription = null,
-                                    tint = if (hasPrivileged) Color(0xFF4CAF50) else MaterialTheme.colorScheme.primary
+                                    tint = MaterialTheme.colorScheme.primary
                                 )
                                 Spacer(modifier = Modifier.width(10.dp))
                                 Column(modifier = Modifier.weight(1f)) {
@@ -250,7 +263,7 @@ fun CommandsScreen(viewModel: MainViewModel) {
                                         text = if (hasPrivileged) {
                                             "Freeze, Force Stop, Clear Data, Silent Uninstall & Shell enabled"
                                         } else {
-                                            "Launch, Inspect, Export APK & App Info work now. Grant Shizuku for Freeze/Shell."
+                                            "Launch, APK export and app info work now. Freeze needs Shizuku."
                                         },
                                         style = MaterialTheme.typography.bodySmall,
                                         color = MaterialTheme.colorScheme.onSurfaceVariant
@@ -369,11 +382,10 @@ fun CommandsScreen(viewModel: MainViewModel) {
                     Spacer(modifier = Modifier.height(14.dp))
 
                     // --- App Filter Chips ---
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .horizontalScroll(rememberScrollState()),
-                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    FlowRow(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        verticalArrangement = Arrangement.spacedBy(4.dp)
                     ) {
                         AppFilter.entries.forEach { filter ->
                             FilterChip(

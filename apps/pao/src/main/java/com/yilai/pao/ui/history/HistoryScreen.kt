@@ -144,7 +144,7 @@ fun HistoryScreen(
                 contentAlignment = Alignment.Center
             ) {
                 Text(
-                    text = "No workouts recorded yet. Start a run to build your history!",
+                    text = "No workouts.",
                     style = MaterialTheme.typography.bodyLarge,
                     color = Color.Gray
                 )

@@ -1,0 +1,278 @@
+package com.yilai.stuff.core
+
+import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.spring
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.ColorScheme
+import androidx.compose.material3.darkColorScheme
+import androidx.compose.material3.lightColorScheme
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.toArgb
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.dp
+
+/**
+ * Curated accent palettes. Paper & Ink is the neutral default; the rest are user choices.
+ * None of these are stock Tailwind / Material template values. Each accent defines its own
+ * light and dark tones so containers never fall back to a generic pale blue.
+ */
+enum class StuffAccent(val label: String) {
+    PAPER_INK("Paper & Ink"),
+    COBALT_DEEP("Cobalt Deep"),
+    RACING_GREEN("Racing Green"),
+    BURNT_EMBER("Burnt Ember"),
+    OXBLOOD("Oxblood"),
+    AGED_BRASS("Aged Brass")
+}
+
+/** One radius scale used across the app. Pills only where pills belong (search, chips, nav). */
+object StuffRadii {
+    val small: Dp = 10.dp
+    val medium: Dp = 16.dp
+    val large: Dp = 22.dp
+    val pill: Dp = 50.dp
+
+    val smallShape = RoundedCornerShape(small)
+    val mediumShape = RoundedCornerShape(medium)
+    val largeShape = RoundedCornerShape(large)
+    val pillShape = RoundedCornerShape(pill)
+}
+
+/**
+ * Spring-based motion. Spatial specs (position / size / shape) carry a little bounce;
+ * effect specs (color / opacity) never overshoot. Replaces the old single ease-in-out tween.
+ */
+object StuffSprings {
+    fun <T> spatial() = spring<T>(
+        dampingRatio = Spring.DampingRatioLowBouncy,
+        stiffness = Spring.StiffnessMediumLow
+    )
+
+    fun <T> spatialFast() = spring<T>(
+        dampingRatio = Spring.DampingRatioNoBouncy,
+        stiffness = Spring.StiffnessMedium
+    )
+
+    fun <T> effect() = spring<T>(
+        dampingRatio = Spring.DampingRatioNoBouncy,
+        stiffness = Spring.StiffnessMedium
+    )
+}
+
+private fun accentLight(accent: StuffAccent): ColorScheme = when (accent) {
+    StuffAccent.PAPER_INK -> lightColorScheme(
+        primary = Color(0xFF17181A),
+        onPrimary = Color(0xFFFFFFFF),
+        primaryContainer = Color(0xFFE8E9EC),
+        onPrimaryContainer = Color(0xFF17181A),
+        secondary = Color(0xFF3C4043),
+        tertiary = Color(0xFF5F6368)
+    )
+    StuffAccent.COBALT_DEEP -> lightColorScheme(
+        primary = Color(0xFF1A3FAE),
+        onPrimary = Color(0xFFFFFFFF),
+        primaryContainer = Color(0xFFD9E1FA),
+        onPrimaryContainer = Color(0xFF0F2470),
+        secondary = Color(0xFF3D5A80),
+        tertiary = Color(0xFF12308F)
+    )
+    StuffAccent.RACING_GREEN -> lightColorScheme(
+        primary = Color(0xFF1E5B41),
+        onPrimary = Color(0xFFFFFFFF),
+        primaryContainer = Color(0xFFD6E9DE),
+        onPrimaryContainer = Color(0xFF0E3B28),
+        secondary = Color(0xFF3D6B54),
+        tertiary = Color(0xFF0E3B28)
+    )
+    StuffAccent.BURNT_EMBER -> lightColorScheme(
+        primary = Color(0xFFC24E2F),
+        onPrimary = Color(0xFFFFFFFF),
+        primaryContainer = Color(0xFFF9E2D9),
+        onPrimaryContainer = Color(0xFF8C3016),
+        secondary = Color(0xFFA85B3F),
+        tertiary = Color(0xFF8C3016)
+    )
+    StuffAccent.OXBLOOD -> lightColorScheme(
+        primary = Color(0xFF7C2D3A),
+        onPrimary = Color(0xFFFFFFFF),
+        primaryContainer = Color(0xFFF3DDE0),
+        onPrimaryContainer = Color(0xFF571E29),
+        secondary = Color(0xFF9A4A56),
+        tertiary = Color(0xFF571E29)
+    )
+    StuffAccent.AGED_BRASS -> lightColorScheme(
+        primary = Color(0xFF9A6B1F),
+        onPrimary = Color(0xFFFFFFFF),
+        primaryContainer = Color(0xFFF1E4C8),
+        onPrimaryContainer = Color(0xFF6E4A12),
+        secondary = Color(0xFF8A6A33),
+        tertiary = Color(0xFF6E4A12)
+    )
+}
+
+private fun accentDark(accent: StuffAccent): ColorScheme = when (accent) {
+    StuffAccent.PAPER_INK -> darkColorScheme(
+        primary = Color(0xFFF2F3F5),
+        onPrimary = Color(0xFF17181A),
+        primaryContainer = Color(0xFF2A2C31),
+        onPrimaryContainer = Color(0xFFF2F3F5),
+        secondary = Color(0xFFD5D7DC),
+        tertiary = Color(0xFFB9BCC2)
+    )
+    StuffAccent.COBALT_DEEP -> darkColorScheme(
+        primary = Color(0xFFA9BFFA),
+        onPrimary = Color(0xFF0F2470),
+        primaryContainer = Color(0xFF22367A),
+        onPrimaryContainer = Color(0xFFD9E1FA),
+        secondary = Color(0xFFB4C6E4),
+        tertiary = Color(0xFFA9BFFA)
+    )
+    StuffAccent.RACING_GREEN -> darkColorScheme(
+        primary = Color(0xFF9BD4B4),
+        onPrimary = Color(0xFF0E3B28),
+        primaryContainer = Color(0xFF1C4A37),
+        onPrimaryContainer = Color(0xFFD6E9DE),
+        secondary = Color(0xFFB5D6C4),
+        tertiary = Color(0xFF9BD4B4)
+    )
+    StuffAccent.BURNT_EMBER -> darkColorScheme(
+        primary = Color(0xFFF3B29B),
+        onPrimary = Color(0xFF8C3016),
+        primaryContainer = Color(0xFF7A3320),
+        onPrimaryContainer = Color(0xFFF9E2D9),
+        secondary = Color(0xFFE8C0AE),
+        tertiary = Color(0xFFF3B29B)
+    )
+    StuffAccent.OXBLOOD -> darkColorScheme(
+        primary = Color(0xFFE3A9B2),
+        onPrimary = Color(0xFF571E29),
+        primaryContainer = Color(0xFF5C2733),
+        onPrimaryContainer = Color(0xFFF3DDE0),
+        secondary = Color(0xFFDDB6BD),
+        tertiary = Color(0xFFE3A9B2)
+    )
+    StuffAccent.AGED_BRASS -> darkColorScheme(
+        primary = Color(0xFFE0BE7E),
+        onPrimary = Color(0xFF6E4A12),
+        primaryContainer = Color(0xFF5E4517),
+        onPrimaryContainer = Color(0xFFF1E4C8),
+        secondary = Color(0xFFD8C39A),
+        tertiary = Color(0xFFE0BE7E)
+    )
+}
+
+/** Neutral surfaces: warm porcelain in light, graphite in dark. No tinted backgrounds. */
+private fun neutralizeSurfaces(base: ColorScheme, dark: Boolean): ColorScheme = if (dark) {
+    base.copy(
+        background = Color(0xFF0A0A0B),
+        surface = Color(0xFF0A0A0B),
+        surfaceVariant = Color(0xFF2A2C31),
+        surfaceContainerLowest = Color(0xFF050506),
+        surfaceContainerLow = Color(0xFF141518),
+        surfaceContainer = Color(0xFF1E2023),
+        surfaceContainerHigh = Color(0xFF26282D),
+        surfaceContainerHighest = Color(0xFF2E3036)
+    )
+} else {
+    base.copy(
+        background = Color(0xFFF6F7FB),
+        surface = Color(0xFFF6F7FB),
+        surfaceVariant = Color(0xFFE9EBF0),
+        surfaceContainerLowest = Color(0xFFFFFFFF),
+        surfaceContainerLow = Color(0xFFFFFFFF),
+        surfaceContainer = Color(0xFFEEF0F4),
+        surfaceContainerHigh = Color(0xFFE5E7EC),
+        surfaceContainerHighest = Color(0xFFDADCE2)
+    )
+}
+
+/**
+ * Material's default scheme ships lavender secondary/tertiary containers, which is the
+ * exact "template" purple that makes an app read as untouched. Derive every container
+ * from the active accent and use neutral outlines instead, so no stock purple can leak
+ * into chips, switches, or selection states.
+ */
+private fun neutralizeContainers(base: ColorScheme, dark: Boolean): ColorScheme = base.copy(
+    secondaryContainer = base.primaryContainer,
+    onSecondaryContainer = base.onPrimaryContainer,
+    tertiaryContainer = base.primaryContainer,
+    onTertiaryContainer = base.onPrimaryContainer,
+    surfaceTint = base.primary,
+    outline = if (dark) Color(0xFF8A8F98) else Color(0xFF6E7278),
+    outlineVariant = if (dark) Color(0xFF33363C) else Color(0xFFD3D6DC)
+)
+
+fun stuffColorScheme(dark: Boolean, accent: StuffAccent): ColorScheme =
+    neutralizeContainers(
+        neutralizeSurfaces(if (dark) accentDark(accent) else accentLight(accent), dark),
+        dark
+    )
+
+/**
+ * Theme-aware color scheme shared by every mini-app. Honors Material You when enabled,
+ * otherwise uses the user's chosen accent (Paper & Ink by default).
+ */
+@Composable
+fun rememberStuffColorScheme(context: android.content.Context = androidx.compose.ui.platform.LocalContext.current): ColorScheme {
+    val state by StuffHubPrefs.stateFlow.collectAsState()
+    val dark = when (state.themeMode) {
+        StuffThemeMode.SYSTEM -> androidx.compose.foundation.isSystemInDarkTheme()
+        StuffThemeMode.LIGHT -> false
+        StuffThemeMode.DARK -> true
+    }
+    stuffSyncSystemBars(dark)
+    if (state.dynamicColor && android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.S) {
+        val dynamic = if (dark) {
+            androidx.compose.material3.dynamicDarkColorScheme(context)
+        } else {
+            androidx.compose.material3.dynamicLightColorScheme(context)
+        }
+        return neutralizeContainers(neutralizeSurfaces(dynamic, dark), dark)
+    }
+    return stuffColorScheme(dark, state.accent)
+}
+/**
+ * Keeps the status/navigation bar icon contrast in step with the chosen theme so light mode
+ * never leaves white glyphs sitting on a near-white background.
+ */
+@Composable
+public fun stuffSyncSystemBars(dark: Boolean) {
+    val view = androidx.compose.ui.platform.LocalView.current
+    if (view.isInEditMode) return
+    androidx.compose.runtime.SideEffect {
+        val activity = view.context as? android.app.Activity ?: return@SideEffect
+        androidx.core.view.WindowCompat.getInsetsController(activity.window, view).apply {
+            isAppearanceLightStatusBars = !dark
+            isAppearanceLightNavigationBars = !dark
+        }
+    }
+}
+
+/**
+ * Canonical theme wrapper for any screen. Sets the Material scheme, paints the theme background
+ * so a light window theme can never leak through, and keeps the system bars legible.
+ */
+@Composable
+fun StuffThemeRoot(content: @Composable () -> Unit) {
+    val scheme = rememberStuffColorScheme()
+    val view = androidx.compose.ui.platform.LocalView.current
+    if (!view.isInEditMode) {
+        androidx.compose.runtime.SideEffect {
+            val activity = view.context as? android.app.Activity ?: return@SideEffect
+            activity.window?.setBackgroundDrawable(
+                android.graphics.drawable.ColorDrawable(scheme.background.toArgb())
+            )
+        }
+    }
+    androidx.compose.material3.MaterialTheme(colorScheme = scheme) {
+        androidx.compose.material3.Surface(
+            color = scheme.background,
+            modifier = Modifier.fillMaxSize()
+        ) { content() }
+    }
+}

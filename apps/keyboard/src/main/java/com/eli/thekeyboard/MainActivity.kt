@@ -125,6 +125,7 @@ private enum class PlaygroundFieldType(val label: String) {
     PASSWORD("Password")
 }
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun MainSettingsScreen(
     modifier: Modifier = Modifier,
@@ -181,11 +182,11 @@ private fun MainSettingsScreen(
         TestPlaygroundCard(keyboardSettings = keyboardSettings)
 
         // 3. Category Tabs
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .horizontalScroll(rememberScrollState()),
-            horizontalArrangement = Arrangement.spacedBy(8.dp)
+        FlowRow(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp),
+            maxItemsInEachRow = 2
         ) {
             SettingsTab.entries.forEach { tab ->
                 FilterChip(
@@ -218,7 +219,7 @@ private fun SetupStatusBanner(
     if (!isEnabled || !isSelected) {
         Card(
             modifier = Modifier.fillMaxWidth(),
-            colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.tertiaryContainer),
+            colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.primaryContainer),
             shape = RoundedCornerShape(20.dp)
         ) {
             Column(
@@ -229,16 +230,16 @@ private fun SetupStatusBanner(
                     text = "Finish Activating The Keyboard",
                     style = MaterialTheme.typography.titleMedium,
                     fontWeight = FontWeight.Bold,
-                    color = MaterialTheme.colorScheme.onTertiaryContainer
+                    color = MaterialTheme.colorScheme.onPrimaryContainer
                 )
                 Text(
                     text = if (!isEnabled) {
-                        "Step 1: Enable 'The Keyboard' in Android Input Settings, then select it as your default keyboard."
+                        "Turn on The Keyboard in Android input settings, then come back here."
                     } else {
-                        "Step 2: Tap below to switch your active input method to 'The Keyboard'."
+                        "One step left. Make The Keyboard your default input method."
                     },
                     style = MaterialTheme.typography.bodyMedium,
-                    color = MaterialTheme.colorScheme.onTertiaryContainer
+                    color = MaterialTheme.colorScheme.onPrimaryContainer
                 )
                 Row(
                     modifier = Modifier.fillMaxWidth(),
@@ -249,15 +250,15 @@ private fun SetupStatusBanner(
                             onClick = onEnableClick,
                             modifier = Modifier.weight(1f)
                         ) {
-                            Text("1. Enable Keyboard")
+                            Text("Enable Keyboard")
                         }
-                    }
-                    Button(
-                        onClick = onSelectClick,
-                        enabled = isEnabled,
-                        modifier = Modifier.weight(1f)
-                    ) {
-                        Text("2. Select Default")
+                    } else {
+                        Button(
+                            onClick = onSelectClick,
+                            modifier = Modifier.weight(1f)
+                        ) {
+                            Text("Select Default")
+                        }
                     }
                 }
             }
@@ -295,6 +296,7 @@ private fun SetupStatusBanner(
     }
 }
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun TestPlaygroundCard(keyboardSettings: KeyboardSettings) {
     val activeLanguage by keyboardSettings.activeLanguage.collectAsState()
@@ -348,11 +350,10 @@ private fun TestPlaygroundCard(keyboardSettings: KeyboardSettings) {
                 }
             }
 
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .horizontalScroll(rememberScrollState()),
-                horizontalArrangement = Arrangement.spacedBy(6.dp)
+            FlowRow(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                verticalArrangement = Arrangement.spacedBy(6.dp)
             ) {
                 PlaygroundFieldType.entries.forEach { type ->
                     AssistChip(
@@ -373,7 +374,7 @@ private fun TestPlaygroundCard(keyboardSettings: KeyboardSettings) {
                 value = testText,
                 onValueChange = { testText = it },
                 modifier = Modifier.fillMaxWidth(),
-                label = { Text("Test ${fieldType.label} Input (${activeLanguage.displayName})") },
+                label = { Text("Test ${fieldType.label} · ${activeLanguage.displayName}") },
                 placeholder = {
                     Text(
                         when (activeLanguage) {
@@ -1090,7 +1091,7 @@ private fun DictionaryAndShortcutsTab(keyboardSettings: KeyboardSettings) {
         )
         if (learnedWords.isEmpty()) {
             Text(
-                text = "No learned words recorded yet.",
+                text = "No learned words.",
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.7f)
             )
@@ -1262,7 +1263,7 @@ private fun DictionaryAndShortcutsTab(keyboardSettings: KeyboardSettings) {
 
         if (personalDict.isEmpty()) {
             Text(
-                text = "No custom words saved yet. You can also long-press any suggestion on the keyboard to save it.",
+                text = "No custom words.",
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant
             )

@@ -90,7 +90,7 @@ fun BookmarksScreen(
                 contentAlignment = Alignment.Center
             ) {
                 Text(
-                    text = if (searchQuery.isBlank()) "No bookmarks yet" else "No matching bookmarks",
+                    text = if (searchQuery.isBlank()) "No bookmarks" else "No matching bookmarks",
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
             }

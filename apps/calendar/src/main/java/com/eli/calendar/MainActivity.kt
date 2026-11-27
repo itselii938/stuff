@@ -217,8 +217,13 @@ fun CalendarAppRoot() {
             )
 
             if (dayEvents.isEmpty()) {
-                Box(modifier = Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.Center) {
-                    Text("No events for this day", color = MaterialTheme.colorScheme.onSurfaceVariant)
+                Column(modifier = Modifier.weight(1f).fillMaxWidth()) {
+                    Text(
+                        "No events",
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.padding(horizontal = 4.dp, vertical = 10.dp)
+                    )
                 }
             } else {
                 LazyColumn(
