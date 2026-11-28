@@ -110,7 +110,8 @@ data class StuffOtaRelease(
     val versionCode: Int,
     val apkUrl: String,
     val changelog: String,
-    val sha256: String = ""
+    val sha256: String = "",
+    val fileSize: Long = 0L
 )
 
 object StuffOtaUpdater {
@@ -147,7 +148,8 @@ object StuffOtaUpdater {
                 versionCode = remoteCode,
                 apkUrl = fullUrl,
                 changelog = json.optString("changelog", ""),
-                sha256 = json.optString("sha256", "")
+                sha256 = json.optString("sha256", ""),
+                fileSize = json.optLong("fileSize", 0L)
             )
         }
     }
@@ -156,6 +158,7 @@ object StuffOtaUpdater {
         context: Context,
         release: StuffOtaRelease,
         onProgress: (Float) -> Unit = {},
+        onBytes: (Long, Long) -> Unit = { _, _ -> },
         onPreparing: () -> Unit = {}
     ): Result<Unit> =
         withContext(Dispatchers.IO) {
@@ -178,7 +181,9 @@ object StuffOtaUpdater {
                         contentType.contains("zip", ignoreCase = true) ||
                         disposition.contains(".zip", ignoreCase = true)
                     val body = resp.body!!
-                    val total = body.contentLength()
+                    val headerTotal = body.contentLength()
+                    val total = if (headerTotal > 0L) headerTotal else release.fileSize
+                    onBytes(0L, total)
                     if (total <= 0L) onProgress(-1f)
                     body.byteStream().use { input ->
                         rawFile.outputStream().use { output ->
@@ -189,6 +194,7 @@ object StuffOtaUpdater {
                                 if (n <= 0) break
                                 output.write(buf, 0, n)
                                 readTotal += n
+                                onBytes(readTotal, total)
                                 if (total > 0L) onProgress((readTotal.toFloat() / total.toFloat()).coerceIn(0f, 1f))
                             }
                         }

@@ -55,7 +55,6 @@ import androidx.compose.material.icons.rounded.Shield
 import androidx.compose.material.icons.rounded.SystemUpdate
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
-import androidx.compose.material3.Checkbox
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilterChip
@@ -112,6 +111,12 @@ import com.yilai.stuff.core.StuffPermissionBroker
 import com.yilai.stuff.core.StuffPermissionGroup
 import com.yilai.stuff.core.StuffThemeMode
 import kotlinx.coroutines.launch
+
+private fun formatBytes(bytes: Long): String {
+    if (bytes <= 0L) return "0 MB"
+    val mb = bytes / (1024.0 * 1024.0)
+    return if (mb >= 0.1) "%.1f MB".format(mb) else "${bytes / 1024} KB"
+}
 
 private data class OnboardingGroup(
     val title: String,
@@ -439,9 +444,10 @@ fun StuffHubSettingsScreen(
     var checkingOta by remember { mutableStateOf(false) }
     var installingOta by remember { mutableStateOf(false) }
     var otaProgress by remember { mutableStateOf<Float?>(null) }
+    var otaBytes by remember { mutableStateOf(0L) }
+    var otaTotal by remember { mutableStateOf(-1L) }
     var preparingOta by remember { mutableStateOf(false) }
     var editingOtaUrl by remember(hubState.otaBaseUrl) { mutableStateOf(hubState.otaBaseUrl) }
-    var otaConsent by rememberSaveable { mutableStateOf(false) }
 
     val packageInfo = remember {
         runCatching { context.packageManager.getPackageInfo(context.packageName, 0) }.getOrNull()
@@ -999,34 +1005,6 @@ fun StuffHubSettingsScreen(
                                             }
                                         }
 
-                                        Surface(
-                                            shape = RoundedCornerShape(14.dp),
-                                            color = MaterialTheme.colorScheme.surfaceContainerHigh,
-                                            modifier = Modifier.fillMaxWidth()
-                                        ) {
-                                            Row(
-                                                modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
-                                                verticalAlignment = Alignment.Top
-                                            ) {
-                                                Checkbox(
-                                                    checked = otaConsent,
-                                                    onCheckedChange = { otaConsent = it }
-                                                )
-                                                Column(Modifier.padding(top = 4.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                                                    Text(
-                                                        "Update checks are not automatic.",
-                                                        style = MaterialTheme.typography.bodySmall,
-                                                        fontWeight = FontWeight.Medium
-                                                    )
-                                                    Text(
-                                                        "When you tap the button, this build asks the Stuff beta OTA server for a newer build. The request includes your package name and version, and the server can see your IP address. Nothing is sent until you tap.",
-                                                        style = MaterialTheme.typography.bodySmall,
-                                                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                                                    )
-                                                }
-                                            }
-                                        }
-
                                         val statusText = when {
                                             preparingOta -> "Preparing update…"
                                             otaStatus != null -> otaStatus
@@ -1050,19 +1028,27 @@ fun StuffHubSettingsScreen(
 
                                         if (installingOta) {
                                             Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                                                val progress = otaProgress
-                                                if (preparingOta || progress == null || progress < 0f) {
+                                                if (preparingOta) {
                                                     LinearProgressIndicator(modifier = Modifier.fillMaxWidth())
+                                                    Text("Preparing update…", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                                } else if (otaTotal > 0L) {
+                                                    val shown = (otaProgress ?: 0f).coerceIn(0f, 1f)
+                                                    LinearProgressIndicator(progress = { shown }, modifier = Modifier.fillMaxWidth())
+                                                    Text(
+                                                        "${(shown * 100).toInt()}% • ${formatBytes(otaBytes)} of ${formatBytes(otaTotal)}",
+                                                        style = MaterialTheme.typography.bodySmall,
+                                                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                                                    )
                                                 } else {
-                                                    LinearProgressIndicator(progress = { progress }, modifier = Modifier.fillMaxWidth())
-                                                    Text("${(progress * 100).toInt()}%", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                                    LinearProgressIndicator(modifier = Modifier.fillMaxWidth())
+                                                    Text("${formatBytes(otaBytes)} downloaded", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                                                 }
                                             }
                                         }
 
                                         if (availableRelease == null) {
                                             Button(
-                                                enabled = otaConsent && !checkingOta,
+                                                enabled = !checkingOta,
                                                 onClick = {
                                                     checkingOta = true
                                                     otaStatus = null
@@ -1076,6 +1062,7 @@ fun StuffHubSettingsScreen(
                                                             }
                                                             otaStatus = if (rel != null) null else "No newer beta build."
                                                         }.onFailure {
+                                                            android.util.Log.w("StuffOta", "Update check failed", it)
                                                             otaStatus = "Couldn't check for updates. Try again."
                                                         }
                                                     }
@@ -1086,23 +1073,28 @@ fun StuffHubSettingsScreen(
                                             }
                                         } else {
                                             Button(
-                                                enabled = otaConsent && !installingOta,
+                                                enabled = !installingOta,
                                                 onClick = {
                                                     val rel = availableRelease ?: return@Button
                                                     installingOta = true
                                                     preparingOta = false
                                                     otaProgress = 0f
+                                                    otaBytes = 0L
+                                                    otaTotal = rel.fileSize
                                                     scope.launch {
                                                         StuffOtaUpdater.downloadAndInstall(
                                                             context,
                                                             rel,
                                                             onProgress = { p -> otaProgress = p },
+                                                            onBytes = { read, total -> otaBytes = read; otaTotal = total },
                                                             onPreparing = { preparingOta = true }
                                                         )
                                                             .onSuccess {
                                                                 installingOta = false
                                                                 preparingOta = false
                                                                 otaProgress = null
+                                                                otaBytes = 0L
+                                                                otaTotal = -1L
                                                                 otaStatus = "Ready to install."
                                                             }
                                                             .onFailure { err ->
@@ -1110,6 +1102,8 @@ fun StuffHubSettingsScreen(
                                                                 installingOta = false
                                                                 preparingOta = false
                                                                 otaProgress = null
+                                                                otaBytes = 0L
+                                                                otaTotal = -1L
                                                                 otaStatus = if (err.message?.contains("install permission") == true) {
                                                                     val appLabel = context.applicationInfo.loadLabel(context.packageManager)
                                                                     "Allow installs for $appLabel, then try again."
@@ -1122,6 +1116,25 @@ fun StuffHubSettingsScreen(
                                                 modifier = Modifier.fillMaxWidth()
                                             ) {
                                                 Text(if (installingOta) "Downloading…" else "Download and install")
+                                            }
+                                        }
+
+                                        Row(
+                                            modifier = Modifier.fillMaxWidth(),
+                                            horizontalArrangement = Arrangement.SpaceBetween,
+                                            verticalAlignment = Alignment.CenterVertically
+                                        ) {
+                                            Text(
+                                                "Checks send your package name, version, and IP.",
+                                                style = MaterialTheme.typography.bodySmall,
+                                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                                modifier = Modifier.weight(1f)
+                                            )
+                                            TextButton(
+                                                onClick = { activeSectionName = SettingsSection.PRIVACY.name },
+                                                contentPadding = PaddingValues(horizontal = 8.dp, vertical = 0.dp)
+                                            ) {
+                                                Text("Privacy", style = MaterialTheme.typography.bodySmall)
                                             }
                                         }
                                     }

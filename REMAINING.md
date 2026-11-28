@@ -15,6 +15,8 @@ Updated 2026-11-28. Branch `beta`.
 - [x] Build and publish `1.6.0-beta9`.
 - [x] Install beta9 on A06. Check the launcher, AI folder, and chat header on
   the emulator in light and dark mode.
+- [x] Build and publish `1.6.0-beta10`. Remove the extra update checkbox and
+  show percent plus MB during download.
 - [ ] Confirm the beta SMS role prompt still appears on a clean install.
 
 ## Beta soak
@@ -22,11 +24,14 @@ Updated 2026-11-28. Branch `beta`.
 Target: about three months on `com.yilai.stuff.beta`.
 
 - [ ] Run weekly OTA checks from beta to beta.
+- [ ] Retest the beta OTA update path. The emulator cannot reach the public
+  OTA host, so the beta10 download progress is still not end-to-end tested.
 - [ ] Watch crash reports and update failures.
 - [ ] Test SMS role handoff against stable `com.yilai.stuff`.
 - [ ] Test camera, microphone, notification, and nearby permissions.
 - [x] Keep the OTA folder to two builds. beta8 is retained as rollback.
-- [ ] Back up the beta keystore outside the Mac and confirm the restore works.
+- [x] Back up the beta keystore outside the Mac.
+- [ ] Test the keystore restore by signing a dummy APK and matching the cert.
 
 ## F-Droid
 
@@ -73,3 +78,6 @@ Target package: `com.yilai.stuff`. Target version: `1.6.0`, versionCode 16.
 - [x] Visible ShallowSeek to ShallowFind rename.
 - [x] Beta8 published with the rename.
 - [x] Beta9 published with the new lens icon.
+- [x] Beta10 published with the simplified update consent and byte progress.
+- [x] Beta download listed on the OTA page at
+  `https://ota-wogongzuo.cloud.run/`, with a live SHA-256 and direct link.
