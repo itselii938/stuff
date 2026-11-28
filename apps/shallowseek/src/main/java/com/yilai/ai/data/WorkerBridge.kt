@@ -63,7 +63,7 @@ class WorkerBridge(private val context: Context) {
         return WorkerContract.parseItem(raw)
     }
 
-    /** Queries the worker's stable device ID, alias, and linked account so ShallowSeek and Worker stay in sync. */
+    /** Queries the worker's stable device ID, alias, and linked account so ShallowFind and Worker stay in sync. */
     fun deviceIdentity(): DeviceIdentity? = runCatching {
         val raw = call("device.info", null, null)?.getString(WorkerContract.KEY_PAYLOAD) ?: return null
         val obj = JSONObject(raw)

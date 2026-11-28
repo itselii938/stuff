@@ -227,7 +227,7 @@ class PeerGattServerManager(
         val user = settings.username
         if (token.isNullOrBlank() || user.isNullOrBlank()) {
             Log.d(TAG, "Peer hosting idle: account not signed in")
-            stopHostingInternal("Sign in via ShallowSeek to share local models")
+            stopHostingInternal("Sign in via ShallowFind to share local models")
             return
         }
         if (!hasRequiredBlePermissions()) {
@@ -256,7 +256,7 @@ class PeerGattServerManager(
         if (models.isEmpty() && !online) {
             Log.d(TAG, "Peer hosting idle: 0 local models and no internet")
             stopHostingInternal(
-                if (hasShallowSeek) "No local models installed and offline" else "ShallowSeek missing and offline"
+                if (hasShallowSeek) "No local models installed and offline" else "ShallowFind missing and offline"
             )
             return
         }
@@ -812,7 +812,7 @@ class PeerGattServerManager(
 
         val started = shallowSeekBridge.startInference(reqObj.toString(), callback)
         if (!started) {
-            sendError(device, reqId, reqTag, "unavailable", "ShallowSeek inference service could not start.")
+            sendError(device, reqId, reqTag, "unavailable", "ShallowFind inference service could not start.")
             finishActiveTurn(modelId = null)
         }
     }

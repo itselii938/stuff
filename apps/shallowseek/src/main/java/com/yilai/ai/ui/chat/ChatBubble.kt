@@ -284,7 +284,7 @@ fun ChatBubble(
                         isTempChat = isTempChat,
                     )
                     Text(
-                        text = message.modelLabel ?: if (isTempChat) "ShallowSeek (Temp)" else "ShallowSeek",
+                        text = message.modelLabel ?: if (isTempChat) "ShallowFind (Temp)" else "ShallowFind",
                         style = MaterialTheme.typography.labelMedium,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )

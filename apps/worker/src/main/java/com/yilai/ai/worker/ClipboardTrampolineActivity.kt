@@ -40,7 +40,7 @@ class ClipboardTrampolineActivity : Activity() {
             if (cm == null) {
                 "Clipboard service unavailable."
             } else if (mode == "set") {
-                cm.setPrimaryClip(ClipData.newPlainText("ShallowSeek", textToCopy))
+                cm.setPrimaryClip(ClipData.newPlainText("ShallowFind", textToCopy))
                 "Copied ${textToCopy.length} char(s) to clipboard."
             } else {
                 val clip = cm.primaryClip

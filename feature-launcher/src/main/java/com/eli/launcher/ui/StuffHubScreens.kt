@@ -137,7 +137,7 @@ fun StuffOnboardingScreen(onComplete: () -> Unit) {
             ),
             OnboardingGroup(
                 title = "Camera, Microphone & Media",
-                subtitle = "Camera, Photos, Files, and voice input in ShallowSeek",
+                subtitle = "Camera, Photos, Files, and voice input in ShallowFind",
                 permissions = StuffPermissionGroup.CAMERA.androidPermissions +
                     StuffPermissionGroup.MICROPHONE.androidPermissions +
                     StuffPermissionGroup.MEDIA.androidPermissions
@@ -151,7 +151,7 @@ fun StuffOnboardingScreen(onComplete: () -> Unit) {
             ),
             OnboardingGroup(
                 title = "Contacts, Calendar & Phone/SMS",
-                subtitle = "Optional — used by ShallowSeek AI tools and Worker",
+                subtitle = "Optional — used by ShallowFind AI tools and Worker",
                 permissions = StuffPermissionGroup.CONTACTS_CALENDAR.androidPermissions +
                     StuffPermissionGroup.PHONE_SMS.androidPermissions
             )
@@ -1550,7 +1550,7 @@ private fun PrivacyPolicyContent() {
         item {
             PrivacyBlock(
                 "AI chat and model downloads",
-                "ShallowSeek sends your prompt and any attachment you add to the endpoint you selected. The default is DeepSeek, so DeepSeek's privacy policy applies to that request. A local model keeps the prompt on the phone. Model downloads fetch the file from the host you chose. Do not paste secrets into a cloud chat."
+                "ShallowFind sends your prompt and any attachment you add to the endpoint you selected. The default is DeepSeek, so DeepSeek's privacy policy applies to that request. A local model keeps the prompt on the phone. Model downloads fetch the file from the host you chose. Do not paste secrets into a cloud chat."
             )
         }
         item {
@@ -1745,7 +1745,7 @@ private fun SettingsSectionHeader(title: String) {
 }
 
 private val LEGACY_STANDALONE_PACKAGES = listOf(
-    "com.yilai.ai" to "ShallowSeek",
+    "com.yilai.ai" to "ShallowFind",
     "com.yilai.ai.worker" to "Worker",
     "com.yilai.appstore" to "App Store (Standalone)",
     "com.yilai.calculator" to "Calculator",

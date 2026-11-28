@@ -1024,7 +1024,7 @@ class ChatViewModel(application: Application) : AndroidViewModel(application) {
                                         id = if (idx == 0 && msg.id.isNotEmpty()) msg.id else UUID.randomUUID().toString(),
                                         content = part,
                                         isAssistant = true,
-                                        modelLabel = "ShallowSeek",
+                                        modelLabel = "ShallowFind",
                                     )
                                 )
                             }
@@ -1390,7 +1390,7 @@ class ChatViewModel(application: Application) : AndroidViewModel(application) {
         breakFilter.clear()
         awaitingNewBubbleAfterBreak = false
         _isTypingNextBubble.value = false
-        activeTurnModelLabel = "ShallowSeek"
+        activeTurnModelLabel = "ShallowFind"
 
         try {
             val seenToolCalls = mutableSetOf<Pair<String, String>>()
@@ -1736,7 +1736,7 @@ class ChatViewModel(application: Application) : AndroidViewModel(application) {
         attachedImage: CapturedImage? = null,
     ): List<BleProtocol.ChatMessagePayload> {
         val systemParts = mutableListOf(
-            "You are ShallowSeek, a helpful and intelligent AI assistant.",
+            "You are ShallowFind, a helpful and intelligent AI assistant.",
             "Always answer in the language the user wrote in; keep tool tags in English.",
         )
         if (textingMode) {
@@ -1758,7 +1758,7 @@ class ChatViewModel(application: Application) : AndroidViewModel(application) {
             appendLine("- AI Worker installed: ${stores.hasWorker} (holds REQUEST_INSTALL_PACKAGES, READ/SEND_SMS, READ_CALL_LOG, QUERY_ALL_PACKAGES apps_list/open_app, READ_MEDIA_IMAGES, WRITE_SETTINGS, CALL_PHONE, ANSWER_PHONE_CALLS)")
             appendLine("- Full App Store installed: ${stores.hasAppStore}, App Store Lite installed: ${stores.hasAppStoreLite}, Google Play Store installed: ${stores.hasPlayStore}")
             if (!stores.hasWorker) {
-                appendLine("- IMPORTANT: If the user asks for SMS reading, call logs, listing/opening arbitrary apps, background photo browsing, changing system brightness/timeout/auto-rotate, or changing system settings, do NOT pretend you can access them directly. Explain clearly that those permissions live in the AI Worker app (to keep ShallowSeek Play-Store-safe), and offer:")
+                appendLine("- IMPORTANT: If the user asks for SMS reading, call logs, listing/opening arbitrary apps, background photo browsing, changing system brightness/timeout/auto-rotate, or changing system settings, do NOT pretend you can access them directly. Explain clearly that those permissions live in the AI Worker app (to keep ShallowFind Play-Store-safe), and offer:")
                 when {
                     stores.hasAppStore -> appendLine("  * Open App Store (<open_appstore>full</open_appstore>) so they can install AI Worker.")
                     stores.hasAppStoreLite -> appendLine("  * Open App Store Lite (<open_appstore>lite</open_appstore>) so they can install AI Worker.")
@@ -1913,7 +1913,7 @@ class ChatViewModel(application: Application) : AndroidViewModel(application) {
         activeTurnModelLabel = when {
             targetTransport === localClient -> localClient.activeModelLabel()
             usePeerRoute && peerOpt != null -> "${peerOpt.peerDeviceName ?: "Peer"} · ${peerOpt.displayName}"
-            else -> "ShallowSeek"
+            else -> "ShallowFind"
         }
 
         val sent = targetTransport.sendPrompt(

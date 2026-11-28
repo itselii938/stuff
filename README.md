@@ -26,7 +26,7 @@ The F-Droid build stays at `versionCode 16`, `versionName 1.6.0`:
 - `core-hub/` — Shared hub engine (`com.yilai.stuff.core`): `MiniAppRegistry`, `MiniAppWindowLauncher`, `StuffHubPrefs`/`StuffHubProvider`, `StuffPermissionBroker`, `StuffThemeHelper`, `StuffHandoffs`, `StuffOtaUpdater`, and shared AIDL (`com.yilai.ai.peer.*`).
 - `feature-launcher/` — Stuff's internal home screen (folders, dock, first-launch onboarding, Hub Settings).
 - `apps/<id>/` — Each bundled mini-app is a normal Android library module (`com.android.library`):
-  - **AI:** `shallowseek`, `worker`
+  - **AI:** `ShallowFind` (`apps/shallowseek`), `worker`
   - **Utilities:** `calculator`, `clock`, `files`, `hotspot`, `pao`
   - **Media:** `camera`, `photos`, `lan`
   - **Games:** `towerdefense` (+ `towerdefense-core`), `particles`

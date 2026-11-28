@@ -265,7 +265,7 @@ private fun WorkerScreen(settings: WorkerSettings, online: () -> Boolean, modifi
                 if (!user.isNullOrEmpty() && settings.accountToken != null) {
                     Text("Linked Account: $user", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.primary)
                 } else {
-                    Text("Account: Open ShallowSeek to automatically link", style = MaterialTheme.typography.bodyMedium)
+                    Text("Account: Open ShallowFind to automatically link", style = MaterialTheme.typography.bodyMedium)
                 }
                 Text("Status: ${if (isOnline) "Online" else "Offline"}", style = MaterialTheme.typography.bodyMedium)
                 outcome.takeIf { it.isNotBlank() }?.let {
@@ -569,7 +569,7 @@ private fun WorkerScreen(settings: WorkerSettings, online: () -> Boolean, modifi
             Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 Text("DeepSeek API Key (Synced with Account)", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
                 Text(
-                    if (hasKey) "Key is configured and synced with your account devices." else "No key configured. You can set one below or in ShallowSeek.",
+                    if (hasKey) "Key is configured and synced with your account devices." else "No key configured. You can set one below or in ShallowFind.",
                     style = MaterialTheme.typography.bodySmall
                 )
 

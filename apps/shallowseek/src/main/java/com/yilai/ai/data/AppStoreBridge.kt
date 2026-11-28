@@ -8,7 +8,7 @@ import android.net.Uri
 /**
  * Small helper for opening the companion App Store / Play Store / Files.
  *
- * It deliberately has no update check, download or install path. ShallowSeek
+ * It deliberately has no update check, download or install path. ShallowFind
  * does not update itself; the Stuff beta channel handles that.
  */
 object AppStoreBridge {

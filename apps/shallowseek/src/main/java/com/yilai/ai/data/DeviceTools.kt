@@ -136,7 +136,7 @@ object DeviceTools {
     }
 
     /**
-     * Resolves any runtime permission needed locally by ShallowSeek before running a tool request.
+     * Resolves any runtime permission needed locally by ShallowFind before running a tool request.
      * Restricted permissions (SMS, Call Log, Call Control, Photos gallery) live in AI Worker.
      */
     fun requiredPermissionForRequest(context: Context, tag: String, argument: String): String? {
@@ -408,7 +408,7 @@ object DeviceTools {
         if (!isGranted(context, Manifest.permission.ACCESS_FINE_LOCATION) &&
             !isGranted(context, Manifest.permission.ACCESS_COARSE_LOCATION)
         ) {
-            // If ShallowSeek doesn't have permission yet, try AI-worker if installed
+            // If ShallowFind doesn't have permission yet, try AI-worker if installed
             val worker = WorkerBridge(context)
             if (worker.isInstalled()) {
                 val res = worker.runCommand("location", "")
@@ -619,7 +619,7 @@ object DeviceTools {
                 "Neither App Store nor App Store Lite is installed. Explain that AI Worker cannot be installed from this phone right now."
         }
         return Result(
-            "[WORKER_REQUIRED] $featureLabel requires the AI Worker app because Google Play restricts those permissions on ShallowSeek. $guidance",
+            "[WORKER_REQUIRED] $featureLabel requires the AI Worker app because Google Play restricts those permissions on ShallowFind. $guidance",
             null,
         )
     }
@@ -629,7 +629,7 @@ object DeviceTools {
         val stores = AppStoreBridge.detectStores(context)
         if (norm in setOf("play", "playstore", "play_store", "google_play")) {
             return if (AppStoreBridge.openPlayStoreForApp(context)) {
-                Result("Opened ShallowSeek on Google Play Store.", "App control")
+                Result("Opened ShallowFind on Google Play Store.", "App control")
             } else {
                 Result("(Could not open Google Play Store on this device.)", null)
             }
@@ -934,7 +934,7 @@ object DeviceTools {
         return withContext(Dispatchers.Main) {
             val cm = context.getSystemService(ClipboardManager::class.java)
                 ?: return@withContext Result("(clipboard service unavailable on this device)", null)
-            cm.setPrimaryClip(ClipData.newPlainText("ShallowSeek", text))
+            cm.setPrimaryClip(ClipData.newPlainText("ShallowFind", text))
             Result("Copied to phone clipboard (${text.length} chars).", "Phone clipboard")
         }
     }
@@ -1167,7 +1167,7 @@ object DeviceTools {
 
     /**
      * Executes `<device_cmd action="..." value="..."/>` or `<device_cmd>action | arg</device_cmd>`.
-     * Routes `notify` to [NotificationScheduler] so notifications always originate from ShallowSeek (`com.yilai.ai`),
+     * Routes `notify` to [NotificationScheduler] so notifications always originate from ShallowFind (`com.yilai.ai`),
      * and routes background/hardware commands to AI-worker (`com.yilai.ai.worker`) with local fallbacks.
      */
     private suspend fun deviceCmd(context: Context, argument: String): Result {
@@ -1184,7 +1184,7 @@ object DeviceTools {
             return Result("(device_cmd requires an action, e.g. action=\"vibrate\" or action=\"brightness\")", null)
         }
 
-        // Notifications posted on demand must originate from ShallowSeek (com.yilai.ai)
+        // Notifications posted on demand must originate from ShallowFind (com.yilai.ai)
         if (rawAction == "notify" || rawAction == "post_notification" || rawAction == "notification_send") {
             return Result(NotificationScheduler.execute(context, rawArg), "Notifications")
         }
@@ -1198,7 +1198,7 @@ object DeviceTools {
             }
             setFlashlight(context, "off")
             vibrate(context, "off")
-            return Result("Stopped local ShallowSeek alerts.", "Device control")
+            return Result("Stopped local ShallowFind alerts.", "Device control")
         }
 
         when (rawAction) {
@@ -1227,9 +1227,9 @@ object DeviceTools {
             }
         }
 
-        // Foreground & local API fallbacks when AI Worker is absent or action works natively in ShallowSeek
+        // Foreground & local API fallbacks when AI Worker is absent or action works natively in ShallowFind
         return when (rawAction) {
-            "ping", "status_ping" -> Result("ShallowSeek online (${Build.MODEL}, Android ${Build.VERSION.RELEASE}).", "Device control")
+            "ping", "status_ping" -> Result("ShallowFind online (${Build.MODEL}, Android ${Build.VERSION.RELEASE}).", "Device control")
             "permissions", "perms", "permission_status" -> {
                 val audit = summarizePermissions(context)
                 Result("Granted (${audit.granted.size}): ${audit.granted.joinToString(", ")}\nMissing (${audit.missing.size}): ${audit.missing.joinToString(", ")}", "Device control")
@@ -1265,7 +1265,7 @@ object DeviceTools {
         val txt = if (clip != null && clip.itemCount > 0) {
             clip.getItemAt(0)?.coerceToText(context)?.toString().orEmpty()
         } else ""
-        if (txt.isEmpty()) Result("(Phone clipboard is empty or ShallowSeek lacks focus)", "Phone clipboard")
+        if (txt.isEmpty()) Result("(Phone clipboard is empty or ShallowFind lacks focus)", "Phone clipboard")
         else Result("Phone clipboard (${txt.length} chars):\n${txt.take(4000)}", "Phone clipboard")
     }
 
@@ -1341,7 +1341,7 @@ object DeviceTools {
             return Result("Do Not Disturb: ${if (cur == NotificationManager.INTERRUPTION_FILTER_ALL) "OFF" else "ON"}.", "Device control")
         }
         if (!nm.isNotificationPolicyAccessGranted) {
-            return Result("(DND policy access not granted to ShallowSeek)", null)
+            return Result("(DND policy access not granted to ShallowFind)", null)
         }
         val next = when (norm) {
             "off", "disable", "0", "false" -> NotificationManager.INTERRUPTION_FILTER_ALL

@@ -111,7 +111,7 @@ fun LoginScreen(viewModel: ChatViewModel) {
 
             Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
                 Text(
-                    text = "ShallowSeek",
+                    text = "ShallowFind",
                     style = MaterialTheme.typography.headlineMedium,
                     fontWeight = FontWeight.SemiBold,
                     color = MaterialTheme.colorScheme.onBackground,

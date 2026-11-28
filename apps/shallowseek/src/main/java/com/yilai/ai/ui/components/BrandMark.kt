@@ -60,7 +60,7 @@ fun BrandMark(
         ) {
             Image(
                 painter = painterResource(id = R.drawable.deepseek_logo),
-                contentDescription = "ShallowSeek",
+                contentDescription = "ShallowFind",
                 contentScale = ContentScale.Fit,
                 modifier = Modifier.size(size * 0.72f),
             )

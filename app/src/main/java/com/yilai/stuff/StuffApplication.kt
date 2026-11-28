@@ -27,7 +27,7 @@ class StuffApplication : ScreenTimeApp(), Configuration.Provider {
             listOf(
                 MiniAppSpec(
                     id = "shallowseek",
-                    name = "ShallowSeek",
+                    name = "ShallowFind",
                     defaultFolder = "AI",
                     mainActivityClass = "com.yilai.ai.MainActivity",
                     isolatedActivityClass = "com.yilai.stuff.ShallowSeekIsolatedActivity",

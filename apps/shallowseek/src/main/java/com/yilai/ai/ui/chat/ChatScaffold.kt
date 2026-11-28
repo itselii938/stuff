@@ -122,7 +122,7 @@ fun ChatScaffold(
                     )
                     Column(Modifier.weight(1f)) {
                         Text(
-                            text = "ShallowSeek",
+                            text = "ShallowFind",
                             style = MaterialTheme.typography.titleMedium,
                             fontWeight = FontWeight.SemiBold,
                             color = MaterialTheme.colorScheme.onSurface,

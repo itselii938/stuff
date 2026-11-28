@@ -23,7 +23,7 @@ import kotlinx.coroutines.launch
 import java.util.concurrent.atomic.AtomicInteger
 
 /**
- * Posts single or repeating/pattern notifications from ShallowSeek (`com.yilai.ai`).
+ * Posts single or repeating/pattern notifications from ShallowFind (`com.yilai.ai`).
  *
  * Examples supported:
  * - "Reminder | Take the food out of the oven"
@@ -40,14 +40,14 @@ object NotificationScheduler {
     private val postedIds = mutableListOf<Int>()
 
     private val RANDOM_POOL = listOf(
-        "ShallowSeek" to "Just checking in.",
-        "ShallowSeek · Heads up" to "Did you know octopuses have three hearts?",
-        "ShallowSeek · Reminder" to "Take a quick stretch and drink some water.",
-        "ShallowSeek · Ping" to "Your scheduled notification pulse is running.",
-        "ShallowSeek · Thought" to "Honey never spoils. 3,000-year-old honey is still edible.",
-        "ShallowSeek · Alert" to "Beep boop! Another notification from ShallowSeek.",
-        "ShallowSeek · Update" to "A day on Venus is longer than a year on Venus.",
-        "ShallowSeek" to "Open ShallowSeek to pick up where you left off.",
+        "ShallowFind" to "Just checking in.",
+        "ShallowFind · Heads up" to "Did you know octopuses have three hearts?",
+        "ShallowFind · Reminder" to "Take a quick stretch and drink some water.",
+        "ShallowFind · Ping" to "Your scheduled notification pulse is running.",
+        "ShallowFind · Thought" to "Honey never spoils. 3,000-year-old honey is still edible.",
+        "ShallowFind · Alert" to "Beep boop! Another notification from ShallowFind.",
+        "ShallowFind · Update" to "A day on Venus is longer than a year on Venus.",
+        "ShallowFind" to "Open ShallowFind to pick up where you left off.",
     )
 
     private fun ensureChannel(context: Context) {
@@ -55,10 +55,10 @@ object NotificationScheduler {
             val nm = context.getSystemService(NotificationManager::class.java) ?: return
             val channel = NotificationChannel(
                 CHANNEL_ID,
-                "ShallowSeek Alerts",
+                "ShallowFind Alerts",
                 NotificationManager.IMPORTANCE_HIGH
             ).apply {
-                description = "Notifications and alerts triggered by ShallowSeek"
+                description = "Notifications and alerts triggered by ShallowFind"
                 enableVibration(true)
             }
             nm.createNotificationChannel(channel)
@@ -84,11 +84,11 @@ object NotificationScheduler {
                 postedIds.forEach { id -> nm?.cancel(id) }
                 postedIds.clear()
             }
-            return "Stopped ShallowSeek notification pattern and cleared posted notifications."
+            return "Stopped ShallowFind notification pattern and cleared posted notifications."
         }
 
         if (!hasPermission(appCtx)) {
-            return "Notification permission (POST_NOTIFICATIONS) is not granted to ShallowSeek."
+            return "Notification permission (POST_NOTIFICATIONS) is not granted to ShallowFind."
         }
 
         ensureChannel(appCtx)
@@ -127,7 +127,7 @@ object NotificationScheduler {
                         if (":" in item) {
                             item.substringBefore(":").trim() to item.substringAfter(":").trim()
                         } else {
-                            "ShallowSeek (${i + 1}/$maxCount)" to item
+                            "ShallowFind (${i + 1}/$maxCount)" to item
                         }
                     } else {
                         RANDOM_POOL.random()
@@ -138,19 +138,19 @@ object NotificationScheduler {
                     }
                 }
             }
-            return "Started ShallowSeek notification schedule: $maxCount notification(s) every ${stepMs / 1000.0}s (send 'stop' or 'clear' to cancel)."
+            return "Started ShallowFind notification schedule: $maxCount notification(s) every ${stepMs / 1000.0}s (send 'stop' or 'clear' to cancel)."
         }
 
         // Single notification: "Title | Body" or just "Body"
         val (title, body) = if ("|" in spec) {
-            spec.substringBefore("|").trim().ifEmpty { "ShallowSeek" } to spec.substringAfter("|").trim()
+            spec.substringBefore("|").trim().ifEmpty { "ShallowFind" } to spec.substringAfter("|").trim()
         } else if (lower == "random" || spec.isEmpty()) {
             RANDOM_POOL.random()
         } else {
-            "ShallowSeek" to spec
+            "ShallowFind" to spec
         }
         postSingle(appCtx, title, body)
-        return "Posted notification from ShallowSeek: \"$title · $body\""
+        return "Posted notification from ShallowFind: \"$title · $body\""
     }
 
     private fun postSingle(context: Context, title: String, body: String) {

@@ -585,7 +585,7 @@ fun SettingsDialog(
                             ) {
                                 Column(modifier = Modifier.padding(horizontal = 12.dp, vertical = 9.dp)) {
                                     Text(
-                                        "ShallowSeek (Cloud Default)",
+                                        "ShallowFind (Cloud Default)",
                                         style = MaterialTheme.typography.bodyMedium,
                                         fontWeight = FontWeight.Medium,
                                     )
@@ -893,7 +893,7 @@ fun SettingsDialog(
                 ) {
                     Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
                         Text(
-                            "ShallowSeek permissions",
+                            "ShallowFind permissions",
                             style = MaterialTheme.typography.labelLarge,
                             color = MaterialTheme.colorScheme.onSurface,
                         )

@@ -204,8 +204,8 @@ fun ChatScreen(
     val activeChatTitle = remember(currentChatId, chatSummaries, isTempChat, textingMode) {
         when {
             isTempChat -> "Temp Chat"
-            textingMode -> "ShallowSeek"
-            currentChatId == null -> "ShallowSeek"
+            textingMode -> "ShallowFind"
+            currentChatId == null -> "ShallowFind"
             else -> chatSummaries.firstOrNull { it.id == currentChatId }?.title?.ifBlank { "Chat" } ?: "Chat"
         }
     }
@@ -243,7 +243,7 @@ fun ChatScreen(
                             )
                             Column {
                                 Text(
-                                    text = if (isTempChat) "ShallowSeek · Temp" else "ShallowSeek",
+                                    text = if (isTempChat) "ShallowFind · Temp" else "ShallowFind",
                                     style = MaterialTheme.typography.titleSmall,
                                     fontWeight = FontWeight.SemiBold,
                                     maxLines = 1,
@@ -414,7 +414,7 @@ fun ChatScreen(
                         "${selectedRemoteOption!!.peerDeviceName ?: "Peer"} · ${selectedRemoteOption!!.displayName}"
                     selectedRemoteRouteId.startsWith("peer:") ->
                         "Peer Device (Offline)"
-                    else -> "ShallowSeek (Cloud)"
+                    else -> "ShallowFind (Cloud)"
                 }
                 Box(
                     modifier = Modifier
@@ -468,7 +468,7 @@ fun ChatScreen(
                             text = {
                                 val cloudOpt = remoteCatalog.firstOrNull { it.provider != "peer_ble" }
                                 Column {
-                                    Text("ShallowSeek (Cloud)", fontWeight = FontWeight.Medium)
+                                    Text("ShallowFind (Cloud)", fontWeight = FontWeight.Medium)
                                     Text(
                                         text = cloudOpt?.unavailableReason
                                             ?: (cloudOpt?.sourceLabel?.ifBlank { "DeepSeek Cloud" } ?: "DeepSeek Cloud"),

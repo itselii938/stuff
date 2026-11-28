@@ -87,7 +87,7 @@ object LocalPromptBudgeter {
         deviceTimeSummary: String? = null,
     ): String {
         val sb = StringBuilder()
-        sb.appendLine("You are ShallowSeek running locally on the user's Android device.")
+        sb.appendLine("You are ShallowFind running locally on the user's Android device.")
         sb.appendLine("Be accurate, concise, and helpful. Never fabricate tool results or <tool-output> blocks.")
         if (!deviceTimeSummary.isNullOrBlank()) {
             sb.appendLine("Device context: $deviceTimeSummary")

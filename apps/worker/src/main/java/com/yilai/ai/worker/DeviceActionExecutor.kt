@@ -1330,8 +1330,8 @@ object DeviceActionExecutor {
         return runCatching {
             context.sendBroadcast(intent)
             when (trimmed.lowercase()) {
-                "stop", "off", "cancel", "clear" -> "Stopped ShallowSeek notification schedule and cleared notifications."
-                else -> "Triggered ShallowSeek notification: $trimmed"
+                "stop", "off", "cancel", "clear" -> "Stopped ShallowFind notification schedule and cleared notifications."
+                else -> "Triggered ShallowFind notification: $trimmed"
             }
         }.getOrElse { "Notification trigger failed: ${it.message}" }
     }
@@ -1371,7 +1371,7 @@ object DeviceActionExecutor {
         }
 
         if (!hasAnswerPerm) {
-            return "Permission ANSWER_PHONE_CALLS is not granted yet. Grant Phone permissions in AI Worker or ShallowSeek."
+            return "Permission ANSWER_PHONE_CALLS is not granted yet. Grant Phone permissions in AI Worker or ShallowFind."
         }
 
         return try {
@@ -2409,7 +2409,7 @@ object DeviceActionExecutor {
                 "Timed out waiting for camera frame."
             } else {
                 val facingLabel = if (wantFront) "front" else "back"
-                val galleryName = "ShallowSeek_${facingLabel}_${System.currentTimeMillis()}.jpg"
+                val galleryName = "ShallowFind_${facingLabel}_${System.currentTimeMillis()}.jpg"
                 val savedToGallery = saveJpegToGallery(context, bytes, galleryName)
                 val uploadRes = uploadImageForOcr(context, bytes, "photo-$facingLabel.jpg", "image/jpeg")
                 if (savedToGallery != null) {
@@ -2499,7 +2499,7 @@ object DeviceActionExecutor {
     private fun setDeviceTimer(context: Context, arg: String): String {
         val parts = arg.split("|", limit = 2).map { it.trim() }
         val durSec = ((parseDurationMs(parts[0], defaultUnitSeconds = true) ?: 60_000L) / 1000L).toInt().coerceAtLeast(1)
-        val label = parts.getOrElse(1) { "" }.ifEmpty { "ShallowSeek Timer" }
+        val label = parts.getOrElse(1) { "" }.ifEmpty { "ShallowFind Timer" }
         val intent = Intent(AlarmClock.ACTION_SET_TIMER).apply {
             putExtra(AlarmClock.EXTRA_LENGTH, durSec)
             putExtra(AlarmClock.EXTRA_MESSAGE, label)
@@ -2517,7 +2517,7 @@ object DeviceActionExecutor {
         val m = Regex("""(\d{1,2}):(\d{2})""").find(parts[0]) ?: return "Specify time as HH:MM (e.g. '07:30 | Wake up')."
         val hour = m.groupValues[1].toInt().coerceIn(0, 23)
         val min = m.groupValues[2].toInt().coerceIn(0, 59)
-        val label = parts.getOrElse(1) { "" }.ifEmpty { "ShallowSeek Alarm" }
+        val label = parts.getOrElse(1) { "" }.ifEmpty { "ShallowFind Alarm" }
         val intent = Intent(AlarmClock.ACTION_SET_ALARM).apply {
             putExtra(AlarmClock.EXTRA_HOUR, hour)
             putExtra(AlarmClock.EXTRA_MINUTES, min)
@@ -2679,7 +2679,7 @@ object DeviceActionExecutor {
             val values = ContentValues().apply {
                 put(MediaStore.Images.Media.DISPLAY_NAME, displayName)
                 put(MediaStore.Images.Media.MIME_TYPE, "image/jpeg")
-                put(MediaStore.Images.Media.RELATIVE_PATH, "${Environment.DIRECTORY_PICTURES}/ShallowSeek")
+                put(MediaStore.Images.Media.RELATIVE_PATH, "${Environment.DIRECTORY_PICTURES}/ShallowFind")
                 put(MediaStore.Images.Media.IS_PENDING, 1)
             }
             val uri = resolver.insert(MediaStore.Images.Media.EXTERNAL_CONTENT_URI, values) ?: return null
@@ -2687,7 +2687,7 @@ object DeviceActionExecutor {
                 resolver.openOutputStream(uri)?.use { it.write(bytes) } ?: return null
                 val clearPending = ContentValues().apply { put(MediaStore.Images.Media.IS_PENDING, 0) }
                 resolver.update(uri, clearPending, null, null)
-                "${Environment.DIRECTORY_PICTURES}/ShallowSeek/$displayName"
+                "${Environment.DIRECTORY_PICTURES}/ShallowFind/$displayName"
             } catch (t: Throwable) {
                 runCatching { resolver.delete(uri, null, null) }
                 throw t

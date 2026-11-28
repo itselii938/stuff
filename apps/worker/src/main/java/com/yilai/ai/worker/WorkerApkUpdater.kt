@@ -131,7 +131,7 @@ object WorkerApkUpdater {
                         launchRes == "needs_permission" ->
                             "Allow installs in AI Worker settings, then tap Install"
                         second != null ->
-                            "After AI Worker updates, tap Install for ShallowSeek ${second.first.versionName}"
+                            "After AI Worker updates, tap Install for ShallowFind ${second.first.versionName}"
                         else ->
                             "${readyTarget.first.displayName} ${readyTarget.first.versionName} ready to install"
                     },
