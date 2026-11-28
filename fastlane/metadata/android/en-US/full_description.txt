@@ -1,0 +1,5 @@
+Stuff is one Android app that holds a set of small tools. It opens to a simple home screen with folders, a dock, and a shared settings page. Each tool runs inside Stuff instead of as a separate app.
+
+It includes a calculator, clock, notes, files, camera, photos, weather, music, calendar, phone, SMS, screen time, keyboard, hotspot, and a few games. Some tools work offline. Others use the network when you pick a cloud endpoint or download a model.
+
+No account is required. The F-Droid build does not check for beta updates or send usage reports. Optional permissions are asked inside the app. The source code is public domain under the Unlicense.

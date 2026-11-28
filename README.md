@@ -20,6 +20,9 @@ The F-Droid build stays at `versionCode 16`, `versionName 1.6.0`:
 ./gradlew :app:assembleFdroidRelease
 ```
 
+Fastlane text, icon, screenshots, and the draft F-Droid recipe live in
+`fastlane/` and `fdroid/`. Remaining release work is in `REMAINING.md`.
+
 ## Project Layout
 
 - `app/` — Host application (`com.yilai.stuff`): `StuffApplication`, `IsolatedActivities.kt`, unified `AndroidManifest.xml`, `FileProvider`, `proguard-rules.pro`.

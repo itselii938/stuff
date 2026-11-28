@@ -1,0 +1,1 @@
+First F-Droid build. ShallowSeek is now ShallowFind in the launcher and chat. Retired mini-apps are removed. The beta channel is a separate package.

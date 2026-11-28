@@ -1,0 +1,42 @@
+# Template for the fdroiddata merge request. Do not copy this file into the
+# F-Droid build until the v1.6.0 tag exists and the recipe has been tested.
+Categories:
+  - System
+License: Unlicense
+SourceCode: https://github.com/itselii938/stuff
+IssueTracker: https://github.com/itselii938/stuff/issues
+AutoName: Stuff
+Summary: Small tools and games in one app
+Description: |-
+  Stuff is one Android app that holds a set of small tools. It opens to a
+  simple home screen with folders, a dock, and a shared settings page. Each
+  tool runs inside Stuff instead of as a separate app.
+
+  It includes a calculator, clock, notes, files, camera, photos, weather,
+  music, calendar, phone, SMS, screen time, keyboard, hotspot, and a few
+  games. Some tools work offline. Others use the network when you pick a
+  cloud endpoint or download a model.
+
+  No account is required. The F-Droid build does not check for beta updates
+  or send usage reports. Optional permissions are asked inside the app.
+
+RepoType: git
+Repo: https://github.com/itselii938/stuff.git
+
+Builds:
+  - versionName: 1.6.0
+    versionCode: 16
+    commit: v1.6.0
+    submodules: true
+    gradle:
+      - fdroid
+    output: app/build/outputs/apk/fdroid/release/app-fdroid-release-unsigned.apk
+    ndk: 29.0.13113456
+
+AntiFeatures:
+  - NonFreeNet
+
+AutoUpdateMode: Version
+UpdateCheckMode: Tags
+CurrentVersion: 1.6.0
+CurrentVersionCode: 16

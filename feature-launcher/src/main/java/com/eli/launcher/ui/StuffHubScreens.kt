@@ -1328,43 +1328,46 @@ fun StuffHubSettingsScreen(
                     }
 
                     SettingsSection.PRIVACY -> {
+                        val isBetaBuild = channel == "beta"
                         var optedIn by remember {
                             mutableStateOf(StuffTelemetry.isOptedIn(context))
                         }
                         Column(Modifier.fillMaxSize()) {
-                            Card(
-                                shape = RoundedCornerShape(20.dp),
-                                colors = CardDefaults.cardColors(
-                                    containerColor = MaterialTheme.colorScheme.surfaceContainerLow
-                                ),
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .padding(start = 16.dp, end = 16.dp, top = 16.dp)
-                            ) {
-                                Row(
+                            if (isBetaBuild) {
+                                Card(
+                                    shape = RoundedCornerShape(20.dp),
+                                    colors = CardDefaults.cardColors(
+                                        containerColor = MaterialTheme.colorScheme.surfaceContainerLow
+                                    ),
                                     modifier = Modifier
                                         .fillMaxWidth()
-                                        .padding(16.dp),
-                                    verticalAlignment = Alignment.CenterVertically
+                                        .padding(start = 16.dp, end = 16.dp, top = 16.dp)
                                 ) {
-                                    Column(Modifier.weight(1f)) {
-                                        Text("Usage insights", style = MaterialTheme.typography.bodyLarge)
-                                        Text(
-                                            "Anonymous weekly summary",
-                                            style = MaterialTheme.typography.bodySmall,
-                                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                                    Row(
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .padding(16.dp),
+                                        verticalAlignment = Alignment.CenterVertically
+                                    ) {
+                                        Column(Modifier.weight(1f)) {
+                                            Text("Usage insights", style = MaterialTheme.typography.bodyLarge)
+                                            Text(
+                                                "Anonymous weekly summary",
+                                                style = MaterialTheme.typography.bodySmall,
+                                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                                            )
+                                        }
+                                        Switch(
+                                            checked = optedIn,
+                                            onCheckedChange = { checked ->
+                                                optedIn = checked
+                                                scope.launch { StuffTelemetry.setOptedIn(context, checked) }
+                                            }
                                         )
                                     }
-                                    Switch(
-                                        checked = optedIn,
-                                        onCheckedChange = { checked ->
-                                            optedIn = checked
-                                            scope.launch { StuffTelemetry.setOptedIn(context, checked) }
-                                        }
-                                    )
                                 }
                             }
-                            Box(Modifier.weight(1f)) { PrivacyPolicyContent() }
+                            Box(Modifier.weight(1f)) { PrivacyPolicyContent(isBetaBuild) }
                         }
                     }
 
@@ -1460,47 +1463,49 @@ fun StuffHubSettingsScreen(
                                     onSelect = { activeSectionName = SettingsSection.APPS_ISOLATION.name }
                                 )
                             }
-                            item {
-                                Card(
-                                    shape = RoundedCornerShape(20.dp),
-                                    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow)
-                                ) {
-                                    Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                                        AboutRow("Update server", hubState.otaBaseUrl)
-                                        HorizontalDivider()
-                                        AboutRow("Version", "v$versionName (Build $versionCode)")
+                            if (channel == "beta") {
+                                item {
+                                    Card(
+                                        shape = RoundedCornerShape(20.dp),
+                                        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow)
+                                    ) {
+                                        Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                                            AboutRow("Update server", hubState.otaBaseUrl)
+                                            HorizontalDivider()
+                                            AboutRow("Version", "v$versionName (Build $versionCode)")
+                                        }
                                     }
                                 }
-                            }
-                            item {
-                                var sendStatus by remember { mutableStateOf<String?>(null) }
-                                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                                    Button(
-                                        onClick = {
-                                            sendStatus = "Sending…"
-                                            scope.launch {
-                                                val report = StuffTelemetry.buildReport(context)
-                                                if (report == null) {
-                                                    sendStatus = "Usage insights is off"
-                                                    return@launch
+                                item {
+                                    var sendStatus by remember { mutableStateOf<String?>(null) }
+                                    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                                        Button(
+                                            onClick = {
+                                                sendStatus = "Sending…"
+                                                scope.launch {
+                                                    val report = StuffTelemetry.buildReport(context)
+                                                    if (report == null) {
+                                                        sendStatus = "Usage insights is off"
+                                                        return@launch
+                                                    }
+                                                    sendStatus = if (StuffTelemetry.postReport(context, report)) {
+                                                        "Sent"
+                                                    } else {
+                                                        "Couldn't reach the server"
+                                                    }
                                                 }
-                                                sendStatus = if (StuffTelemetry.postReport(context, report)) {
-                                                    "Sent"
-                                                } else {
-                                                    "Couldn't reach the server"
-                                                }
-                                            }
-                                        },
-                                        shape = RoundedCornerShape(20.dp)
-                                    ) {
-                                        Text("Send usage report now")
-                                    }
-                                    sendStatus?.let {
-                                        Text(
-                                            it,
-                                            style = MaterialTheme.typography.bodySmall,
-                                            color = MaterialTheme.colorScheme.onSurfaceVariant
-                                        )
+                                            },
+                                            shape = RoundedCornerShape(20.dp)
+                                        ) {
+                                            Text("Send usage report now")
+                                        }
+                                        sendStatus?.let {
+                                            Text(
+                                                it,
+                                                style = MaterialTheme.typography.bodySmall,
+                                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                                            )
+                                        }
                                     }
                                 }
                             }
@@ -1514,7 +1519,7 @@ fun StuffHubSettingsScreen(
 }
 
 @Composable
-private fun PrivacyPolicyContent() {
+private fun PrivacyPolicyContent(isBetaBuild: Boolean) {
     LazyColumn(
         modifier = Modifier.fillMaxSize(),
         contentPadding = PaddingValues(16.dp),
@@ -1541,11 +1546,13 @@ private fun PrivacyPolicyContent() {
                 "Messages, call logs, photos, files, notes, contacts, calendar, location, clipboard, health steps and the app list are read only when a mini-app or a tool you invoked needs them. Screen capture and camera run only after you trigger them. These stay in the app's private storage and are not uploaded by Stuff."
             )
         }
-        item {
-            PrivacyBlock(
-                "Beta update checks",
-                "Nothing checks for updates on its own. When you tap the check button, the build sends its package name and version to the Stuff beta OTA server. The server can see your IP address and keeps normal request logs. If you download a build, the file comes from the same server."
-            )
+        if (isBetaBuild) {
+            item {
+                PrivacyBlock(
+                    "Beta update checks",
+                    "Nothing checks for updates on its own. When you tap the check button, the build sends its package name and version to the Stuff beta OTA server. The server can see your IP address and keeps normal request logs. If you download a build, the file comes from the same server."
+                )
+            }
         }
         item {
             PrivacyBlock(
@@ -1553,11 +1560,13 @@ private fun PrivacyPolicyContent() {
                 "ShallowFind sends your prompt and any attachment you add to the endpoint you selected. The default is DeepSeek, so DeepSeek's privacy policy applies to that request. A local model keeps the prompt on the phone. Model downloads fetch the file from the host you chose. Do not paste secrets into a cloud chat."
             )
         }
-        item {
-            PrivacyBlock(
-                "Optional usage report",
-                "Off by default. If you turn it on, one report is sent each week during the Friday night window, when the phone has a network and Data Saver allows it. It contains a random install ID, app version, device model, Android version, CPU ABI, RAM and storage sizes, permission states, mini-app launch counts and foreground time, Tower Defense plays and wins, egg IDs, crash summaries and update timing. It does not contain messages, photos, contacts, location, clipboard, file names or chat text. You can turn it off at any time. Server rows are deleted after 90 days. Clearing app data creates a new install ID."
-            )
+        if (isBetaBuild) {
+            item {
+                PrivacyBlock(
+                    "Optional usage report",
+                    "Off by default. If you turn it on, one report is sent each week during the Friday night window, when the phone has a network and Data Saver allows it. It contains a random install ID, app version, device model, Android version, CPU ABI, RAM and storage sizes, permission states, mini-app launch counts and foreground time, Tower Defense plays and wins, egg IDs, crash summaries and update timing. It does not contain messages, photos, contacts, location, clipboard, file names or chat text. You can turn it off at any time. Server rows are deleted after 90 days. Clearing app data creates a new install ID."
+                )
+            }
         }
         item {
             PrivacyBlock(
@@ -1568,7 +1577,11 @@ private fun PrivacyPolicyContent() {
         item {
             PrivacyBlock(
                 "Your controls",
-                "Android settings control each permission. The Privacy section has the telemetry switch. Clearing Stuff's app data removes local settings, local chat history and the install ID. Uninstalling removes the app's private files."
+                if (isBetaBuild) {
+                    "Android settings control each permission. The Privacy section has the telemetry switch and the beta update consent. Clearing Stuff's app data removes local settings, local chat history and the install ID. Uninstalling removes the app's private files."
+                } else {
+                    "Android settings control each permission. Clearing Stuff's app data removes local settings and local chat history. Uninstalling removes the app's private files."
+                }
             )
         }
     }
