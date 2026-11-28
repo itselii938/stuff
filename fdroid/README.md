@@ -25,7 +25,8 @@ Output:
 ## Known review items
 
 - `QUERY_ALL_PACKAGES` is used by the app store and package tools.
-- `usesCleartextTraffic="true"` is used for LAN and local worker testing.
+- The beta flavor keeps cleartext for LAN testing. The F-Droid flavor sets
+  `usesCleartextTraffic=false` and blocks cleartext in its network config.
 - The default cloud endpoint is DeepSeek. That is why `NonFreeNet` is listed.
 - The beta OTA and usage report code is compiled in, but both paths return
   early when the package is not `com.yilai.stuff.beta`.

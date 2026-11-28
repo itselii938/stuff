@@ -5,7 +5,7 @@ Monolithic multi-window Android SuperApp (`minSdk 33`, `compileSdk 37`, `targetS
 ## Build channels
 
 - `com.yilai.stuff.beta` — signed beta OTA builds. Greyscale icon, `Stuff Beta` label, beta update screen. This is the only channel that talks to the beta OTA server or sends optional usage reports.
-- `com.yilai.stuff` — F-Droid stable package. No beta updater, no OTA pings, no telemetry upload.
+- `com.yilai.stuff` — F-Droid stable package. No beta updater, no OTA pings, no telemetry upload, no cleartext traffic.
 
 Beta builds use `-PbetaBuild=N`, which sets `versionCode` to the stable code plus `N - 1` and `versionName` to `1.6.0-betaN`. The publish script picks the next number from the OTA folder and publishes without hand-editing Gradle:
 

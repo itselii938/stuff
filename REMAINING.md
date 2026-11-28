@@ -49,8 +49,9 @@ Target package: `com.yilai.stuff`. Target version: `1.6.0`, versionCode 16.
 
 ## Cleanup and review
 
-- [ ] Decide whether to keep `usesCleartextTraffic="true"` and the global
-  cleartext network config. Scope it down if LAN testing no longer needs it.
+- [x] Cleartext decision: beta keeps global cleartext for LAN testing. The
+  F-Droid flavor sets `usesCleartextTraffic=false`, blocks cleartext in the
+  network config, and trusts system certificates only.
 - [ ] Decide whether DeepSeek stays as the default cloud endpoint. If it stays,
   F-Droid will list `NonFreeNet`.
 - [ ] Review `QUERY_ALL_PACKAGES` and `REQUEST_DELETE_PACKAGES` for the F-Droid
