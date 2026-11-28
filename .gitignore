@@ -30,3 +30,6 @@ google-services.json
 *.onnx
 *.hprof
 logs/
+
+# Local signing config
+keystore.properties

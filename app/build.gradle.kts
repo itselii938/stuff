@@ -1,7 +1,26 @@
+import java.util.Properties
+
 plugins {
     alias(libs.plugins.android.application)
     alias(libs.plugins.kotlin.compose)
 }
+
+val keystorePropsFile = rootProject.file("keystore.properties")
+val keystoreProps = Properties().apply {
+    if (keystorePropsFile.exists()) {
+        keystorePropsFile.inputStream().use { load(it) }
+    }
+}
+
+// Stable version code. Beta builds add on top of this.
+val stableVersionCode = 16
+
+// Beta build number. Stable stays on versionCode 16; each beta bump adds one.
+// Example: ./gradlew :app:assembleBetaRelease -PbetaBuild=3
+val betaBuild = providers.gradleProperty("betaBuild").orNull
+    ?.toIntOrNull()
+    ?.coerceAtLeast(1)
+    ?: 1
 
 android {
     namespace = "com.yilai.stuff"
@@ -11,12 +30,39 @@ android {
         applicationId = "com.yilai.stuff"
         minSdk = 33
         targetSdk = 37
-        versionCode = 15
-        versionName = "1.5.15"
+        versionCode = stableVersionCode
+        versionName = "1.6.0"
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
 
         ndk {
             abiFilters += listOf("arm64-v8a", "x86_64")
+        }
+    }
+
+    signingConfigs {
+        create("betaRelease") {
+            if (keystorePropsFile.exists()) {
+                storeFile = file(keystoreProps.getProperty("storeFile"))
+                storePassword = keystoreProps.getProperty("storePassword")
+                keyAlias = keystoreProps.getProperty("keyAlias")
+                keyPassword = keystoreProps.getProperty("keyPassword")
+            }
+        }
+    }
+
+    flavorDimensions += "channel"
+    productFlavors {
+        create("beta") {
+            dimension = "channel"
+            applicationIdSuffix = ".beta"
+            versionCode = stableVersionCode + betaBuild - 1
+            versionNameSuffix = "-beta$betaBuild"
+            signingConfig = signingConfigs.getByName("betaRelease")
+            buildConfigField("String", "CHANNEL", "\"beta\"")
+        }
+        create("fdroid") {
+            dimension = "channel"
+            buildConfigField("String", "CHANNEL", "\"fdroid\"")
         }
     }
 
@@ -28,7 +74,6 @@ android {
                 getDefaultProguardFile("proguard-android-optimize.txt"),
                 "proguard-rules.pro"
             )
-            signingConfig = signingConfigs.getByName("debug")
         }
     }
 
@@ -39,6 +84,7 @@ android {
 
     buildFeatures {
         compose = true
+        buildConfig = true
     }
 
     packaging {
@@ -67,10 +113,8 @@ dependencies {
     implementation(project(":app-calculator"))
     implementation(project(":app-camera"))
     implementation(project(":app-photos"))
-    implementation(project(":app-translate"))
     implementation(project(":app-hotspot"))
     implementation(project(":app-pao"))
-    implementation(project(":app-blooket-td2"))
     implementation(project(":app-towerdefense"))
     implementation(project(":app-particles"))
     implementation(project(":app-shallowseek"))
@@ -80,7 +124,6 @@ dependencies {
     implementation(project(":app-files"))
     implementation(project(":app-screentime"))
     implementation(project(":app-keyboard"))
-    implementation(project(":app-revenge"))
     implementation(project(":app-appstore"))
     implementation(project(":app-worker"))
     implementation(project(":app-sms"))

@@ -76,8 +76,7 @@ class MainViewModel : ViewModel() {
                 packages.filter {
                     (it.applicationInfo?.flags?.and(ApplicationInfo.FLAG_SYSTEM)) == 0 ||
                         it.packageName.startsWith("com.eli.") ||
-                        it.packageName.startsWith("com.yilai.") ||
-                        it.packageName == "com.blooket.td2"
+                        it.packageName.startsWith("com.yilai.")
                 }.map { pkg ->
                     val label = pkg.applicationInfo?.loadLabel(pm)?.toString() ?: pkg.packageName
                     val isEnabled = pkg.applicationInfo?.enabled ?: true
@@ -232,6 +231,10 @@ class MainViewModel : ViewModel() {
 
     fun pingOtaServer(context: Context, onResult: (String) -> Unit) {
         viewModelScope.launch(Dispatchers.IO) {
+            if (!context.packageName.endsWith(".beta")) {
+                withContext(Dispatchers.Main) { onResult("Beta channel only.") }
+                return@launch
+            }
             val base = ApiConfig.baseUrl(context).trimEnd('/')
             val client = ApiConfig.otaClient()
             val start = System.currentTimeMillis()

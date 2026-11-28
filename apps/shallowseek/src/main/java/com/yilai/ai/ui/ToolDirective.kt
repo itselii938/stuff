@@ -134,7 +134,7 @@ class ToolDirectiveFilter(
                 visibleText += rebuilt
                 return rebuilt
             }
-            // If the model emitted a trailing unclosed tag at the end of its turn (e.g. <update_check> or <location>current),
+            // If the model emitted a trailing unclosed tag at the end of its turn (e.g. <open_appstore> or <location>current),
             // capture it as a directive instead of dropping it silently!
             if (rest.length <= 400) {
                 found.add(Directive(unclosed, rest.trim(), unclosedAttrs))
@@ -190,7 +190,7 @@ class ToolDirectiveFilter(
 
     private fun possiblePrefixLength(): Int {
         // Holds back anything from the last `<` that could still finish as one of our tags,
-        // including after the tag name (`<update_check/` before `/>` arrives).
+        // including after the tag name (`<open_appstore/` before `/>` arrives).
         val lastOpen = buffer.lastIndexOf('<')
         if (lastOpen < 0) return 0
         val candidate = buffer.substring(lastOpen).lowercase()
@@ -234,8 +234,7 @@ class ToolDirectiveFilter(
             "device_cmd", "vibrate", "notify", "tool",
             "server_note", "tool-output",
             "no_reply", "blank", "leave_on_read",
-            "update_check", "update_start",
-            "install_worker", "open_appstore", "download_appstore", "open_files",
+            "open_appstore", "open_files",
             "remember",
             "memory_edit", "edit_memory", "update_memory",
             "memory_delete", "delete_memory", "forget",

@@ -93,11 +93,7 @@ object DeviceTools {
         "vibrate",
         "notify",
         "device_cmd",
-        "update_check",
-        "update_start",
-        "install_worker",
         "open_appstore",
-        "download_appstore",
         "open_files",
         "health",
     )
@@ -108,7 +104,6 @@ object DeviceTools {
         "photos",
         "call_answer",
         "call_reject",
-        "update_start",
     )
 
     /** Base capabilities advertised when AI Worker is absent. */
@@ -128,12 +123,6 @@ object DeviceTools {
 
     @Volatile
     private var torchEnabledState = false
-
-    @Volatile
-    var onOfferWorkerSetup: ((featureLabel: String, stores: AppUpdater.StoreAvailability) -> Unit)? = null
-
-    @Volatile
-    var onStartAppStoreDownload: ((packageName: String) -> Unit)? = null
 
     fun requiredPermission(context: Context, tag: String): String? = when (tag.lowercase()) {
         "calendar" -> Manifest.permission.READ_CALENDAR
@@ -176,7 +165,7 @@ object DeviceTools {
     }
 
     fun summarizePermissions(context: Context): BleProtocol.DevicePermissionsPayload {
-        val stores = AppUpdater.detectStores(context)
+        val stores = AppStoreBridge.detectStores(context)
         val checks = linkedMapOf(
             "location" to (isGranted(context, Manifest.permission.ACCESS_FINE_LOCATION) || isGranted(context, Manifest.permission.ACCESS_COARSE_LOCATION)),
             "camera" to isGranted(context, Manifest.permission.CAMERA),
@@ -196,7 +185,7 @@ object DeviceTools {
     }
 
     fun localCapabilities(context: Context): List<String> {
-        val stores = AppUpdater.detectStores(context)
+        val stores = AppStoreBridge.detectStores(context)
         val base = BASE_CLIENT_CAPABILITY_TAGS.toMutableSet()
         if (stores.hasAppStore) base.add("store_appstore")
         if (stores.hasAppStoreLite) base.add("store_appstore_lite")
@@ -237,7 +226,6 @@ object DeviceTools {
         "vibrate" -> "Vibration"
         "notify" -> "Notifications"
         "device_cmd" -> "Device control"
-        "update_check", "update_start" -> "App update"
         "health" -> "Health data"
         "camera" -> "Camera"
         "screen" -> "Screen capture"
@@ -272,11 +260,7 @@ object DeviceTools {
             Result(NotificationScheduler.execute(context, argument), "Notifications")
         }
         "device_cmd" -> withContext(Dispatchers.IO) { deviceCmd(context, argument) }
-        "update_check" -> withContext(Dispatchers.IO) { updateCheck(context, install = false) }
-        "update_start" -> withContext(Dispatchers.IO) { updateCheck(context, install = true) }
-        "install_worker" -> withContext(Dispatchers.IO) { promptWorkerInstall(context, argument.ifBlank { "AI Worker permissions & tools" }) }
         "open_appstore" -> openStoreAction(context, argument)
-        "download_appstore" -> downloadAppStoreAction(context, argument)
         "open_files" -> openFilesAction(context)
         "health" -> Result(HealthTools.stepsToday(context), "Health data")
         else -> Result("(${labelFor(tag)} is not supported on this device)", null)
@@ -625,15 +609,14 @@ object DeviceTools {
     }
 
     private fun workerMissingResult(context: Context, featureLabel: String): Result {
-        val stores = AppUpdater.detectStores(context)
-        onOfferWorkerSetup?.invoke(featureLabel, stores)
+        val stores = AppStoreBridge.detectStores(context)
         val guidance = when {
             stores.hasAppStore ->
-                "App Store (com.yilai.appstore) is installed. Explain this clearly and offer to open App Store (<open_appstore>full</open_appstore>) so the user can download AI Worker."
+                "App Store (com.yilai.appstore) is installed. Explain this clearly and offer to open App Store (<open_appstore>full</open_appstore>) so the user can install AI Worker."
             stores.hasAppStoreLite ->
-                "App Store Lite (com.yilai.appstore.lite) is installed. Offer to open App Store Lite (<open_appstore>lite</open_appstore>) to install the full App Store, or download full AppStore.apk to Downloads (<download_appstore/>)."
+                "App Store Lite (com.yilai.appstore.lite) is installed. Offer to open App Store Lite (<open_appstore>lite</open_appstore>) so the user can install AI Worker."
             else ->
-                "Neither App Store nor App Store Lite is installed. Offer to download AppStore.apk to their Downloads folder (<download_appstore/>) so they can open Files, install App Store, and then download AI Worker."
+                "Neither App Store nor App Store Lite is installed. Explain that AI Worker cannot be installed from this phone right now."
         }
         return Result(
             "[WORKER_REQUIRED] $featureLabel requires the AI Worker app because Google Play restricts those permissions on ShallowSeek. $guidance",
@@ -641,59 +624,29 @@ object DeviceTools {
         )
     }
 
-    private fun promptWorkerInstall(context: Context, featureLabel: String): Result {
-        val stores = AppUpdater.detectStores(context)
-        if (stores.hasWorker) return Result("AI Worker is already installed on this device.", null)
-        onOfferWorkerSetup?.invoke(featureLabel, stores)
-        val storeOpt = when {
-            stores.hasAppStore -> "Open App Store (`<open_appstore>full</open_appstore>`)"
-            stores.hasAppStoreLite -> "Open App Store Lite (`<open_appstore>lite</open_appstore>`) or save AppStore.apk to Downloads (`<download_appstore/>`)"
-            else -> "save AppStore.apk to Downloads (`<download_appstore/>`)"
-        }
-        return Result(
-            "Shown the AI Worker quick-setup card to the user ($storeOpt). Wait for the user to confirm before invoking <open_appstore> or <download_appstore/>; do not call <install_worker/> again.",
-            null,
-        )
-    }
-
     private fun openStoreAction(context: Context, argument: String): Result {
         val norm = argument.trim().lowercase()
-        val stores = AppUpdater.detectStores(context)
+        val stores = AppStoreBridge.detectStores(context)
         if (norm in setOf("play", "playstore", "play_store", "google_play")) {
-            return if (AppUpdater.openPlayStoreForApp(context)) {
+            return if (AppStoreBridge.openPlayStoreForApp(context)) {
                 Result("Opened ShallowSeek on Google Play Store.", "App control")
             } else {
                 Result("(Could not open Google Play Store on this device.)", null)
             }
         }
         if (norm == "lite" || (norm.isEmpty() && !stores.hasAppStore && stores.hasAppStoreLite)) {
-            if (stores.hasAppStoreLite && AppUpdater.openPackage(context, AppUpdater.APPSTORE_LITE_PACKAGE)) {
+            if (stores.hasAppStoreLite && AppStoreBridge.openPackage(context, AppStoreBridge.APPSTORE_LITE_PACKAGE)) {
                 return Result("Opened App Store Lite. You can install the full App Store from there, then download AI Worker.", "App control")
             }
         }
-        if (stores.hasAppStore && AppUpdater.openPackage(context, AppUpdater.APPSTORE_PACKAGE)) {
+        if (stores.hasAppStore && AppStoreBridge.openPackage(context, AppStoreBridge.APPSTORE_PACKAGE)) {
             return Result("Opened App Store. Search or tap AI Worker to install it.", "App control")
         }
         return workerMissingResult(context, "Opening App Store to get AI Worker")
     }
 
-    private fun downloadAppStoreAction(context: Context, argument: String): Result {
-        val targetPkg = if (argument.trim().equals("lite", ignoreCase = true)) {
-            AppUpdater.APPSTORE_LITE_PACKAGE
-        } else {
-            AppUpdater.APPSTORE_PACKAGE
-        }
-        val callback = onStartAppStoreDownload
-        return if (callback != null) {
-            callback(targetPkg)
-            Result("Started downloading AppStore.apk into Downloads. Once saved, open Files and tap it to install App Store, then install AI Worker.", "App update")
-        } else {
-            Result("(App Store downloader is unavailable right now.)", null)
-        }
-    }
-
     private fun openFilesAction(context: Context): Result {
-        return if (AppUpdater.openFilesApp(context)) {
+        return if (AppStoreBridge.openFilesApp(context)) {
             Result("Opened Files / Downloads folder.", "App control")
         } else {
             Result("(Could not open the Files app. Open your device's Files -> Downloads folder manually.)", null)
@@ -1261,11 +1214,7 @@ object DeviceTools {
             "calendar_add", "add_event" -> return addCalendarEvent(context, rawArg)
             "photos", "gallery", "images" -> return recentPhotos(context)
             "dial" -> return dialNumber(context, rawArg)
-            "update_check" -> return updateCheck(context, install = false)
-            "update_start" -> return updateCheck(context, install = true)
-            "install_worker" -> return promptWorkerInstall(context, rawArg.ifBlank { "AI Worker permissions & tools" })
             "open_appstore" -> return openStoreAction(context, rawArg)
-            "download_appstore" -> return downloadAppStoreAction(context, rawArg)
             "open_files" -> return openFilesAction(context)
         }
 
@@ -1479,57 +1428,6 @@ object DeviceTools {
             return Result("Opened Wi-Fi panel to switch Wi-Fi ${if (target) "ON" else "OFF"}.", "Device control")
         }
         return Result("(could not toggle Wi-Fi)", null)
-    }
-
-    @Volatile
-    var onStartInAppUpdates: ((List<AppUpdater.AvailableAppUpdate>) -> Unit)? = null
-
-    private suspend fun updateCheck(context: Context, install: Boolean): Result = withContext(Dispatchers.IO) {
-        val ssInstalled = AppUpdater.installedVersion(context, AppUpdater.SHALLOWSEEK_PACKAGE)
-        val workerInstalled = AppUpdater.installedVersion(context, AppUpdater.WORKER_PACKAGE)
-        val repo = SettingsRepository(context)
-        val base = AppUpdater.normalizeBaseUrl(repo.updateBaseUrl.firstOrNull())
-
-        val ssUpdate = ssInstalled?.let { runCatching { AppUpdater.checkUpdate(base, it) }.getOrNull() }
-        val workerUpdate = workerInstalled?.let { runCatching { AppUpdater.checkUpdate(base, it) }.getOrNull() }
-
-        val updates = listOfNotNull(workerUpdate, ssUpdate)
-        if (updates.isEmpty()) {
-            val ssStr = ssInstalled?.let { "ShallowSeek v${it.versionName}" } ?: "ShallowSeek"
-            val wStr = workerInstalled?.let { ", AI Worker v${it.versionName}" } ?: ""
-            return@withContext Result(
-                "Up to date ($ssStr$wStr) via $base.",
-                "App update",
-            )
-        }
-
-        val summary = updates.joinToString("; ") { u ->
-            "${u.displayName} v${u.versionName} (installed v${u.installedVersionName})"
-        }
-        if (!install) {
-            return@withContext Result("Updates available: $summary.", "App update")
-        }
-
-        val stores = AppUpdater.detectStores(context)
-        if (!stores.hasWorker) {
-            onOfferWorkerSetup?.invoke("Installing app updates ($summary)", stores)
-            val fallbackHint = when {
-                stores.hasAppStore -> "App Store is installed (<open_appstore>full</open_appstore>)"
-                stores.hasAppStoreLite -> "App Store Lite is installed (<open_appstore>lite</open_appstore>)"
-                else -> "save AppStore.apk to Downloads (<download_appstore/>) or open Play Store (<open_appstore>play</open_appstore>)"
-            }
-            return@withContext Result(
-                "[WORKER_REQUIRED] Updates available ($summary), and in-app APK installing uses AI Worker (REQUEST_INSTALL_PACKAGES). Options: $fallbackHint.",
-                null,
-            )
-        }
-
-        val callback = onStartInAppUpdates
-        if (callback != null) {
-            callback(updates)
-            return@withContext Result("Started update via AI Worker for: $summary.", "App update")
-        }
-        return@withContext Result("Updates available: $summary. Open Settings -> App updates to install via AI Worker.", "App update")
     }
 
     private fun todayStart(): Long {

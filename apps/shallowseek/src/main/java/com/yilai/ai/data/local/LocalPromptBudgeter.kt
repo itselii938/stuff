@@ -50,9 +50,7 @@ object LocalPromptBudgeter {
         "timer",
         "alarm",
         "maps",
-        "install_worker",
         "open_appstore",
-        "download_appstore",
         "open_files",
     )
 
@@ -117,8 +115,8 @@ object LocalPromptBudgeter {
             if ("worker_installed" !in normalizedCaps && toolsMode != LocalToolsMode.OFF) {
                 val hint = when {
                     "store_appstore" in normalizedCaps -> "App Store is installed; offer <open_appstore>full</open_appstore>."
-                    "store_appstore_lite" in normalizedCaps -> "App Store Lite is installed; offer <open_appstore>lite</open_appstore> or <download_appstore/>."
-                    else -> "Neither store is installed; offer <download_appstore/> to save AppStore.apk to Downloads."
+                    "store_appstore_lite" in normalizedCaps -> "App Store Lite is installed; offer <open_appstore>lite</open_appstore>."
+                    else -> "Neither store is installed; AI Worker cannot be installed from this phone."
                 }
                 sb.appendLine(
                     "Note: AI Worker is not installed, so SMS, call logs, background photos, full app list, APK installs, and screen/brightness controls are unavailable directly. $hint"

@@ -55,6 +55,7 @@ import androidx.compose.material.icons.rounded.Shield
 import androidx.compose.material.icons.rounded.SystemUpdate
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
+import androidx.compose.material3.Checkbox
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilterChip
@@ -121,6 +122,7 @@ private data class OnboardingGroup(
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun StuffOnboardingScreen(onComplete: () -> Unit) {
+    val isBetaBuild = LocalContext.current.packageName.endsWith(".beta")
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     var refreshTick by remember { mutableStateOf(0) }
@@ -142,7 +144,7 @@ fun StuffOnboardingScreen(onComplete: () -> Unit) {
             ),
             OnboardingGroup(
                 title = "Location, Nearby & Activity",
-                subtitle = "GPS tracking in Pao, Wi-Fi Hotspot, BLE peers, and Revenge",
+                subtitle = "GPS tracking in Pao, Wi-Fi Hotspot, and BLE peers",
                 permissions = StuffPermissionGroup.LOCATION.androidPermissions +
                     StuffPermissionGroup.NEARBY_BLUETOOTH.androidPermissions +
                     StuffPermissionGroup.ACTIVITY_RECOGNITION.androidPermissions
@@ -177,7 +179,7 @@ fun StuffOnboardingScreen(onComplete: () -> Unit) {
             )
             Spacer(Modifier.height(8.dp))
             Text(
-                text = "Welcome to Stuff",
+                text = if (isBetaBuild) "Welcome to Stuff Beta" else "Welcome to Stuff",
                 style = MaterialTheme.typography.headlineMedium,
                 fontWeight = FontWeight.Bold
             )
@@ -352,7 +354,7 @@ fun StuffOnboardingScreen(onComplete: () -> Unit) {
                     },
                     shape = RoundedCornerShape(24.dp)
                 ) {
-                    Text("Enter Stuff")
+                    Text(if (isBetaBuild) "Enter Stuff Beta" else "Enter Stuff")
                 }
             }
         }
@@ -410,7 +412,8 @@ private data class SettingsCategoryEntry(
 @Composable
 fun StuffHubSettingsScreen(
     viewModel: LauncherViewModel,
-    onBack: () -> Unit
+    onBack: () -> Unit,
+    channel: String = "fdroid"
 ) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
@@ -421,8 +424,9 @@ fun StuffHubSettingsScreen(
     val allMiniApps = remember { MiniAppRegistry.allApps }
 
     var activeSectionName by rememberSaveable { mutableStateOf(SettingsSection.MAIN.name) }
-    val activeSection = remember(activeSectionName) {
-        runCatching { SettingsSection.valueOf(activeSectionName) }.getOrDefault(SettingsSection.MAIN)
+    val activeSection = remember(activeSectionName, channel) {
+        val parsed = runCatching { SettingsSection.valueOf(activeSectionName) }.getOrDefault(SettingsSection.MAIN)
+        if (channel == "fdroid" && parsed == SettingsSection.UPDATES) SettingsSection.MAIN else parsed
     }
     var searchQuery by rememberSaveable { mutableStateOf("") }
     var devOptionsUnlocked by rememberSaveable { mutableStateOf(false) }
@@ -437,6 +441,7 @@ fun StuffHubSettingsScreen(
     var otaProgress by remember { mutableStateOf<Float?>(null) }
     var preparingOta by remember { mutableStateOf(false) }
     var editingOtaUrl by remember(hubState.otaBaseUrl) { mutableStateOf(hubState.otaBaseUrl) }
+    var otaConsent by rememberSaveable { mutableStateOf(false) }
 
     val packageInfo = remember {
         runCatching { context.packageManager.getPackageInfo(context.packageName, 0) }.getOrNull()
@@ -496,9 +501,10 @@ fun StuffHubSettingsScreen(
         versionName,
         hubState.isolatedAppIds.size,
         allMiniApps.size,
-        devOptionsUnlocked
+        devOptionsUnlocked,
+        channel
     ) {
-        listOf(
+        listOfNotNull(
             SettingsCategoryEntry(
                 section = SettingsSection.APPEARANCE,
                 title = "Appearance & wallpaper",
@@ -516,15 +522,15 @@ fun StuffHubSettingsScreen(
                 badgeColor = Color(0xFF1E88E5),
                 keywords = "home dock bottom widgets weather music calendar notes refresh"
             ),
-            SettingsCategoryEntry(
+            if (channel != "fdroid") SettingsCategoryEntry(
                 section = SettingsSection.UPDATES,
-                title = "App update",
+                title = if (channel == "beta") "Beta update" else "App update",
                 subtitle = availableRelease?.let { "Version ${it.versionName} ready to install" }
                     ?: "Installed v$versionName",
                 icon = Icons.Rounded.SystemUpdate,
                 badgeColor = Color(0xFF43A047),
                 keywords = "updates ota download zip version server url release changelog"
-            ),
+            ) else null,
             SettingsCategoryEntry(
                 section = SettingsSection.PERMISSIONS,
                 title = "Permissions & services",
@@ -602,12 +608,23 @@ fun StuffHubSettingsScreen(
                     verticalArrangement = Arrangement.spacedBy(10.dp)
                 ) {
                     item {
-                        Text(
-                            "Settings",
-                            style = MaterialTheme.typography.headlineLarge,
-                            fontWeight = FontWeight.Normal,
+                        Column(
                             modifier = Modifier.padding(start = 8.dp, top = 24.dp, bottom = 20.dp)
-                        )
+                        ) {
+                            Text(
+                                if (channel == "beta") "Stuff Beta" else "Settings",
+                                style = MaterialTheme.typography.headlineLarge,
+                                fontWeight = FontWeight.Normal
+                            )
+                            if (channel == "beta") {
+                                Text(
+                                    "Beta OTA",
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    modifier = Modifier.padding(top = 4.dp)
+                                )
+                            }
+                        }
                     }
                     if (visibleEntries.isEmpty()) {
                         item {
@@ -645,7 +662,12 @@ fun StuffHubSettingsScreen(
     Scaffold(
         topBar = {
             TopAppBar(
-                title = { Text(activeSection.title, fontWeight = FontWeight.SemiBold) },
+                title = {
+                    Text(
+                        if (activeSection == SettingsSection.UPDATES && channel == "beta") "Beta update" else activeSection.title,
+                        fontWeight = FontWeight.SemiBold
+                    )
+                },
                 navigationIcon = {
                     IconButton(onClick = {
                         activeSectionName = SettingsSection.MAIN.name
@@ -972,8 +994,36 @@ fun StuffHubSettingsScreen(
                                             Icon(Icons.Rounded.SystemUpdate, contentDescription = null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(30.dp))
                                             Spacer(Modifier.width(12.dp))
                                             Column {
-                                                Text("App update", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
+                                                Text(if (channel == "beta") "Beta update" else "App update", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
                                                 Text("Installed v$versionName", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                            }
+                                        }
+
+                                        Surface(
+                                            shape = RoundedCornerShape(14.dp),
+                                            color = MaterialTheme.colorScheme.surfaceContainerHigh,
+                                            modifier = Modifier.fillMaxWidth()
+                                        ) {
+                                            Row(
+                                                modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
+                                                verticalAlignment = Alignment.Top
+                                            ) {
+                                                Checkbox(
+                                                    checked = otaConsent,
+                                                    onCheckedChange = { otaConsent = it }
+                                                )
+                                                Column(Modifier.padding(top = 4.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                                                    Text(
+                                                        "Update checks are not automatic.",
+                                                        style = MaterialTheme.typography.bodySmall,
+                                                        fontWeight = FontWeight.Medium
+                                                    )
+                                                    Text(
+                                                        "When you tap the button, this build asks the Stuff beta OTA server for a newer build. The request includes your package name and version, and the server can see your IP address. Nothing is sent until you tap.",
+                                                        style = MaterialTheme.typography.bodySmall,
+                                                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                                                    )
+                                                }
                                             }
                                         }
 
@@ -1012,7 +1062,7 @@ fun StuffHubSettingsScreen(
 
                                         if (availableRelease == null) {
                                             Button(
-                                                enabled = !checkingOta,
+                                                enabled = otaConsent && !checkingOta,
                                                 onClick = {
                                                     checkingOta = true
                                                     otaStatus = null
@@ -1024,7 +1074,7 @@ fun StuffHubSettingsScreen(
                                                             rel?.let {
                                                                 StuffTelemetry.noteAvailableVersion(context, it.versionName)
                                                             }
-                                                            otaStatus = if (rel != null) null else "You're up to date."
+                                                            otaStatus = if (rel != null) null else "No newer beta build."
                                                         }.onFailure {
                                                             otaStatus = "Couldn't check for updates. Try again."
                                                         }
@@ -1036,7 +1086,7 @@ fun StuffHubSettingsScreen(
                                             }
                                         } else {
                                             Button(
-                                                enabled = !installingOta,
+                                                enabled = otaConsent && !installingOta,
                                                 onClick = {
                                                     val rel = availableRelease ?: return@Button
                                                     installingOta = true
@@ -1061,7 +1111,8 @@ fun StuffHubSettingsScreen(
                                                                 preparingOta = false
                                                                 otaProgress = null
                                                                 otaStatus = if (err.message?.contains("install permission") == true) {
-                                                                    "Allow installs for Stuff, then try again."
+                                                                    val appLabel = context.applicationInfo.loadLabel(context.packageManager)
+                                                                    "Allow installs for $appLabel, then try again."
                                                                 } else {
                                                                     "Install didn't finish. Try again."
                                                                 }
@@ -1329,7 +1380,9 @@ fun StuffHubSettingsScreen(
                                     colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow)
                                 ) {
                                     Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                                        AboutRow("App Name", "Stuff")
+                                        AboutRow("App Name", if (channel == "beta") "Stuff Beta" else "Stuff")
+                                        HorizontalDivider()
+                                        AboutRow("Channel", if (channel == "beta") "Beta OTA" else "F-Droid")
                                         HorizontalDivider()
                                         AboutRow("Package", context.packageName)
                                         HorizontalDivider()
@@ -1469,41 +1522,53 @@ private fun PrivacyPolicyContent() {
     ) {
         item {
             Text(
-                "Your data stays on your device",
+                "What Stuff does with your data",
                 style = MaterialTheme.typography.headlineSmall,
                 fontWeight = FontWeight.Bold
             )
         }
         item {
             Text(
-                "Stuff keeps your notes, messages, files, settings and activity on this phone. " +
-                    "Nothing leaves the device except the four cases below.",
+                "Short version: your stuff stays on this phone unless you ask a feature that needs the internet. " +
+                    "There are no ads, no data sale and no AI training on your content.",
                 style = MaterialTheme.typography.bodyMedium,
                 color = MaterialTheme.colorScheme.onSurfaceVariant
             )
         }
         item {
             PrivacyBlock(
-                "App updates",
-                "Checking for or installing an update contacts the update server to download the new build. No personal data is sent with the request."
+                "On the phone",
+                "Messages, call logs, photos, files, notes, contacts, calendar, location, clipboard, health steps and the app list are read only when a mini-app or a tool you invoked needs them. Screen capture and camera run only after you trigger them. These stay in the app's private storage and are not uploaded by Stuff."
             )
         }
         item {
             PrivacyBlock(
-                "AI model downloads",
-                "Downloading a local AI model fetches the model file from its host. The request carries no identifiers."
+                "Beta update checks",
+                "Nothing checks for updates on its own. When you tap the check button, the build sends its package name and version to the Stuff beta OTA server. The server can see your IP address and keeps normal request logs. If you download a build, the file comes from the same server."
             )
         }
         item {
             PrivacyBlock(
-                "DeepSeek API",
-                "If you use DeepSeek through ShallowSeek, your prompts are sent to DeepSeek and are governed by DeepSeek's own privacy policy."
+                "AI chat and model downloads",
+                "ShallowSeek sends your prompt and any attachment you add to the endpoint you selected. The default is DeepSeek, so DeepSeek's privacy policy applies to that request. A local model keeps the prompt on the phone. Model downloads fetch the file from the host you chose. Do not paste secrets into a cloud chat."
             )
         }
         item {
             PrivacyBlock(
-                "Usage telemetry (optional)",
-                "If you opt in, anonymous usage counts are uploaded once a week over Wi-Fi. Data is aggregated only, tied to a random install ID, never reviewed individually and never used to train AI. You can turn it off at any time."
+                "Optional usage report",
+                "Off by default. If you turn it on, one report is sent each week during the Friday night window, when the phone has a network and Data Saver allows it. It contains a random install ID, app version, device model, Android version, CPU ABI, RAM and storage sizes, permission states, mini-app launch counts and foreground time, Tower Defense plays and wins, egg IDs, crash summaries and update timing. It does not contain messages, photos, contacts, location, clipboard, file names or chat text. You can turn it off at any time. Server rows are deleted after 90 days. Clearing app data creates a new install ID."
+            )
+        }
+        item {
+            PrivacyBlock(
+                "Other services you open",
+                "Weather, maps, web search, email and similar mini-apps contact their own providers when you use them. Those requests are covered by the provider's policy, not by Stuff."
+            )
+        }
+        item {
+            PrivacyBlock(
+                "Your controls",
+                "Android settings control each permission. The Privacy section has the telemetry switch. Clearing Stuff's app data removes local settings, local chat history and the install ID. Uninstalling removes the app's private files."
             )
         }
     }
@@ -1687,7 +1752,6 @@ private val LEGACY_STANDALONE_PACKAGES = listOf(
     "com.yilai.camera" to "Camera",
     "com.yilai.che1" to "车",
     "com.yilai.clock" to "Clock",
-    "com.yilai.fanyi" to "Translate",
     "com.yilai.files" to "Files",
     "com.yilai.hotspot" to "Hotspot",
     "com.yilai.keyboard" to "The Keyboard",
@@ -1696,10 +1760,8 @@ private val LEGACY_STANDALONE_PACKAGES = listOf(
     "com.yilai.pao" to "跑",
     "com.yilai.particles" to "Particles",
     "com.yilai.photos" to "Photos",
-    "com.yilai.revenge" to "Revenge",
     "com.yilai.screentime" to "Screen Time",
     "com.yilai.towerdefense" to "TD",
-    "com.yilai.towerdefense2" to "TD2"
 )
 
 @Composable

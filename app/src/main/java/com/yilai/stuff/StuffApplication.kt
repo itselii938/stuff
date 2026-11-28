@@ -86,14 +86,6 @@ class StuffApplication : ScreenTimeApp(), Configuration.Provider {
                     permissionGroups = listOf(StuffPermissionGroup.NEARBY_BLUETOOTH, StuffPermissionGroup.MEDIA)
                 ),
                 MiniAppSpec(
-                    id = "translate",
-                    name = "Translate",
-                    defaultFolder = "Utilities",
-                    mainActivityClass = "com.eli.translate.MainActivity",
-                    isolatedActivityClass = "com.yilai.stuff.TranslateIsolatedActivity",
-                    iconRes = com.eli.translate.R.mipmap.ic_miniapp_translate
-                ),
-                MiniAppSpec(
                     id = "hotspot",
                     name = "Hotspot",
                     defaultFolder = "Utilities",
@@ -156,14 +148,6 @@ class StuffApplication : ScreenTimeApp(), Configuration.Provider {
                     iconRes = com.eli.towerdefense.R.mipmap.ic_miniapp_towerdefense
                 ),
                 MiniAppSpec(
-                    id = "blooket_td2",
-                    name = "TD2",
-                    defaultFolder = "Games",
-                    mainActivityClass = "com.blooket.td2.MainActivity",
-                    isolatedActivityClass = "com.yilai.stuff.BlooketTd2IsolatedActivity",
-                    iconRes = com.blooket.td2.R.mipmap.ic_miniapp_blooket_td2
-                ),
-                MiniAppSpec(
                     id = "particles",
                     name = "Particles",
                     defaultFolder = "Games",
@@ -197,18 +181,6 @@ class StuffApplication : ScreenTimeApp(), Configuration.Provider {
                     mainActivityClass = "com.eli.appstore.MainActivity",
                     isolatedActivityClass = "com.yilai.stuff.AppStoreIsolatedActivity",
                     iconRes = com.eli.appstore.R.mipmap.ic_miniapp_appstore
-                ),
-                MiniAppSpec(
-                    id = "revenge",
-                    name = "Revenge",
-                    defaultFolder = "System",
-                    mainActivityClass = "com.eli.revenge.MainActivity",
-                    isolatedActivityClass = "com.yilai.stuff.RevengeIsolatedActivity",
-                    iconRes = com.eli.revenge.R.mipmap.ic_miniapp_revenge,
-                    permissionGroups = listOf(
-                        StuffPermissionGroup.LOCATION,
-                        StuffPermissionGroup.NOTIFICATIONS
-                    )
                 ),
                 MiniAppSpec(
                     id = "settings",

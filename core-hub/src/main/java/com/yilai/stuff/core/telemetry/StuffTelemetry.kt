@@ -126,11 +126,6 @@ object StuffTelemetry {
         }
     }
 
-    fun recordTranslatePair(context: Context, from: String, to: String) {
-        if (from.isBlank() || to.isBlank()) return
-        insert(context, TelemetryEvent(kind = "translate", textValue = "$from->$to"))
-    }
-
     fun recordTowerDefenseResult(context: Context, won: Boolean) {
         insert(context, TelemetryEvent(kind = "td", longValue = if (won) 1 else 0))
     }
@@ -257,11 +252,6 @@ object StuffTelemetry {
         val top = ranked.take(3)
         val bottom = ranked.reversed().take(3)
 
-        val translatePairs = events.filter { it.kind == "translate" }
-            .groupBy { it.textValue.orEmpty() }
-            .mapValues { it.value.size }
-            .entries.sortedByDescending { it.value }.take(3)
-
         val tdPlays = events.count { it.kind == "td" }
         val tdWins = events.count { it.kind == "td" && it.longValue == 1L }
 
@@ -288,9 +278,6 @@ object StuffTelemetry {
                 put("bottom", JSONArray(bottom))
                 put("total_launches", launches.values.sum())
             })
-            put("translate", JSONArray(translatePairs.map { (pair, count) ->
-                JSONObject().put("pair", pair).put("count", count)
-            }))
             put("tower_defense", JSONObject().apply {
                 put("plays", tdPlays)
                 put("wins", tdWins)
@@ -333,6 +320,7 @@ object StuffTelemetry {
     // ---------------------------------------------------------------- upload
 
     suspend fun postReport(context: Context, report: JSONObject): Boolean {
+        if (!context.packageName.endsWith(".beta")) return false
         val base = StuffHubPrefs.refresh(context).otaBaseUrl.trimEnd('/')
         val id = ensureInstallId(context)
         return runCatching {

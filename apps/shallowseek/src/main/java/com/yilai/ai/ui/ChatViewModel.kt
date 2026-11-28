@@ -14,7 +14,7 @@ import com.yilai.ai.bluetooth.BleProtocol
 import com.yilai.ai.bluetooth.HttpAiClient
 import com.yilai.ai.bluetooth.LMStudioBleClient
 import com.yilai.ai.bluetooth.LocalAiTransport
-import com.yilai.ai.data.AppUpdater
+import com.yilai.ai.data.AppStoreBridge
 import com.yilai.ai.data.CapturedImage
 import com.yilai.ai.data.DeviceTools
 import com.yilai.ai.data.DirectDeepSeekClient
@@ -87,35 +87,6 @@ data class ChatMessage(
 )
 
 enum class AuthState { LOADING, SIGNED_OUT, SIGNING_IN, SIGNED_IN }
-
-data class AppUpdatesCheckState(
-    val checking: Boolean = false,
-    val shallowSeekInstalledVersion: String = "",
-    val workerInstalledVersion: String? = null,
-    val shallowSeekUpdate: AppUpdater.AvailableAppUpdate? = null,
-    val workerUpdate: AppUpdater.AvailableAppUpdate? = null,
-    val statusMessage: String? = null,
-    val hasChecked: Boolean = false,
-)
-
-enum class UpdateBannerStage { DOWNLOADING, READY_TO_INSTALL, ERROR }
-
-data class AppUpdateBannerState(
-    val displayName: String,
-    val packageName: String,
-    val versionName: String,
-    val stage: UpdateBannerStage,
-    val downloadedBytes: Long = 0L,
-    val totalBytes: Long = 0L,
-    val apkPath: String? = null,
-    val statusText: String? = null,
-    val isDownloadsFile: Boolean = false,
-)
-
-data class WorkerSetupOffer(
-    val featureLabel: String,
-    val stores: AppUpdater.StoreAvailability,
-)
 
 @OptIn(ExperimentalCoroutinesApi::class)
 class ChatViewModel(application: Application) : AndroidViewModel(application) {
@@ -268,21 +239,6 @@ class ChatViewModel(application: Application) : AndroidViewModel(application) {
 
     private val _pendingMeteredDownloadSpec = MutableStateFlow<LocalModelSpec?>(null)
     val pendingMeteredDownloadSpec: StateFlow<LocalModelSpec?> = _pendingMeteredDownloadSpec.asStateFlow()
-
-    private val _appUpdatesCheckState = MutableStateFlow(
-        AppUpdatesCheckState(
-            shallowSeekInstalledVersion = AppUpdater.installedVersion(application, AppUpdater.SHALLOWSEEK_PACKAGE)?.versionName.orEmpty(),
-            workerInstalledVersion = AppUpdater.installedVersion(application, AppUpdater.WORKER_PACKAGE)?.versionName,
-        ),
-    )
-    val appUpdatesCheckState: StateFlow<AppUpdatesCheckState> = _appUpdatesCheckState.asStateFlow()
-
-    private val _appUpdateBanner = MutableStateFlow<AppUpdateBannerState?>(null)
-    val appUpdateBanner: StateFlow<AppUpdateBannerState?> = _appUpdateBanner.asStateFlow()
-    private var appUpdateDownloadJob: Job? = null
-
-    private val _workerSetupOffer = MutableStateFlow<WorkerSetupOffer?>(null)
-    val workerSetupOffer: StateFlow<WorkerSetupOffer?> = _workerSetupOffer.asStateFlow()
 
     val localActiveSupportsVision: StateFlow<Boolean> = combine(
         localEngine.state,
@@ -468,14 +424,6 @@ class ChatViewModel(application: Application) : AndroidViewModel(application) {
 
     init {
         httpClient.setDeviceIdentity(settingsRepo.getOrCreateDeviceId(), settingsRepo.getDeviceName())
-        DeviceTools.onStartInAppUpdates = { updates -> startAppUpdates(updates) }
-        DeviceTools.onOfferWorkerSetup = { label, stores ->
-            _workerSetupOffer.value = WorkerSetupOffer(label, stores)
-        }
-        DeviceTools.onStartAppStoreDownload = { pkg ->
-            saveAppStoreToDownloads(pkg)
-        }
-
         // Reactively bind whichever transport ("ble", "http", or "local") is selected in Settings,
         // without blocking startup or requiring an Activity process kill.
         viewModelScope.launch {
@@ -505,12 +453,6 @@ class ChatViewModel(application: Application) : AndroidViewModel(application) {
                     }
                 }
                 initialized = true
-            }
-        }
-
-        viewModelScope.launch {
-            settingsRepo.updateBaseUrl.collect { customUrl ->
-                httpClient.updateBaseUrl(AppUpdater.normalizeBaseUrl(customUrl))
             }
         }
 
@@ -744,210 +686,6 @@ class ChatViewModel(application: Application) : AndroidViewModel(application) {
         transport.dismissBanner()
     }
 
-    fun checkForAppUpdates() {
-        val ctx = getApplication<Application>()
-        val ssInstalled = AppUpdater.installedVersion(ctx, AppUpdater.SHALLOWSEEK_PACKAGE)
-        val workerInstalled = AppUpdater.installedVersion(ctx, AppUpdater.WORKER_PACKAGE)
-        if (_appUpdatesCheckState.value.checking) return
-        _appUpdatesCheckState.value = _appUpdatesCheckState.value.copy(
-            checking = true,
-            shallowSeekInstalledVersion = ssInstalled?.versionName.orEmpty(),
-            workerInstalledVersion = workerInstalled?.versionName,
-            statusMessage = null,
-        )
-        viewModelScope.launch(Dispatchers.IO) {
-            val baseUrl = AppUpdater.normalizeBaseUrl(settingsRepo.updateBaseUrl.first())
-            val ssResult = ssInstalled?.let { runCatching { AppUpdater.checkUpdate(baseUrl, it) } }
-            val workerResult = workerInstalled?.let { runCatching { AppUpdater.checkUpdate(baseUrl, it) } }
-
-            val err = ssResult?.exceptionOrNull()?.message ?: workerResult?.exceptionOrNull()?.message
-            val ssUpd = ssResult?.getOrNull()
-            val workerUpd = workerResult?.getOrNull()
-            val msg = when {
-                err != null && ssUpd == null && workerUpd == null -> err
-                ssUpd == null && workerUpd == null -> "All installed apps are up to date"
-                else -> null
-            }
-            _appUpdatesCheckState.value = AppUpdatesCheckState(
-                checking = false,
-                shallowSeekInstalledVersion = ssInstalled?.versionName.orEmpty(),
-                workerInstalledVersion = workerInstalled?.versionName,
-                shallowSeekUpdate = ssUpd,
-                workerUpdate = workerUpd,
-                statusMessage = msg,
-                hasChecked = true,
-            )
-        }
-    }
-
-    fun startAppUpdates(targets: List<AppUpdater.AvailableAppUpdate>) {
-        if (targets.isEmpty()) return
-        val ctx = getApplication<Application>()
-        val stores = AppUpdater.detectStores(ctx)
-        if (!stores.hasWorker) {
-            _workerSetupOffer.value = WorkerSetupOffer("App updates", stores)
-            return
-        }
-        val ordered = targets.sortedBy { if (it.packageName == AppUpdater.WORKER_PACKAGE) 0 else 1 }
-        appUpdateDownloadJob?.cancel()
-        appUpdateDownloadJob = viewModelScope.launch(Dispatchers.IO) {
-            try {
-                val started = workerBridge.startAppUpdates(ordered)
-                if (!started) {
-                    _workerSetupOffer.value = WorkerSetupOffer("Updating AI Worker", stores)
-                    _appUpdateBanner.value = AppUpdateBannerState(
-                        displayName = ordered.first().displayName,
-                        packageName = ordered.first().packageName,
-                        versionName = ordered.first().versionName,
-                        stage = UpdateBannerStage.ERROR,
-                        statusText = "Installed AI Worker couldn't start the update automatically. Update AI Worker from App Store or Downloads.",
-                    )
-                    return@launch
-                }
-                var emptyPolls = 0
-                while (emptyPolls < 40) {
-                    delay(250.milliseconds)
-                    val st = workerBridge.pollAppUpdateStatus()
-                    if (st == null || !st.active) {
-                        emptyPolls++
-                        continue
-                    }
-                    emptyPolls = 0
-                    val stage = when (st.stage) {
-                        "READY_TO_INSTALL" -> UpdateBannerStage.READY_TO_INSTALL
-                        "ERROR" -> UpdateBannerStage.ERROR
-                        else -> UpdateBannerStage.DOWNLOADING
-                    }
-                    _appUpdateBanner.value = AppUpdateBannerState(
-                        displayName = st.displayName,
-                        packageName = st.packageName,
-                        versionName = st.versionName,
-                        stage = stage,
-                        downloadedBytes = st.downloadedBytes,
-                        totalBytes = st.totalBytes,
-                        apkPath = st.apkPath,
-                        statusText = st.statusText,
-                        isDownloadsFile = false,
-                    )
-                    if (stage != UpdateBannerStage.DOWNLOADING) break
-                }
-            } catch (ce: CancellationException) {
-                throw ce
-            } catch (t: Throwable) {
-                val cur = ordered.first()
-                _appUpdateBanner.value = AppUpdateBannerState(
-                    displayName = cur.displayName,
-                    packageName = cur.packageName,
-                    versionName = cur.versionName,
-                    stage = UpdateBannerStage.ERROR,
-                    statusText = t.message ?: "Update download failed.",
-                )
-            }
-        }
-    }
-
-    fun saveAppStoreToDownloads(packageName: String = AppUpdater.APPSTORE_PACKAGE) {
-        val label = if (packageName == AppUpdater.APPSTORE_LITE_PACKAGE) "App Store Lite" else "App Store"
-        val fileName = if (packageName == AppUpdater.APPSTORE_LITE_PACKAGE) "AppStoreLite.apk" else "AppStore.apk"
-        _workerSetupOffer.value = null
-        appUpdateDownloadJob?.cancel()
-        appUpdateDownloadJob = viewModelScope.launch(Dispatchers.IO) {
-            val ctx = getApplication<Application>()
-            try {
-                val baseUrl = AppUpdater.normalizeBaseUrl(settingsRepo.updateBaseUrl.first())
-                _appUpdateBanner.value = AppUpdateBannerState(
-                    displayName = label,
-                    packageName = packageName,
-                    versionName = "latest",
-                    stage = UpdateBannerStage.DOWNLOADING,
-                    statusText = "Saving $fileName to Downloads…",
-                    isDownloadsFile = true,
-                )
-                val savedName = AppUpdater.downloadAppStoreToDownloads(ctx, baseUrl, packageName) { dl, tot ->
-                    _appUpdateBanner.value = AppUpdateBannerState(
-                        displayName = label,
-                        packageName = packageName,
-                        versionName = "latest",
-                        stage = UpdateBannerStage.DOWNLOADING,
-                        downloadedBytes = dl,
-                        totalBytes = tot,
-                        statusText = "Saving $fileName to Downloads…",
-                        isDownloadsFile = true,
-                    )
-                }
-                _appUpdateBanner.value = AppUpdateBannerState(
-                    displayName = label,
-                    packageName = packageName,
-                    versionName = "latest",
-                    stage = UpdateBannerStage.READY_TO_INSTALL,
-                    statusText = "Saved $savedName to Downloads. Open Files to install App Store, then AI Worker",
-                    isDownloadsFile = true,
-                )
-            } catch (ce: CancellationException) {
-                throw ce
-            } catch (t: Throwable) {
-                _appUpdateBanner.value = AppUpdateBannerState(
-                    displayName = label,
-                    packageName = packageName,
-                    versionName = "latest",
-                    stage = UpdateBannerStage.ERROR,
-                    statusText = t.message ?: "Could not save $fileName to Downloads.",
-                    isDownloadsFile = true,
-                )
-            }
-        }
-    }
-
-    fun installReadyAppUpdate() {
-        val state = _appUpdateBanner.value ?: return
-        val ctx = getApplication<Application>()
-        if (state.isDownloadsFile) {
-            if (!AppUpdater.openFilesApp(ctx)) {
-                _notice.value = "Open your Files app -> Downloads to install ${state.displayName}."
-            }
-            return
-        }
-        viewModelScope.launch(Dispatchers.IO) {
-            val launched = workerBridge.installReadyAppUpdate()
-            if (!launched) {
-                _appUpdateBanner.value = state.copy(
-                    stage = UpdateBannerStage.ERROR,
-                    statusText = "Could not hand off installer to AI Worker.",
-                )
-            }
-        }
-    }
-
-    fun dismissAppUpdateBanner() {
-        appUpdateDownloadJob?.cancel()
-        appUpdateDownloadJob = null
-        val cur = _appUpdateBanner.value
-        _appUpdateBanner.value = null
-        if (cur != null && !cur.isDownloadsFile && workerBridge.isInstalled()) {
-            viewModelScope.launch(Dispatchers.IO) { workerBridge.dismissAppUpdate() }
-        }
-    }
-
-    fun currentStoreAvailability(): AppUpdater.StoreAvailability =
-        AppUpdater.detectStores(getApplication())
-
-    fun openAppStore(variant: String = "full") {
-        val ctx = getApplication<Application>()
-        _workerSetupOffer.value = null
-        val ok = when (variant) {
-            "play" -> AppUpdater.openPlayStoreForApp(ctx)
-            "lite" -> AppUpdater.openPackage(ctx, AppUpdater.APPSTORE_LITE_PACKAGE)
-            else -> AppUpdater.openPackage(ctx, AppUpdater.APPSTORE_PACKAGE)
-        }
-        if (!ok) {
-            _notice.value = "Could not open the selected store app."
-        }
-    }
-
-    fun dismissWorkerSetupOffer() {
-        _workerSetupOffer.value = null
-    }
-
     fun setDeepSeekKey(key: String) {
         viewModelScope.launch {
             settingsRepo.setDeepSeekKey(key)
@@ -971,7 +709,7 @@ class ChatViewModel(application: Application) : AndroidViewModel(application) {
                 return@launch
             }
             val user = _username.value ?: settingsRepo.getUsername() ?: ""
-            val baseUrl = AppUpdater.normalizeBaseUrl(settingsRepo.updateBaseUrl.first())
+            val baseUrl = AppStoreBridge.normalizeBaseUrl(settingsRepo.updateBaseUrl.first())
             val key = settingsRepo.getDeepSeekKey()
             val synced = workerBridge.syncAccount(token = token, username = user, serverUrl = baseUrl, apiKey = key, clear = false)
             _workerLinkedSameAccount.value = synced != null
@@ -988,7 +726,7 @@ class ChatViewModel(application: Application) : AndroidViewModel(application) {
             val linked = if (!token.isNullOrBlank()) {
                 var ok = workerBridge.isLinkedToAccount(expectedUser)
                 if (!ok && workerBridge.isInstalled()) {
-                    val baseUrl = AppUpdater.normalizeBaseUrl(settingsRepo.updateBaseUrl.first())
+                    val baseUrl = AppStoreBridge.normalizeBaseUrl(settingsRepo.updateBaseUrl.first())
                     val key = settingsRepo.getDeepSeekKey()
                     ok = workerBridge.syncAccount(token, expectedUser, baseUrl, key, clear = false) != null
                 }
@@ -1978,7 +1716,7 @@ class ChatViewModel(application: Application) : AndroidViewModel(application) {
 
     private suspend fun isHttpAiReachable(): Boolean = withContext(Dispatchers.IO) {
         runCatching {
-            val base = AppUpdater.normalizeBaseUrl(settingsRepo.updateBaseUrl.first())
+            val base = AppStoreBridge.normalizeBaseUrl(settingsRepo.updateBaseUrl.first())
             val conn = (URL("$base/ai/health").openConnection() as HttpURLConnection).apply {
                 requestMethod = "GET"
                 connectTimeout = 2_500
@@ -2012,7 +1750,7 @@ class ChatViewModel(application: Application) : AndroidViewModel(application) {
             )
         }
         val ctx = getApplication<Application>()
-        val stores = AppUpdater.detectStores(ctx)
+        val stores = AppStoreBridge.detectStores(ctx)
         val caps = DeviceTools.localCapabilities(ctx)
         val tagList = caps.sorted().joinToString(", ") { "<$it>" }
         val storeLines = buildString {
@@ -2020,11 +1758,11 @@ class ChatViewModel(application: Application) : AndroidViewModel(application) {
             appendLine("- AI Worker installed: ${stores.hasWorker} (holds REQUEST_INSTALL_PACKAGES, READ/SEND_SMS, READ_CALL_LOG, QUERY_ALL_PACKAGES apps_list/open_app, READ_MEDIA_IMAGES, WRITE_SETTINGS, CALL_PHONE, ANSWER_PHONE_CALLS)")
             appendLine("- Full App Store installed: ${stores.hasAppStore}, App Store Lite installed: ${stores.hasAppStoreLite}, Google Play Store installed: ${stores.hasPlayStore}")
             if (!stores.hasWorker) {
-                appendLine("- IMPORTANT: If the user asks for SMS reading, call logs, listing/opening arbitrary apps, background photo browsing, changing system brightness/timeout/auto-rotate, or in-app APK updates, do NOT pretend you can access them directly. Explain clearly that those permissions live in the AI Worker app (to keep ShallowSeek Play-Store-safe), and offer:")
+                appendLine("- IMPORTANT: If the user asks for SMS reading, call logs, listing/opening arbitrary apps, background photo browsing, changing system brightness/timeout/auto-rotate, or changing system settings, do NOT pretend you can access them directly. Explain clearly that those permissions live in the AI Worker app (to keep ShallowSeek Play-Store-safe), and offer:")
                 when {
-                    stores.hasAppStore -> appendLine("  * Open App Store (<open_appstore>full</open_appstore>) so they can download AI Worker.")
-                    stores.hasAppStoreLite -> appendLine("  * Open App Store Lite (<open_appstore>lite</open_appstore>) to install full App Store, OR save AppStore.apk to Downloads (<download_appstore/>).")
-                    else -> appendLine("  * Download AppStore.apk into their Downloads folder (<download_appstore/>) so they can open Files, install App Store, and then install AI Worker (or <open_appstore>play</open_appstore> for ShallowSeek Play Store updates).")
+                    stores.hasAppStore -> appendLine("  * Open App Store (<open_appstore>full</open_appstore>) so they can install AI Worker.")
+                    stores.hasAppStoreLite -> appendLine("  * Open App Store Lite (<open_appstore>lite</open_appstore>) so they can install AI Worker.")
+                    else -> appendLine("  * No App Store is installed on this phone, so AI Worker cannot be installed from here.")
                 }
             }
         }
@@ -2047,7 +1785,7 @@ class ChatViewModel(application: Application) : AndroidViewModel(application) {
                 "- <app_open>settings|wifi|bluetooth|camera|clock|calculator|calendar|messages|maps|browser or app name (via Worker)</app_open>\n" +
                 "- <location>current</location>, <contacts>name</contacts>, <health>steps</health>" +
                 (if (stores.hasWorker) ", <sms>recent</sms>, <calls>recent</calls>, <photos>recent</photos>" else "") + "\n" +
-                "- <update_check/>, <update_start/>, <open_appstore>full|lite|play</open_appstore>, <download_appstore/>, <open_files/>\n" +
+                "- <open_appstore>full|lite|play</open_appstore>, <open_files/>\n" +
                 "Note: This is a Temp Chat, chat history is not saved, long-term memory is off, and server code execution is disabled."
         )
         val out = mutableListOf(

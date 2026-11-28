@@ -7,7 +7,6 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.AccessTime
-import androidx.compose.material.icons.filled.Adjust
 import androidx.compose.material.icons.filled.AutoAwesome
 import androidx.compose.material.icons.filled.BarChart
 import androidx.compose.material.icons.filled.Calculate
@@ -18,7 +17,6 @@ import androidx.compose.material.icons.filled.Cloud
 import androidx.compose.material.icons.filled.Description
 import androidx.compose.material.icons.filled.DirectionsRun
 import androidx.compose.material.icons.filled.Folder
-import androidx.compose.material.icons.filled.Fort
 import androidx.compose.material.icons.filled.Grain
 import androidx.compose.material.icons.filled.Image
 import androidx.compose.material.icons.filled.Keyboard
@@ -30,12 +28,10 @@ import androidx.compose.material.icons.filled.Phone
 import androidx.compose.material.icons.filled.PhotoCamera
 import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material.icons.filled.Terminal
-import androidx.compose.material.icons.filled.Translate
 import androidx.compose.material.icons.filled.TwoWheeler
 import androidx.compose.material.icons.filled.WifiTethering
 import androidx.compose.material.icons.filled.Work
 import androidx.compose.material.icons.outlined.AccessTime
-import androidx.compose.material.icons.outlined.Adjust
 import androidx.compose.material.icons.outlined.AutoAwesome
 import androidx.compose.material.icons.outlined.BarChart
 import androidx.compose.material.icons.outlined.Calculate
@@ -46,7 +42,6 @@ import androidx.compose.material.icons.outlined.Cloud
 import androidx.compose.material.icons.outlined.Description
 import androidx.compose.material.icons.outlined.DirectionsRun
 import androidx.compose.material.icons.outlined.Folder
-import androidx.compose.material.icons.outlined.Fort
 import androidx.compose.material.icons.outlined.Grain
 import androidx.compose.material.icons.outlined.Image
 import androidx.compose.material.icons.outlined.Keyboard
@@ -58,7 +53,6 @@ import androidx.compose.material.icons.outlined.Phone
 import androidx.compose.material.icons.outlined.PhotoCamera
 import androidx.compose.material.icons.outlined.Settings
 import androidx.compose.material.icons.outlined.Terminal
-import androidx.compose.material.icons.outlined.Translate
 import androidx.compose.material.icons.outlined.TwoWheeler
 import androidx.compose.material.icons.outlined.WifiTethering
 import androidx.compose.material.icons.outlined.Work
@@ -89,19 +83,16 @@ object StuffAppIcons {
         "calculator" to Pair2(Icons.Filled.Calculate, Icons.Outlined.Calculate),
         "clock" to Pair2(Icons.Filled.AccessTime, Icons.Outlined.AccessTime),
         "files" to Pair2(Icons.Filled.Folder, Icons.Outlined.Folder),
-        "translate" to Pair2(Icons.Filled.Translate, Icons.Outlined.Translate),
         "hotspot" to Pair2(Icons.Filled.WifiTethering, Icons.Outlined.WifiTethering),
         "pao" to Pair2(Icons.Filled.DirectionsRun, Icons.Outlined.DirectionsRun),
         "camera" to Pair2(Icons.Filled.PhotoCamera, Icons.Outlined.PhotoCamera),
         "photos" to Pair2(Icons.Filled.Image, Icons.Outlined.Image),
         "lan" to Pair2(Icons.Filled.Language, Icons.Outlined.Language),
         "towerdefense" to Pair2(Icons.Filled.Castle, Icons.Outlined.Castle),
-        "blooket_td2" to Pair2(Icons.Filled.Fort, Icons.Outlined.Fort),
         "particles" to Pair2(Icons.Filled.Grain, Icons.Outlined.Grain),
         "screentime" to Pair2(Icons.Filled.BarChart, Icons.Outlined.BarChart),
         "keyboard" to Pair2(Icons.Filled.Keyboard, Icons.Outlined.Keyboard),
         "appstore" to Pair2(Icons.Filled.Terminal, Icons.Outlined.Terminal),
-        "revenge" to Pair2(Icons.Filled.Adjust, Icons.Outlined.Adjust),
         "settings" to Pair2(Icons.Filled.Settings, Icons.Outlined.Settings),
         "che1" to Pair2(Icons.Filled.TwoWheeler, Icons.Outlined.TwoWheeler),
         "sms" to Pair2(Icons.Filled.ChatBubble, Icons.Outlined.ChatBubble),

@@ -112,8 +112,6 @@ fun SettingsDialog(
     val remoteCatalog by viewModel.remoteModelCatalog.collectAsStateWithLifecycle()
     val selectedRemoteRouteId by viewModel.selectedRemoteRouteId.collectAsStateWithLifecycle()
     val workerLinked by viewModel.workerLinkedSameAccount.collectAsStateWithLifecycle()
-    val updatesState by viewModel.appUpdatesCheckState.collectAsStateWithLifecycle()
-    val activeUpdateBanner by viewModel.appUpdateBanner.collectAsStateWithLifecycle()
     val voiceModelState by WhisperModelDownloader.state.collectAsState()
     val settingsContext = LocalContext.current
 
@@ -146,7 +144,6 @@ fun SettingsDialog(
 
     LaunchedEffect(Unit) {
         viewModel.fetchUsage()
-        viewModel.checkForAppUpdates()
         if (username != null) {
             viewModel.fetchAccountDevices()
             viewModel.refreshRemoteModelCatalog()
@@ -512,7 +509,7 @@ fun SettingsDialog(
 
                 HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
 
-                // Update / custom server URL
+                // Server URL
                 Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
                     Row(
                         modifier = Modifier.fillMaxWidth(),
@@ -540,223 +537,6 @@ fun SettingsDialog(
                         shape = RoundedCornerShape(12.dp),
                         modifier = Modifier.fillMaxWidth(),
                     )
-                }
-
-                HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
-
-                // In-app OTA updates for ShallowSeek and AI Worker (if installed)
-                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        Text(
-                            "App updates",
-                            style = MaterialTheme.typography.labelLarge,
-                            color = MaterialTheme.colorScheme.onSurface,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                            modifier = Modifier.weight(1f),
-                        )
-                        Text(
-                            text = if (updatesState.checking) "Checking…" else "Check",
-                            style = MaterialTheme.typography.labelMedium,
-                            color = MaterialTheme.colorScheme.primary,
-                            modifier = Modifier
-                                .padding(start = 8.dp)
-                                .clickable(enabled = !updatesState.checking) { viewModel.checkForAppUpdates() },
-                        )
-                    }
-
-                    Surface(
-                        shape = RoundedCornerShape(12.dp),
-                        color = MaterialTheme.colorScheme.surfaceContainerHigh,
-                        modifier = Modifier.fillMaxWidth(),
-                    ) {
-                        Column(
-                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
-                            verticalArrangement = Arrangement.spacedBy(8.dp),
-                        ) {
-                            val ssUpd = updatesState.shallowSeekUpdate
-                            val workerUpd = updatesState.workerUpdate
-                            val isDl = activeUpdateBanner?.stage == com.yilai.ai.ui.UpdateBannerStage.DOWNLOADING
-                            val stores = remember(updatesState.workerInstalledVersion, resumeTick) {
-                                viewModel.currentStoreAvailability()
-                            }
-
-                            Row(
-                                modifier = Modifier.fillMaxWidth(),
-                                horizontalArrangement = Arrangement.spacedBy(10.dp),
-                                verticalAlignment = Alignment.CenterVertically,
-                            ) {
-                                Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                                    Text(
-                                        text = "ShallowSeek v${updatesState.shallowSeekInstalledVersion.ifBlank { "?" }}",
-                                        style = MaterialTheme.typography.bodySmall,
-                                        fontWeight = FontWeight.Medium,
-                                        color = MaterialTheme.colorScheme.onSurface,
-                                        maxLines = 1,
-                                        overflow = TextOverflow.Ellipsis,
-                                    )
-                                    Text(
-                                        text = if (ssUpd != null) "v${ssUpd.versionName} available" else if (updatesState.hasChecked) "Up to date" else "Tap Check for latest",
-                                        style = MaterialTheme.typography.labelSmall,
-                                        color = if (ssUpd != null) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
-                                    )
-                                }
-                                if (ssUpd != null) {
-                                    if (stores.hasWorker) {
-                                        Button(
-                                            enabled = !isDl,
-                                            onClick = {
-                                                viewModel.startAppUpdates(listOf(ssUpd))
-                                                onDismiss()
-                                            },
-                                            shape = RoundedCornerShape(8.dp),
-                                            contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp),
-                                            modifier = Modifier.defaultMinSize(minWidth = 1.dp, minHeight = 32.dp),
-                                        ) {
-                                            Text("Update", style = MaterialTheme.typography.labelMedium)
-                                        }
-                                    } else if (stores.hasPlayStore) {
-                                        OutlinedButton(
-                                            onClick = {
-                                                viewModel.openAppStore("play")
-                                                onDismiss()
-                                            },
-                                            shape = RoundedCornerShape(8.dp),
-                                            contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp),
-                                            modifier = Modifier.defaultMinSize(minWidth = 1.dp, minHeight = 32.dp),
-                                        ) {
-                                            Text("Play Store", style = MaterialTheme.typography.labelMedium)
-                                        }
-                                    }
-                                }
-                            }
-
-                            if (!stores.hasWorker) {
-                                HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.6f))
-                                Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                                    Text(
-                                        text = "Install AI Worker for background tools, SMS/calls/app access & direct in-app updates.",
-                                        style = MaterialTheme.typography.labelSmall,
-                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                    )
-                                    FlowRow(
-                                        horizontalArrangement = Arrangement.spacedBy(8.dp),
-                                        verticalArrangement = Arrangement.spacedBy(6.dp),
-                                    ) {
-                                        if (stores.hasAppStore) {
-                                            Button(
-                                                onClick = {
-                                                    viewModel.openAppStore("full")
-                                                    onDismiss()
-                                                },
-                                                shape = RoundedCornerShape(8.dp),
-                                                contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp),
-                                                modifier = Modifier.defaultMinSize(minWidth = 1.dp, minHeight = 32.dp),
-                                            ) {
-                                                Text("Open App Store", style = MaterialTheme.typography.labelMedium)
-                                            }
-                                        } else if (stores.hasAppStoreLite) {
-                                            Button(
-                                                onClick = {
-                                                    viewModel.openAppStore("lite")
-                                                    onDismiss()
-                                                },
-                                                shape = RoundedCornerShape(8.dp),
-                                                contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp),
-                                                modifier = Modifier.defaultMinSize(minWidth = 1.dp, minHeight = 32.dp),
-                                            ) {
-                                                Text("Open App Store Lite", style = MaterialTheme.typography.labelMedium)
-                                            }
-                                        }
-                                        if (!stores.hasAppStore) {
-                                            OutlinedButton(
-                                                enabled = !isDl,
-                                                onClick = {
-                                                    viewModel.saveAppStoreToDownloads()
-                                                    onDismiss()
-                                                },
-                                                shape = RoundedCornerShape(8.dp),
-                                                contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp),
-                                                modifier = Modifier.defaultMinSize(minWidth = 1.dp, minHeight = 32.dp),
-                                            ) {
-                                                Text("Save AppStore.apk", style = MaterialTheme.typography.labelMedium)
-                                            }
-                                        }
-                                    }
-                                }
-                            }
-
-                            updatesState.workerInstalledVersion?.let { workerVer ->
-                                HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.6f))
-                                Row(
-                                    modifier = Modifier.fillMaxWidth(),
-                                    horizontalArrangement = Arrangement.spacedBy(10.dp),
-                                    verticalAlignment = Alignment.CenterVertically,
-                                ) {
-                                    Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                                        Text(
-                                            text = "AI Worker v$workerVer",
-                                            style = MaterialTheme.typography.bodySmall,
-                                            fontWeight = FontWeight.Medium,
-                                            color = MaterialTheme.colorScheme.onSurface,
-                                            maxLines = 1,
-                                            overflow = TextOverflow.Ellipsis,
-                                        )
-                                        Text(
-                                            text = if (workerUpd != null) "v${workerUpd.versionName} available" else if (updatesState.hasChecked) "Up to date" else "Installed",
-                                            style = MaterialTheme.typography.labelSmall,
-                                            color = if (workerUpd != null) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
-                                        )
-                                    }
-                                    if (workerUpd != null) {
-                                        Button(
-                                            enabled = !isDl,
-                                            onClick = {
-                                                viewModel.startAppUpdates(listOf(workerUpd))
-                                                onDismiss()
-                                            },
-                                            shape = RoundedCornerShape(8.dp),
-                                            contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp),
-                                            modifier = Modifier.defaultMinSize(minWidth = 1.dp, minHeight = 32.dp),
-                                        ) {
-                                            Text("Update", style = MaterialTheme.typography.labelMedium)
-                                        }
-                                    }
-                                }
-                            }
-
-                            if (ssUpd != null && workerUpd != null) {
-                                OutlinedButton(
-                                    enabled = !isDl,
-                                    onClick = {
-                                        viewModel.startAppUpdates(listOf(workerUpd, ssUpd))
-                                        onDismiss()
-                                    },
-                                    shape = RoundedCornerShape(8.dp),
-                                    contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp),
-                                    modifier = Modifier
-                                        .fillMaxWidth()
-                                        .defaultMinSize(minHeight = 34.dp),
-                                ) {
-                                    Text("Update Both (Worker first)", style = MaterialTheme.typography.labelMedium)
-                                }
-                            }
-
-                            updatesState.statusMessage?.let { msg ->
-                                if (ssUpd == null && workerUpd == null) {
-                                    Text(
-                                        text = msg,
-                                        style = MaterialTheme.typography.labelSmall,
-                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                    )
-                                }
-                            }
-                        }
-                    }
                 }
 
                 if (username != null) {
@@ -1104,7 +884,7 @@ fun SettingsDialog(
 
                 HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
                 val permSummary = remember(accountDevices, resumeTick) { viewModel.summarizeLocalPermissions() }
-                val workerInstalled = remember(updatesState.workerInstalledVersion, resumeTick) { viewModel.isWorkerInstalled }
+                val workerInstalled = remember(resumeTick) { viewModel.isWorkerInstalled }
                 val permContext = LocalContext.current
                 Row(
                     modifier = Modifier.fillMaxWidth(),

@@ -25,18 +25,6 @@ class WorkerBridge(private val context: Context) {
         val text: String,
     )
 
-    data class WorkerUpdateStatus(
-        val active: Boolean,
-        val stage: String,
-        val packageName: String,
-        val displayName: String,
-        val versionName: String,
-        val downloadedBytes: Long,
-        val totalBytes: Long,
-        val apkPath: String?,
-        val statusText: String?,
-    )
-
     private val authorityAuthority = WorkerContract.AUTHORITY
     private val capabilitiesUri = Uri.parse("content://$authorityAuthority")
 
@@ -156,37 +144,6 @@ class WorkerBridge(private val context: Context) {
         val text = obj.optString("result", obj.optString("text", ""))
         CommandResult(ok, text)
     }.getOrElse { CommandResult(false, "") }
-
-    fun startAppUpdates(targets: List<AppUpdater.AvailableAppUpdate>): Boolean = runCatching {
-        val raw = call("update.start", AppUpdater.serializeTargets(targets), null)
-            ?.getString(WorkerContract.KEY_PAYLOAD) ?: return@runCatching false
-        JSONObject(raw).optBoolean("ok", false)
-    }.getOrDefault(false)
-
-    fun pollAppUpdateStatus(): WorkerUpdateStatus? = runCatching {
-        val raw = call("update.status", null, null)?.getString(WorkerContract.KEY_PAYLOAD) ?: return@runCatching null
-        val obj = JSONObject(raw)
-        WorkerUpdateStatus(
-            active = obj.optBoolean("active", false),
-            stage = obj.optString("stage", "IDLE"),
-            packageName = obj.optString("packageName", ""),
-            displayName = obj.optString("displayName", ""),
-            versionName = obj.optString("versionName", ""),
-            downloadedBytes = obj.optLong("downloadedBytes", 0L),
-            totalBytes = obj.optLong("totalBytes", 0L),
-            apkPath = obj.optString("apkPath", "").takeIf { it.isNotEmpty() && !obj.isNull("apkPath") },
-            statusText = obj.optString("statusText", "").takeIf { it.isNotEmpty() && !obj.isNull("statusText") },
-        )
-    }.getOrNull()
-
-    fun installReadyAppUpdate(): Boolean = runCatching {
-        val raw = call("update.install", null, null)?.getString(WorkerContract.KEY_PAYLOAD) ?: return@runCatching false
-        JSONObject(raw).optBoolean("ok", false)
-    }.getOrDefault(false)
-
-    fun dismissAppUpdate() {
-        call("update.dismiss", null, null)
-    }
 
     /** Everything the worker wants attached to this turn, minus anything oversized. */
     fun contextForTurn(): String {

@@ -1,26 +1,36 @@
 package com.yilai.stuff
 
-class StuffLauncherActivity : com.eli.launcher.MainActivity()
-class SettingsIsolatedActivity : com.eli.launcher.StuffSettingsActivity()
+import android.os.Bundle
+
+class StuffLauncherActivity : com.eli.launcher.MainActivity() {
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+        BetaChannelPrompt.maybeShow(this)
+    }
+}
+
+class SettingsIsolatedActivity : com.eli.launcher.StuffSettingsActivity() {
+    override fun onCreate(savedInstanceState: Bundle?) {
+        intent.putExtra(com.eli.launcher.StuffSettingsActivity.EXTRA_CHANNEL, BuildConfig.CHANNEL)
+        super.onCreate(savedInstanceState)
+    }
+}
 
 class ShallowSeekIsolatedActivity : com.yilai.ai.MainActivity()
 class WorkerIsolatedActivity : com.yilai.ai.worker.MainActivity()
 class CalculatorIsolatedActivity : com.eli.calculator.MainActivity()
 class ClockIsolatedActivity : com.eli.clock.MainActivity()
 class FilesIsolatedActivity : com.eli.files.MainActivity()
-class TranslateIsolatedActivity : com.eli.translate.MainActivity()
 class HotspotIsolatedActivity : com.eli.hotspot.MainActivity()
 class PaoIsolatedActivity : com.yilai.pao.MainActivity()
 class CameraIsolatedActivity : com.eli.camera.MainActivity()
 class PhotosIsolatedActivity : com.eli.photos.MainActivity()
 class LanIsolatedActivity : com.eli.lan.MainActivity()
 class TowerDefenseIsolatedActivity : com.eli.towerdefense.MainActivity()
-class BlooketTd2IsolatedActivity : com.blooket.td2.MainActivity()
 class ParticlesIsolatedActivity : com.eli.cpp.MainActivity()
 class ScreenTimeIsolatedActivity : com.eli.screentime.MainActivity()
 class KeyboardIsolatedActivity : com.eli.thekeyboard.MainActivity()
 class AppStoreIsolatedActivity : com.eli.appstore.MainActivity()
-class RevengeIsolatedActivity : com.eli.revenge.MainActivity()
 class Che1IsolatedActivity : com.eli.che1.MainActivity()
 class SmsIsolatedActivity : com.eli.sms.MainActivity()
 class NotesIsolatedActivity : com.eli.notes.MainActivity()

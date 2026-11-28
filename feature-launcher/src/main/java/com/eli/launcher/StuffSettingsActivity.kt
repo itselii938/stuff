@@ -15,6 +15,10 @@ import com.yilai.stuff.core.StuffThemeHelper
 
 open class StuffSettingsActivity : ComponentActivity() {
 
+    companion object {
+        const val EXTRA_CHANNEL = "com.eli.launcher.EXTRA_CHANNEL"
+    }
+
     private val viewModel: LauncherViewModel by viewModels {
         object : ViewModelProvider.Factory {
             @Suppress("UNCHECKED_CAST")
@@ -37,7 +41,9 @@ open class StuffSettingsActivity : ComponentActivity() {
             LauncherTheme(darkTheme = StuffThemeHelper.isDarkTheme()) {
                 StuffHubSettingsScreen(
                     viewModel = viewModel,
-                    onBack = { moveTaskToBack(true) }
+                    onBack = { moveTaskToBack(true) },
+                    channel = intent.getStringExtra(EXTRA_CHANNEL)
+                        ?: if (packageName.endsWith(".beta")) "beta" else "fdroid"
                 )
             }
         }

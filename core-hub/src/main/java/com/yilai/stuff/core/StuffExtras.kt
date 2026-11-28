@@ -15,6 +15,7 @@ import okhttp3.OkHttpClient
 import okhttp3.Request
 import org.json.JSONObject
 import java.io.File
+import java.security.MessageDigest
 import java.util.concurrent.TimeUnit
 import java.util.zip.ZipInputStream
 
@@ -108,7 +109,8 @@ data class StuffOtaRelease(
     val versionName: String,
     val versionCode: Int,
     val apkUrl: String,
-    val changelog: String
+    val changelog: String,
+    val sha256: String = ""
 )
 
 object StuffOtaUpdater {
@@ -121,12 +123,17 @@ object StuffOtaUpdater {
 
     suspend fun checkForUpdate(context: Context): Result<StuffOtaRelease?> = withContext(Dispatchers.IO) {
         runCatching {
+            if (!context.packageName.endsWith(".beta")) return@runCatching null
             val baseUrl = StuffHubPrefs.refresh(context).otaBaseUrl.trimEnd('/')
             val pkg = context.packageName
+            android.util.Log.d("StuffOta", "check pkg=$pkg base=$baseUrl")
             val req = Request.Builder().url("$baseUrl/api/latest/$pkg").build()
             val body = client.newCall(req).execute().use { resp ->
-                if (!resp.isSuccessful) return@runCatching null
-                resp.body?.string().orEmpty()
+                val text = resp.body?.string().orEmpty()
+                android.util.Log.d("StuffOta", "response code=${resp.code} body=${text.take(240)}")
+                if (!resp.isSuccessful) error("Update check failed: HTTP ${resp.code}")
+                if (text.isBlank()) error("Update check returned an empty response")
+                text
             }
             if (body.isBlank()) return@runCatching null
             val json = JSONObject(body)
@@ -139,7 +146,8 @@ object StuffOtaUpdater {
                 versionName = json.optString("versionName", remoteCode.toString()),
                 versionCode = remoteCode,
                 apkUrl = fullUrl,
-                changelog = json.optString("changelog", "")
+                changelog = json.optString("changelog", ""),
+                sha256 = json.optString("sha256", "")
             )
         }
     }
@@ -188,8 +196,24 @@ object StuffOtaUpdater {
                     onProgress(1f)
                 }
 
+                if (release.sha256.isNotBlank()) {
+                    val digest = MessageDigest.getInstance("SHA-256")
+                    rawFile.inputStream().use { input ->
+                        val buf = ByteArray(64 * 1024)
+                        while (true) {
+                            val n = input.read(buf)
+                            if (n <= 0) break
+                            digest.update(buf, 0, n)
+                        }
+                    }
+                    val actual = digest.digest().joinToString("") { "%02x".format(it) }
+                    check(actual.equals(release.sha256, ignoreCase = true)) {
+                        "Downloaded APK checksum mismatch"
+                    }
+                }
+
                 onPreparing()
-                if (isZipResponse || isZipArchive(rawFile)) {
+                if (isZipResponse) {
                     extractApkFromZip(rawFile, apkFile)
                     rawFile.delete()
                 } else {
@@ -206,7 +230,8 @@ object StuffOtaUpdater {
                         addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
                     }
                     context.startActivity(permIntent)
-                    error("Grant install permission for Stuff, then tap Install again.")
+                    val appLabel = context.applicationInfo.loadLabel(context.packageManager)
+                    error("Grant install permission for $appLabel, then tap Install again.")
                 }
 
                 val apkUri = FileProvider.getUriForFile(context, "${context.packageName}.fileprovider", apkFile)
