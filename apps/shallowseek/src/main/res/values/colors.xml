@@ -4,4 +4,6 @@
     <color name="window_surface">#FFF2F1ED</color>
     <color name="splash_glyph">#FF0F766E</color>
     <color name="splash_ring_outer">#400F766E</color>
+    <color name="ic_miniapp_shallowseek_background">#FFFBFBF9</color>
+    <color name="ic_miniapp_shallowseek_glyph">#FF1A1C20</color>
 </resources>

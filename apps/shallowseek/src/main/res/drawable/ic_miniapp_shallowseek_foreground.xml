@@ -1,4 +1,23 @@
 <?xml version="1.0" encoding="utf-8"?>
-<inset xmlns:android="http://schemas.android.com/apk/res/android"
-    android:drawable="@drawable/deepseek_logo"
-    android:inset="16%" />
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+
+    <path
+        android:fillColor="#00000000"
+        android:strokeColor="@color/ic_miniapp_shallowseek_glyph"
+        android:strokeWidth="6"
+        android:strokeLineCap="round"
+        android:strokeLineJoin="round"
+        android:pathData="M50,30 C60,30 68,38 68,48 C68,58 60,66 50,66 C40,66 32,58 32,48 C32,38 40,30 50,30 Z" />
+
+    <path
+        android:fillColor="#00000000"
+        android:strokeColor="@color/ic_miniapp_shallowseek_glyph"
+        android:strokeWidth="7"
+        android:strokeLineCap="round"
+        android:pathData="M63,61 L76,74" />
+
+</vector>

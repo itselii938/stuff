@@ -15,6 +15,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.ColorFilter
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.res.painterResource
@@ -23,8 +24,8 @@ import androidx.compose.ui.unit.dp
 import com.yilai.ai.R
 
 /**
- * Brand avatar rendering the DeepSeek whale mark (`R.drawable.deepseek_logo`) or the
- * incognito indicator when Temp Chat is active.
+ * Brand avatar rendering the ShallowFind lens mark or the incognito indicator when
+ * Temp Chat is active.
  */
 @Composable
 fun BrandMark(
@@ -59,9 +60,10 @@ fun BrandMark(
             contentAlignment = Alignment.Center,
         ) {
             Image(
-                painter = painterResource(id = R.drawable.deepseek_logo),
+                painter = painterResource(id = R.drawable.ic_miniapp_shallowseek_foreground),
                 contentDescription = "ShallowFind",
                 contentScale = ContentScale.Fit,
+                colorFilter = ColorFilter.tint(MaterialTheme.colorScheme.primary),
                 modifier = Modifier.size(size * 0.72f),
             )
         }

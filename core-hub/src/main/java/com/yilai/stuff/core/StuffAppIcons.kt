@@ -7,7 +7,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.AccessTime
-import androidx.compose.material.icons.filled.AutoAwesome
+import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.BarChart
 import androidx.compose.material.icons.filled.Calculate
 import androidx.compose.material.icons.filled.CalendarMonth
@@ -32,7 +32,7 @@ import androidx.compose.material.icons.filled.TwoWheeler
 import androidx.compose.material.icons.filled.WifiTethering
 import androidx.compose.material.icons.filled.Work
 import androidx.compose.material.icons.outlined.AccessTime
-import androidx.compose.material.icons.outlined.AutoAwesome
+import androidx.compose.material.icons.outlined.Search
 import androidx.compose.material.icons.outlined.BarChart
 import androidx.compose.material.icons.outlined.Calculate
 import androidx.compose.material.icons.outlined.CalendarMonth
@@ -62,23 +62,21 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.unit.dp
 
 /**
  * Theme-aware duotone app glyphs. A faint filled underlay plus a full-strength
- * outline of the same Material geometry reproduces the crafted duotone look and
- * is guaranteed to render correctly. Tile = primaryContainer gradient, glyph =
- * onPrimaryContainer, so both track the active accent and light/dark.
+ * outline of the same Material geometry reproduces the crafted duotone look.
+ * The tile is a neutral light/dark surface. Only the glyph takes the theme accent.
  */
 object StuffAppIcons {
 
     private data class Pair2(val fill: ImageVector, val line: ImageVector)
 
     private val glyphs: Map<String, Pair2> = mapOf(
-        "shallowseek" to Pair2(Icons.Filled.AutoAwesome, Icons.Outlined.AutoAwesome),
+        "shallowseek" to Pair2(Icons.Filled.Search, Icons.Outlined.Search),
         "worker" to Pair2(Icons.Filled.Work, Icons.Outlined.Work),
         "calculator" to Pair2(Icons.Filled.Calculate, Icons.Outlined.Calculate),
         "clock" to Pair2(Icons.Filled.AccessTime, Icons.Outlined.AccessTime),
@@ -110,13 +108,13 @@ object StuffAppIcons {
     @Composable
     fun StuffAppIcon(appId: String, modifier: Modifier = Modifier, shape: Shape) {
         val scheme = MaterialTheme.colorScheme
-        val tile = scheme.primaryContainer
-        val glyph = scheme.onPrimaryContainer
+        val tile = scheme.surfaceContainerHigh
+        val glyph = scheme.primary
         val g = glyphs[appId]
         Box(
             modifier = modifier
                 .clip(shape)
-                .background(Brush.linearGradient(listOf(tile.copy(alpha = 0.92f), tile))),
+                .background(tile),
             contentAlignment = Alignment.Center
         ) {
             if (g != null) {
