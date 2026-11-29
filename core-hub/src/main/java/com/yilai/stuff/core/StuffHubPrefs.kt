@@ -90,7 +90,10 @@ class StuffHubProvider : ContentProvider() {
                     current.copy(onboardingDone = done)
                 }
                 METHOD_SET_OTA_URL -> {
-                    val url = arg?.trim().orEmpty().ifBlank { current.otaBaseUrl }
+                    // Bad input used to persist as-is and brick every later update
+                    // check, so anything that is not an http(s) URL is ignored.
+                    val requested = arg?.trim().orEmpty().ifBlank { current.otaBaseUrl }
+                    val url = StuffOtaUpdater.normaliseBaseUrl(requested, current.otaBaseUrl)
                     current.copy(otaBaseUrl = url)
                 }
                 METHOD_SET_GLASS -> {

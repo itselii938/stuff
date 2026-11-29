@@ -17,7 +17,6 @@ import org.json.JSONObject
 import java.io.File
 import java.security.MessageDigest
 import java.util.concurrent.TimeUnit
-import java.util.zip.ZipInputStream
 
 object StuffThemeHelper {
     @Composable
@@ -111,47 +110,135 @@ data class StuffOtaRelease(
     val apkUrl: String,
     val changelog: String,
     val sha256: String = "",
-    val fileSize: Long = 0L
-)
+    val fileSize: Long = 0L,
+    val source: String = "",
+    val relayUrl: String = ""
+) {
+    internal fun fingerprint(): String =
+        "$versionCode:${sha256.ifBlank { "size-$fileSize" }}"
+}
 
 object StuffOtaUpdater {
+    const val DEFAULT_PROXY_BASE = "https://ota-wogongzuo.cloud.run"
+    const val PRIMARY_CATALOGUE_BASE = "https://files.wogongzuo.dev"
+
+    private const val SOURCE_OBJECT_STORE = "Cloudflare"
+    private const val SOURCE_PROXY = "Mac proxy"
+
+    /** Refuse anything larger than this, mostly as a zip-bomb guard. */
+    private const val MAX_APK_BYTES = 400L * 1024 * 1024
+
     private val client = OkHttpClient.Builder()
-        .connectTimeout(30, TimeUnit.SECONDS)
+        .connectTimeout(20, TimeUnit.SECONDS)
         .readTimeout(120, TimeUnit.SECONDS)
         .writeTimeout(120, TimeUnit.SECONDS)
         .callTimeout(15, TimeUnit.MINUTES)
         .build()
 
+    private val checkClient = client.newBuilder()
+        .connectTimeout(8, TimeUnit.SECONDS)
+        .readTimeout(12, TimeUnit.SECONDS)
+        .callTimeout(25, TimeUnit.SECONDS)
+        .build()
+
+    private data class CatalogueSource(val label: String, val url: String, val base: String)
+
+    /**
+     * Tries the object store first, then the Cloud Run proxy. The proxy answers
+     * from its mirrored catalogue when the Mac is asleep, so a dead home machine
+     * or a filtered network never blocks an update check outright.
+     */
     suspend fun checkForUpdate(context: Context): Result<StuffOtaRelease?> = withContext(Dispatchers.IO) {
         runCatching {
             if (!context.packageName.endsWith(".beta")) return@runCatching null
-            val baseUrl = StuffHubPrefs.refresh(context).otaBaseUrl.trimEnd('/')
             val pkg = context.packageName
-            android.util.Log.d("StuffOta", "check pkg=$pkg base=$baseUrl")
-            val req = Request.Builder().url("$baseUrl/api/latest/$pkg").build()
-            val body = client.newCall(req).execute().use { resp ->
-                val text = resp.body?.string().orEmpty()
-                android.util.Log.d("StuffOta", "response code=${resp.code} body=${text.take(240)}")
-                if (!resp.isSuccessful) error("Update check failed: HTTP ${resp.code}")
-                if (text.isBlank()) error("Update check returned an empty response")
-                text
-            }
-            if (body.isBlank()) return@runCatching null
-            val json = JSONObject(body)
-            val remoteCode = json.optInt("versionCode", 0)
+            val proxyBase = normaliseBaseUrl(StuffHubPrefs.refresh(context).otaBaseUrl, DEFAULT_PROXY_BASE)
             val currentCode = context.packageManager.getPackageInfo(pkg, 0).longVersionCode.toInt()
+
+            val failures = mutableListOf<String>()
+            var hit: Pair<JSONObject, CatalogueSource>? = null
+            for (source in catalogueSources(pkg, proxyBase)) {
+                try {
+                    val doc = fetchCatalogue(source)
+                    val remoteCode = doc.optInt("versionCode", 0)
+                    val link = doc.optString("downloadUrl", doc.optString("apkUrl", ""))
+                    if (remoteCode <= 0 || link.isBlank()) {
+                        failures += "${source.label}: catalogue missing version data"
+                        continue
+                    }
+                    hit = doc to source
+                    break
+                } catch (cancel: kotlinx.coroutines.CancellationException) {
+                    throw cancel
+                } catch (t: Throwable) {
+                    failures += "${source.label}: ${t.message ?: t.javaClass.simpleName}"
+                }
+            }
+
+            val resolved = hit ?: error(
+                "Could not reach an update source. ${failures.joinToString(" · ").ifBlank { "No sources configured" }}"
+            )
+            val (json, source) = resolved
+            val remoteCode = json.optInt("versionCode", 0)
             if (remoteCode <= currentCode) return@runCatching null
-            val apkPath = json.optString("downloadUrl", json.optString("apkUrl", ""))
-            val fullUrl = if (apkPath.startsWith("http")) apkPath else "$baseUrl/${apkPath.trimStart('/')}"
+
+            val link = json.optString("downloadUrl", json.optString("apkUrl", ""))
+            val downloadUrl = resolveUrl(link, source.base)
+                ?: error("Update catalogue has an unusable download link")
             StuffOtaRelease(
                 versionName = json.optString("versionName", remoteCode.toString()),
                 versionCode = remoteCode,
-                apkUrl = fullUrl,
+                apkUrl = downloadUrl,
                 changelog = json.optString("changelog", ""),
                 sha256 = json.optString("sha256", ""),
-                fileSize = json.optLong("fileSize", 0L)
+                fileSize = json.optLong("fileSize", 0L),
+                source = source.label,
+                relayUrl = "$proxyBase/apk/$pkg/latest?relay=1&source=appstore"
             )
         }
+    }
+
+    private fun catalogueSources(pkg: String, proxyBase: String): List<CatalogueSource> = buildList {
+        add(
+            CatalogueSource(
+                SOURCE_OBJECT_STORE,
+                "$PRIMARY_CATALOGUE_BASE/catalog/$pkg/latest.json",
+                PRIMARY_CATALOGUE_BASE
+            )
+        )
+        add(CatalogueSource(SOURCE_PROXY, "$proxyBase/api/latest/$pkg", proxyBase))
+    }.distinctBy { it.base }
+
+    private fun fetchCatalogue(source: CatalogueSource): JSONObject {
+        val request = Request.Builder()
+            .url(source.url)
+            .header("Accept", "application/json")
+            .build()
+        val text = checkClient.newCall(request).execute().use { response ->
+            val body = response.body?.string().orEmpty()
+            if (!response.isSuccessful) error("HTTP ${response.code}")
+            body
+        }
+        if (text.isBlank()) error("empty response")
+        return JSONObject(text)
+    }
+
+    internal fun normaliseBaseUrl(value: String?, fallback: String): String {
+        val candidate = value?.trim().orEmpty()
+        if (candidate.isEmpty()) return fallback
+        val parsed = runCatching { java.net.URI(candidate) }.getOrNull() ?: return fallback
+        val scheme = parsed.scheme?.lowercase()
+        if (scheme != "http" && scheme != "https") return fallback
+        if (parsed.host.isNullOrBlank()) return fallback
+        return candidate.trimEnd('/')
+    }
+
+    internal fun resolveUrl(raw: String, base: String): String? {
+        val trimmed = raw.trim()
+        if (trimmed.isEmpty()) return null
+        if (trimmed.startsWith("http://") || trimmed.startsWith("https://")) return trimmed
+        if (!trimmed.startsWith("/")) return null
+        return base.trimEnd('/') + trimmed
     }
 
     suspend fun downloadAndInstall(
@@ -163,83 +250,34 @@ object StuffOtaUpdater {
     ): Result<Unit> =
         withContext(Dispatchers.IO) {
             runCatching {
+                // Ask for install permission before moving 60 MB, not after.
+                if (!context.packageManager.canRequestPackageInstalls()) {
+                    requestInstallPermission(context)
+                    error("Grant install permission for ${appLabel(context)}, then tap Install again.")
+                }
+
                 val updatesDir = File(context.cacheDir, "updates").apply { mkdirs() }
-                updatesDir.listFiles()?.forEach { old -> runCatching { old.delete() } }
+                val apkFile = File(updatesDir, "stuff-${release.versionCode}.apk")
+                val markerFile = File(updatesDir, "stuff-${release.versionCode}.ready")
 
-                val rawFile = File(updatesDir, "stuff-${release.versionName}.download")
-                val apkFile = File(updatesDir, "stuff-${release.versionName}.apk")
-                val req = Request.Builder().url(release.apkUrl).build()
-                var finalUrlPath = release.apkUrl
-                var isZipResponse = false
-
-                client.newCall(req).execute().use { resp ->
-                    check(resp.isSuccessful) { "Download failed: HTTP ${resp.code}" }
-                    finalUrlPath = resp.request.url.encodedPath
-                    val contentType = resp.header("Content-Type").orEmpty()
-                    val disposition = resp.header("Content-Disposition").orEmpty()
-                    isZipResponse = finalUrlPath.endsWith(".zip", ignoreCase = true) ||
-                        contentType.contains("zip", ignoreCase = true) ||
-                        disposition.contains(".zip", ignoreCase = true)
-                    val body = resp.body!!
-                    val headerTotal = body.contentLength()
-                    val total = if (headerTotal > 0L) headerTotal else release.fileSize
-                    onBytes(0L, total)
-                    if (total <= 0L) onProgress(-1f)
-                    body.byteStream().use { input ->
-                        rawFile.outputStream().use { output ->
-                            val buf = ByteArray(64 * 1024)
-                            var readTotal = 0L
-                            while (true) {
-                                val n = input.read(buf)
-                                if (n <= 0) break
-                                output.write(buf, 0, n)
-                                readTotal += n
-                                onBytes(readTotal, total)
-                                if (total > 0L) onProgress((readTotal.toFloat() / total.toFloat()).coerceIn(0f, 1f))
-                            }
-                        }
+                updatesDir.listFiles()?.forEach { old ->
+                    if (old.name != apkFile.name && old.name != markerFile.name) {
+                        runCatching { old.delete() }
                     }
+                }
+
+                val cached = markerFile.isFile &&
+                    markerFile.readText().trim() == release.fingerprint() &&
+                    apkFile.isFile && apkFile.length() > 0L
+                if (!cached) {
+                    markerFile.delete()
+                    downloadArchive(release, updatesDir, apkFile, onProgress, onBytes)
+                    markerFile.writeText(release.fingerprint())
+                } else {
                     onProgress(1f)
                 }
 
-                if (release.sha256.isNotBlank()) {
-                    val digest = MessageDigest.getInstance("SHA-256")
-                    rawFile.inputStream().use { input ->
-                        val buf = ByteArray(64 * 1024)
-                        while (true) {
-                            val n = input.read(buf)
-                            if (n <= 0) break
-                            digest.update(buf, 0, n)
-                        }
-                    }
-                    val actual = digest.digest().joinToString("") { "%02x".format(it) }
-                    check(actual.equals(release.sha256, ignoreCase = true)) {
-                        "Downloaded APK checksum mismatch"
-                    }
-                }
-
                 onPreparing()
-                if (isZipResponse) {
-                    extractApkFromZip(rawFile, apkFile)
-                    rawFile.delete()
-                } else {
-                    if (apkFile.exists()) apkFile.delete()
-                    check(rawFile.renameTo(apkFile)) { "Failed to prepare downloaded APK" }
-                }
-                check(apkFile.exists() && apkFile.length() > 0L) { "Extracted APK is empty" }
-
-                if (!context.packageManager.canRequestPackageInstalls()) {
-                    val permIntent = Intent(
-                        Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES,
-                        Uri.parse("package:${context.packageName}")
-                    ).apply {
-                        addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-                    }
-                    context.startActivity(permIntent)
-                    val appLabel = context.applicationInfo.loadLabel(context.packageManager)
-                    error("Grant install permission for $appLabel, then tap Install again.")
-                }
-
                 val apkUri = FileProvider.getUriForFile(context, "${context.packageName}.fileprovider", apkFile)
                 val installIntent = Intent(Intent.ACTION_VIEW).apply {
                     setDataAndType(apkUri, "application/vnd.android.package-archive")
@@ -248,6 +286,150 @@ object StuffOtaUpdater {
                 context.startActivity(installIntent)
             }
         }
+
+    private fun requestInstallPermission(context: Context) {
+        runCatching {
+            context.startActivity(
+                Intent(
+                    Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES,
+                    Uri.parse("package:${context.packageName}")
+                ).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+            )
+        }
+    }
+
+    private fun appLabel(context: Context): CharSequence =
+        runCatching { context.applicationInfo.loadLabel(context.packageManager) }.getOrDefault("Stuff")
+
+    private fun downloadArchive(
+        release: StuffOtaRelease,
+        updatesDir: File,
+        apkFile: File,
+        onProgress: (Float) -> Unit,
+        onBytes: (Long, Long) -> Unit
+    ) {
+        val rawFile = File(updatesDir, "stuff-${release.versionCode}.download")
+        if (release.fileSize > 0L) {
+            val needed = release.fileSize * 2 + 32L * 1024 * 1024
+            if (updatesDir.usableSpace < needed) {
+                error("Not enough free space for the update (${formatMegabytes(needed)} needed)")
+            }
+        }
+
+        val attempts = buildList {
+            if (release.source == SOURCE_PROXY) release.relayUrl.takeIf { it.isNotBlank() }?.let(::add)
+            add(release.apkUrl)
+            release.relayUrl.takeIf { it.isNotBlank() }?.let(::add)
+        }.distinct()
+
+        var last: Throwable? = null
+        for (url in attempts) {
+            try {
+                rawFile.delete()
+                onProgress(0f)
+                downloadFile(url, rawFile, release, onProgress, onBytes)
+                verifyChecksum(rawFile, release)
+                onProgress(1f)
+                prepareApk(rawFile, apkFile)
+                rawFile.delete()
+                return
+            } catch (cancel: kotlinx.coroutines.CancellationException) {
+                throw cancel
+            } catch (t: Throwable) {
+                last = t
+                onBytes(0L, release.fileSize)
+                onProgress(0f)
+            }
+        }
+        rawFile.delete()
+        throw last ?: IllegalStateException("Download failed")
+    }
+
+    private fun downloadFile(
+        url: String,
+        target: File,
+        release: StuffOtaRelease,
+        onProgress: (Float) -> Unit,
+        onBytes: (Long, Long) -> Unit
+    ) {
+        val request = Request.Builder()
+            .url(url)
+            .header("Accept", "application/octet-stream")
+            .build()
+        client.newCall(request).execute().use { response ->
+            check(response.isSuccessful) { "Download failed: HTTP ${response.code}" }
+            val body = response.body ?: error("Download returned no body")
+            val headerTotal = body.contentLength()
+            val total = if (headerTotal > 0L) headerTotal else release.fileSize
+            onBytes(0L, total)
+            if (total <= 0L) onProgress(-1f)
+
+            var written = 0L
+            body.byteStream().use { input ->
+                target.outputStream().use { output ->
+                    val buffer = ByteArray(64 * 1024)
+                    while (true) {
+                        val read = input.read(buffer)
+                        if (read < 0) break
+                        if (read == 0) continue
+                        written += read
+                        if (written > MAX_APK_BYTES) error("Download exceeded the size limit")
+                        output.write(buffer, 0, read)
+                        onBytes(written, total)
+                        if (total > 0L) {
+                            onProgress((written.toFloat() / total.toFloat()).coerceIn(0f, 1f))
+                        }
+                    }
+                }
+            }
+
+            if (written == 0L) error("Download was empty")
+            if (headerTotal > 0L && written != headerTotal) {
+                error("Download stopped early at ${formatMegabytes(written)} of ${formatMegabytes(headerTotal)}")
+            }
+            if (release.sha256.isBlank() && release.fileSize > 0L && written != release.fileSize) {
+                error("Download size mismatch: ${formatMegabytes(written)} of ${formatMegabytes(release.fileSize)}")
+            }
+        }
+    }
+
+    private fun verifyChecksum(file: File, release: StuffOtaRelease) {
+        if (release.sha256.isBlank()) return
+        val digest = MessageDigest.getInstance("SHA-256")
+        file.inputStream().use { input ->
+            val buffer = ByteArray(64 * 1024)
+            while (true) {
+                val read = input.read(buffer)
+                if (read <= 0) break
+                digest.update(buffer, 0, read)
+            }
+        }
+        val actual = digest.digest().joinToString("") { "%02x".format(it) }
+        check(actual.equals(release.sha256, ignoreCase = true)) { "Downloaded APK checksum mismatch" }
+    }
+
+    /**
+     * The download is either an APK already or a zip holding one. Decide from
+     * the archive contents rather than a header, then check the result really
+     * looks like an APK so an HTML captive portal page cannot reach the
+     * installer.
+     */
+    internal fun prepareApk(archive: File, apkFile: File): File {
+        if (!isZipArchive(archive)) error("Download was not an APK")
+        if (isApkArchive(archive)) {
+            if (apkFile.exists()) apkFile.delete()
+            check(archive.renameTo(apkFile)) { "Failed to prepare downloaded APK" }
+        } else {
+            val extracted = extractApkFromZip(archive, apkFile)
+                ?: error("No APK found inside the downloaded archive")
+            if (extracted != apkFile) {
+                if (apkFile.exists()) apkFile.delete()
+                check(extracted.renameTo(apkFile)) { "Failed to prepare downloaded APK" }
+            }
+        }
+        check(isApkArchive(apkFile)) { "Downloaded file is not an installable APK" }
+        return apkFile
+    }
 
     internal fun isZipArchive(file: File): Boolean {
         if (!file.exists() || file.length() < 4L) return false
@@ -260,29 +442,46 @@ object StuffOtaUpdater {
         }.getOrDefault(false)
     }
 
-    internal fun extractApkFromZip(zipFile: File, destApkFile: File): File {
+    /** A real APK always carries AndroidManifest.xml at the archive root. */
+    internal fun isApkArchive(file: File): Boolean {
+        if (!file.exists() || file.length() < 4L) return false
+        return runCatching {
+            java.util.zip.ZipFile(file).use { zip ->
+                zip.entries().asSequence().any { !it.isDirectory && it.name == "AndroidManifest.xml" }
+            }
+        }.getOrDefault(false)
+    }
+
+    internal fun extractApkFromZip(zipFile: File, destApkFile: File): File? {
         destApkFile.parentFile?.mkdirs()
         if (destApkFile.exists()) destApkFile.delete()
-        var extracted = false
-        ZipInputStream(zipFile.inputStream().buffered()).use { zis ->
-            var entry = zis.nextEntry
-            while (entry != null) {
-                val entryName = entry.name
-                val validName = !entry.isDirectory &&
-                    !entryName.contains("..") &&
-                    !entryName.startsWith("/") &&
-                    entryName.endsWith(".apk", ignoreCase = true)
-                if (validName) {
-                    destApkFile.outputStream().use { output -> zis.copyTo(output) }
-                    extracted = destApkFile.length() > 0L
-                    zis.closeEntry()
-                    break
+        var extracted: File? = null
+        java.util.zip.ZipFile(zipFile).use { zip ->
+            val entry = zip.entries().asSequence().firstOrNull { entry ->
+                !entry.isDirectory &&
+                    !entry.name.contains("..") &&
+                    !entry.name.startsWith("/") &&
+                    entry.name.endsWith(".apk", ignoreCase = true)
+            } ?: return null
+            zip.getInputStream(entry).use { input ->
+                destApkFile.outputStream().use { output ->
+                    val buffer = ByteArray(64 * 1024)
+                    var written = 0L
+                    while (true) {
+                        val read = input.read(buffer)
+                        if (read < 0) break
+                        if (read == 0) continue
+                        written += read
+                        if (written > MAX_APK_BYTES) error("APK inside the archive is too large")
+                        output.write(buffer, 0, read)
+                    }
                 }
-                zis.closeEntry()
-                entry = zis.nextEntry
             }
+            if (destApkFile.length() > 0L) extracted = destApkFile
         }
-        check(extracted) { "No valid APK found inside zip archive" }
-        return destApkFile
+        return extracted
     }
+
+    private fun formatMegabytes(bytes: Long): String =
+        "%.1f MB".format(bytes.toDouble() / (1024.0 * 1024.0))
 }

@@ -11,6 +11,7 @@ import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.core.stringSetPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
 import com.yilai.stuff.core.StuffHubPrefs
+import com.yilai.stuff.core.StuffOtaUpdater
 import com.yilai.stuff.core.StuffPermissionBroker
 import com.yilai.stuff.core.StuffPermissionGroup
 import kotlinx.coroutines.CoroutineScope
@@ -323,20 +324,31 @@ object StuffTelemetry {
     suspend fun postReport(context: Context, report: JSONObject): Boolean =
         postReportResult(context, report).isSuccess
 
+    private val uploadClient by lazy {
+        okhttp3.OkHttpClient.Builder()
+            .connectTimeout(15, java.util.concurrent.TimeUnit.SECONDS)
+            .readTimeout(20, java.util.concurrent.TimeUnit.SECONDS)
+            .callTimeout(40, java.util.concurrent.TimeUnit.SECONDS)
+            .build()
+    }
+
     suspend fun postReportResult(context: Context, report: JSONObject): Result<Unit> = withContext(Dispatchers.IO) {
         if (!context.packageName.endsWith(".beta")) {
             return@withContext Result.failure(IllegalStateException("Beta channel only"))
         }
-        val base = StuffHubPrefs.refresh(context).otaBaseUrl.trimEnd('/')
-        val id = ensureInstallId(context)
         runCatching {
+            val base = StuffOtaUpdater.normaliseBaseUrl(
+                StuffHubPrefs.refresh(context).otaBaseUrl,
+                StuffOtaUpdater.DEFAULT_PROXY_BASE
+            )
+            val id = ensureInstallId(context)
             val body = report.toString()
             val request = okhttp3.Request.Builder()
                 .url("$base/api/stuff/telemetry")
                 .header("x-stuff-install", id)
                 .post(body.toRequestBody("application/json".toMediaType()))
                 .build()
-            okhttp3.OkHttpClient.Builder().build().newCall(request).execute().use { res ->
+            uploadClient.newCall(request).execute().use { res ->
                 android.util.Log.d("StuffTelemetry", "post -> ${res.code}")
                 if (!res.isSuccessful) {
                     val detail = res.body?.string()?.replace("\n", " ")?.take(240).orEmpty()

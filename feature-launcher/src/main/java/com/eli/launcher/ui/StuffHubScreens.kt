@@ -449,7 +449,6 @@ fun StuffHubSettingsScreen(
     var otaBytes by remember { mutableStateOf(0L) }
     var otaTotal by remember { mutableStateOf(-1L) }
     var preparingOta by remember { mutableStateOf(false) }
-    var editingOtaUrl by remember(hubState.otaBaseUrl) { mutableStateOf(hubState.otaBaseUrl) }
 
     val packageInfo = remember {
         runCatching { context.packageManager.getPackageInfo(context.packageName, 0) }.getOrNull()
@@ -1148,6 +1147,18 @@ fun StuffHubSettingsScreen(
                                                 modifier = Modifier.fillMaxWidth()
                                             ) {
                                                 Text(if (installingOta) "Downloading…" else "Download and install")
+                                            }
+                                            TextButton(
+                                                enabled = !installingOta,
+                                                onClick = {
+                                                    availableRelease = null
+                                                    otaStatus = null
+                                                    otaDetail = null
+                                                    otaDetailsOpen = false
+                                                },
+                                                modifier = Modifier.fillMaxWidth()
+                                            ) {
+                                                Text("Check again", style = MaterialTheme.typography.bodySmall)
                                             }
                                         }
 

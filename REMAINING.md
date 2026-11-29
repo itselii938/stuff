@@ -81,5 +81,18 @@ Target package: `com.yilai.stuff`. Target version: `1.6.0`, versionCode 16.
 - [x] Beta10 published with the simplified update consent and byte progress.
 - [x] Beta11 published with collapsed error details and a telemetry main-thread fix.
 - [x] Weather shows suburb plus city when the geocoder supplies a suburb.
+- [x] Beta12 published from Cloudflare R2, so downloads no longer relay through
+  the home Mac.
+- [x] Beta13: update checks try the R2 catalogue first and fall back to the Cloud
+  Run host, which answers from its mirrored catalogue when the Mac is asleep.
+- [x] Proxy can stream an object (`?relay=1`) for networks that block
+  `files.wogongzuo.dev`; the relay runs inside Cloud Run, never through the Mac.
+- [x] Updater hardening: free-space check, byte-count and checksum verification,
+  APK magic-byte check so a captive portal page cannot reach the installer,
+  verified-download cache so a retry after granting install permission does not
+  download again, and an install-permission check before the transfer starts.
+- [x] `otaBaseUrl` rejects values that are not http(s), instead of bricking later
+  update checks.
+- [x] `/api/reports` now needs the telemetry key; read endpoints reject POST.
 - [x] Beta download listed on the OTA page at
   `https://ota-wogongzuo.cloud.run/`, with a live SHA-256 and direct link.
