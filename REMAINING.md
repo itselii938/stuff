@@ -79,5 +79,7 @@ Target package: `com.yilai.stuff`. Target version: `1.6.0`, versionCode 16.
 - [x] Beta8 published with the rename.
 - [x] Beta9 published with the new lens icon.
 - [x] Beta10 published with the simplified update consent and byte progress.
+- [x] Beta11 published with collapsed error details and a telemetry main-thread fix.
+- [x] Weather shows suburb plus city when the geocoder supplies a suburb.
 - [x] Beta download listed on the OTA page at
   `https://ota-wogongzuo.cloud.run/`, with a live SHA-256 and direct link.

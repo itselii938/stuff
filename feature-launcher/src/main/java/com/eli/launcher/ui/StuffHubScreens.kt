@@ -440,6 +440,8 @@ fun StuffHubSettingsScreen(
 
     var expandedPermAppId by remember { mutableStateOf<String?>(null) }
     var otaStatus by remember { mutableStateOf<String?>(null) }
+    var otaDetail by remember { mutableStateOf<String?>(null) }
+    var otaDetailsOpen by remember { mutableStateOf(false) }
     var availableRelease by remember { mutableStateOf<StuffOtaRelease?>(null) }
     var checkingOta by remember { mutableStateOf(false) }
     var installingOta by remember { mutableStateOf(false) }
@@ -1014,6 +1016,28 @@ fun StuffHubSettingsScreen(
                                         if (statusText != null) {
                                             Text(statusText, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
                                         }
+                                        otaDetail?.let { detail ->
+                                            TextButton(
+                                                onClick = { otaDetailsOpen = !otaDetailsOpen },
+                                                contentPadding = PaddingValues(0.dp)
+                                            ) {
+                                                Text(if (otaDetailsOpen) "Hide details" else "Details", style = MaterialTheme.typography.bodySmall)
+                                            }
+                                            if (otaDetailsOpen) {
+                                                Surface(
+                                                    shape = RoundedCornerShape(12.dp),
+                                                    color = MaterialTheme.colorScheme.surfaceContainerHigh,
+                                                    modifier = Modifier.fillMaxWidth()
+                                                ) {
+                                                    Text(
+                                                        detail,
+                                                        modifier = Modifier.padding(12.dp),
+                                                        style = MaterialTheme.typography.bodySmall,
+                                                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                                                    )
+                                                }
+                                            }
+                                        }
 
                                         availableRelease?.let { rel ->
                                             if (rel.changelog.isNotBlank()) {
@@ -1052,6 +1076,8 @@ fun StuffHubSettingsScreen(
                                                 onClick = {
                                                     checkingOta = true
                                                     otaStatus = null
+                                                    otaDetail = null
+                                                    otaDetailsOpen = false
                                                     scope.launch {
                                                         val res = StuffOtaUpdater.checkForUpdate(context)
                                                         checkingOta = false
@@ -1061,9 +1087,11 @@ fun StuffHubSettingsScreen(
                                                                 StuffTelemetry.noteAvailableVersion(context, it.versionName)
                                                             }
                                                             otaStatus = if (rel != null) null else "No newer beta build."
+                                                            otaDetail = null
                                                         }.onFailure {
                                                             android.util.Log.w("StuffOta", "Update check failed", it)
                                                             otaStatus = "Couldn't check for updates. Try again."
+                                                            otaDetail = it.message ?: it.javaClass.simpleName
                                                         }
                                                     }
                                                 },
@@ -1081,6 +1109,8 @@ fun StuffHubSettingsScreen(
                                                     otaProgress = 0f
                                                     otaBytes = 0L
                                                     otaTotal = rel.fileSize
+                                                    otaDetail = null
+                                                    otaDetailsOpen = false
                                                     scope.launch {
                                                         StuffOtaUpdater.downloadAndInstall(
                                                             context,
@@ -1096,6 +1126,7 @@ fun StuffHubSettingsScreen(
                                                                 otaBytes = 0L
                                                                 otaTotal = -1L
                                                                 otaStatus = "Ready to install."
+                                                                otaDetail = null
                                                             }
                                                             .onFailure { err ->
                                                                 android.util.Log.w("StuffOta", "Update failed", err)
@@ -1104,6 +1135,7 @@ fun StuffHubSettingsScreen(
                                                                 otaProgress = null
                                                                 otaBytes = 0L
                                                                 otaTotal = -1L
+                                                                otaDetail = err.message ?: err.javaClass.simpleName
                                                                 otaStatus = if (err.message?.contains("install permission") == true) {
                                                                     val appLabel = context.applicationInfo.loadLabel(context.packageManager)
                                                                     "Allow installs for $appLabel, then try again."
@@ -1491,21 +1523,29 @@ fun StuffHubSettingsScreen(
                                 }
                                 item {
                                     var sendStatus by remember { mutableStateOf<String?>(null) }
+                                    var sendDetail by remember { mutableStateOf<String?>(null) }
+                                    var sendDetailsOpen by remember { mutableStateOf(false) }
                                     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                                         Button(
                                             onClick = {
                                                 sendStatus = "Sending…"
+                                                sendDetail = null
+                                                sendDetailsOpen = false
                                                 scope.launch {
                                                     val report = StuffTelemetry.buildReport(context)
                                                     if (report == null) {
                                                         sendStatus = "Usage insights is off"
                                                         return@launch
                                                     }
-                                                    sendStatus = if (StuffTelemetry.postReport(context, report)) {
-                                                        "Sent"
-                                                    } else {
-                                                        "Couldn't reach the server"
-                                                    }
+                                                    StuffTelemetry.postReportResult(context, report)
+                                                        .onSuccess {
+                                                            sendStatus = "Sent"
+                                                            sendDetail = null
+                                                        }
+                                                        .onFailure {
+                                                            sendStatus = "Couldn't reach the server"
+                                                            sendDetail = it.message ?: it.javaClass.simpleName
+                                                        }
                                                 }
                                             },
                                             shape = RoundedCornerShape(20.dp)
@@ -1518,6 +1558,28 @@ fun StuffHubSettingsScreen(
                                                 style = MaterialTheme.typography.bodySmall,
                                                 color = MaterialTheme.colorScheme.onSurfaceVariant
                                             )
+                                        }
+                                        sendDetail?.let { detail ->
+                                            TextButton(
+                                                onClick = { sendDetailsOpen = !sendDetailsOpen },
+                                                contentPadding = PaddingValues(0.dp)
+                                            ) {
+                                                Text(if (sendDetailsOpen) "Hide details" else "Details", style = MaterialTheme.typography.bodySmall)
+                                            }
+                                            if (sendDetailsOpen) {
+                                                Surface(
+                                                    shape = RoundedCornerShape(12.dp),
+                                                    color = MaterialTheme.colorScheme.surfaceContainerHigh,
+                                                    modifier = Modifier.fillMaxWidth()
+                                                ) {
+                                                    Text(
+                                                        detail,
+                                                        modifier = Modifier.padding(12.dp),
+                                                        style = MaterialTheme.typography.bodySmall,
+                                                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                                                    )
+                                                }
+                                            }
                                         }
                                     }
                                 }

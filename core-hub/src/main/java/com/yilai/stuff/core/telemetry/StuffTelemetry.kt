@@ -19,6 +19,7 @@ import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
 import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.RequestBody.Companion.toRequestBody
@@ -319,11 +320,16 @@ object StuffTelemetry {
 
     // ---------------------------------------------------------------- upload
 
-    suspend fun postReport(context: Context, report: JSONObject): Boolean {
-        if (!context.packageName.endsWith(".beta")) return false
+    suspend fun postReport(context: Context, report: JSONObject): Boolean =
+        postReportResult(context, report).isSuccess
+
+    suspend fun postReportResult(context: Context, report: JSONObject): Result<Unit> = withContext(Dispatchers.IO) {
+        if (!context.packageName.endsWith(".beta")) {
+            return@withContext Result.failure(IllegalStateException("Beta channel only"))
+        }
         val base = StuffHubPrefs.refresh(context).otaBaseUrl.trimEnd('/')
         val id = ensureInstallId(context)
-        return runCatching {
+        runCatching {
             val body = report.toString()
             val request = okhttp3.Request.Builder()
                 .url("$base/api/stuff/telemetry")
@@ -332,10 +338,12 @@ object StuffTelemetry {
                 .build()
             okhttp3.OkHttpClient.Builder().build().newCall(request).execute().use { res ->
                 android.util.Log.d("StuffTelemetry", "post -> ${res.code}")
-                res.isSuccessful
+                if (!res.isSuccessful) {
+                    val detail = res.body?.string()?.replace("\n", " ")?.take(240).orEmpty()
+                    error("HTTP ${res.code}${if (detail.isNotBlank()) ": $detail" else ""}")
+                }
             }
         }.onFailure { android.util.Log.e("StuffTelemetry", "post failed", it) }
-            .getOrDefault(false)
     }
 
     fun markUploaded(context: Context, week: String, newestId: Long?) {

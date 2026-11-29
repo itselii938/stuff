@@ -2,7 +2,9 @@ package com.eli.weather
 
 import android.Manifest
 import android.content.Context
+import android.content.pm.PackageManager
 import android.location.Geocoder
+import android.location.LocationManager
 import android.net.Uri
 import android.os.Bundle
 import androidx.activity.ComponentActivity
@@ -41,6 +43,7 @@ import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.TextButton
 import androidx.compose.material3.TextField
 import androidx.compose.material3.TextFieldDefaults
 import androidx.compose.material3.Scaffold
@@ -160,10 +163,16 @@ private suspend fun resolveLocationLabel(context: Context, lat: Double, lon: Dou
         if (!Geocoder.isPresent()) return@withContext "Current Location"
         runCatching {
             val addr = Geocoder(context, Locale.UK).getFromLocation(lat, lon, 1)?.firstOrNull()
-            addr?.locality
-                ?: addr?.subAdminArea
-                ?: addr?.adminArea
-                ?: "Current Location"
+            val suburb = addr?.subLocality?.takeIf { it.isNotBlank() }
+            val city = addr?.locality?.takeIf { it.isNotBlank() }
+            val district = addr?.subAdminArea?.takeIf { it.isNotBlank() }
+            when {
+                suburb != null && city != null && !city.equals(suburb, ignoreCase = true) -> "$suburb, $city"
+                suburb != null -> suburb
+                city != null -> city
+                district != null -> district
+                else -> addr?.adminArea ?: "Current Location"
+            }
         }.getOrDefault("Current Location")
     }
 
@@ -178,6 +187,20 @@ fun relDay(iso: String): String {
         today.plusDays(1) -> "Tomorrow"
         else -> d.format(dayFmt)
     }
+}
+
+private fun locationDiagnostics(context: Context): String {
+    val lm = context.getSystemService(LocationManager::class.java)
+    val fine = context.checkSelfPermission(Manifest.permission.ACCESS_FINE_LOCATION) == PackageManager.PERMISSION_GRANTED
+    val coarse = context.checkSelfPermission(Manifest.permission.ACCESS_COARSE_LOCATION) == PackageManager.PERMISSION_GRANTED
+    val gps = runCatching { lm?.isProviderEnabled(LocationManager.GPS_PROVIDER) == true }.getOrDefault(false)
+    val network = runCatching { lm?.isProviderEnabled(LocationManager.NETWORK_PROVIDER) == true }.getOrDefault(false)
+    val fused = runCatching { lm?.isProviderEnabled(LocationManager.FUSED_PROVIDER) == true }.getOrDefault(false)
+    val last = listOf(LocationManager.GPS_PROVIDER, LocationManager.NETWORK_PROVIDER, LocationManager.PASSIVE_PROVIDER)
+        .mapNotNull { p -> runCatching { lm?.getLastKnownLocation(p) }.getOrNull() }
+        .maxByOrNull { it.time }
+    val age = last?.let { "${((System.currentTimeMillis() - it.time) / 60_000L).coerceAtLeast(0)} min old" } ?: "none"
+    return "Permission: ${if (fine) "fine" else if (coarse) "coarse" else "none"}. GPS: ${if (gps) "on" else "off"}. Network: ${if (network) "on" else "off"}. Fused: ${if (fused) "on" else "off"}. Last cached fix: $age."
 }
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -196,6 +219,8 @@ fun WeatherAppRoot() {
     var forecast by remember { mutableStateOf<WeatherForecast?>(null) }
     var isLoading by remember { mutableStateOf(false) }
     var errorMessage by remember { mutableStateOf<String?>(null) }
+    var errorDetail by remember { mutableStateOf<String?>(null) }
+    var errorDetailsOpen by remember { mutableStateOf(false) }
 
     fun loadCity(
         name: String,
@@ -215,6 +240,8 @@ fun WeatherAppRoot() {
         scope.launch {
             isLoading = true
             errorMessage = null
+            errorDetail = null
+            errorDetailsOpen = false
             val fresh = fetchForecast(context, name, lat, lon)
             if (fresh != null) {
                 forecast = fresh
@@ -231,6 +258,8 @@ fun WeatherAppRoot() {
         scope.launch {
             isLoading = true
             errorMessage = null
+            errorDetail = null
+            errorDetailsOpen = false
             val loc = StuffLocationHelper.getFreshLocation(context, timeoutMs = 6_000L, allowCachedFallback = true)
             val fresh = if (loc != null) {
                 val label = resolveLocationLabel(context, loc.latitude, loc.longitude)
@@ -250,6 +279,7 @@ fun WeatherAppRoot() {
                 } else {
                     "Unable to load forecast. Check your connection and try again."
                 }
+                errorDetail = if (loc == null) locationDiagnostics(context) else "Forecast request failed."
             }
             isLoading = false
         }
@@ -265,6 +295,7 @@ fun WeatherAppRoot() {
             if (selectedCity.isBlank()) {
                 forecast = null
                 errorMessage = "Location permission is off. Search for a city above, or allow location access."
+                errorDetail = locationDiagnostics(context)
             }
         }
     }
@@ -438,6 +469,21 @@ fun WeatherAppRoot() {
                                 }
                             }) {
                                 Text("Retry")
+                            }
+                            errorDetail?.let { detail ->
+                                TextButton(
+                                    onClick = { errorDetailsOpen = !errorDetailsOpen },
+                                    contentPadding = PaddingValues(0.dp)
+                                ) {
+                                    Text(if (errorDetailsOpen) "Hide details" else "Details", style = MaterialTheme.typography.bodySmall)
+                                }
+                                if (errorDetailsOpen) {
+                                    Text(
+                                        detail,
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                                    )
+                                }
                             }
                         }
                     }
