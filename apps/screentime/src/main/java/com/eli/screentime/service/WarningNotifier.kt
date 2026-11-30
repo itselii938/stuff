@@ -61,7 +61,7 @@ class WarningNotifier(private val context: Context) {
         } else {
             "$minutesLeft minutes left for $appLabel"
         }
-        val body = "Wrap up what you're doing — $appLabel will pause soon."
+        val body = "Wrap up, $appLabel pauses soon."
 
         val openIntent = PendingIntent.getActivity(
             context,

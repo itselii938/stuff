@@ -897,7 +897,7 @@ fun ThreadScreen(
                         voiceSession = null
                         if (file != null) {
                             onAddVoiceRecording(file)
-                            Toast.makeText(context, "Voice note attached — tap Send", Toast.LENGTH_SHORT).show()
+                            Toast.makeText(context, "Voice note attached, tap Send", Toast.LENGTH_SHORT).show()
                         }
                     }
                 )

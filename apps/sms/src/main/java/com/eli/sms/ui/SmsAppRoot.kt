@@ -356,7 +356,7 @@ fun SmsPermissionRationaleScreen(
                 textAlign = TextAlign.Center
             )
             Text(
-                text = "Messages needs SMS permissions to read, send, and receive text and multimedia messages.",
+                text = "Messages needs SMS access to read, send and receive texts.",
                 style = MaterialTheme.typography.bodyMedium,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 textAlign = TextAlign.Center
@@ -378,11 +378,10 @@ fun SmsPermissionRationaleScreen(
                             fontWeight = FontWeight.SemiBold
                         )
                         Text(
-                            text = "Android will probably say “This app was denied access to SMS”. " +
-                                "Stuff Beta came from an APK rather than Play, so Android 13 and later " +
-                                "block SMS until you allow restricted settings once. Nothing is broken, " +
-                                "and the four taps are below if you need them.",
-                            style = MaterialTheme.typography.bodySmall,
+                            text = "Android will likely say “This app was denied access to SMS”. " +
+                                "Stuff Beta came from an APK, not Play, so Android blocks SMS until you " +
+                                "allow restricted settings once. Nothing is broken.",
+style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
                     }

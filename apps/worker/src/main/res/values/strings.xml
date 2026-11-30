@@ -1,4 +1,4 @@
 <resources>
     <string name="worker_app_name">Worker</string>
-    <string name="worker_accessibility_description">Lets AI Worker inspect on-screen text/buttons, tap or type on your behalf, take screenshots, and lock the screen on command.</string>
+    <string name="worker_accessibility_description">Lets the assistant read the screen, tap and type for you, and take a screenshot when you ask.</string>
 </resources>

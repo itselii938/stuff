@@ -70,7 +70,7 @@ class ClipboardTrampolineActivity : Activity() {
 
         suspend fun runClipboardOp(context: Context, mode: String, text: String = ""): String {
             if (!Settings.canDrawOverlays(context)) {
-                return "Android blocks background clipboard access unless AI Worker has 'Display over other apps' (Overlay) permission. Open AI Worker -> Grant Display Over Other Apps."
+                return "Clipboard needs the Overlay permission. Open AI Worker and grant Display over other apps."
             }
             val reqId = UUID.randomUUID().toString()
             val deferred = CompletableDeferred<String>()

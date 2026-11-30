@@ -174,7 +174,7 @@ fun SettingsScreen(
                             Column {
                                 Text("PIN Lock", style = MaterialTheme.typography.bodyLarge)
                                 Text(
-                                    if (settings.hasPin) "Required to loosen/remove limits or end Focus" else "Off — tap to protect your rules",
+                                    if (settings.hasPin) "Required to loosen/remove limits or end Focus" else "Off, tap to protect your rules",
                                     style = MaterialTheme.typography.bodySmall,
                                     color = MaterialTheme.colorScheme.onSurfaceVariant
                                 )
@@ -261,7 +261,7 @@ fun SettingsScreen(
                     if (isSamsung) {
                         Spacer(modifier = Modifier.height(6.dp))
                         Text(
-                            text = "Samsung One UI tip: In Settings → Battery → Background usage limits → Never auto sleeping apps, add Screen Time so One UI won't disable the service overnight.",
+                            text = "One UI tip: Settings → Battery → Background usage limits → Never auto sleeping apps, add Screen Time. Otherwise it may stop overnight.",
                             style = MaterialTheme.typography.labelSmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )

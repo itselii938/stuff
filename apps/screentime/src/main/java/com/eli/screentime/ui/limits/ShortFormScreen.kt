@@ -126,7 +126,7 @@ fun ShortFormScreen(
                         )
                         Spacer(modifier = Modifier.height(8.dp))
                         Text(
-                            text = "Applies to platforms set to 'Daily Budget'. Uses lightweight targeted view detection only inside enabled apps so chats, DMs, and long-form videos stay untouched.",
+                            text = "Works only inside enabled apps, and skips chats, DMs and long videos.",
                             style = MaterialTheme.typography.labelSmall,
                             color = MaterialTheme.colorScheme.onSecondaryContainer.copy(alpha = 0.8f)
                         )

@@ -190,7 +190,7 @@ fun StuffOnboardingScreen(onComplete: () -> Unit) {
             )
             Spacer(Modifier.height(4.dp))
             Text(
-                text = "Grant Android permissions once here (all optional). Individual mini-apps will still ask you inside Stuff before using any permission.",
+                text = "All optional. Mini-apps still ask before using a permission.",
                 style = MaterialTheme.typography.bodyMedium,
                 color = MaterialTheme.colorScheme.onSurfaceVariant
             )
@@ -307,7 +307,7 @@ fun StuffOnboardingScreen(onComplete: () -> Unit) {
                         ) {
                             Text("Usage insights", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
                             Text(
-                                "A weekly summary of which mini-apps you open, crashes, and device specs. Anonymous and aggregated, never used to train anything. Off any time in Settings.",
+                                "A weekly summary of opens, crashes and device specs. Anonymous, never used for training.",
                                 style = MaterialTheme.typography.bodySmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant
                             )
@@ -541,7 +541,7 @@ fun StuffHubSettingsScreen(
             SettingsCategoryEntry(
                 section = SettingsSection.PERMISSIONS,
                 title = "Permissions & services",
-                subtitle = "Mini-app broker, accessibility, keyboard & notifications",
+                subtitle = "Broker, accessibility, keyboard, alerts",
                 icon = Icons.Rounded.Shield,
                 badgeColor = Color(0xFFFB8C00),
                 keywords = "permissions broker accessibility usage keyboard notifications app info"
@@ -1620,8 +1620,8 @@ private fun PrivacyPolicyContent(isBetaBuild: Boolean) {
         }
         item {
             Text(
-                "Short version: your stuff stays on this phone unless you ask a feature that needs the internet. " +
-                    "There are no ads, no data sale and no AI training on your content.",
+                "Your data stays on this phone unless a feature you asked for needs the internet. " +
+                    "No ads, no selling it, no training on your content.",
                 style = MaterialTheme.typography.bodyMedium,
                 color = MaterialTheme.colorScheme.onSurfaceVariant
             )
@@ -1629,44 +1629,44 @@ private fun PrivacyPolicyContent(isBetaBuild: Boolean) {
         item {
             PrivacyBlock(
                 "On the phone",
-                "Messages, call logs, photos, files, notes, contacts, calendar, location, clipboard, health steps and the app list are read only when a mini-app or a tool you invoked needs them. Screen capture and camera run only after you trigger them. These stay in the app's private storage and are not uploaded by Stuff."
+                "Messages, calls, photos, files, notes, contacts, calendar, location, clipboard, steps and the app list are read only when you use a mini-app or tool that needs them. Screen capture and camera run only when you start them. It all stays in the app's private storage."
             )
         }
         if (isBetaBuild) {
             item {
                 PrivacyBlock(
                     "Beta update checks",
-                    "Nothing checks for updates on its own. When you tap the check button, the build sends its package name and version to the Stuff beta OTA server. The server can see your IP address and keeps normal request logs. If you download a build, the file comes from the same server."
+                    "Update checks only run when you tap the button. The check sends the package name and version to the beta server, which sees your IP and keeps normal logs. The download comes from the same server."
                 )
             }
         }
         item {
             PrivacyBlock(
                 "AI chat and model downloads",
-                "ShallowFind sends your prompt and any attachment you add to the endpoint you selected. The default is DeepSeek, so DeepSeek's privacy policy applies to that request. A local model keeps the prompt on the phone. Model downloads fetch the file from the host you chose. Do not paste secrets into a cloud chat."
+                "ShallowFind sends your prompt and any attachment to the endpoint you pick. The default is DeepSeek, so their policy covers that request. A local model keeps it on the phone. Don't paste secrets into a cloud chat."
             )
         }
         if (isBetaBuild) {
             item {
                 PrivacyBlock(
                     "Optional usage report",
-                    "Off by default. If you turn it on, one report is sent each week during the Friday night window, when the phone has a network and Data Saver allows it. It contains a random install ID, app version, device model, Android version, CPU ABI, RAM and storage sizes, permission states, mini-app launch counts and foreground time, Tower Defense plays and wins, egg IDs, crash summaries and update timing. It does not contain messages, photos, contacts, location, clipboard, file names or chat text. You can turn it off at any time. Server rows are deleted after 90 days. Clearing app data creates a new install ID."
+                    "Off by default. One report a week, Friday night, only if the phone has network and Data Saver allows it. It carries a random install ID, app version, device model, Android version, CPU type, RAM and storage, permission states, mini-app opens and foreground time, Tower Defense plays, egg IDs, crash summaries and update timing. Never messages, photos, contacts, location, clipboard, file names or chat text. Server rows are deleted after 90 days. Clearing app data makes a new install ID."
                 )
             }
         }
         item {
             PrivacyBlock(
                 "Other services you open",
-                "Weather, maps, web search, email and similar mini-apps contact their own providers when you use them. Those requests are covered by the provider's policy, not by Stuff."
+                "Weather, maps, search, email and similar mini-apps talk to their own providers. Their policy applies, not Stuff's."
             )
         }
         item {
             PrivacyBlock(
                 "Your controls",
                 if (isBetaBuild) {
-                    "Android settings control each permission. The Privacy section has the telemetry switch and the beta update consent. Clearing Stuff's app data removes local settings, local chat history and the install ID. Uninstalling removes the app's private files."
+                    "Permissions live in Android settings. The Privacy section has the usage report switch and beta update consent. Clearing app data wipes settings, local chat and the install ID. Uninstalling wipes the app's files."
                 } else {
-                    "Android settings control each permission. Clearing Stuff's app data removes local settings and local chat history. Uninstalling removes the app's private files."
+                    "Permissions live in Android settings. Clearing app data wipes settings and local chat. Uninstalling wipes the app's files."
                 }
             )
         }

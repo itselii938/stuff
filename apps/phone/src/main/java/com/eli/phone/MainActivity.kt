@@ -358,7 +358,7 @@ fun PhoneAppRoot(initialDialNumber: String = "") {
                         verticalAlignment = Alignment.CenterVertically
                     ) {
                         Text(
-                            "Allow Phone, Contacts & Call Log permissions to place and manage calls.",
+                            "Allow Phone and Contacts to make and manage calls.",
                             style = MaterialTheme.typography.bodySmall,
                             modifier = Modifier.weight(1f)
                         )

@@ -354,7 +354,7 @@ private fun WorkerScreen(settings: WorkerSettings, online: () -> Boolean, modifi
             Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 Text("Sensitive & Background Permissions", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
                 Text(
-                    "Grant these once so AI Worker can execute background hardware, location, settings, notification, and call actions.",
+                    "Grant these so the assistant can act on this phone.",
                     style = MaterialTheme.typography.bodySmall
                 )
 

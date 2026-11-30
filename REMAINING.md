@@ -105,3 +105,13 @@ Target package: `com.yilai.stuff`. Target version: `1.6.0`, versionCode 16.
 - [x] Messages explains Android's restricted-settings block before the first
   request, remembers that a request happened after a restart, and shows the
   four taps plus an Open App Info button when the OS silently refuses.
+- [x] Beta15: the terminal opens as its own full screen window with an inline
+  prompt at the bottom, empty input, and presets that only fill the line.
+- [x] Terminal button moved out of the Shizuku card and reduced to "Terminal";
+  the card copy is down to one line.
+- [x] Commands search is glass and blurs the list as it scrolls underneath. The
+  shared glass pane is a little more opaque in dark mode so it reads as a pane.
+- [x] Copy pass: privacy page, accessibility service descriptions, permission
+  screens and the SMS rationale are shorter, plain and free of em dashes.
+- [x] Other Apps now includes launchable system apps such as Calendar, Camera,
+  Clock and Contacts.

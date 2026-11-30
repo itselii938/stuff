@@ -553,7 +553,7 @@ private fun SetupChecklistCard(
                                 verticalArrangement = Arrangement.spacedBy(6.dp)
                             ) {
                                 Text(
-                                    text = "If Accessibility keeps turning off, disable Advanced Protection in App Info. If the toggle is grayed out, use ⋮ > Allow restricted settings there.",
+                                    text = "If it keeps turning off, open App Info and turn off Advanced Protection. If the toggle is grayed out, use the three-dot menu there and pick Allow restricted settings.",
                                     style = MaterialTheme.typography.bodySmall,
                                     color = MaterialTheme.colorScheme.onSurfaceVariant
                                 )
@@ -835,7 +835,7 @@ private fun LaunchIntentInfoDialog(
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 Text(
-                    text = "Lock does not show an icon in your app drawer. Launch it from another app (Modes & Routines, Good Lock, Tasker, or Activity Launcher) or via Accessibility Settings:",
+                    text = "Lock has no icon in the app drawer. Open it from Modes & Routines, Good Lock, Tasker or Activity Launcher, or start this component:",
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )

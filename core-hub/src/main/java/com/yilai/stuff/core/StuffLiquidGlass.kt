@@ -125,8 +125,8 @@ fun StuffLiquidGlassSurface(
                 if (dark) {
                     // Over a near black canvas the stock pane disappears entirely, leaving only
                     // its rim. Lift it just enough to read as a lighter pane of glass.
-                    backgroundColor(Color.White.copy(alpha = 0.10f))
-                    tint(Color.White.copy(alpha = 0.06f))
+                    backgroundColor(Color.White.copy(alpha = 0.16f))
+                    tint(Color.White.copy(alpha = 0.10f))
                 } else {
                     // Stock glass over a white backdrop lands at a muddy grey. Lift the pane toward
                     // white so it reads as frosted glass instead of a grey slab.
@@ -140,7 +140,7 @@ fun StuffLiquidGlassSurface(
         // The stock glass pipeline ignores explicit pane colours, so over a near black canvas
         // the pane reads as pure background plus a rim. A faint tint painted underneath gives
         // it something to sit on without turning it into a solid card.
-        val underlay = if (dark) Color.White.copy(alpha = 0.07f) else Color.Transparent
+        val underlay = if (dark) Color.White.copy(alpha = 0.12f) else Color.Transparent
         Box(
             modifier = modifier
                 .background(underlay, glassShape)

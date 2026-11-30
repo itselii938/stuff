@@ -96,7 +96,7 @@ fun OnboardingScreen(
                 icon = Icons.Default.QueryStats,
                 title = "Usage data",
                 badge = "Required",
-                description = "Per-app screen time, launches and unlocks.",
+                description = "Screen time, launches and unlocks per app.",
                 granted = permissions.hasUsageStats,
                 onAction = onGrantUsage
             )
@@ -105,7 +105,7 @@ fun OnboardingScreen(
                 icon = Icons.Default.AccessibilityNew,
                 title = "Accessibility",
                 badge = "Required",
-                description = "Enforces limits and Focus Mode. On Android 13+, allow restricted settings in App Info.",
+                description = "Needed for limits and Focus Mode. On Android 13+, allow restricted settings in App Info.",
                 granted = permissions.hasAccessibilityEnabled,
                 onAction = onGrantAccessibility
             )
