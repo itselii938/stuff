@@ -115,3 +115,6 @@ Target package: `com.yilai.stuff`. Target version: `1.6.0`, versionCode 16.
   screens and the SMS rationale are shorter, plain and free of em dashes.
 - [x] Other Apps now includes launchable system apps such as Calendar, Camera,
   Clock and Contacts.
+- [x] OTA downloads carry the object hash in the URL and objects upload with
+  no-store, so republishing a version can no longer leave the CDN handing out
+  the previous bytes next to a new SHA.
