@@ -20,8 +20,6 @@ import androidx.compose.material.icons.filled.Dashboard
 import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material.icons.filled.Shield
 import androidx.compose.material3.Icon
-import androidx.compose.material3.NavigationBar
-import androidx.compose.material3.NavigationBarItem
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
@@ -33,7 +31,9 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.unit.dp
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
 import androidx.lifecycle.Lifecycle
@@ -47,6 +47,9 @@ import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
 import androidx.navigation.navArgument
 import com.eli.screentime.ui.ScreenTimeViewModel
+import com.yilai.stuff.core.StuffFloatingNavBar
+import com.yilai.stuff.core.StuffGlassHost
+import com.yilai.stuff.core.StuffNavTab
 import com.eli.screentime.ui.components.DurationPickerDialog
 import com.eli.screentime.ui.components.PinDialog
 import com.eli.screentime.ui.dashboard.TodayScreen
@@ -202,35 +205,14 @@ private fun ScreenTimeRoot(vm: ScreenTimeViewModel = viewModel()) {
 
     Scaffold(
         snackbarHost = { SnackbarHost(snackbarHostState) },
-        bottomBar = {
-            if (currentRoute in topRoutes) {
-                NavigationBar {
-                    TopTab.entries.forEach { tab ->
-                        val selected = currentRoute == tab.route
-                        NavigationBarItem(
-                            selected = selected,
-                            onClick = {
-                                if (!selected) {
-                                    navController.navigate(tab.route) {
-                                        popUpTo(TopTab.TODAY.route) { saveState = true }
-                                        launchSingleTop = true
-                                        restoreState = true
-                                    }
-                                }
-                            },
-                            icon = { Icon(tab.icon, contentDescription = tab.label) },
-                            label = { Text(tab.label) }
-                        )
-                    }
-                }
-            }
-        }
     ) { innerPadding ->
-        Box(
-            modifier = Modifier
-                .fillMaxSize()
-                .padding(bottom = innerPadding.calculateBottomPadding())
-        ) {
+        StuffGlassHost(modifier = Modifier.fillMaxSize().padding(innerPadding)) { sourceModifier ->
+            Box(modifier = Modifier.fillMaxSize()) {
+            Box(
+                modifier = sourceModifier
+                    .fillMaxSize()
+                    .padding(bottom = if (currentRoute in topRoutes) 92.dp else 0.dp)
+            ) {
             NavHost(
                 navController = navController,
                 startDestination = TopTab.TODAY.route
@@ -329,6 +311,26 @@ private fun ScreenTimeRoot(vm: ScreenTimeViewModel = viewModel()) {
                         onRemoveLimit = vm::removeAppLimit,
                         onToggleExcluded = vm::toggleExcludedPackage,
                         requirePinIfProtected = requirePinIfProtected
+                    )
+                }
+            }
+        }
+                if (currentRoute in topRoutes) {
+                    StuffFloatingNavBar(
+                        tabs = TopTab.entries.map { StuffNavTab(it.route, it.label, it.icon) },
+                        selectedId = currentRoute ?: TopTab.TODAY.route,
+                        onSelect = { route ->
+                            if (route != currentRoute) {
+                                navController.navigate(route) {
+                                    popUpTo(TopTab.TODAY.route) { saveState = true }
+                                    launchSingleTop = true
+                                    restoreState = true
+                                }
+                            }
+                        },
+                        modifier = Modifier
+                            .align(Alignment.BottomCenter)
+                            .padding(horizontal = 20.dp, vertical = 12.dp)
                     )
                 }
             }

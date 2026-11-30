@@ -2,13 +2,12 @@ package com.eli.files
 
 import android.os.Bundle
 import com.yilai.stuff.core.StuffGlassHost
+import com.yilai.stuff.core.StuffFloatingNavBar
+import com.yilai.stuff.core.StuffNavTab
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
-import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.*
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.List
 import androidx.compose.material.icons.filled.Home
@@ -17,9 +16,6 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.navigation.compose.NavHost
@@ -46,101 +42,42 @@ open class MainActivity : ComponentActivity() {
                 val currentRoute = navBackStackEntry?.destination?.route
                 
                 StuffGlassHost(modifier = Modifier.fillMaxSize()) { sourceModifier ->
-                Box(modifier = Modifier.fillMaxSize()) {
-                    
-                    Box(modifier = sourceModifier.fillMaxSize()) {
-                        NavHost(
-                            navController = navController, 
-                            startDestination = "home",
-                            modifier = Modifier.fillMaxSize()
-                        ) {
-                            composable("home") { MainScreen(viewModel) }
-                            composable("remote") { RemoteScreen(viewModel) }
-                            composable("local") { LocalFileScreen() }
-                        }
-
-                        Box(
-                            modifier = Modifier
-                                .align(Alignment.BottomCenter)
-                                .padding(bottom = 16.dp, start = 24.dp, end = 24.dp)
-                                .fillMaxWidth()
-                                .height(58.dp)
-                                .clip(CircleShape)
-                                .background(MaterialTheme.colorScheme.surfaceContainerHigh.copy(alpha = 0.92f))
-                                .border(0.8.dp, MaterialTheme.colorScheme.outlineVariant, CircleShape)
-                        ) {
-                            Row(
-                                modifier = Modifier.fillMaxSize(),
-                                horizontalArrangement = Arrangement.SpaceEvenly,
-                                verticalAlignment = Alignment.CenterVertically
+                    Box(modifier = Modifier.fillMaxSize()) {
+                        Box(modifier = sourceModifier.fillMaxSize()) {
+                            NavHost(
+                                navController = navController,
+                                startDestination = "home",
+                                modifier = Modifier.fillMaxSize()
                             ) {
-                                FloatingNavItem(
-                                    icon = Icons.Default.Home,
-                                    label = "Share",
-                                    selected = currentRoute == "home",
-                                    onClick = {
-                                        if (currentRoute != "home") {
-                                            navController.navigate("home") {
-                                                popUpTo("home") { inclusive = true }
-                                            }
-                                        }
-                                    }
-                                )
-                                FloatingNavItem(
-                                    icon = Icons.AutoMirrored.Filled.List,
-                                    label = "Remote",
-                                    selected = currentRoute == "remote",
-                                    onClick = {
-                                        if (currentRoute != "remote") {
-                                            navController.navigate("remote")
-                                        }
-                                    }
-                                )
-                                FloatingNavItem(
-                                    icon = Icons.Default.Place,
-                                    label = "Local",
-                                    selected = currentRoute == "local",
-                                    onClick = {
-                                        if (currentRoute != "local") {
-                                            navController.navigate("local")
-                                        }
-                                    }
-                                )
+                                composable("home") { MainScreen(viewModel) }
+                                composable("remote") { RemoteScreen(viewModel) }
+                                composable("local") { LocalFileScreen() }
                             }
                         }
+
+                        StuffFloatingNavBar(
+                            tabs = listOf(
+                                StuffNavTab("home", "Share", Icons.Default.Home),
+                                StuffNavTab("remote", "Remote", Icons.AutoMirrored.Filled.List),
+                                StuffNavTab("local", "Local", Icons.Default.Place)
+                            ),
+                            selectedId = currentRoute ?: "home",
+                            onSelect = { id ->
+                                if (currentRoute != id) {
+                                    navController.navigate(id) {
+                                        popUpTo("home") { inclusive = false }
+                                        launchSingleTop = true
+                                    }
+                                }
+                            },
+                            modifier = Modifier
+                                .align(Alignment.BottomCenter)
+                                .navigationBarsPadding()
+                                .padding(horizontal = 24.dp, vertical = 14.dp)
+                        )
                     }
                 }
-                }
             }
-        }
-    }
-}
-
-@Composable
-fun RowScope.FloatingNavItem(
-    icon: ImageVector,
-    label: String,
-    selected: Boolean,
-    onClick: () -> Unit
-) {
-    val color = if (selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant
-    
-    IconButton(
-        onClick = onClick,
-        modifier = Modifier.weight(1f)
-    ) {
-        Column(horizontalAlignment = Alignment.CenterHorizontally) {
-            Icon(
-                imageVector = icon,
-                contentDescription = label,
-                tint = color,
-                modifier = Modifier.size(24.dp)
-            )
-            Text(
-                text = label,
-                style = MaterialTheme.typography.labelSmall,
-                color = color
-            )
         }
     }
 }

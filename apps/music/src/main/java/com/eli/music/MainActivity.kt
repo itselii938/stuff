@@ -242,7 +242,8 @@ fun MusicAppRoot(viewModel: MusicViewModel = viewModel()) {
                 .fillMaxSize()
                 .padding(top = innerPadding.calculateTopPadding())
         ) { sourceModifier ->
-        Box(modifier = sourceModifier.fillMaxSize()) {
+        Box(modifier = Modifier.fillMaxSize()) {
+            Box(modifier = sourceModifier.fillMaxSize()) {
             if (selectedTab == 0) {
                 LibraryTab(
                     uiState = uiState,
@@ -288,6 +289,8 @@ fun MusicAppRoot(viewModel: MusicViewModel = viewModel()) {
                         viewModel.removeTrackFromPlaylist(plId, uri)
                     }
                 )
+            }
+
             }
 
             Column(

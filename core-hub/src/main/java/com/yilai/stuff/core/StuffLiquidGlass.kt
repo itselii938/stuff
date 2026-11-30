@@ -59,6 +59,7 @@ import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
@@ -85,19 +86,27 @@ object StuffMotion {
  */
 val LocalStuffHazeState = androidx.compose.runtime.staticCompositionLocalOf<HazeState?> { null }
 
+
 /**
- * Wraps a screen so its content becomes the blur source for any floating glass chrome within.
- * The lambda receives a [Modifier] to apply to the scrollable content (the backdrop); chrome
- * placed alongside it in the same Box picks up the glass automatically via [LocalStuffHazeState].
+ * Wraps a screen so its content becomes the blur source for its floating glass chrome.
+ *
+ * The content lambda receives the [Modifier] that marks the backdrop and must put it on the thing
+ * that actually scrolls. Chrome goes in the [overlay] slot (or next to the content Box), never
+ * inside the content lambda: Haze cannot blur a source it draws inside of, and that is exactly how
+ * the Messages search bar silently lost its glass.
  */
 @Composable
 fun StuffGlassHost(
     modifier: Modifier = Modifier,
+    overlay: @Composable BoxScope.() -> Unit = {},
     content: @Composable BoxScope.(sourceModifier: Modifier) -> Unit
 ) {
     val hazeState = rememberHazeState()
     CompositionLocalProvider(LocalStuffHazeState provides hazeState) {
-        Box(modifier) { content(Modifier.hazeSource(hazeState)) }
+        Box(modifier) {
+            content(Modifier.hazeSource(hazeState))
+            overlay()
+        }
     }
 }
 
@@ -244,7 +253,8 @@ fun StuffFloatingSearchBar(
 data class StuffNavTab(
     val id: String,
     val label: String,
-    val icon: ImageVector
+    val icon: ImageVector,
+    val testTag: String? = null
 )
 
 @Composable
@@ -252,12 +262,14 @@ fun StuffFloatingNavBar(
     tabs: List<StuffNavTab>,
     selectedId: String,
     onSelect: (String) -> Unit,
+    hazeState: HazeState? = LocalStuffHazeState.current,
     modifier: Modifier = Modifier
 ) {
     StuffLiquidGlassSurface(
         modifier = modifier.height(58.dp),
         shape = CircleShape,
-        elevation = 10.dp
+        elevation = 10.dp,
+        hazeState = hazeState
     ) {
         Row(
             modifier = Modifier
@@ -272,6 +284,7 @@ fun StuffFloatingNavBar(
                 val pillBg = if (selected) MaterialTheme.colorScheme.primary.copy(alpha = 0.18f) else Color.Transparent
                 Box(
                     modifier = Modifier
+                        .then(if (tab.testTag != null) Modifier.testTag(tab.testTag) else Modifier)
                         .clip(CircleShape)
                         .background(pillBg)
                         .clickable(

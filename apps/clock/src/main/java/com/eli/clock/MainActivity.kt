@@ -18,6 +18,8 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import com.yilai.stuff.core.StuffGlassHost
+import com.yilai.stuff.core.StuffFloatingNavBar
+import com.yilai.stuff.core.StuffNavTab
 import com.yilai.stuff.core.StuffLiquidGlassSurface
 import com.yilai.stuff.core.StuffMotion
 import androidx.compose.ui.Alignment
@@ -258,73 +260,26 @@ fun MainScreen(
                 composable(Screen.MoneyCounting.route) { MoneyCountingScreen(moneyViewModel) }
             }
 
-            Box(
+            val currentDestination = navController.currentBackStackEntryAsState().value?.destination
+            StuffFloatingNavBar(
+                tabs = items.map { StuffNavTab(it.route, it.title, it.icon) },
+                selectedId = items.firstOrNull { screen ->
+                    currentDestination?.hierarchy?.any { it.route == screen.route } == true
+                }?.route ?: items.first().route,
+                onSelect = { route ->
+                    navController.navigate(route) {
+                        popUpTo(navController.graph.findStartDestination().id) { saveState = true }
+                        launchSingleTop = true
+                        restoreState = true
+                    }
+                },
+                // Pure black OLED has nothing to refract, so a glass bar would vanish.
+                hazeState = if (isOledMode) null else com.yilai.stuff.core.LocalStuffHazeState.current,
                 modifier = Modifier
                     .align(Alignment.BottomCenter)
-                    .fillMaxWidth()
                     .navigationBarsPadding()
-                    .padding(bottom = 18.dp),
-                contentAlignment = Alignment.Center
-            ) {
-                val itemWidth = 68.dp
-                StuffLiquidGlassSurface(
-                    modifier = Modifier.width(itemWidth * items.size + 12.dp),
-                    shape = RoundedCornerShape(28.dp),
-                    elevation = 10.dp,
-                    // Pure black OLED has nothing to refract, so a glass bar would vanish.
-                    hazeState = if (isOledMode) null else com.yilai.stuff.core.LocalStuffHazeState.current
-                ) {
-                    val navBackStackEntry by navController.currentBackStackEntryAsState()
-                    val currentDestination = navBackStackEntry?.destination
-
-                    LazyRow(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(horizontal = 6.dp)
-                            .height(64.dp),
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        items(items) { screen ->
-                            val selected = currentDestination?.hierarchy?.any { it.route == screen.route } == true
-
-                            Box(
-                                modifier = Modifier
-                                    .width(itemWidth)
-                                    .fillMaxHeight()
-                                    .clickable(
-                                        interactionSource = remember { MutableInteractionSource() },
-                                        indication = ripple(bounded = false, radius = 28.dp),
-                                        onClick = {
-                                            navController.navigate(screen.route) {
-                                                popUpTo(navController.graph.findStartDestination().id) {
-                                                    saveState = true
-                                                }
-                                                launchSingleTop = true
-                                                restoreState = true
-                                            }
-                                        }
-                                    ),
-                                contentAlignment = Alignment.Center
-                            ) {
-                                Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                                    Icon(
-                                        imageVector = screen.icon,
-                                        contentDescription = screen.title,
-                                        tint = if (selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
-                                        modifier = Modifier.size(22.dp)
-                                    )
-                                    Text(
-                                        text = screen.title,
-                                        style = MaterialTheme.typography.labelSmall,
-                                        color = if (selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
-                                        maxLines = 1
-                                    )
-                                }
-                            }
-                        }
-                    }
-                }
-            }
+                    .padding(horizontal = 12.dp, vertical = 18.dp)
+            )
         }
     }
 }

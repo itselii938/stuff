@@ -350,8 +350,7 @@ fun ConversationListScreen(
                 .fillMaxSize()
                 .padding(paddingValues)
         ) { sourceModifier ->
-        Box(modifier = sourceModifier.fillMaxSize()) {
-            Column(modifier = Modifier.fillMaxSize()) {
+        Column(modifier = Modifier.fillMaxSize()) {
                 if (!state.isDefaultSmsApp && !state.nonDefaultBannerDismissed) {
                     NonDefaultSmsBanner(
                         defaultSmsAttempted = state.defaultSmsAttempted,
@@ -413,7 +412,7 @@ fun ConversationListScreen(
                             state = listState,
                             contentPadding = PaddingValues(top = 122.dp, bottom = 104.dp),
                             verticalArrangement = Arrangement.spacedBy(8.dp),
-                            modifier = Modifier
+                            modifier = sourceModifier
                                 .fillMaxSize()
                                 .testTag(SmsTestTags.CONVERSATION_LIST)
                         ) {
@@ -583,7 +582,6 @@ fun ConversationListScreen(
                         )
                 )
             }
-        }
         }
     }
 

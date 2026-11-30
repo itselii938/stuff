@@ -341,7 +341,8 @@ fun PhoneAppRoot(initialDialNumber: String = "") {
                 .fillMaxSize()
                 .padding(top = innerPadding.calculateTopPadding())
         ) { sourceModifier ->
-        Box(modifier = sourceModifier.fillMaxSize()) {
+        Box(modifier = Modifier.fillMaxSize()) {
+            Box(modifier = sourceModifier.fillMaxSize()) {
             Column(
                 modifier = Modifier.fillMaxSize()
             ) {
@@ -420,6 +421,7 @@ fun PhoneAppRoot(initialDialNumber: String = "") {
                     },
                     onMessage = { number -> StuffHandoffs.openSms(context, number) }
                 )
+            }
             }
             }
 

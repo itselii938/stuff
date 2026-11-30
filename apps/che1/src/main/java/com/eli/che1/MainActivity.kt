@@ -9,6 +9,7 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material.icons.Icons
@@ -16,8 +17,6 @@ import androidx.compose.material.icons.filled.DirectionsCar
 import androidx.compose.material.icons.filled.LocalParking
 import androidx.compose.material.icons.filled.Speed
 import androidx.compose.material3.Icon
-import androidx.compose.material3.NavigationBar
-import androidx.compose.material3.NavigationBarItem
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
@@ -28,7 +27,9 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.unit.dp
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.lifecycle.Lifecycle
@@ -43,6 +44,9 @@ import com.eli.che1.permissions.CHE1_MINI_APP_ID
 import com.eli.che1.permissions.Che1Permissions
 import com.eli.che1.shared.CarSuiteRepository
 import com.eli.che1.ui.Che1TestTags
+import com.yilai.stuff.core.StuffFloatingNavBar
+import com.yilai.stuff.core.StuffGlassHost
+import com.yilai.stuff.core.StuffNavTab
 import com.eli.che1.ui.ObdTab
 import com.eli.che1.ui.ParkingTab
 import com.eli.che1.ui.TripsEvTab
@@ -234,31 +238,11 @@ fun CarSuiteRoot(
     Scaffold(
         modifier = Modifier.fillMaxSize(),
         snackbarHost = { SnackbarHost(hostState = snackbarHostState) },
-        bottomBar = {
-            NavigationBar {
-                CarSuiteTab.entries.forEach { tab ->
-                    val tag = when (tab) {
-                        CarSuiteTab.PARKING -> Che1TestTags.TAB_PARKING
-                        CarSuiteTab.OBD -> Che1TestTags.TAB_OBD
-                        CarSuiteTab.TRIPS_EV -> Che1TestTags.TAB_TRIPS_EV
-                    }
-                    val icon = when (tab) {
-                        CarSuiteTab.PARKING -> Icons.Default.LocalParking
-                        CarSuiteTab.OBD -> Icons.Default.Speed
-                        CarSuiteTab.TRIPS_EV -> Icons.Default.DirectionsCar
-                    }
-                    NavigationBarItem(
-                        selected = uiState.activeTab == tab,
-                        onClick = { viewModel.selectTab(tab) },
-                        icon = { Icon(icon, contentDescription = tab.label) },
-                        label = { Text(tab.label) },
-                        modifier = Modifier.testTag(tag)
-                    )
-                }
-            }
-        }
     ) { innerPadding ->
-        val contentModifier = Modifier.padding(innerPadding)
+        StuffGlassHost(modifier = Modifier.fillMaxSize().padding(innerPadding)) { sourceModifier ->
+            Box(modifier = Modifier.fillMaxSize()) {
+                Box(modifier = sourceModifier.fillMaxSize().padding(bottom = 92.dp)) {
+                    val contentModifier = Modifier
         when (uiState.activeTab) {
             CarSuiteTab.PARKING -> {
                 ParkingTab(
@@ -355,6 +339,33 @@ fun CarSuiteRoot(
                     onNextMaintenanceCycle = { viewModel.scheduleNextMaintenanceCycle(it) },
                     onDeleteReminder = { viewModel.deleteMaintenanceReminder(it) },
                     modifier = contentModifier
+                )
+            }
+                    }
+                }
+                StuffFloatingNavBar(
+                    tabs = listOf(
+                        StuffNavTab("parking", "Parking", Icons.Default.LocalParking, Che1TestTags.TAB_PARKING),
+                        StuffNavTab("obd", "OBD-II", Icons.Default.Speed, Che1TestTags.TAB_OBD),
+                        StuffNavTab("trips", "Trips & EV", Icons.Default.DirectionsCar, Che1TestTags.TAB_TRIPS_EV)
+                    ),
+                    selectedId = when (uiState.activeTab) {
+                        CarSuiteTab.PARKING -> "parking"
+                        CarSuiteTab.OBD -> "obd"
+                        CarSuiteTab.TRIPS_EV -> "trips"
+                    },
+                    onSelect = { id ->
+                        viewModel.selectTab(
+                            when (id) {
+                                "parking" -> CarSuiteTab.PARKING
+                                "obd" -> CarSuiteTab.OBD
+                                else -> CarSuiteTab.TRIPS_EV
+                            }
+                        )
+                    },
+                    modifier = Modifier
+                        .align(Alignment.BottomCenter)
+                        .padding(horizontal = 20.dp, vertical = 12.dp)
                 )
             }
         }
