@@ -14,6 +14,8 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.text.KeyboardActions
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
@@ -27,10 +29,12 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.eli.appstore.ui.MainViewModel
 import com.eli.appstore.ui.components.CommandAppItem
+import com.eli.appstore.utils.LocalShell
 import com.eli.appstore.utils.PackageInspection
 import com.eli.appstore.utils.PackageInspector
 import com.eli.appstore.utils.ShizukuHelper
@@ -39,10 +43,13 @@ import rikka.shizuku.Shizuku
 
 private enum class AppFilter(val label: String) {
     ALL("All"),
-    USER("User Apps"),
-    YILAI("Eli / Yilai"),
+    YILAI("伊莱"),
+    USER("Other Apps"),
     DISABLED("Frozen")
 }
+
+private fun isYilaiPackage(pkg: String): Boolean =
+    pkg.startsWith("com.yilai.") || pkg.startsWith("com.eli.")
 
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
 @Composable
@@ -58,7 +65,7 @@ fun CommandsScreen(viewModel: MainViewModel) {
     var showPrivilegesHelp by remember { mutableStateOf(false) }
     var showShellRunner by remember { mutableStateOf(false) }
     var shellCommand by remember { mutableStateOf("pm list packages -3") }
-    var shellOutput by remember { mutableStateOf("") }
+    var terminalLines by remember { mutableStateOf<List<String>>(emptyList()) }
     var isRunningShell by remember { mutableStateOf(false) }
 
     var pingResult by remember { mutableStateOf<String?>(null) }
@@ -108,8 +115,8 @@ fun CommandsScreen(viewModel: MainViewModel) {
             val isSystem = ((app.packageInfo.applicationInfo?.flags ?: 0) and ApplicationInfo.FLAG_SYSTEM) != 0
             val matchesFilter = when (activeFilter) {
                 AppFilter.ALL -> true
-                AppFilter.USER -> !isSystem
-                AppFilter.YILAI -> pkg.startsWith("com.yilai.") || pkg.startsWith("com.eli.")
+                AppFilter.USER -> !isSystem && !isYilaiPackage(pkg)
+                AppFilter.YILAI -> isYilaiPackage(pkg)
                 AppFilter.DISABLED -> !app.isEnabled
             }
             val matchesQuery = searchQuery.isBlank() ||
@@ -287,66 +294,47 @@ fun CommandsScreen(viewModel: MainViewModel) {
                                 }
                             }
 
-                            if (shizukuGranted) {
-                                Spacer(modifier = Modifier.height(8.dp))
-                                OutlinedButton(
-                                    onClick = { showShellRunner = !showShellRunner },
-                                    shape = RoundedCornerShape(12.dp),
-                                    modifier = Modifier.fillMaxWidth()
-                                ) {
-                                    Icon(Icons.Default.Terminal, contentDescription = null, modifier = Modifier.size(16.dp))
-                                    Spacer(modifier = Modifier.width(6.dp))
-                                    Text(if (showShellRunner) "Hide Shell Console" else "Open Shizuku Shell Console")
-                                }
+                            Spacer(modifier = Modifier.height(8.dp))
+                            OutlinedButton(
+                                onClick = { showShellRunner = !showShellRunner },
+                                shape = RoundedCornerShape(12.dp),
+                                modifier = Modifier.fillMaxWidth()
+                            ) {
+                                Icon(Icons.Default.Terminal, contentDescription = null, modifier = Modifier.size(16.dp))
+                                Spacer(modifier = Modifier.width(6.dp))
+                                Text(if (showShellRunner) "Hide Terminal" else "Open Terminal")
                             }
 
-                            AnimatedVisibility(visible = showShellRunner && shizukuGranted) {
-                                Column(modifier = Modifier.padding(top = 10.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                                    OutlinedTextField(
-                                        value = shellCommand,
-                                        onValueChange = { shellCommand = it },
-                                        label = { Text("Shell command (runs as ADB/Shizuku)") },
-                                        singleLine = true,
-                                        modifier = Modifier.fillMaxWidth(),
-                                        shape = RoundedCornerShape(12.dp)
-                                    )
-                                    Button(
-                                        onClick = {
-                                            if (shellCommand.isNotBlank()) {
-                                                isRunningShell = true
-                                                scope.launch {
-                                                    val res = ShizukuHelper.runShell(shellCommand)
-                                                    shellOutput = "[exit ${res.exitCode}]\n${res.combined.ifBlank { "(no output)" }}"
-                                                    isRunningShell = false
+                            AnimatedVisibility(visible = showShellRunner) {
+                                TerminalPanel(
+                                    lines = terminalLines,
+                                    input = shellCommand,
+                                    running = isRunningShell,
+                                    privileged = shizukuGranted,
+                                    onInputChange = { shellCommand = it },
+                                    onRun = { raw ->
+                                        val cmd = raw.trim()
+                                        if (cmd.isNotEmpty() && !isRunningShell) {
+                                            isRunningShell = true
+                                            terminalLines = terminalLines + "$ $cmd"
+                                            shellCommand = cmd
+                                            scope.launch {
+                                                val res = if (ShizukuHelper.hasPermission()) {
+                                                    ShizukuHelper.runShell(cmd)
+                                                } else {
+                                                    LocalShell.run(cmd)
                                                 }
+                                                val body = res.combined.trim().take(12000)
+                                                terminalLines = terminalLines + buildList {
+                                                    if (body.isNotEmpty()) add(body)
+                                                    add("[exit ${res.exitCode}]")
+                                                }
+                                                isRunningShell = false
                                             }
-                                        },
-                                        enabled = !isRunningShell,
-                                        shape = RoundedCornerShape(12.dp),
-                                        modifier = Modifier.fillMaxWidth()
-                                    ) {
-                                        Text(if (isRunningShell) "Running..." else "Run Command")
-                                    }
-                                    if (shellOutput.isNotEmpty()) {
-                                        Surface(
-                                            color = Color.Black.copy(alpha = 0.65f),
-                                            shape = RoundedCornerShape(10.dp),
-                                            modifier = Modifier
-                                                .fillMaxWidth()
-                                                .heightIn(max = 220.dp)
-                                        ) {
-                                            Text(
-                                                text = shellOutput,
-                                                fontFamily = FontFamily.Monospace,
-                                                fontSize = 11.sp,
-                                                color = Color(0xFF80CBC4),
-                                                modifier = Modifier
-                                                    .padding(10.dp)
-                                                    .verticalScroll(rememberScrollState())
-                                            )
                                         }
-                                    }
-                                }
+                                    },
+                                    onClear = { terminalLines = emptyList() }
+                                )
                             }
 
                             AnimatedVisibility(visible = showPrivilegesHelp) {
@@ -586,5 +574,114 @@ private fun openSettingsSafe(context: Context, action: String) {
         context.startActivity(Intent(action))
     } catch (_: Exception) {
         Toast.makeText(context, "Setting screen unavailable on this device", Toast.LENGTH_SHORT).show()
+    }
+}
+
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun TerminalPanel(
+    lines: List<String>,
+    input: String,
+    running: Boolean,
+    privileged: Boolean,
+    onInputChange: (String) -> Unit,
+    onRun: (String) -> Unit,
+    onClear: () -> Unit
+) {
+    val scroll = rememberScrollState()
+    val presets = remember {
+        listOf(
+            "Packages" to "pm list packages -3",
+            "OTA log" to "logcat -d -s StuffOta:* | tail -40",
+            "Downloads" to "ls -l /sdcard/Download",
+            "Disk" to "df -h /data",
+            "Install APK" to "pm install -r /sdcard/Download/update.apk"
+        )
+    }
+    LaunchedEffect(lines.size) { scroll.animateScrollTo(scroll.maxValue) }
+    Column(
+        modifier = Modifier.padding(top = 10.dp),
+        verticalArrangement = Arrangement.spacedBy(8.dp)
+    ) {
+        Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth()) {
+            Text(
+                "Terminal",
+                style = MaterialTheme.typography.labelLarge,
+                fontWeight = FontWeight.SemiBold,
+                modifier = Modifier.weight(1f)
+            )
+            Text(
+                if (privileged) "Shizuku · shell" else "app uid",
+                style = MaterialTheme.typography.labelSmall,
+                color = if (privileged) MaterialTheme.colorScheme.primary
+                else MaterialTheme.colorScheme.onSurfaceVariant
+            )
+        }
+        Surface(
+            color = Color.Black.copy(alpha = 0.72f),
+            shape = RoundedCornerShape(10.dp),
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(220.dp)
+        ) {
+            Text(
+                text = if (lines.isEmpty()) {
+                    "Commands run as the app's own user until Shizuku is granted. " +
+                        "Try id, getprop ro.build.version.sdk, or ls /sdcard."
+                } else {
+                    lines.joinToString("\n")
+                },
+                fontFamily = FontFamily.Monospace,
+                fontSize = 11.sp,
+                lineHeight = 15.sp,
+                color = Color(0xFFB2DFDB),
+                modifier = Modifier
+                    .fillMaxSize()
+                    .padding(10.dp)
+                    .verticalScroll(scroll)
+            )
+        }
+        OutlinedTextField(
+            value = input,
+            onValueChange = onInputChange,
+            label = { Text("Command") },
+            singleLine = true,
+            shape = RoundedCornerShape(12.dp),
+            keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
+            keyboardActions = KeyboardActions(onDone = { onRun(input) }),
+            modifier = Modifier.fillMaxWidth()
+        )
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
+            Button(
+                onClick = { onRun(input) },
+                enabled = !running && input.isNotBlank(),
+                shape = RoundedCornerShape(12.dp),
+                modifier = Modifier.weight(1f)
+            ) {
+                Text(if (running) "Running..." else "Run")
+            }
+            OutlinedButton(
+                onClick = onClear,
+                shape = RoundedCornerShape(12.dp)
+            ) {
+                Text("Clear")
+            }
+        }
+        FlowRow(
+            horizontalArrangement = Arrangement.spacedBy(6.dp),
+            verticalArrangement = Arrangement.spacedBy(6.dp),
+            modifier = Modifier.fillMaxWidth()
+        ) {
+            presets.forEach { (label, command) ->
+                AssistChip(
+                    onClick = {
+                        onInputChange(command)
+                        onRun(command)
+                    },
+                    enabled = !running,
+                    label = { Text(label, fontSize = 11.sp, maxLines = 1) }
+                )
+            }
+        }
     }
 }

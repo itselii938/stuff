@@ -96,3 +96,12 @@ Target package: `com.yilai.stuff`. Target version: `1.6.0`, versionCode 16.
 - [x] `/api/reports` now needs the telemetry key; read endpoints reject POST.
 - [x] Beta download listed on the OTA page at
   `https://ota-wogongzuo.cloud.run/`, with a live SHA-256 and direct link.
+- [x] Beta14: a terminal section inside Commands with scrollback, history chips
+  and presets; runs as the app's own user, or as shell when Shizuku is granted.
+- [x] Shell reads stdout and stderr on separate threads and gives up after 20s,
+  so a full pipe can no longer hang the screen.
+- [x] Commands tabs are now All, 伊莱, Other Apps and Frozen, with 伊莱 before
+  Other Apps.
+- [x] Messages explains Android's restricted-settings block before the first
+  request, remembers that a request happened after a restart, and shows the
+  four taps plus an Open App Info button when the OS silently refuses.

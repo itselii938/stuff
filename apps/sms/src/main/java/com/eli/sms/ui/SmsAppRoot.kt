@@ -2,6 +2,7 @@ package com.eli.sms.ui
 
 import android.Manifest
 import android.app.role.RoleManager
+import android.content.Context
 import android.content.Intent
 import android.net.Uri
 import android.provider.Settings
@@ -14,9 +15,11 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.Message
 import androidx.compose.material3.Button
@@ -25,6 +28,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
@@ -73,10 +77,12 @@ fun SmsAppRoot(viewModel: SmsViewModel) {
             CORE_SMS_PERMISSIONS.all { StuffPermissionBroker.hasEffectivePermission(context, "sms", it) }
         )
     }
-    var hasRequestedOnce by remember { mutableStateOf(false) }
+    val permissionPrefs = remember { context.getSharedPreferences("sms_permissions", Context.MODE_PRIVATE) }
+    var hasRequestedOnce by remember { mutableStateOf(permissionPrefs.getBoolean("requested_once", false)) }
 
     val corePermissionLauncher = rememberStuffMultiplePermissionsLauncher("sms") { results ->
         hasRequestedOnce = true
+        permissionPrefs.edit().putBoolean("requested_once", true).apply()
         val coreOk = CORE_SMS_PERMISSIONS.all {
             results[it] == true || StuffPermissionBroker.isOsGranted(context, it)
         }
@@ -148,8 +154,11 @@ fun SmsAppRoot(viewModel: SmsViewModel) {
     Surface(modifier = Modifier.fillMaxSize()) {
         if (!hasCoreAccess) {
             SmsPermissionRationaleScreen(
+                attempted = hasRequestedOnce,
                 showSettingsFallback = hasRequestedOnce && !corePermissionsState.shouldShowRationale,
                 onRequestPermissions = {
+                    hasRequestedOnce = true
+                    permissionPrefs.edit().putBoolean("requested_once", true).apply()
                     corePermissionLauncher.launch(CORE_SMS_PERMISSIONS.toTypedArray())
                 },
                 onOpenSettings = {
@@ -318,10 +327,12 @@ fun SmsAppRoot(viewModel: SmsViewModel) {
 
 @Composable
 fun SmsPermissionRationaleScreen(
+    attempted: Boolean,
     showSettingsFallback: Boolean,
     onRequestPermissions: () -> Unit,
     onOpenSettings: () -> Unit
 ) {
+    var showSteps by remember { mutableStateOf(false) }
     Box(
         contentAlignment = Alignment.Center,
         modifier = Modifier
@@ -350,13 +361,106 @@ fun SmsPermissionRationaleScreen(
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 textAlign = TextAlign.Center
             )
-            Spacer(Modifier.height(4.dp))
-            Button(onClick = onRequestPermissions) {
-                Text("Grant SMS Permissions")
+
+            if (!attempted) {
+                Surface(
+                    shape = RoundedCornerShape(14.dp),
+                    color = MaterialTheme.colorScheme.surfaceContainerHigh,
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Column(
+                        modifier = Modifier.padding(14.dp),
+                        verticalArrangement = Arrangement.spacedBy(4.dp)
+                    ) {
+                        Text(
+                            text = "Heads up before you tap",
+                            style = MaterialTheme.typography.labelLarge,
+                            fontWeight = FontWeight.SemiBold
+                        )
+                        Text(
+                            text = "Android will probably say “This app was denied access to SMS”. " +
+                                "Stuff Beta came from an APK rather than Play, so Android 13 and later " +
+                                "block SMS until you allow restricted settings once. Nothing is broken, " +
+                                "and the four taps are below if you need them.",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
+                }
             }
+
             if (showSettingsFallback) {
-                OutlinedButton(onClick = onOpenSettings) {
-                    Text("Open App Settings")
+                Surface(
+                    shape = RoundedCornerShape(14.dp),
+                    color = MaterialTheme.colorScheme.surfaceContainerHigh,
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Column(
+                        modifier = Modifier.padding(14.dp),
+                        verticalArrangement = Arrangement.spacedBy(6.dp)
+                    ) {
+                        Text(
+                            text = "Android blocked the request",
+                            style = MaterialTheme.typography.titleSmall,
+                            fontWeight = FontWeight.SemiBold,
+                            color = MaterialTheme.colorScheme.onSurface
+                        )
+                        Text(
+                            text = "1. Tap Open App Info below.\n" +
+                                "2. Tap the three-dot menu in the top right.\n" +
+                                "3. Tap Allow restricted settings.\n" +
+                                "4. Come back and tap Grant SMS Permissions again.",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                        Text(
+                            text = "If that menu has no such entry, the app already has unrestricted settings. " +
+                                "Use App permissions on the same screen instead.",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
+                }
+            } else if (showSteps) {
+                Surface(
+                    shape = RoundedCornerShape(14.dp),
+                    color = MaterialTheme.colorScheme.surfaceContainerHigh,
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Column(
+                        modifier = Modifier.padding(14.dp),
+                        verticalArrangement = Arrangement.spacedBy(6.dp)
+                    ) {
+                        Text(
+                            text = "If Android blocks it",
+                            style = MaterialTheme.typography.titleSmall,
+                            fontWeight = FontWeight.SemiBold
+                        )
+                        Text(
+                            text = "1. Open App info for Stuff Beta.\n" +
+                                "2. Tap the three-dot menu in the top right.\n" +
+                                "3. Tap Allow restricted settings.\n" +
+                                "4. Return here and grant SMS again.",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
+                }
+            }
+
+            if (showSettingsFallback) {
+                Button(onClick = onOpenSettings, modifier = Modifier.fillMaxWidth()) {
+                    Text("Open App Info")
+                }
+                OutlinedButton(onClick = onRequestPermissions, modifier = Modifier.fillMaxWidth()) {
+                    Text("Try again")
+                }
+            } else {
+                Button(onClick = onRequestPermissions, modifier = Modifier.fillMaxWidth()) {
+                    Text(if (attempted) "Grant SMS Permissions Again" else "Grant SMS Permissions")
+                }
+                TextButton(onClick = { showSteps = !showSteps }) {
+                    Text(if (showSteps) "Hide the steps" else "Show me the steps if it gets blocked")
                 }
             }
         }
