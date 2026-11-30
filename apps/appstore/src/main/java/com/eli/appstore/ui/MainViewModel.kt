@@ -73,10 +73,18 @@ class MainViewModel : ViewModel() {
                 val packages = pm.getInstalledPackages(PackageManager.GET_META_DATA)
                 val adminComponent = ComponentName(context, DeviceAdminReceiver::class.java)
 
+                // System apps are only worth listing when they can actually be
+                // opened. This keeps Calendar, Camera and Contacts while leaving
+                // the hundreds of background providers out.
+                val launcherPackages = pm.queryIntentActivities(
+                    Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER),
+                    0
+                ).mapNotNull { it.activityInfo?.packageName }.toSet()
                 packages.filter {
-                    (it.applicationInfo?.flags?.and(ApplicationInfo.FLAG_SYSTEM)) == 0 ||
-                        it.packageName.startsWith("com.eli.") ||
+                    val isSystem = (it.applicationInfo?.flags ?: 0) and ApplicationInfo.FLAG_SYSTEM != 0
+                    val ours = it.packageName.startsWith("com.eli.") ||
                         it.packageName.startsWith("com.yilai.")
+                    !isSystem || ours || it.packageName in launcherPackages
                 }.map { pkg ->
                     val label = pkg.applicationInfo?.loadLabel(pm)?.toString() ?: pkg.packageName
                     val isEnabled = pkg.applicationInfo?.enabled ?: true

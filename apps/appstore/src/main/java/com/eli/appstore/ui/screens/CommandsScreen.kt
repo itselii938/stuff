@@ -112,10 +112,9 @@ fun CommandsScreen(viewModel: MainViewModel) {
     val filteredApps = remember(installedApps, searchQuery, activeFilter) {
         installedApps.filter { app ->
             val pkg = app.packageInfo.packageName
-            val isSystem = ((app.packageInfo.applicationInfo?.flags ?: 0) and ApplicationInfo.FLAG_SYSTEM) != 0
             val matchesFilter = when (activeFilter) {
                 AppFilter.ALL -> true
-                AppFilter.USER -> !isSystem && !isYilaiPackage(pkg)
+                AppFilter.USER -> !isYilaiPackage(pkg)
                 AppFilter.YILAI -> isYilaiPackage(pkg)
                 AppFilter.DISABLED -> !app.isEnabled
             }
