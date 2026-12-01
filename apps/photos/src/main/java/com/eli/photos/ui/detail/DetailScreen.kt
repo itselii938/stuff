@@ -4,17 +4,22 @@ import android.content.Intent
 import androidx.compose.foundation.background
 import androidx.compose.foundation.gestures.detectVerticalDragGestures
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.ArrowBack
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.Favorite
@@ -107,38 +112,76 @@ fun DetailScreen(
                 alpha = 1f - (offsetY / (threshold * 3)).coerceIn(0f, 1f)
             }
     ) {
-        HorizontalPager(
-            state = pagerState,
-            modifier = Modifier.fillMaxSize()
-        ) { page ->
-            val item = mediaItems[page]
-            if (item.mimeType.startsWith("video")) {
-                VideoPlayer(item)
-            } else {
-                ImageViewer(item)
-            }
-        }
-
-        val currentItem = mediaItems.getOrNull(pagerState.currentPage)
-        if (currentItem != null) {
-            DetailControls(
-                item = currentItem,
-                onFavorite = { viewModel.onFavoriteClicked(currentItem) },
-                onEdit = { onEdit(pagerState.currentPage) },
-                onInfo = { viewModel.onInfoClicked(currentItem) },
-                onShare = {
-                    val sendIntent: Intent = Intent().apply {
-                        action = Intent.ACTION_SEND
-                        putExtra(Intent.EXTRA_STREAM, currentItem.uri)
-                        type = currentItem.mimeType
-                        addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+        com.yilai.stuff.core.StuffGlassHost(
+            modifier = Modifier.fillMaxSize(),
+            overlay = {
+                val currentItem = mediaItems.getOrNull(pagerState.currentPage)
+                Row(
+                    modifier = Modifier
+                        .align(Alignment.TopStart)
+                        .fillMaxWidth()
+                        .statusBarsPadding()
+                        .padding(horizontal = 16.dp, vertical = 8.dp),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    DetailControlButton(
+                        icon = Icons.Default.ArrowBack,
+                        contentDescription = "Back",
+                        onClick = onBack
+                    )
+                    com.yilai.stuff.core.StuffLiquidGlassSurface(
+                        shape = RoundedCornerShape(50),
+                        modifier = Modifier.height(36.dp)
+                    ) {
+                        Box(
+                            modifier = Modifier
+                                .fillMaxHeight()
+                                .padding(horizontal = 14.dp),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Text(
+                                text = "${pagerState.currentPage + 1} / ${mediaItems.size}",
+                                style = MaterialTheme.typography.labelLarge,
+                                color = Color.White,
+                                maxLines = 1
+                            )
+                        }
                     }
-                    val shareIntent = Intent.createChooser(sendIntent, null)
-                    context.startActivity(shareIntent)
-                },
-                onDelete = { viewModel.onDeleteClicked(currentItem) },
-                modifier = Modifier.align(Alignment.BottomCenter)
-            )
+                }
+                if (currentItem != null) {
+                    DetailControls(
+                        item = currentItem,
+                        onFavorite = { viewModel.onFavoriteClicked(currentItem) },
+                        onEdit = { onEdit(pagerState.currentPage) },
+                        onInfo = { viewModel.onInfoClicked(currentItem) },
+                        onShare = {
+                            val sendIntent: Intent = Intent().apply {
+                                action = Intent.ACTION_SEND
+                                putExtra(Intent.EXTRA_STREAM, currentItem.uri)
+                                type = currentItem.mimeType
+                                addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                            }
+                            val shareIntent = Intent.createChooser(sendIntent, null)
+                            context.startActivity(shareIntent)
+                        },
+                        onDelete = { viewModel.onDeleteClicked(currentItem) },
+                        modifier = Modifier.align(Alignment.BottomCenter)
+                    )
+                }
+            }
+        ) { sourceModifier ->
+            HorizontalPager(
+                state = pagerState,
+                modifier = sourceModifier.fillMaxSize()
+            ) { page ->
+                val item = mediaItems[page]
+                if (item.mimeType.startsWith("video")) {
+                    VideoPlayer(item)
+                } else {
+                    ImageViewer(item)
+                }
+            }
         }
     }
 
@@ -192,7 +235,7 @@ fun DetailControls(
             icon = if (item.isFavorite) Icons.Default.Favorite else Icons.Default.FavoriteBorder,
             contentDescription = "Favourite",
             onClick = onFavorite,
-            iconTint = if (item.isFavorite) Color.Red else Color.White
+            iconTint = if (item.isFavorite) Color(0xFFC07A76) else Color.White
         )
         if (!item.mimeType.startsWith("video", ignoreCase = true)) {
             DetailControlButton(
@@ -226,17 +269,18 @@ fun DetailControlButton(
     onClick: () -> Unit,
     iconTint: Color = Color.White
 ) {
-    IconButton(
-        onClick = onClick,
-        modifier = Modifier
-            .size(48.dp)
-            .background(Color.Black.copy(alpha = 0.4f), CircleShape)
+    com.yilai.stuff.core.StuffLiquidGlassSurface(
+        modifier = Modifier.size(48.dp),
+        shape = CircleShape
     ) {
-        Icon(
-            imageVector = icon,
-            contentDescription = contentDescription,
-            tint = iconTint
-        )
+        IconButton(onClick = onClick, modifier = Modifier.size(48.dp)) {
+            Icon(
+                imageVector = icon,
+                contentDescription = contentDescription,
+                tint = iconTint,
+                modifier = Modifier.size(22.dp)
+            )
+        }
     }
 }
 

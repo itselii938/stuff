@@ -59,6 +59,14 @@ object SmsNotificationHelper {
             return
         }
         val displayBody = if (settings.showNotificationPreview) messageBody else "New message"
+        if (com.yilai.stuff.core.StuffForeground.isForeground) {
+            com.yilai.stuff.core.StuffBanners.show(
+                appId = "sms",
+                title = senderDisplayName.ifBlank { senderAddress },
+                body = displayBody
+            )
+            return
+        }
         if (ContextCompat.checkSelfPermission(context, Manifest.permission.POST_NOTIFICATIONS)
             != PackageManager.PERMISSION_GRANTED
         ) {

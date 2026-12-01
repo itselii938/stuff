@@ -22,6 +22,9 @@ sealed interface DragPayload {
         override val appId: String get() = folderId
     }
     data class FolderApp(val folderId: String, override val appId: String) : DragPayload
+    data class HomeWidget(val widgetId: String) : DragPayload {
+        override val appId: String get() = widgetId
+    }
     data class DrawerApp(
         override val appId: String,
         val fromPage: Int,
@@ -32,6 +35,7 @@ sealed interface DragPayload {
         is HomeApp -> "home:$appId"
         is HomeFolder -> "folder:$folderId"
         is FolderApp -> "folderapp:$folderId:$appId"
+        is HomeWidget -> "widget:$widgetId"
         is DrawerApp -> "reorder:$fromPage:$fromIndex:$appId"
     }
 
@@ -42,6 +46,10 @@ sealed interface DragPayload {
                 text.startsWith("home:") -> {
                     val id = text.removePrefix("home:")
                     if (id.isNotBlank()) HomeApp(id) else null
+                }
+                text.startsWith("widget:") -> {
+                    val id = text.removePrefix("widget:")
+                    if (id.isNotBlank()) HomeWidget(id) else null
                 }
                 text.startsWith("folderapp:") -> {
                     val parts = text.split(":", limit = 3)

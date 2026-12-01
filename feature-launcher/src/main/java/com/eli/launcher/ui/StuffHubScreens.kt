@@ -441,7 +441,10 @@ fun StuffHubSettingsScreen(
         if (channel == "fdroid" && parsed == SettingsSection.UPDATES) SettingsSection.MAIN else parsed
     }
     var searchQuery by rememberSaveable { mutableStateOf("") }
-    var devOptionsUnlocked by rememberSaveable { mutableStateOf(false) }
+    var devOptionsUnlocked by rememberSaveable { mutableStateOf(launcherSettings.isDevOptionsUnlocked) }
+    LaunchedEffect(launcherSettings.isDevOptionsUnlocked) {
+        if (launcherSettings.isDevOptionsUnlocked) devOptionsUnlocked = true
+    }
     var devTapCount by remember { mutableStateOf(0) }
     var appFilterQuery by rememberSaveable { mutableStateOf("") }
 
@@ -1273,11 +1276,142 @@ fun StuffHubSettingsScreen(
                     }
 
                     SettingsSection.PERMISSIONS -> {
+                        val permContext = LocalContext.current
+                        var grantTick by remember { mutableStateOf(0) }
+                        var showGranted by remember { mutableStateOf(false) }
+                        val grantLauncher = rememberLauncherForActivityResult(
+                            ActivityResultContracts.RequestMultiplePermissions()
+                        ) { grantTick++ }
+                        val grantedFlags = remember(grantTick) {
+                            StuffPermissionGroup.values().associateWith { group ->
+                                group.androidPermissions.all { StuffPermissionBroker.isOsGranted(permContext, it) }
+                            }
+                        }
+                        val pending = StuffPermissionGroup.values().filter { grantedFlags[it] != true }
+                        val settled = StuffPermissionGroup.values().filter { grantedFlags[it] == true }
+
                         LazyColumn(
                             modifier = Modifier.fillMaxSize(),
                             contentPadding = PaddingValues(16.dp),
                             verticalArrangement = Arrangement.spacedBy(12.dp)
                         ) {
+                            item {
+                                SettingsSectionHeader(if (pending.isEmpty()) "All permissions granted" else "Needs attention")
+                                Spacer(Modifier.height(8.dp))
+                            }
+
+                            if (pending.isEmpty()) {
+                                item {
+                                    Text(
+                                        "Nothing is waiting. Mini apps still ask before each use.",
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                                    )
+                                }
+                            } else {
+                                items(pending, key = { "pending_${it.id}" }) { group ->
+                                    Card(
+                                        shape = RoundedCornerShape(18.dp),
+                                        colors = CardDefaults.cardColors(
+                                            containerColor = MaterialTheme.colorScheme.surfaceContainerLow
+                                        )
+                                    ) {
+                                        Row(
+                                            modifier = Modifier
+                                                .fillMaxWidth()
+                                                .padding(start = 16.dp, end = 8.dp, top = 12.dp, bottom = 12.dp),
+                                            verticalAlignment = Alignment.CenterVertically
+                                        ) {
+                                            Column(Modifier.weight(1f)) {
+                                                Text(
+                                                    group.label,
+                                                    style = MaterialTheme.typography.bodyLarge,
+                                                    fontWeight = FontWeight.Medium
+                                                )
+                                                Text(
+                                                    group.description,
+                                                    style = MaterialTheme.typography.bodySmall,
+                                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                                )
+                                            }
+                                            TextButton(
+                                                onClick = {
+                                                    runCatching {
+                                                        grantLauncher.launch(group.androidPermissions.toTypedArray())
+                                                    }
+                                                }
+                                            ) {
+                                                Text("Allow")
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+
+                            if (settled.isNotEmpty()) {
+                                item {
+                                    Card(
+                                        shape = RoundedCornerShape(18.dp),
+                                        colors = CardDefaults.cardColors(
+                                            containerColor = MaterialTheme.colorScheme.surfaceContainerLow
+                                        )
+                                    ) {
+                                        Column(Modifier.fillMaxWidth()) {
+                                            Row(
+                                                modifier = Modifier
+                                                    .fillMaxWidth()
+                                                    .clickable { showGranted = !showGranted }
+                                                    .padding(horizontal = 16.dp, vertical = 14.dp),
+                                                verticalAlignment = Alignment.CenterVertically
+                                            ) {
+                                                Text(
+                                                    "Allowed",
+                                                    style = MaterialTheme.typography.bodyLarge,
+                                                    fontWeight = FontWeight.Medium,
+                                                    modifier = Modifier.weight(1f)
+                                                )
+                                                Text(
+                                                    "${settled.size} of ${StuffPermissionGroup.values().size}",
+                                                    style = MaterialTheme.typography.bodySmall,
+                                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                                )
+                                                Spacer(Modifier.width(6.dp))
+                                                Icon(
+                                                    imageVector = if (showGranted) Icons.Default.ExpandLess else Icons.Default.ExpandMore,
+                                                    contentDescription = null,
+                                                    modifier = Modifier.size(20.dp)
+                                                )
+                                            }
+                                            if (showGranted) {
+                                                settled.forEach { group ->
+                                                    Row(
+                                                        modifier = Modifier
+                                                            .fillMaxWidth()
+                                                            .padding(horizontal = 16.dp, vertical = 8.dp),
+                                                        verticalAlignment = Alignment.CenterVertically
+                                                    ) {
+                                                        Icon(
+                                                            Icons.Default.CheckCircle,
+                                                            contentDescription = null,
+                                                            tint = Color(0xFF7E9B86),
+                                                            modifier = Modifier.size(16.dp)
+                                                        )
+                                                        Spacer(Modifier.width(10.dp))
+                                                        Text(
+                                                            group.label,
+                                                            style = MaterialTheme.typography.bodyMedium,
+                                                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                                            modifier = Modifier.weight(1f)
+                                                        )
+                                                    }
+                                                }
+                                                Spacer(Modifier.height(6.dp))
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+
                             item {
                                 SettingsSectionHeader("System Services Shortcuts")
                                 Spacer(Modifier.height(8.dp))
@@ -1499,6 +1633,7 @@ fun StuffHubSettingsScreen(
                                                         if (devTapCount >= 7) {
                                                             devOptionsUnlocked = true
                                                             devTapCount = 0
+                                                            viewModel.setDevOptionsUnlocked(true)
                                                             com.yilai.stuff.core.telemetry.StuffTelemetry
                                                                 .discoverEgg(context, "developer_options")
                                                         }

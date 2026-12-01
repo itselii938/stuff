@@ -63,6 +63,13 @@ Java_com_eli_cpp_MainActivity_setInteractionNative(JNIEnv* env, jobject /* this 
 }
 
 extern "C" JNIEXPORT void JNICALL
+Java_com_eli_cpp_MainActivity_setCutoutNative(JNIEnv* env, jobject /* this */, jfloat left, jfloat top, jfloat right, jfloat bottom) {
+    if (fluidSystem) {
+        fluidSystem->setCutout(left, top, right, bottom);
+    }
+}
+
+extern "C" JNIEXPORT void JNICALL
 Java_com_eli_cpp_MainActivity_setInteractionTypeNative(JNIEnv* env, jobject /* this */, jboolean repulsive) {
     if (fluidSystem) {
         fluidSystem->setInteractionType(repulsive);

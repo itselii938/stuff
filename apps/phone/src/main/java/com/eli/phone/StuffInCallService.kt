@@ -1,6 +1,12 @@
 package com.eli.phone
 
+import android.Manifest
+import android.app.Notification
+import android.app.NotificationChannel
+import android.app.NotificationManager
+import android.app.PendingIntent
 import android.content.Intent
+import android.content.pm.PackageManager
 import android.telecom.Call
 import android.telecom.CallAudioState
 import android.telecom.InCallService
@@ -13,6 +19,8 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import androidx.core.content.ContextCompat
 
 data class ActiveCallUiState(
     val hasCall: Boolean = false,
@@ -50,10 +58,19 @@ class StuffInCallService : InCallService() {
     override fun onCreate() {
         super.onCreate()
         activeService = this
+        val nm = getSystemService(NotificationManager::class.java)
+        nm?.createNotificationChannel(
+            NotificationChannel(CHANNEL_ID, "Calls", NotificationManager.IMPORTANCE_LOW).apply {
+                setShowBadge(false)
+                setSound(null, null)
+                enableVibration(false)
+            }
+        )
     }
 
     override fun onDestroy() {
         if (activeService === this) activeService = null
+        clearNotification()
         scope.cancel()
         super.onDestroy()
     }
@@ -81,6 +98,7 @@ class StuffInCallService : InCallService() {
             currentCall = null
             lastLookupNumber = null
             _callState.value = ActiveCallUiState()
+            clearNotification()
         }
     }
 
@@ -100,33 +118,40 @@ class StuffInCallService : InCallService() {
 
     private fun publishCall(call: Call) {
         val handle = call.details?.handle?.schemeSpecificPart.orEmpty()
-        val callerDisplayName = call.details?.callerDisplayName?.takeIf { it.isNotBlank() }.orEmpty()
+        val rawName = call.details?.callerDisplayName?.takeIf { it.isNotBlank() }.orEmpty()
+        // Telecom frequently hands back the bare number as the "display name". Anything without
+        // a letter is not a name, and treating it as one blocked the contact lookup.
+        val telecomName = if (rawName.any { it.isLetter() }) rawName else ""
         val callState = call.details?.state ?: Call.STATE_NEW
-        val existingName = _callState.value.callerName
-        val existingPhoto = _callState.value.photoUri
+        val previous = _callState.value
+        val sameCaller = handle.isNotBlank() && handle == lastLookupNumber
 
-        _callState.value = _callState.value.copy(
+        // A new number must never inherit the previous caller's name or photo. That carry-over
+        // is what made an incoming call show the last person who rang.
+        _callState.value = previous.copy(
             hasCall = true,
             displayNumber = handle,
-            callerName = if (callerDisplayName.isNotEmpty()) callerDisplayName else existingName,
-            photoUri = existingPhoto,
+            callerName = if (sameCaller) previous.callerName.ifBlank { telecomName } else telecomName,
+            photoUri = if (sameCaller) previous.photoUri else null,
             state = callState,
             connectTimeMillis = call.details?.connectTimeMillis ?: 0L,
             isOnHold = callState == Call.STATE_HOLDING
         )
 
-        if (handle.isNotBlank() && handle != lastLookupNumber) {
+        if (handle.isNotBlank() && !sameCaller) {
             lastLookupNumber = handle
             scope.launch {
                 val match = PhoneRepository(applicationContext).lookupCaller(handle)
                 if (match != null && lastLookupNumber == handle) {
                     _callState.value = _callState.value.copy(
-                        callerName = _callState.value.callerName.ifBlank { match.displayName },
-                        photoUri = match.photoUri ?: _callState.value.photoUri
+                        callerName = match.displayName,
+                        photoUri = match.photoUri
                     )
                 }
+                withContext(Dispatchers.Main) { publishNotification() }
             }
         }
+        publishNotification()
     }
 
     fun answer() {
@@ -177,7 +202,89 @@ class StuffInCallService : InCallService() {
         call.stopDtmfTone()
     }
 
+    /**
+     * Ongoing call notification. Tapping returns to the call screen, and the single action
+     * answers, declines or hangs up without opening anything.
+     */
+    private fun publishNotification() {
+        val state = _callState.value
+        if (!state.hasCall || state.state == Call.STATE_DISCONNECTED) {
+            clearNotification()
+            return
+        }
+        if (ContextCompat.checkSelfPermission(this, Manifest.permission.POST_NOTIFICATIONS)
+            != PackageManager.PERMISSION_GRANTED
+        ) return
+        val nm = getSystemService(NotificationManager::class.java) ?: return
+
+        val ringing = state.state == Call.STATE_RINGING
+        val title = state.callerName.ifBlank {
+            formatPhoneNumberNice(state.displayNumber).ifBlank { "Unknown caller" }
+        }
+        val body = when (state.state) {
+            Call.STATE_RINGING -> "Incoming call"
+            Call.STATE_DIALING, Call.STATE_CONNECTING -> "Dialling"
+            Call.STATE_HOLDING -> "On hold"
+            Call.STATE_ACTIVE -> "Ongoing call"
+            else -> "Call"
+        }
+
+        val open = PendingIntent.getActivity(
+            this,
+            40,
+            Intent(this, InCallActivity::class.java).apply {
+                addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP)
+            },
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+        )
+        val actionLabel = if (ringing) "Decline" else "End call"
+        val actionIntent = PendingIntent.getBroadcast(
+            this,
+            41,
+            Intent(this, CallActionReceiver::class.java).apply { action = CallActionReceiver.ACTION_END },
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+        )
+
+        val builder = Notification.Builder(this, CHANNEL_ID)
+            .setSmallIcon(android.R.drawable.ic_menu_call)
+            .setContentTitle(title)
+            .setContentText(body)
+            .setContentIntent(open)
+            .setOngoing(true)
+            .setOnlyAlertOnce(true)
+            .setCategory(Notification.CATEGORY_CALL)
+            .setVisibility(Notification.VISIBILITY_PUBLIC)
+            .addAction(
+                Notification.Action.Builder(
+                    android.R.drawable.ic_menu_close_clear_cancel,
+                    actionLabel,
+                    actionIntent
+                ).build()
+            )
+        if (ringing) {
+            val answerIntent = PendingIntent.getBroadcast(
+                this,
+                42,
+                Intent(this, CallActionReceiver::class.java).apply { action = CallActionReceiver.ACTION_ANSWER },
+                PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+            )
+            builder.addAction(
+                Notification.Action.Builder(android.R.drawable.ic_menu_call, "Answer", answerIntent).build()
+            )
+        }
+        runCatching { nm.notify(NOTIFICATION_ID, builder.build()) }
+    }
+
+    private fun clearNotification() {
+        runCatching {
+            getSystemService(NotificationManager::class.java)?.cancel(NOTIFICATION_ID)
+        }
+    }
+
     companion object {
+        const val CHANNEL_ID = "stuff_calls"
+        const val NOTIFICATION_ID = 4201
+
         @Volatile
         var activeService: StuffInCallService? = null
             private set

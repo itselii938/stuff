@@ -273,6 +273,13 @@ fun StuffThemeRoot(content: @Composable () -> Unit) {
         androidx.compose.material3.Surface(
             color = scheme.background,
             modifier = Modifier.fillMaxSize()
-        ) { content() }
+        ) {
+            androidx.compose.foundation.layout.Box(modifier = Modifier.fillMaxSize()) {
+                content()
+                StuffBannerHost(
+                    modifier = Modifier.align(androidx.compose.ui.Alignment.TopCenter)
+                )
+            }
+        }
     }
 }

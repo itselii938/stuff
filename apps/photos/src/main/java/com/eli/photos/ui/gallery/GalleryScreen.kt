@@ -20,6 +20,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
@@ -30,6 +31,7 @@ import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.lerp
 import androidx.compose.ui.unit.sp
 import coil.ImageLoader
 import coil.compose.AsyncImage
@@ -43,6 +45,7 @@ import com.eli.photos.data.MediaItem
 import com.eli.photos.ui.MediaViewModel
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
+import kotlin.math.min
 
 @Composable
 fun GalleryScreen(
@@ -54,33 +57,23 @@ fun GalleryScreen(
     val gridState = rememberLazyGridState()
     val imageLoader = remember(context) { createVideoAwareImageLoader(context) }
 
-    Column(modifier = Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background)) {
-        Column(
-            modifier = Modifier
-                .windowInsetsPadding(WindowInsets.statusBars)
-                .padding(horizontal = 20.dp, vertical = 8.dp)
-        ) {
-            Text(
-                "Photos",
-                style = MaterialTheme.typography.headlineMedium,
-                fontWeight = androidx.compose.ui.text.font.FontWeight.SemiBold
-            )
-            Text(
-                when {
-                    mediaItems.isEmpty() -> "No photos yet"
-                    mediaItems.size == 1 -> "1 item"
-                    else -> "${mediaItems.size} items"
-                },
-                style = MaterialTheme.typography.bodyMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant
-            )
+    val scrollProgress by remember {
+        derivedStateOf {
+            val offset = if (gridState.firstVisibleItemIndex > 0) 400f
+            else gridState.firstVisibleItemScrollOffset.toFloat()
+            min(1f, offset / 200f)
         }
+    }
 
+    // The grid runs edge to edge so photos scroll up behind the status bar, where the window
+    // level edge fade softens them. A fixed header used to stop the grid short of that fade.
+    Box(
+        modifier = Modifier
+            .fillMaxSize()
+            .background(MaterialTheme.colorScheme.background)
+    ) {
         if (mediaItems.isEmpty()) {
-            Box(
-                modifier = Modifier.fillMaxSize(),
-                contentAlignment = Alignment.Center
-            ) {
+            Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
                 Text(
                     text = "Photos and videos will appear here.",
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
@@ -92,7 +85,7 @@ fun GalleryScreen(
                 columns = GridCells.Fixed(4),
                 state = gridState,
                 modifier = Modifier.fillMaxSize(),
-                contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 4.dp, bottom = 24.dp),
+                contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 104.dp, bottom = 32.dp),
                 horizontalArrangement = Arrangement.spacedBy(4.dp),
                 verticalArrangement = Arrangement.spacedBy(4.dp)
             ) {
@@ -103,6 +96,34 @@ fun GalleryScreen(
                         onClick = { onMediaClick(index) }
                     )
                 }
+            }
+        }
+
+        Column(
+            modifier = Modifier
+                .align(Alignment.TopStart)
+                .fillMaxWidth()
+                .windowInsetsPadding(WindowInsets.statusBars)
+                .padding(horizontal = 20.dp)
+                .padding(top = lerp(10.dp, 2.dp, scrollProgress), bottom = 8.dp)
+        ) {
+            Text(
+                "Photos",
+                fontSize = lerp(34.sp, 20.sp, scrollProgress),
+                fontWeight = FontWeight.SemiBold,
+                maxLines = 1
+            )
+            if (scrollProgress < 0.6f) {
+                Text(
+                    when {
+                        mediaItems.isEmpty() -> "No photos yet"
+                        mediaItems.size == 1 -> "1 item"
+                        else -> "${mediaItems.size} items"
+                    },
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    maxLines = 1
+                )
             }
         }
     }

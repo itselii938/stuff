@@ -1,6 +1,9 @@
 package com.eli.phone
 
+import android.content.Intent
 import android.os.Bundle
+import android.view.WindowManager
+import androidx.activity.OnBackPressedCallback
 import android.telecom.Call
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
@@ -54,7 +57,6 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.scale
-import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
@@ -65,11 +67,24 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import kotlinx.coroutines.delay
 
+private val InCallBackdrop = Color(0xFF0E0E10)
+
 class InCallActivity : ComponentActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
+        window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+
+        // An unanswered call cannot be swiped away. Back is swallowed while ringing, and once
+        // the call is connected it only sends the screen to the background so the call keeps
+        // running behind the live notification.
+        onBackPressedDispatcher.addCallback(this, object : OnBackPressedCallback(true) {
+            override fun handleOnBackPressed() {
+                if (StuffInCallService.callState.value.state == Call.STATE_RINGING) return
+                moveTaskToBack(true)
+            }
+        })
         setContent {
             val state by StuffInCallService.callState.collectAsState()
             var elapsedSec by remember { mutableLongStateOf(0L) }
@@ -91,19 +106,11 @@ class InCallActivity : ComponentActivity() {
                 }
             }
 
-            val backdrop = Brush.verticalGradient(
-                colors = listOf(
-                    Color(0xFF0A1420),
-                    Color(0xFF132436),
-                    Color(0xFF0A1018)
-                )
-            )
-
             MaterialTheme(colorScheme = com.yilai.stuff.core.rememberStuffColorScheme(this)) {
                 Box(
                     modifier = Modifier
                         .fillMaxSize()
-                        .background(backdrop)
+                        .background(InCallBackdrop)
                         .statusBarsPadding()
                         .navigationBarsPadding()
                         .padding(horizontal = 24.dp, vertical = 20.dp)
@@ -139,7 +146,7 @@ class InCallActivity : ComponentActivity() {
                             ) {
                                 Text(
                                     text = statusText,
-                                    color = if (state.state == Call.STATE_HOLDING) Color(0xFFFBBF24) else Color(0xFFBFDBFE),
+                                    color = if (state.state == Call.STATE_HOLDING) PhoneAccents.favourite else Color.White.copy(alpha = 0.72f),
                                     style = MaterialTheme.typography.labelLarge,
                                     fontWeight = FontWeight.Medium,
                                     modifier = Modifier.padding(horizontal = 14.dp, vertical = 6.dp)
@@ -175,7 +182,11 @@ class InCallActivity : ComponentActivity() {
                             }
                         }
 
-                        AnimatedContent(targetState = showKeypad, label = "incall_controls") { keypadVisible ->
+                        // While ringing there is nothing to mute, hold or dial: keep the slot
+                        // so SpaceBetween does not jump, but show no controls.
+                        if (state.state == Call.STATE_RINGING) {
+                            Spacer(Modifier.height(1.dp))
+                        } else AnimatedContent(targetState = showKeypad, label = "incall_controls") { keypadVisible ->
                             if (keypadVisible) {
                                 InCallDtmfPanel(
                                     enteredDigits = dtmfDigits,
@@ -257,7 +268,7 @@ class InCallActivity : ComponentActivity() {
                                     Surface(
                                         onClick = { StuffInCallService.activeService?.disconnect() },
                                         shape = CircleShape,
-                                        color = Color(0xFFDC2626),
+                                        color = PhoneAccents.end,
                                         modifier = Modifier.size(72.dp)
                                     ) {
                                         Box(contentAlignment = Alignment.Center) {
@@ -272,7 +283,7 @@ class InCallActivity : ComponentActivity() {
                                     Surface(
                                         onClick = { StuffInCallService.activeService?.answer() },
                                         shape = CircleShape,
-                                        color = Color(0xFF16A34A),
+                                        color = PhoneAccents.answer,
                                         modifier = Modifier.size(72.dp)
                                     ) {
                                         Box(contentAlignment = Alignment.Center) {
@@ -286,7 +297,7 @@ class InCallActivity : ComponentActivity() {
                                 Surface(
                                     onClick = { StuffInCallService.activeService?.disconnect() },
                                     shape = RoundedCornerShape(36.dp),
-                                    color = Color(0xFFDC2626),
+                                    color = PhoneAccents.end,
                                     modifier = Modifier
                                         .width(180.dp)
                                         .height(64.dp)
@@ -304,6 +315,20 @@ class InCallActivity : ComponentActivity() {
                         }
                     }
                 }
+            }
+        }
+    }
+
+    override fun onStop() {
+        super.onStop()
+        // Leaving to the home screen while it is still ringing must not bury the call.
+        if (StuffInCallService.callState.value.state == Call.STATE_RINGING && !isFinishing) {
+            runCatching {
+                startActivity(
+                    Intent(this, InCallActivity::class.java).apply {
+                        addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_REORDER_TO_FRONT)
+                    }
+                )
             }
         }
     }
@@ -342,7 +367,7 @@ private fun PulsingCallerAvatar(
                     .size(104.dp)
                     .scale(ringScale)
                     .clip(CircleShape)
-                    .background(Color(0xFF60A5FA).copy(alpha = ringAlpha))
+                    .background(Color.White.copy(alpha = ringAlpha))
             )
         }
         PhoneContactAvatar(
@@ -368,7 +393,7 @@ private fun InCallPillButton(
     }
     val fg = when {
         !enabled -> Color.White.copy(alpha = 0.3f)
-        active -> Color(0xFF0A1420)
+        active -> Color(0xFF121214)
         else -> Color.White
     }
     Column(

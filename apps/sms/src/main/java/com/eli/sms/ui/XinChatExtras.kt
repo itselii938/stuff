@@ -84,7 +84,9 @@ import androidx.compose.ui.window.DialogProperties
 import androidx.core.content.ContextCompat
 import androidx.fragment.app.FragmentActivity
 import coil.compose.AsyncImage
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.withContext
 import java.io.File
 import java.util.Locale
 import java.util.concurrent.TimeUnit
@@ -422,6 +424,22 @@ fun SmsAudioBubble(
             runCatching { playerHolder[0]?.release() }
             playerHolder[0] = null
         }
+    }
+
+    LaunchedEffect(uriString) {
+        val resolved = withContext(Dispatchers.IO) {
+            runCatching {
+                val probe = MediaPlayer()
+                try {
+                    probe.setDataSource(context, Uri.parse(uriString))
+                    probe.prepare()
+                    probe.duration
+                } finally {
+                    probe.release()
+                }
+            }.getOrDefault(0)
+        }
+        if (resolved > 0) durationMs = resolved
     }
 
     LaunchedEffect(isPlaying) {

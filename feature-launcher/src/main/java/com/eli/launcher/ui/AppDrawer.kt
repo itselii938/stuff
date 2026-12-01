@@ -176,7 +176,65 @@ fun AppDrawer(
     StuffGlassHost(
         modifier = modifier
             .fillMaxSize()
-            .background(MaterialTheme.colorScheme.surface)
+            .background(MaterialTheme.colorScheme.surface),
+        overlay = {
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .windowInsetsPadding(WindowInsets.statusBars)
+                    .imePadding()
+            ) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    modifier = Modifier
+                        .align(Alignment.TopCenter)
+                        .fillMaxWidth()
+                        .padding(horizontal = 20.dp, vertical = 12.dp)
+                        .zIndex(2f)
+                        .dragAndDropTarget(
+                            shouldStartDragAndDrop = { true },
+                            target = collapseTarget
+                        )
+                ) {
+                    StuffFloatingSearchBar(
+                        query = searchQuery,
+                        onQueryChange = { viewModel.onSearchQueryChanged(it) },
+                        placeholder = "Search",
+                        focusRequester = focusRequester,
+                        keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
+                        keyboardActions = KeyboardActions(
+                            onSearch = {
+                                val firstApp = filteredApps.firstOrNull()
+                                if (firstApp != null) {
+                                    launchOrOpenSettings(firstApp)
+                                } else if (searchQuery.isNotBlank()) {
+                                    launchWebSearch(context, searchQuery)
+                                }
+                            }
+                        ),
+                        modifier = Modifier
+                            .weight(1f)
+                            .focusProperties { canFocus = isExpanded }
+                    )
+
+                    if (searchQuery.isBlank()) {
+                        Spacer(Modifier.width(8.dp))
+                        StuffLiquidGlassSurface(modifier = Modifier.size(48.dp), shape = CircleShape) {
+                            IconButton(
+                                onClick = { viewModel.sortDrawerAlphabetically() },
+                                modifier = Modifier.size(48.dp)
+                            ) {
+                                Icon(
+                                    painter = painterResource(R.drawable.ic_sort),
+                                    contentDescription = "Sort Apps A-Z",
+                                    tint = MaterialTheme.colorScheme.onSurface
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+        }
     ) { glassSource ->
         Box(
             modifier = Modifier
@@ -184,63 +242,8 @@ fun AppDrawer(
                 .windowInsetsPadding(WindowInsets.statusBars)
                 .windowInsetsPadding(WindowInsets.navigationBars)
                 .imePadding()
+                .then(glassSource)
         ) {
-            Box(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .then(glassSource)
-            ) {
-            Row(
-                verticalAlignment = Alignment.CenterVertically,
-                modifier = Modifier
-                    .align(Alignment.TopCenter)
-                    .fillMaxWidth()
-                    .padding(horizontal = 20.dp, vertical = 12.dp)
-                    .zIndex(2f)
-                    .dragAndDropTarget(
-                        shouldStartDragAndDrop = { true },
-                        target = collapseTarget
-                    )
-            ) {
-                StuffFloatingSearchBar(
-                    query = searchQuery,
-                    onQueryChange = { viewModel.onSearchQueryChanged(it) },
-                    placeholder = "Search",
-                    focusRequester = focusRequester,
-                    keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
-                    keyboardActions = KeyboardActions(
-                        onSearch = {
-                            val firstApp = filteredApps.firstOrNull()
-                            if (firstApp != null) {
-                                launchOrOpenSettings(firstApp)
-                            } else if (searchQuery.isNotBlank()) {
-                                launchWebSearch(context, searchQuery)
-                            }
-                        }
-                    ),
-                    modifier = Modifier
-                        .weight(1f)
-                        .focusProperties { canFocus = isExpanded }
-                )
-
-                if (searchQuery.isBlank()) {
-                    Spacer(Modifier.width(8.dp))
-                    StuffLiquidGlassSurface(modifier = Modifier.size(48.dp), shape = CircleShape) {
-                        IconButton(
-                            onClick = { viewModel.sortDrawerAlphabetically() },
-                            modifier = Modifier.size(48.dp)
-                        ) {
-                            Icon(
-                                painter = painterResource(R.drawable.ic_sort),
-                                contentDescription = "Sort Apps A-Z",
-                                tint = MaterialTheme.colorScheme.onSurface
-                            )
-                        }
-                    }
-                }
-            }
-
-        Box(modifier = Modifier.fillMaxSize()) {
             if (searchQuery.isNotBlank()) {
                 LazyVerticalGrid(
                     columns = GridCells.Fixed(4),
@@ -711,8 +714,6 @@ fun AppDrawer(
             }
         }
     }
-}
-}
 
 @Composable
 private fun rememberGlobalNoteMatches(context: Context, query: String): List<Pair<String, String>> {

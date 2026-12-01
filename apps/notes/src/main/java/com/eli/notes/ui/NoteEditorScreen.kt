@@ -2,6 +2,8 @@ package com.eli.notes.ui
 
 import android.content.Intent
 import androidx.activity.compose.BackHandler
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
@@ -18,8 +20,10 @@ import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.union
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
@@ -27,15 +31,19 @@ import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.automirrored.filled.FormatListBulleted
 import androidx.compose.material.icons.filled.ArrowDropDown
 import androidx.compose.material.icons.filled.CheckBox
+import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Code
 import androidx.compose.material.icons.filled.DeleteOutline
 import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.FormatBold
 import androidx.compose.material.icons.filled.FormatItalic
 import androidx.compose.material.icons.filled.FormatQuote
+import androidx.compose.material.icons.filled.KeyboardArrowDown
+import androidx.compose.material.icons.filled.KeyboardArrowUp
 import androidx.compose.material.icons.filled.Link
 import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material.icons.filled.PushPin
+import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.Share
 import androidx.compose.material.icons.filled.Visibility
 import androidx.compose.material.icons.outlined.PushPin
@@ -62,6 +70,9 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.onSizeChanged
@@ -117,6 +128,10 @@ fun NoteEditorScreen(
     val context = LocalContext.current
     var showFolderMenu by remember { mutableStateOf(false) }
     var showMoreMenu by remember { mutableStateOf(false) }
+    var showFindReplace by remember { mutableStateOf(false) }
+    var findQuery by remember { mutableStateOf("") }
+    var replaceQuery by remember { mutableStateOf("") }
+    var matchCursor by remember { mutableStateOf(0) }
 
     var textFieldValue by remember(editor.noteId) {
         mutableStateOf(
@@ -140,9 +155,71 @@ fun NoteEditorScreen(
         }
     }
 
+    val findMatches = remember(textFieldValue.text, findQuery) {
+        if (findQuery.isEmpty()) {
+            emptyList()
+        } else {
+            buildList {
+                var hit = textFieldValue.text.indexOf(findQuery, ignoreCase = true)
+                while (hit >= 0) {
+                    add(hit)
+                    hit = textFieldValue.text.indexOf(findQuery, hit + 1, ignoreCase = true)
+                }
+            }
+        }
+    }
+    val findSelection = textFieldValue.selection
+    val selectionIsMatch = findQuery.isNotEmpty() &&
+        !findSelection.collapsed &&
+        findSelection.start >= 0 &&
+        findSelection.end <= textFieldValue.text.length &&
+        textFieldValue.text.substring(findSelection.start, findSelection.end)
+            .equals(findQuery, ignoreCase = true)
+
+    fun jumpToMatch(index: Int) {
+        if (findMatches.isEmpty()) return
+        val clamped = ((index % findMatches.size) + findMatches.size) % findMatches.size
+        matchCursor = clamped
+        val start = findMatches[clamped]
+        textFieldValue = textFieldValue.copy(
+            selection = TextRange(start, start + findQuery.length)
+        )
+    }
+
+    fun replaceCurrent() {
+        if (!selectionIsMatch) return
+        val newText = textFieldValue.text.replaceRange(
+            findSelection.start,
+            findSelection.end,
+            replaceQuery
+        )
+        textFieldValue = TextFieldValue(
+            text = newText,
+            selection = TextRange(findSelection.start + replaceQuery.length)
+        )
+        onContentChange(newText)
+    }
+
+    fun replaceEveryMatch() {
+        if (findMatches.isEmpty()) return
+        val newText = textFieldValue.text.replace(findQuery, replaceQuery, ignoreCase = true)
+        textFieldValue = TextFieldValue(text = newText, selection = TextRange(newText.length))
+        onContentChange(newText)
+    }
+
+    // Select the first hit when the query changes. Kept in an effect so it runs after the
+    // match list has been recomputed for the new query.
+    LaunchedEffect(findQuery) {
+        if (findQuery.isNotEmpty() && findMatches.isNotEmpty()) {
+            val start = findMatches[matchCursor.coerceIn(0, findMatches.lastIndex)]
+            textFieldValue = textFieldValue.copy(
+                selection = TextRange(start, start + findQuery.length)
+            )
+        }
+    }
+
     val currentNoteSnapshot = remember(editor) {
-        NoteItem(
-            id = editor.noteId,
+        NoteItem(            id = editor.noteId,
             title = editor.title,
             content = editor.content,
             folderId = editor.folderId,
@@ -270,6 +347,17 @@ fun NoteEditorScreen(
                                 modifier = Modifier.testTag("editor_toggle_reading_view")
                             )
                             DropdownMenuItem(
+                                text = { Text("Find and replace") },
+                                leadingIcon = {
+                                    Icon(Icons.Default.Search, contentDescription = null)
+                                },
+                                onClick = {
+                                    showMoreMenu = false
+                                    showFindReplace = true
+                                },
+                                modifier = Modifier.testTag("editor_find_replace")
+                            )
+                            DropdownMenuItem(
                                 text = { Text("Share as text") },
                                 leadingIcon = {
                                     Icon(Icons.Default.Share, contentDescription = null)
@@ -348,6 +436,25 @@ fun NoteEditorScreen(
                 .padding(innerPadding)
         ) {
             if (editor.editorMode != EditorMode.PREVIEW) {
+                if (showFindReplace) {
+                    FindReplaceBar(
+                        findQuery = findQuery,
+                        onFindQueryChange = {
+                            findQuery = it
+                            matchCursor = 0
+                        },
+                        replaceQuery = replaceQuery,
+                        onReplaceQueryChange = { replaceQuery = it },
+                        matchCount = findMatches.size,
+                        matchPosition = if (findMatches.isEmpty()) 0 else matchCursor + 1,
+                        onPrevious = { jumpToMatch(matchCursor - 1) },
+                        onNext = { jumpToMatch(matchCursor + 1) },
+                        onReplace = { replaceCurrent() },
+                        onReplaceAll = { replaceEveryMatch() },
+                        canReplace = selectionIsMatch,
+                        onClose = { showFindReplace = false }
+                    )
+                }
                 TitleField(
                     title = editor.title,
                     onTitleChange = onTitleChange,
@@ -387,6 +494,106 @@ fun NoteEditorScreen(
                 )
             }
         }
+    }
+}
+
+@Composable
+private fun FindReplaceBar(
+    findQuery: String,
+    onFindQueryChange: (String) -> Unit,
+    replaceQuery: String,
+    onReplaceQueryChange: (String) -> Unit,
+    matchCount: Int,
+    matchPosition: Int,
+    onPrevious: () -> Unit,
+    onNext: () -> Unit,
+    onReplace: () -> Unit,
+    onReplaceAll: () -> Unit,
+    canReplace: Boolean,
+    onClose: () -> Unit
+) {
+    Surface(color = MaterialTheme.colorScheme.surfaceContainerLow) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 12.dp, vertical = 8.dp),
+            verticalArrangement = Arrangement.spacedBy(6.dp)
+        ) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                FindField(
+                    value = findQuery,
+                    onValueChange = onFindQueryChange,
+                    placeholder = "Find in note",
+                    modifier = Modifier.weight(1f)
+                )
+                Text(
+                    text = if (matchCount == 0) "0/0" else "$matchPosition/$matchCount",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.padding(horizontal = 8.dp)
+                )
+                IconButton(onClick = onPrevious, enabled = matchCount > 0) {
+                    Icon(Icons.Default.KeyboardArrowUp, contentDescription = "Previous match")
+                }
+                IconButton(onClick = onNext, enabled = matchCount > 0) {
+                    Icon(Icons.Default.KeyboardArrowDown, contentDescription = "Next match")
+                }
+                IconButton(onClick = onClose) {
+                    Icon(Icons.Default.Close, contentDescription = "Close find")
+                }
+            }
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                FindField(
+                    value = replaceQuery,
+                    onValueChange = onReplaceQueryChange,
+                    placeholder = "Replace with",
+                    modifier = Modifier.weight(1f)
+                )
+                TextButton(onClick = onReplace, enabled = canReplace) {
+                    Text("Replace")
+                }
+                TextButton(onClick = onReplaceAll, enabled = matchCount > 0) {
+                    Text("All")
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun FindField(
+    value: String,
+    onValueChange: (String) -> Unit,
+    placeholder: String,
+    modifier: Modifier = Modifier
+) {
+    val focusRequester = remember { FocusRequester() }
+    Box(
+        modifier = modifier
+            .clip(RoundedCornerShape(10.dp))
+            .background(MaterialTheme.colorScheme.surfaceContainerHigh)
+            .clickable { focusRequester.requestFocus() }
+            .padding(horizontal = 10.dp, vertical = 8.dp)
+    ) {
+        if (value.isEmpty()) {
+            Text(
+                text = placeholder,
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+        }
+        BasicTextField(
+            value = value,
+            onValueChange = onValueChange,
+            singleLine = true,
+            textStyle = MaterialTheme.typography.bodyMedium.copy(
+                color = MaterialTheme.colorScheme.onSurface
+            ),
+            cursorBrush = SolidColor(MaterialTheme.colorScheme.primary),
+            modifier = Modifier
+                .fillMaxWidth()
+                .focusRequester(focusRequester)
+        )
     }
 }
 

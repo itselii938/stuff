@@ -84,15 +84,17 @@ object StuffEdgeFade {
         private fun applyInsets(insets: WindowInsetsCompat) {
             val statusBar = insets.getInsets(WindowInsetsCompat.Type.statusBars()).top
             val navigationBar = insets.getInsets(WindowInsetsCompat.Type.navigationBars()).bottom
-            topHeightPx = statusBar + 30f * density
-            bottomHeightPx = navigationBar + 34f * density
+            // A short fade only. Anything taller starts eating the floating chrome that lives
+            // right under the status bar and turns dark controls into invisible ones.
+            topHeightPx = statusBar + 14f * density
+            bottomHeightPx = navigationBar + 16f * density
             tintColor = if (isNightMode()) Color.BLACK else Color.rgb(250, 250, 251)
             dirty = true
             invalidate()
         }
 
         private fun softTint(): Int = Color.argb(
-            190,
+            120,
             Color.red(tintColor),
             Color.green(tintColor),
             Color.blue(tintColor)
@@ -129,7 +131,7 @@ object StuffEdgeFade {
                 LinearGradient(
                     0f, 0f, 0f, topHeightPx,
                     intArrayOf(tintColor, softTint(), Color.TRANSPARENT),
-                    floatArrayOf(0f, 0.35f, 1f),
+                    floatArrayOf(0f, 0.55f, 1f),
                     Shader.TileMode.CLAMP
                 )
             } else {

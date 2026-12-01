@@ -18,12 +18,14 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
@@ -128,7 +130,11 @@ open class MainActivity : ComponentActivity() {
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun MusicAppRoot(viewModel: MusicViewModel = viewModel()) {
+fun MusicAppRoot(
+    viewModel: MusicViewModel = MusicViewModel.obtain(
+        LocalContext.current.applicationContext as android.app.Application
+    )
+) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     val uiState by viewModel.uiState.collectAsState()
@@ -176,47 +182,6 @@ fun MusicAppRoot(viewModel: MusicViewModel = viewModel()) {
 
     Scaffold(
         snackbarHost = { SnackbarHost(snackbarHostState) },
-        topBar = {
-            TopAppBar(
-                title = {
-                    Text(
-                        text = if (selectedTab == 0) "Music" else selectedPlaylist?.name ?: "Playlists",
-                        fontWeight = FontWeight.Bold
-                    )
-                },
-                actions = {
-                    if (selectedTab == 0) {
-                        Box {
-                            IconButton(onClick = { showSortMenu = true }) {
-                                Icon(Icons.AutoMirrored.Filled.Sort, contentDescription = "Sort")
-                            }
-                            DropdownMenu(
-                                expanded = showSortMenu,
-                                onDismissRequest = { showSortMenu = false }
-                            ) {
-                                SortOrder.entries.forEach { order ->
-                                    DropdownMenuItem(
-                                        text = {
-                                            Text(
-                                                order.label,
-                                                fontWeight = if (uiState.sortOrder == order) FontWeight.Bold else FontWeight.Normal
-                                            )
-                                        },
-                                        onClick = {
-                                            viewModel.onSortOrderChange(order)
-                                            showSortMenu = false
-                                        }
-                                    )
-                                }
-                            }
-                        }
-                    }
-                    IconButton(onClick = { openAudioLauncher.launch(arrayOf("audio/*")) }) {
-                        Icon(Icons.Default.FolderOpen, contentDescription = "Open MP3 / Audio")
-                    }
-                }
-            )
-        },
         floatingActionButton = {
             if (selectedTab == 1 && selectedPlaylist == null) {
                 FloatingActionButton(
@@ -240,7 +205,119 @@ fun MusicAppRoot(viewModel: MusicViewModel = viewModel()) {
         StuffGlassHost(
             modifier = Modifier
                 .fillMaxSize()
-                .padding(top = innerPadding.calculateTopPadding())
+                .padding(top = innerPadding.calculateTopPadding()),
+            overlay = {
+                Column(
+                    modifier = Modifier
+                        .align(Alignment.TopCenter)
+                        .fillMaxWidth()
+                        .statusBarsPadding()
+                        .padding(top = 4.dp),
+                    verticalArrangement = Arrangement.spacedBy(12.dp)
+                ) {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(start = 20.dp, end = 12.dp, top = 2.dp, bottom = 2.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Text(
+                            text = if (selectedTab == 0) "Music" else selectedPlaylist?.name ?: "Playlists",
+                            fontWeight = FontWeight.Bold,
+                            fontSize = 28.sp,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.weight(1f)
+                        )
+                        if (selectedTab == 0) {
+                            Box {
+                                com.yilai.stuff.core.StuffLiquidGlassSurface(
+                                    modifier = Modifier.size(44.dp),
+                                    shape = CircleShape
+                                ) {
+                                    IconButton(
+                                        onClick = { showSortMenu = true },
+                                        modifier = Modifier.size(44.dp)
+                                    ) {
+                                        Icon(Icons.AutoMirrored.Filled.Sort, contentDescription = "Sort")
+                                    }
+                                }
+                                DropdownMenu(
+                                    expanded = showSortMenu,
+                                    onDismissRequest = { showSortMenu = false }
+                                ) {
+                                    SortOrder.entries.forEach { order ->
+                                        DropdownMenuItem(
+                                            text = {
+                                                Text(
+                                                    order.label,
+                                                    fontWeight = if (uiState.sortOrder == order) FontWeight.Bold else FontWeight.Normal
+                                                )
+                                            },
+                                            onClick = {
+                                                viewModel.onSortOrderChange(order)
+                                                showSortMenu = false
+                                            }
+                                        )
+                                    }
+                                }
+                            }
+                            Spacer(Modifier.width(8.dp))
+                        }
+                        com.yilai.stuff.core.StuffLiquidGlassSurface(
+                            modifier = Modifier.size(44.dp),
+                            shape = CircleShape
+                        ) {
+                            IconButton(
+                                onClick = { openAudioLauncher.launch(arrayOf("audio/*")) },
+                                modifier = Modifier.size(44.dp)
+                            ) {
+                                Icon(Icons.Default.FolderOpen, contentDescription = "Open MP3 / Audio")
+                            }
+                        }
+                    }
+
+                    StuffFloatingSearchBar(
+                        query = uiState.searchQuery,
+                        onQueryChange = viewModel::onSearchQueryChange,
+                        placeholder = "Search songs, artists, albums",
+                        modifier = Modifier.padding(horizontal = 16.dp)
+                    )
+
+                    if (selectedTab == 0) {
+                        StuffFloatingPillRow(
+                            modifier = Modifier.padding(horizontal = 16.dp)
+                        ) {
+                            LibraryBrowseTab.entries.forEach { tab ->
+                                val selected = uiState.browseTab == tab
+                                Surface(
+                                    onClick = { viewModel.onBrowseTabSelected(tab) },
+                                    shape = CircleShape,
+                                    color = if (selected) MaterialTheme.colorScheme.primaryContainer
+                                    else Color.Transparent,
+                                    contentColor = if (selected) MaterialTheme.colorScheme.onPrimaryContainer
+                                    else MaterialTheme.colorScheme.onSurfaceVariant,
+                                    modifier = Modifier.height(30.dp)
+                                ) {
+                                    Box(
+                                        modifier = Modifier.padding(horizontal = 10.dp),
+                                        contentAlignment = Alignment.Center
+                                    ) {
+                                        Text(
+                                            text = tab.label,
+                                            style = MaterialTheme.typography.labelMedium,
+                                            fontSize = 12.sp,
+                                            fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal,
+                                            maxLines = 1,
+                                            softWrap = false
+                                        )
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
         ) { sourceModifier ->
         Box(modifier = Modifier.fillMaxSize()) {
             Box(modifier = sourceModifier.fillMaxSize()) {
@@ -441,7 +518,7 @@ private fun LibraryTab(
 ) {
     Box(modifier = Modifier.fillMaxSize()) {
         Column(modifier = Modifier.fillMaxSize()) {
-            Spacer(Modifier.height(114.dp))
+            Spacer(Modifier.height(196.dp))
 
         if (!uiState.hasAudioPermission) {
             Card(
@@ -616,51 +693,6 @@ private fun LibraryTab(
         }
     }
 
-        Column(
-            modifier = Modifier
-                .align(Alignment.TopCenter)
-                .fillMaxWidth()
-                .padding(top = 8.dp),
-            verticalArrangement = Arrangement.spacedBy(6.dp)
-        ) {
-            StuffFloatingSearchBar(
-                query = uiState.searchQuery,
-                onQueryChange = onSearchChange,
-                placeholder = "Search songs, artists, albums",
-                modifier = Modifier.padding(horizontal = 16.dp)
-            )
-
-            StuffFloatingPillRow(
-                modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp)
-            ) {
-                LibraryBrowseTab.entries.forEach { tab ->
-                    val selected = uiState.browseTab == tab
-                    Surface(
-                        onClick = { onBrowseTabSelected(tab) },
-                        shape = CircleShape,
-                        color = if (selected) MaterialTheme.colorScheme.primaryContainer
-                        else Color.Transparent,
-                        contentColor = if (selected) MaterialTheme.colorScheme.onPrimaryContainer
-                        else MaterialTheme.colorScheme.onSurfaceVariant,
-                        modifier = Modifier.height(30.dp)
-                    ) {
-                        Box(
-                            modifier = Modifier.padding(horizontal = 10.dp),
-                            contentAlignment = Alignment.Center
-                        ) {
-                            Text(
-                                text = tab.label,
-                                style = MaterialTheme.typography.labelMedium,
-                                fontSize = 12.sp,
-                                fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal,
-                                maxLines = 1,
-                                softWrap = false
-                            )
-                        }
-                    }
-                }
-            }
-        }
     }
 }
 
@@ -784,36 +816,76 @@ private fun MiniPlayerBar(
     onClick: () -> Unit
 ) {
     val progress = if (durationMs > 0L) (positionMs.toFloat() / durationMs.toFloat()).coerceIn(0f, 1f) else 0f
-    Surface(
-        tonalElevation = 6.dp,
+    val shape = RoundedCornerShape(24.dp)
+    val hairline = MaterialTheme.colorScheme.onSurface
+
+    // Floating glass capsule instead of the full width slab that used to sit on the nav bar.
+    com.yilai.stuff.core.StuffLiquidGlassSurface(
         modifier = Modifier
             .fillMaxWidth()
-            .clickable(onClick = onClick)
+            .padding(horizontal = 14.dp, vertical = 6.dp)
+            .height(64.dp),
+        shape = shape
     ) {
-        Column {
-            LinearProgressIndicator(progress = { progress }, modifier = Modifier.fillMaxWidth().height(2.dp))
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = 12.dp, vertical = 8.dp),
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                TrackArtwork(artUri = track.albumArtUri, sizeDp = 40)
-                Spacer(Modifier.width(10.dp))
-                Column(modifier = Modifier.weight(1f)) {
-                    Text(track.title, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                    Text(track.artist, style = MaterialTheme.typography.bodySmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                }
-                IconButton(onClick = onTogglePlay) {
-                    Icon(
-                        if (isPlaying) Icons.Default.Pause else Icons.Default.PlayArrow,
-                        contentDescription = if (isPlaying) "Pause" else "Play"
-                    )
-                }
-                IconButton(onClick = onNext) {
-                    Icon(Icons.Default.SkipNext, contentDescription = "Next")
-                }
+        Row(
+            modifier = Modifier
+                .fillMaxSize()
+                .clip(shape)
+                .clickable(onClick = onClick)
+                .padding(start = 10.dp, end = 4.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Box(modifier = Modifier.size(44.dp).clip(RoundedCornerShape(12.dp))) {
+                TrackArtwork(artUri = track.albumArtUri, sizeDp = 44)
             }
+            Spacer(Modifier.width(12.dp))
+            Column(modifier = Modifier.weight(1f)) {
+                Text(
+                    track.title,
+                    style = MaterialTheme.typography.bodyMedium,
+                    fontWeight = FontWeight.SemiBold,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+                Text(
+                    track.artist,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+            }
+            IconButton(onClick = onTogglePlay, modifier = Modifier.size(42.dp)) {
+                Icon(
+                    if (isPlaying) Icons.Default.Pause else Icons.Default.PlayArrow,
+                    contentDescription = if (isPlaying) "Pause" else "Play",
+                    modifier = Modifier.size(24.dp)
+                )
+            }
+            IconButton(onClick = onNext, modifier = Modifier.size(42.dp)) {
+                Icon(
+                    Icons.Default.SkipNext,
+                    contentDescription = "Next",
+                    modifier = Modifier.size(22.dp)
+                )
+            }
+        }
+        Box(
+            modifier = Modifier
+                .align(Alignment.BottomStart)
+                .fillMaxWidth()
+                .padding(horizontal = 14.dp)
+                .height(2.dp)
+                .clip(CircleShape)
+                .background(hairline.copy(alpha = 0.12f))
+        ) {
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth(progress)
+                    .fillMaxHeight()
+                    .clip(CircleShape)
+                    .background(hairline.copy(alpha = 0.55f))
+            )
         }
     }
 }

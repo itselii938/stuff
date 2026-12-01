@@ -35,6 +35,9 @@ class MusicPlaybackService : Service() {
     var onActionNext: (() -> Unit)? = null
     var onActionPrev: (() -> Unit)? = null
     var onActionSeekTo: ((Long) -> Unit)? = null
+    var onActionStop: (() -> Unit)? = null
+
+    private var foregroundStarted = false
 
     override fun onCreate() {
         super.onCreate()
@@ -77,7 +80,12 @@ class MusicPlaybackService : Service() {
             ACTION_PLAY_PAUSE -> onActionPlayPause?.invoke()
             ACTION_NEXT -> onActionNext?.invoke()
             ACTION_PREV -> onActionPrev?.invoke()
-            ACTION_STOP -> stopForeground(STOP_FOREGROUND_REMOVE)
+            ACTION_STOP -> {
+                onActionStop?.invoke()
+                foregroundStarted = false
+                stopForeground(STOP_FOREGROUND_REMOVE)
+                stopSelf()
+            }
         }
         return START_NOT_STICKY
     }
@@ -169,12 +177,28 @@ class MusicPlaybackService : Service() {
                     .setShowActionsInCompactView(0, 1, 2)
             )
             .setOngoing(isPlaying)
+            .setDeleteIntent(actionPendingIntent(ACTION_STOP, 4))
         if (art != null) {
             builder.setLargeIcon(art)
         }
 
-        runCatching {
-            startForeground(NOTIFICATION_ID, builder.build())
+        val notification = builder.build()
+        // startForeground is only legal while the app is in the foreground on modern Android.
+        // Calling it on every position tick threw once Music was backgrounded, which froze the
+        // notification on whatever state it had when the user left the screen.
+        if (!foregroundStarted) {
+            runCatching {
+                startForeground(NOTIFICATION_ID, notification)
+                foregroundStarted = true
+            }.onFailure {
+                runCatching {
+                    getSystemService(NotificationManager::class.java)?.notify(NOTIFICATION_ID, notification)
+                }
+            }
+        } else {
+            runCatching {
+                getSystemService(NotificationManager::class.java)?.notify(NOTIFICATION_ID, notification)
+            }
         }
     }
 
@@ -215,6 +239,7 @@ class MusicPlaybackService : Service() {
     }
 
     override fun onDestroy() {
+        foregroundStarted = false
         mediaSession?.isActive = false
         mediaSession?.release()
         mediaSession = null

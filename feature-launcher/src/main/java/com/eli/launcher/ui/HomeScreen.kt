@@ -1,6 +1,7 @@
 package com.eli.launcher.ui
 
 import android.content.ActivityNotFoundException
+import android.content.ClipData
 import android.content.Intent
 import android.provider.Settings
 import android.widget.Toast
@@ -9,6 +10,7 @@ import androidx.biometric.BiometricPrompt
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.ExperimentalFoundationApi
+import androidx.compose.foundation.draganddrop.dragAndDropSource
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.PaddingValues
@@ -58,7 +60,9 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draganddrop.DragAndDropTransferData
 import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.geometry.Offset
@@ -324,18 +328,16 @@ fun HomeScreen(
                             }
                         }
                     }
+                    HomeWidgetLayer(
+                        cellWidth = maxWidth / LauncherViewModel.WIDGET_COLUMNS,
+                        cellHeight = maxHeight / LauncherViewModel.WIDGET_ROWS,
+                        snapshot = liveCards,
+                        settings = settings,
+                        onMusicPlayPause = { viewModel.sendMusicWidgetAction("com.eli.music.ACTION_PLAY_PAUSE") },
+                        onMusicNext = { viewModel.sendMusicWidgetAction("com.eli.music.ACTION_NEXT") },
+                        onOpenMiniApp = { id -> StuffHandoffs.openMiniApp(context, id) }
+                    )
                 }
-
-                LiveCardsStrip(
-                    snapshot = liveCards,
-                    showWeather = settings.showWeatherWidget,
-                    showMusic = settings.showMusicWidget,
-                    showCalendar = settings.showCalendarWidget,
-                    showNotes = settings.showNotesWidget,
-                    onMusicPlayPause = { viewModel.sendMusicWidgetAction("com.eli.music.ACTION_PLAY_PAUSE") },
-                    onMusicNext = { viewModel.sendMusicWidgetAction("com.eli.music.ACTION_NEXT") },
-                    onOpenMiniApp = { id -> StuffHandoffs.openMiniApp(context, id) }
-                )
 
                 // Dock at the bottom (toggleable in Settings)
                 if (settings.showDock) {
@@ -424,13 +426,17 @@ private data class WidgetSkin(
     val border: Color
 )
 
+/**
+ * Home widgets sit on their own coarse grid and can be long pressed and dragged anywhere on the
+ * home screen, the same way icons and folders move. Positions persist per widget.
+ */
+@OptIn(ExperimentalFoundationApi::class)
 @Composable
-private fun LiveCardsStrip(
+private fun HomeWidgetLayer(
+    cellWidth: androidx.compose.ui.unit.Dp,
+    cellHeight: androidx.compose.ui.unit.Dp,
     snapshot: StuffLiveCardsSnapshot,
-    showWeather: Boolean,
-    showMusic: Boolean,
-    showCalendar: Boolean,
-    showNotes: Boolean,
+    settings: com.eli.launcher.data.LauncherSettings,
     onMusicPlayPause: () -> Unit,
     onMusicNext: () -> Unit,
     onOpenMiniApp: (String) -> Unit
@@ -442,7 +448,7 @@ private fun LiveCardsStrip(
     val borderColor = if (isDark) Color.White.copy(alpha = 0.18f) else Color.Black.copy(alpha = 0.12f)
 
     val cards = buildList {
-        if (showWeather) {
+        if (settings.showWeatherWidget) {
             if (!snapshot.weatherTemp.isNullOrBlank()) {
                 val skin = if (snapshot.weatherCode >= 0) {
                     val (start, end) = com.yilai.stuff.core.StuffWeatherPalette.gradient(
@@ -469,7 +475,7 @@ private fun LiveCardsStrip(
                 add(BottomWidgetItem("weather", "Weather", "Tap for forecast"))
             }
         }
-        if (showMusic) {
+        if (settings.showMusicWidget) {
             if (!snapshot.musicTitle.isNullOrBlank()) {
                 val art = snapshot.musicArtColor?.let { Color(it) }
                 val artSkin = art?.let {
@@ -495,7 +501,7 @@ private fun LiveCardsStrip(
                 add(BottomWidgetItem("music", "Music", "Nothing playing"))
             }
         }
-        if (showCalendar) {
+        if (settings.showCalendarWidget) {
             if (!snapshot.nextEventTitle.isNullOrBlank()) {
                 add(
                     BottomWidgetItem(
@@ -508,7 +514,7 @@ private fun LiveCardsStrip(
                 add(BottomWidgetItem("calendar", "Calendar", "No upcoming events"))
             }
         }
-        if (showNotes) {
+        if (settings.showNotesWidget) {
             add(
                 BottomWidgetItem(
                     appId = "notes",
@@ -520,79 +526,109 @@ private fun LiveCardsStrip(
     }
     if (cards.isEmpty()) return
 
-    val fadeTo = MaterialTheme.colorScheme.background
-    LazyRow(
-        horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.End),
-        contentPadding = PaddingValues(end = 10.dp),
-        modifier = Modifier
-            .fillMaxWidth()
-            .padding(horizontal = 14.dp, vertical = 6.dp)
-            .drawWithContent {
-                drawContent()
-                val fadeWidth = 26.dp.toPx()
-                drawRect(
-                    brush = Brush.horizontalGradient(
-                        colors = listOf(Color.Transparent, fadeTo),
-                        startX = size.width - fadeWidth,
-                        endX = size.width
-                    ),
-                    topLeft = Offset(size.width - fadeWidth, 0f),
-                    size = Size(fadeWidth, size.height)
-                )
-            }
-    ) {
-        items(cards.size) { index ->
-            val card = cards[index]
+    val dragController = LocalDragController.current
+    val defaults = mapOf(
+        "weather" to IntOffset(0, 3),
+        "music" to IntOffset(1, 3),
+        "calendar" to IntOffset(0, 4),
+        "notes" to IntOffset(1, 4)
+    )
+    val stored = settings.widgetPositions.associateBy { it.id }
+
+    cards.forEach { card ->
+        key(card.appId) {
+            val pos = stored[card.appId]?.let { IntOffset(it.col, it.row) }
+                ?: defaults[card.appId]
+                ?: IntOffset(0, 4)
+            val isDragging = dragController?.activeInstanceKey == "widget_${card.appId}"
+            val payload = remember(card.appId) { DragPayload.HomeWidget(card.appId) }
             val skin = card.skin
             val labelColor = skin?.content ?: titleColor
             val subLabelColor = skin?.content?.copy(alpha = 0.72f) ?: subColor
-            Surface(
-                onClick = { onOpenMiniApp(card.appId) },
-                shape = RoundedCornerShape(14.dp),
-                color = if (skin == null) containerColor else Color.Transparent,
-                contentColor = labelColor,
-                border = BorderStroke(1.dp, skin?.border ?: borderColor)
+
+            Box(
+                modifier = Modifier
+                    .size(cellWidth, cellHeight)
+                    .offset(x = cellWidth * pos.x, y = cellHeight * pos.y)
+                    .padding(4.dp),
+                contentAlignment = Alignment.Center
             ) {
-                Row(
+                Surface(
+                    shape = RoundedCornerShape(16.dp),
+                    color = if (skin == null) containerColor else Color.Transparent,
+                    contentColor = labelColor,
+                    border = BorderStroke(1.dp, skin?.border ?: borderColor),
                     modifier = Modifier
-                        .then(
-                            if (skin == null) Modifier
-                            else Modifier.background(
-                                androidx.compose.ui.graphics.Brush.linearGradient(
-                                    listOf(skin.start, skin.end)
+                        .fillMaxWidth()
+                        .graphicsLayer {
+                            alpha = if (isDragging) 0.45f else 1f
+                            scaleX = if (isDragging) 0.94f else 1f
+                            scaleY = if (isDragging) 0.94f else 1f
+                        }
+                        .dragAndDropSource(
+                            block = {
+                            detectTapGestures(
+                                onTap = { onOpenMiniApp(card.appId) },
+                                onLongPress = {
+                                    val controller = dragController ?: return@detectTapGestures
+                                    controller.onDragInitiated("widget_${card.appId}", payload)
+                                    startTransfer(
+                                        DragAndDropTransferData(
+                                            clipData = ClipData.newPlainText("launcher_widget", payload.toClipText()),
+                                            localState = payload,
+                                            flags = 0
+                                        )
+                                    )
+                                }
+                            )
+                            }
+                        )
+                ) {
+                    Row(
+                        modifier = Modifier
+                            .then(
+                                if (skin == null) Modifier
+                                else Modifier.background(
+                                    Brush.linearGradient(listOf(skin.start, skin.end))
                                 )
                             )
-                        )
-                        .padding(horizontal = 12.dp, vertical = 8.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(6.dp)
-                ) {
-                    Column(modifier = Modifier.widthIn(min = 84.dp, max = 196.dp)) {
-                        Text(card.title, style = MaterialTheme.typography.labelLarge, color = labelColor, maxLines = 1)
-                        Text(card.subtitle, style = MaterialTheme.typography.labelSmall, color = subLabelColor, maxLines = 1)
-                    }
-                    if (card.isMusicControls) {
-                        IconButton(
-                            onClick = onMusicPlayPause,
-                            modifier = Modifier.size(28.dp)
-                        ) {
-                            Icon(
-                                imageVector = if (snapshot.musicPlaying) Icons.Rounded.Pause else Icons.Rounded.PlayArrow,
-                                contentDescription = if (snapshot.musicPlaying) "Pause" else "Play",
-                                tint = labelColor,
-                                modifier = Modifier.size(18.dp)
+                            .padding(horizontal = 12.dp, vertical = 10.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(6.dp)
+                    ) {
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(
+                                card.title,
+                                style = MaterialTheme.typography.labelLarge,
+                                color = labelColor,
+                                maxLines = 1,
+                                overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis
+                            )
+                            Text(
+                                card.subtitle,
+                                style = MaterialTheme.typography.labelSmall,
+                                color = subLabelColor,
+                                maxLines = 1,
+                                overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis
                             )
                         }
-                        IconButton(
-                            onClick = onMusicNext,
-                            modifier = Modifier.size(28.dp)
-                        ) {
-                            Icon(
-                                imageVector = Icons.Rounded.SkipNext,
-                                contentDescription = "Next track",
-                                tint = labelColor,
-                                modifier = Modifier.size(18.dp)
-                            )
+                        if (card.isMusicControls) {
+                            IconButton(onClick = onMusicPlayPause, modifier = Modifier.size(28.dp)) {
+                                Icon(
+                                    imageVector = if (snapshot.musicPlaying) Icons.Rounded.Pause else Icons.Rounded.PlayArrow,
+                                    contentDescription = if (snapshot.musicPlaying) "Pause" else "Play",
+                                    tint = labelColor,
+                                    modifier = Modifier.size(18.dp)
+                                )
+                            }
+                            IconButton(onClick = onMusicNext, modifier = Modifier.size(28.dp)) {
+                                Icon(
+                                    imageVector = Icons.Rounded.SkipNext,
+                                    contentDescription = "Next track",
+                                    tint = labelColor,
+                                    modifier = Modifier.size(18.dp)
+                                )
+                            }
                         }
                     }
                 }

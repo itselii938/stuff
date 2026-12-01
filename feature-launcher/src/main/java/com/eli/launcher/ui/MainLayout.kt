@@ -231,6 +231,7 @@ fun MainLayout(
                         val dockCoords = dragController.dockCoordinates
                         if (settings.showDock &&
                             payload !is DragPayload.HomeFolder &&
+                            payload !is DragPayload.HomeWidget &&
                             dockCoords != null && dockCoords.isAttached &&
                             dockCoords.size.width > 0 && dockCoords.size.height > 0
                         ) {
@@ -254,6 +255,16 @@ fun MainLayout(
                             if (localGrid.x in 0f..gridCoords.size.width.toFloat() &&
                                 localGrid.y in 0f..gridCoords.size.height.toFloat()
                             ) {
+                                if (payload is DragPayload.HomeWidget) {
+                                    val wCols = LauncherViewModel.WIDGET_COLUMNS
+                                    val wRows = LauncherViewModel.WIDGET_ROWS
+                                    val wCol = (localGrid.x / (gridCoords.size.width.toFloat() / wCols))
+                                        .toInt().coerceIn(0, wCols - 1)
+                                    val wRow = (localGrid.y / (gridCoords.size.height.toFloat() / wRows))
+                                        .toInt().coerceIn(0, wRows - 1)
+                                    viewModel.moveWidget(payload.widgetId, wCol, wRow)
+                                    return true
+                                }
                                 val columns = LauncherViewModel.HOME_COLUMNS
                                 val rows = LauncherViewModel.HOME_ROWS
                                 val col = (localGrid.x / (gridCoords.size.width.toFloat() / columns))

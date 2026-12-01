@@ -5,6 +5,7 @@ import androidx.datastore.core.DataStore
 import androidx.datastore.preferences.core.Preferences
 import androidx.datastore.preferences.core.booleanPreferencesKey
 import androidx.datastore.preferences.core.edit
+import androidx.datastore.preferences.core.intPreferencesKey
 import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
 import kotlinx.coroutines.flow.Flow
@@ -40,7 +41,15 @@ data class LauncherSettings(
     val showWeatherWidget: Boolean = true,
     val showMusicWidget: Boolean = true,
     val showCalendarWidget: Boolean = true,
-    val showNotesWidget: Boolean = true
+    val showNotesWidget: Boolean = true,
+    val widgetPositions: List<WidgetPosition> = emptyList(),
+    val isDevOptionsUnlocked: Boolean = false
+)
+
+data class WidgetPosition(
+    val id: String,
+    val col: Int,
+    val row: Int
 )
 
 data class PinnedApp(
@@ -62,6 +71,7 @@ class SettingsRepository(private val context: Context) {
     private val WALLPAPER_URI = stringPreferencesKey("wallpaper_uri")
     private val PINNED_APPS = stringPreferencesKey("pinned_apps")
     private val FOLDERS = stringPreferencesKey("folders")
+    private val WIDGET_POSITIONS = stringPreferencesKey("widget_positions")
     private val DOCK_APPS = stringPreferencesKey("dock_apps")
     private val SHOW_DOCK = booleanPreferencesKey("show_dock")
     private val DOCK_CUSTOMIZED = booleanPreferencesKey("dock_customized")
@@ -74,6 +84,8 @@ class SettingsRepository(private val context: Context) {
     private val SHOW_MUSIC_WIDGET = booleanPreferencesKey("show_music_widget")
     private val SHOW_CALENDAR_WIDGET = booleanPreferencesKey("show_calendar_widget")
     private val SHOW_NOTES_WIDGET = booleanPreferencesKey("show_notes_widget")
+    private val DEV_OPTIONS_UNLOCKED = booleanPreferencesKey("dev_options_unlocked")
+    private val WIDGET_LAYOUT_VERSION = intPreferencesKey("widget_layout_version")
 
     val settingsFlow: Flow<LauncherSettings> = context.dataStore.data.map { preferences ->
         val shapeName = preferences[ICON_SHAPE] ?: IconShape.SQUIRCLE.name
@@ -85,6 +97,7 @@ class SettingsRepository(private val context: Context) {
         val wallpaperUri = preferences[WALLPAPER_URI]
         val pinnedApps = decodePinnedApps(preferences[PINNED_APPS].orEmpty())
         val folders = decodeFolders(preferences[FOLDERS].orEmpty())
+        val widgetPositions = decodeWidgetPositions(preferences[WIDGET_POSITIONS].orEmpty())
         val dockApps = decodeStringList(preferences[DOCK_APPS])
         val showDock = preferences[SHOW_DOCK] ?: true
         val isDockCustomized = preferences[DOCK_CUSTOMIZED] ?: false
@@ -99,6 +112,7 @@ class SettingsRepository(private val context: Context) {
             wallpaperUri = wallpaperUri,
             pinnedApps = pinnedApps,
             folders = folders,
+            widgetPositions = widgetPositions,
             dockApps = dockApps,
             showDock = showDock,
             isDockCustomized = isDockCustomized,
@@ -110,7 +124,8 @@ class SettingsRepository(private val context: Context) {
             showWeatherWidget = preferences[SHOW_WEATHER_WIDGET] ?: true,
             showMusicWidget = preferences[SHOW_MUSIC_WIDGET] ?: true,
             showCalendarWidget = preferences[SHOW_CALENDAR_WIDGET] ?: true,
-            showNotesWidget = preferences[SHOW_NOTES_WIDGET] ?: true
+            showNotesWidget = preferences[SHOW_NOTES_WIDGET] ?: true,
+            isDevOptionsUnlocked = preferences[DEV_OPTIONS_UNLOCKED] ?: false
         )
     }
 
@@ -198,7 +213,9 @@ class SettingsRepository(private val context: Context) {
         context.dataStore.edit { preferences ->
             val current = decodePinnedApps(preferences[PINNED_APPS].orEmpty()).toMutableList()
             val folders = decodeFolders(preferences[FOLDERS].orEmpty()).toMutableList()
-            val occupied = current.map { it.col to it.row } + folders.map { it.col to it.row }
+            val occupied = current.map { it.col to it.row } +
+                folders.map { it.col to it.row } +
+                widgetCoveredCells(preferences, columns)
             val targetCol = col.coerceIn(0, columns - 1)
             val targetRow = row.coerceIn(0, rows - 1)
             val cell = if ((targetCol to targetRow) in occupied) {
@@ -230,6 +247,8 @@ class SettingsRepository(private val context: Context) {
             val targetCol = col.coerceIn(0, columns - 1)
             val targetRow = row.coerceIn(0, rows - 1)
             if (moving.col == targetCol && moving.row == targetRow) return@edit
+            // A folder may never be dropped on top of a widget.
+            if ((targetCol to targetRow) in widgetCoveredCells(preferences, columns)) return@edit
 
             val otherFolderIdx = folders.indexOfFirst { it.id != folderId && it.col == targetCol && it.row == targetRow }
             val otherAppIdx = current.indexOfFirst { it.col == targetCol && it.row == targetRow }
@@ -317,6 +336,70 @@ class SettingsRepository(private val context: Context) {
     suspend fun setShowDock(show: Boolean) {
         context.dataStore.edit { preferences ->
             preferences[SHOW_DOCK] = show
+        }
+    }
+
+    /** Widgets live on their own coarse 2 x 5 grid so a card spans half the screen width. */
+
+    /**
+     * Icon-grid cells covered by the home widgets. Widgets live on a coarser 2-column grid, so a
+     * single widget sits on two icon columns. Folders may never share those cells.
+     */
+    private fun widgetCoveredCells(
+        preferences: androidx.datastore.preferences.core.Preferences,
+        iconColumns: Int,
+        widgetColumns: Int = 2
+    ): Set<Pair<Int, Int>> {
+        val span = (iconColumns / widgetColumns).coerceAtLeast(1)
+        return decodeWidgetPositions(preferences[WIDGET_POSITIONS].orEmpty())
+            .flatMap { w -> (0 until span).map { dx -> (w.col * span + dx) to w.row } }
+            .toSet()
+    }
+
+    suspend fun moveWidget(
+        widgetId: String,
+        col: Int,
+        row: Int,
+        columns: Int = 2,
+        rows: Int = 5,
+        iconColumns: Int = 4
+    ) {
+        context.dataStore.edit { preferences ->
+            val targetCol = col.coerceIn(0, columns - 1)
+            val targetRow = row.coerceIn(0, rows - 1)
+            val span = (iconColumns / columns).coerceAtLeast(1)
+            val covered = (0 until span).map { targetCol * span + it to targetRow }.toSet()
+            val foldersNow = decodeFolders(preferences[FOLDERS].orEmpty())
+            // Never park a widget on a folder; the folder would be buried underneath it.
+            if (foldersNow.any { (it.col to it.row) in covered }) return@edit
+            val current = decodeWidgetPositions(preferences[WIDGET_POSITIONS].orEmpty())
+                .filterNot { it.id == widgetId }
+            val next = current + WidgetPosition(
+                id = widgetId,
+                col = targetCol,
+                row = targetRow
+            )
+            preferences[WIDGET_POSITIONS] = encodeWidgetPositions(next)
+        }
+    }
+
+    suspend fun setDevOptionsUnlocked(unlocked: Boolean) {
+        context.dataStore.edit { preferences ->
+            preferences[DEV_OPTIONS_UNLOCKED] = unlocked
+        }
+    }
+
+    /**
+     * One-time nudge for the widget band: older builds stored widgets wherever they were last
+     * dragged, which left them floating mid-screen after an update. Version 2 drops those and
+     * lets every widget fall back to its bottom-row default; later drags persist as usual.
+     */
+    suspend fun migrateWidgetLayout() {
+        context.dataStore.edit { preferences ->
+            val version = preferences[WIDGET_LAYOUT_VERSION] ?: 0
+            if (version >= 2) return@edit
+            preferences.remove(WIDGET_POSITIONS)
+            preferences[WIDGET_LAYOUT_VERSION] = 2
         }
     }
 
@@ -524,6 +607,32 @@ class SettingsRepository(private val context: Context) {
                 }
             }
             return candidates.minByOrNull { (c, r) -> abs(c - targetCol) + abs(r - targetRow) }
+        }
+
+        internal fun encodeWidgetPositions(positions: List<WidgetPosition>): String {
+            val array = JSONArray()
+            positions.forEach { pos ->
+                array.put(
+                    JSONObject()
+                        .put("id", pos.id)
+                        .put("col", pos.col)
+                        .put("row", pos.row)
+                )
+            }
+            return array.toString()
+        }
+
+        internal fun decodeWidgetPositions(data: String): List<WidgetPosition> {
+            if (data.isBlank()) return emptyList()
+            return runCatching {
+                val array = JSONArray(data)
+                (0 until array.length()).mapNotNull { i ->
+                    val obj = array.optJSONObject(i) ?: return@mapNotNull null
+                    val id = obj.optString("id")
+                    if (id.isBlank()) return@mapNotNull null
+                    WidgetPosition(id, obj.optInt("col", 0), obj.optInt("row", 0))
+                }
+            }.getOrDefault(emptyList())
         }
 
         internal fun encodeFolders(folders: List<LauncherFolder>): String {

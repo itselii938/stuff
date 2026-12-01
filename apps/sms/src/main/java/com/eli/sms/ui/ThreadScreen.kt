@@ -219,6 +219,7 @@ fun ThreadScreen(
     }
 
     var overflowExpanded by remember { mutableStateOf(false) }
+    var showContactCard by remember { mutableStateOf(false) }
     var deleteThreadConfirm by remember { mutableStateOf(false) }
     var pendingDeleteMessages by remember { mutableStateOf<List<SmsMmsMessage>?>(null) }
     var fullscreenImageUri by remember { mutableStateOf<String?>(null) }
@@ -486,55 +487,74 @@ fun ThreadScreen(
                             containerColor = Color.Transparent
                         ),
                         navigationIcon = {
-                            IconButton(onClick = {
-                                performSmsHaptic(context, vibrations)
-                                onBack()
-                            }) {
-                                Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back")
-                            }
+                            ThreadGlassCircle(
+                                icon = Icons.AutoMirrored.Filled.ArrowBack,
+                                contentDescription = "Back",
+                                onClick = {
+                                    performSmsHaptic(context, vibrations)
+                                    onBack()
+                                }
+                            )
                         },
                         title = {
-                            Row(verticalAlignment = Alignment.CenterVertically) {
-                                SmsContactAvatar(
-                                    displayName = title.ifBlank { subtitle },
-                                    photoUri = photoUri,
-                                    size = 38.dp
-                                )
-                                Spacer(Modifier.width(10.dp))
-                                Column(modifier = Modifier.weight(1f)) {
-                                    Text(
-                                        text = title.ifBlank { "Conversation" },
-                                        style = MaterialTheme.typography.titleMedium,
-                                        fontWeight = FontWeight.Bold,
-                                        maxLines = 1,
-                                        overflow = TextOverflow.Ellipsis
+                            StuffLiquidGlassSurface(
+                                shape = RoundedCornerShape(24.dp),
+                                modifier = Modifier.padding(vertical = 6.dp)
+                            ) {
+                                Row(
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    modifier = Modifier
+                                        .clip(RoundedCornerShape(24.dp))
+                                        .clickable { showContactCard = true }
+                                        .padding(start = 5.dp, end = 14.dp, top = 5.dp, bottom = 5.dp)
+                                ) {
+                                    SmsContactAvatar(
+                                        displayName = title.ifBlank { subtitle },
+                                        photoUri = photoUri,
+                                        size = 34.dp
                                     )
-                                    if (subtitle.isNotBlank() && subtitle != title) {
+                                    Spacer(Modifier.width(9.dp))
+                                    Column {
                                         Text(
-                                            text = subtitle,
-                                            style = MaterialTheme.typography.bodySmall,
-                                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                            text = title.ifBlank { "Conversation" },
+                                            style = MaterialTheme.typography.titleSmall,
+                                            fontWeight = FontWeight.Bold,
                                             maxLines = 1,
                                             overflow = TextOverflow.Ellipsis
                                         )
+                                        if (subtitle.isNotBlank() && subtitle != title) {
+                                            Text(
+                                                text = subtitle,
+                                                style = MaterialTheme.typography.labelSmall,
+                                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                                maxLines = 1,
+                                                overflow = TextOverflow.Ellipsis
+                                            )
+                                        }
                                     }
                                 }
                             }
                         },
                         actions = {
-                            IconButton(onClick = { showSearch = !showSearch }) {
-                                Icon(Icons.Default.Search, contentDescription = "Search in chat")
-                            }
+                            ThreadGlassCircle(
+                                icon = Icons.Default.Search,
+                                contentDescription = "Search in chat",
+                                onClick = { showSearch = !showSearch }
+                            )
                             val primaryDial = subtitle.split(",").firstOrNull()?.trim().orEmpty()
                             if (primaryDial.isNotBlank()) {
-                                IconButton(onClick = { onDial(primaryDial) }) {
-                                    Icon(Icons.Default.Call, contentDescription = "Call")
-                                }
+                                ThreadGlassCircle(
+                                    icon = Icons.Default.Call,
+                                    contentDescription = "Call",
+                                    onClick = { onDial(primaryDial) }
+                                )
                             }
                             Box {
-                                IconButton(onClick = { overflowExpanded = true }) {
-                                    Icon(Icons.Default.MoreVert, contentDescription = "More")
-                                }
+                                ThreadGlassCircle(
+                                    icon = Icons.Default.MoreVert,
+                                    contentDescription = "More",
+                                    onClick = { overflowExpanded = true }
+                                )
                                 DropdownMenu(
                                     expanded = overflowExpanded,
                                     onDismissRequest = { overflowExpanded = false }
@@ -942,6 +962,65 @@ fun ThreadScreen(
                 )
             }
         }
+    }
+
+    if (showContactCard) {
+        val primaryDial = subtitle.split(",").firstOrNull()?.trim().orEmpty()
+        AlertDialog(
+            onDismissRequest = { showContactCard = false },
+            icon = {
+                SmsContactAvatar(
+                    displayName = title.ifBlank { subtitle },
+                    photoUri = photoUri,
+                    size = 72.dp
+                )
+            },
+            title = {
+                Text(
+                    text = title.ifBlank { subtitle.ifBlank { "Unknown" } },
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis
+                )
+            },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    if (subtitle.isNotBlank() && subtitle != title) {
+                        Text(
+                            text = subtitle,
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
+                    Text(
+                        text = if (messages.size == 1) "1 message in this thread"
+                        else "${messages.size} messages in this thread",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
+            },
+            confirmButton = {
+                Row(
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    if (primaryDial.isNotBlank()) {
+                        TextButton(onClick = {
+                            showContactCard = false
+                            onDial(primaryDial)
+                        }) { Text("Call") }
+                    }
+                    if (primaryDial.isNotBlank()) {
+                        TextButton(onClick = {
+                            copySmsText(context, "Number", primaryDial)
+                            Toast.makeText(context, "Number copied", Toast.LENGTH_SHORT).show()
+                            showContactCard = false
+                        }) { Text("Copy number") }
+                    }
+                    TextButton(onClick = { showContactCard = false }) { Text("Done") }
+                }
+            }
+        )
     }
 
     reactingTarget?.let { target ->
@@ -1359,6 +1438,28 @@ private fun MessageBubbleItem(
                     }
                 }
             }
+        }
+    }
+}
+
+@Composable
+private fun ThreadGlassCircle(
+    icon: androidx.compose.ui.graphics.vector.ImageVector,
+    contentDescription: String,
+    onClick: () -> Unit
+) {
+    StuffLiquidGlassSurface(
+        modifier = Modifier
+            .padding(vertical = 6.dp)
+            .size(40.dp),
+        shape = CircleShape
+    ) {
+        IconButton(onClick = onClick, modifier = Modifier.size(40.dp)) {
+            Icon(
+                imageVector = icon,
+                contentDescription = contentDescription,
+                modifier = Modifier.size(19.dp)
+            )
         }
     }
 }

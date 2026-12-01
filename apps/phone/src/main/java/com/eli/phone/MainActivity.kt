@@ -12,6 +12,7 @@ import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.ExperimentalFoundationApi
+import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.horizontalScroll
@@ -27,8 +28,11 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyListState
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
@@ -80,6 +84,7 @@ import androidx.compose.material3.dynamicDarkColorScheme
 import androidx.compose.material3.dynamicLightColorScheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
@@ -90,19 +95,24 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.lerp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import com.yilai.stuff.core.StuffFloatingNavBar
 import com.yilai.stuff.core.StuffGlassHost
+import com.yilai.stuff.core.StuffLiquidGlassSurface
 import com.yilai.stuff.core.StuffFloatingSearchBar
 import com.yilai.stuff.core.StuffHandoffs
 import com.yilai.stuff.core.StuffNavTab
@@ -111,6 +121,7 @@ import com.yilai.stuff.core.rememberStuffMultiplePermissionsLauncher
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import kotlin.math.min
 
 open class MainActivity : ComponentActivity() {
     private var initialDialNumber by mutableStateOf("")
@@ -120,8 +131,7 @@ open class MainActivity : ComponentActivity() {
         enableEdgeToEdge()
         extractDialUri(intent)
         setContent {
-            val scheme = com.yilai.stuff.core.rememberStuffColorScheme(this)
-            MaterialTheme(colorScheme = scheme) {
+            com.yilai.stuff.core.StuffThemeRoot {
                 PhoneAppRoot(initialDialNumber = initialDialNumber)
             }
         }
@@ -202,9 +212,11 @@ fun PhoneAppRoot(initialDialNumber: String = "") {
                 val enrichedCalls = rawCalls.map { entry ->
                     val match = phoneToPhoto[PhoneLogic.normalizeNumberKey(entry.number)]
                     if (match != null) {
+                        // The call log's cached name goes stale when a contact is renamed or a
+                        // number is reassigned, so the live contact wins over the cache.
                         entry.copy(
-                            cachedName = entry.cachedName ?: match.first,
-                            photoUri = entry.photoUri ?: match.second
+                            cachedName = match.first,
+                            photoUri = match.second ?: entry.photoUri
                         )
                     } else {
                         entry
@@ -263,95 +275,35 @@ fun PhoneAppRoot(initialDialNumber: String = "") {
         return null
     }
 
-    Scaffold(
-        snackbarHost = { SnackbarHost(snackbarHostState) },
-        topBar = {
-            TopAppBar(
-                title = { Text("Phone", fontWeight = FontWeight.SemiBold) },
-                actions = {
-                    if (!isDefaultDialer) {
-                        FilledTonalButton(
-                            onClick = {
-                                repo.createRequestDefaultDialerIntent()?.let { roleLauncher.launch(it) }
-                            },
-                            contentPadding = PaddingValues(horizontal = 12.dp, vertical = 4.dp),
-                            modifier = Modifier.padding(end = 4.dp)
-                        ) {
-                            Text("Set Default", style = MaterialTheme.typography.labelMedium)
-                        }
-                    }
-                    IconButton(onClick = {
-                        addDialogPrefillPhone = dialInput
-                        showAddDialog = true
-                    }) {
-                        Icon(Icons.Default.PersonAdd, contentDescription = "Add contact")
-                    }
-                    Box {
-                        IconButton(onClick = { overflowExpanded = true }) {
-                            Icon(Icons.Default.MoreVert, contentDescription = "More options")
-                        }
-                        DropdownMenu(
-                            expanded = overflowExpanded,
-                            onDismissRequest = { overflowExpanded = false }
-                        ) {
-                            DropdownMenuItem(
-                                text = { Text("Call voicemail") },
-                                leadingIcon = { Icon(Icons.Default.Voicemail, contentDescription = null) },
-                                onClick = {
-                                    overflowExpanded = false
-                                    val vm = repo.getVoicemailNumber()
-                                    if (!vm.isNullOrBlank()) {
-                                        repo.placeCall(vm)
-                                    } else {
-                                        showToast("No voicemail number configured on SIM")
-                                    }
-                                }
-                            )
-                            if (callLog.isNotEmpty()) {
-                                DropdownMenuItem(
-                                    text = { Text("Clear Recents") },
-                                    leadingIcon = { Icon(Icons.Default.DeleteSweep, contentDescription = null) },
-                                    onClick = {
-                                        overflowExpanded = false
-                                        showClearRecentsConfirm = true
-                                    }
-                                )
-                            }
-                        }
-                    }
-                }
-            )
-        },
-        floatingActionButton = {
-            if (selectedTab == 2) {
-                FloatingActionButton(
-                    onClick = {
-                        addDialogPrefillPhone = ""
-                        showAddDialog = true
-                    },
-                    modifier = Modifier.padding(bottom = 76.dp)
-                ) {
-                    Icon(Icons.Default.Add, contentDescription = "New contact")
-                }
+    val recentsListState = rememberLazyListState()
+    val contactsListState = rememberLazyListState()
+    val keypadListState = rememberLazyListState()
+    val scrollProgress by remember(selectedTab) {
+        derivedStateOf {
+            val st = when (selectedTab) {
+                1 -> recentsListState
+                2 -> contactsListState
+                else -> keypadListState
             }
+            val offset = if (st.firstVisibleItemIndex > 0) 400f else st.firstVisibleItemScrollOffset.toFloat()
+            min(1f, offset / 220f)
         }
-    ) { innerPadding ->
-        StuffGlassHost(
-            modifier = Modifier
-                .fillMaxSize()
-                .padding(top = innerPadding.calculateTopPadding())
-        ) { sourceModifier ->
+    }
+
+    StuffGlassHost(modifier = Modifier.fillMaxSize()) { sourceModifier ->
         Box(modifier = Modifier.fillMaxSize()) {
             Box(modifier = sourceModifier.fillMaxSize()) {
-            Column(
-                modifier = Modifier.fillMaxSize()
-            ) {
+                // No top inset here: the lists bleed under the floating header so the only
+                // thing softening them is the decor edge fade, never a hard clip line.
+                Column(modifier = Modifier.fillMaxSize()) {
             if (!hasAllPerms) {
                 Card(
                     colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.secondaryContainer),
                     shape = RoundedCornerShape(16.dp),
                     modifier = Modifier
                         .fillMaxWidth()
+                        .statusBarsPadding()
+                        .padding(top = 76.dp)
                         .padding(horizontal = 16.dp, vertical = 6.dp)
                 ) {
                     Row(
@@ -372,6 +324,7 @@ fun PhoneAppRoot(initialDialNumber: String = "") {
 
             when (selectedTab) {
                 0 -> KeypadTab(
+                    listState = keypadListState,
                     dialInput = dialInput,
                     t9Matches = remember(contacts, dialInput) { PhoneLogic.matchT9(contacts, dialInput) },
                     onAppend = { dialInput += it },
@@ -402,6 +355,7 @@ fun PhoneAppRoot(initialDialNumber: String = "") {
                 )
 
                 1 -> RecentsTab(
+                    listState = recentsListState,
                     entries = callLog,
                     filter = recentFilter,
                     onFilterChange = { recentFilter = it },
@@ -412,6 +366,7 @@ fun PhoneAppRoot(initialDialNumber: String = "") {
                 )
 
                 else -> ContactsTab(
+                    listState = contactsListState,
                     allContacts = contacts,
                     query = contactQuery,
                     onQueryChange = { contactQuery = it },
@@ -422,7 +377,148 @@ fun PhoneAppRoot(initialDialNumber: String = "") {
                     onMessage = { number -> StuffHandoffs.openSms(context, number) }
                 )
             }
+                }
             }
+
+            // Soft scrim under the floating header. Without it, rows scrolling up behind the
+            // chips read as a sliced row rather than content passing under glass.
+            Box(
+                modifier = Modifier
+                    .align(Alignment.TopCenter)
+                    .fillMaxWidth()
+                    .height(132.dp)
+                    .background(
+                        Brush.verticalGradient(
+                            0f to MaterialTheme.colorScheme.background,
+                            0.52f to MaterialTheme.colorScheme.background,
+                            0.80f to MaterialTheme.colorScheme.background.copy(alpha = 0.70f),
+                            1f to Color.Transparent
+                        )
+                    )
+            )
+
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                modifier = Modifier
+                    .align(Alignment.TopCenter)
+                    .fillMaxWidth()
+                    .statusBarsPadding()
+                    .padding(start = 20.dp, end = 12.dp, top = lerp(8.dp, 2.dp, scrollProgress), bottom = 6.dp)
+            ) {
+                Text(
+                    text = "Phone",
+                    color = MaterialTheme.colorScheme.onBackground,
+                    fontSize = lerp(36.sp, 21.sp, scrollProgress),
+                    fontWeight = FontWeight.Bold,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.weight(1f)
+                )
+                if (!isDefaultDialer) {
+                    PhoneGlassPill(
+                        label = "Set Default",
+                        selected = false,
+                        onClick = {
+                            repo.createRequestDefaultDialerIntent()?.let { roleLauncher.launch(it) }
+                        }
+                    )
+                    Spacer(Modifier.width(8.dp))
+                }
+                PhoneGlassIconButton(
+                    icon = Icons.Default.PersonAdd,
+                    contentDescription = "Add contact",
+                    onClick = {
+                        addDialogPrefillPhone = dialInput
+                        showAddDialog = true
+                    }
+                )
+                Spacer(Modifier.width(8.dp))
+                Box {
+                    PhoneGlassIconButton(
+                        icon = Icons.Default.MoreVert,
+                        contentDescription = "More options",
+                        onClick = { overflowExpanded = true }
+                    )
+                    DropdownMenu(
+                        expanded = overflowExpanded,
+                        onDismissRequest = { overflowExpanded = false }
+                    ) {
+                        DropdownMenuItem(
+                            text = { Text("Call voicemail") },
+                            leadingIcon = { Icon(Icons.Default.Voicemail, contentDescription = null) },
+                            onClick = {
+                                overflowExpanded = false
+                                val vm = repo.getVoicemailNumber()
+                                if (!vm.isNullOrBlank()) {
+                                    repo.placeCall(vm)
+                                } else {
+                                    showToast("No voicemail number configured on SIM")
+                                }
+                            }
+                        )
+                        if (callLog.isNotEmpty()) {
+                            DropdownMenuItem(
+                                text = { Text("Clear Recents") },
+                                leadingIcon = { Icon(Icons.Default.DeleteSweep, contentDescription = null) },
+                                onClick = {
+                                    overflowExpanded = false
+                                    showClearRecentsConfirm = true
+                                }
+                            )
+                        }
+                    }
+                }
+            }
+
+            if (selectedTab == 1) {
+                Row(
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    modifier = Modifier
+                        .align(Alignment.TopCenter)
+                        .fillMaxWidth()
+                        .statusBarsPadding()
+                        .padding(top = 62.dp, start = 16.dp, end = 16.dp)
+                ) {
+                    PhoneGlassPill(
+                        label = "All",
+                        selected = recentFilter == RecentFilter.ALL,
+                        onClick = { recentFilter = RecentFilter.ALL }
+                    )
+                    PhoneGlassPill(
+                        label = "Missed",
+                        selected = recentFilter == RecentFilter.MISSED,
+                        onClick = { recentFilter = RecentFilter.MISSED }
+                    )
+                }
+            }
+
+            if (selectedTab == 2) {
+                StuffFloatingSearchBar(
+                    query = contactQuery,
+                    onQueryChange = { contactQuery = it },
+                    placeholder = "Search contacts & numbers",
+                    modifier = Modifier
+                        .align(Alignment.TopCenter)
+                        .statusBarsPadding()
+                        .padding(horizontal = 16.dp)
+                        .padding(top = 56.dp)
+                )
+            }
+
+            if (selectedTab == 2) {
+                PhoneGlassIconButton(
+                    icon = Icons.Default.Add,
+                    contentDescription = "New contact",
+                    size = 56.dp,
+                    onClick = {
+                        addDialogPrefillPhone = ""
+                        showAddDialog = true
+                    },
+                    modifier = Modifier
+                        .align(Alignment.BottomEnd)
+                        .navigationBarsPadding()
+                        .padding(end = 20.dp, bottom = 84.dp)
+                )
             }
 
             val missedCount = remember(callLog) {
@@ -455,7 +551,14 @@ fun PhoneAppRoot(initialDialNumber: String = "") {
                     .navigationBarsPadding()
                     .padding(horizontal = 24.dp, vertical = 10.dp)
             )
-        }
+
+            SnackbarHost(
+                hostState = snackbarHostState,
+                modifier = Modifier
+                    .align(Alignment.BottomCenter)
+                    .navigationBarsPadding()
+                    .padding(bottom = 88.dp)
+            )
         }
     }
 
@@ -611,6 +714,7 @@ fun PhoneAppRoot(initialDialNumber: String = "") {
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
 private fun KeypadTab(
+    listState: LazyListState,
     dialInput: String,
     t9Matches: List<PhoneContact>,
     onAppend: (String) -> Unit,
@@ -666,10 +770,13 @@ private fun KeypadTab(
     Column(
         modifier = Modifier
             .fillMaxSize()
+            .statusBarsPadding()
+            .padding(top = 68.dp)
             .navigationBarsPadding()
             .padding(start = 20.dp, end = 20.dp, bottom = 84.dp)
     ) {
         LazyColumn(
+            state = listState,
             modifier = Modifier
                 .weight(1f)
                 .fillMaxWidth(),
@@ -711,7 +818,7 @@ private fun KeypadTab(
                             Icon(Icons.AutoMirrored.Filled.Message, contentDescription = "Message")
                         }
                         IconButton(onClick = { onCall(contact.primaryNumber) }) {
-                            Icon(Icons.Default.Call, contentDescription = "Call", tint = MaterialTheme.colorScheme.primary)
+                            Icon(Icons.Default.Call, contentDescription = "Call", tint = PhoneAccents.answer)
                         }
                     }
                 }
@@ -865,8 +972,8 @@ private fun KeypadTab(
                 },
                 enabled = dialInput.isNotBlank(),
                 shape = RoundedCornerShape(28.dp),
-                color = if (dialInput.isNotBlank()) Color(0xFF16A34A) else MaterialTheme.colorScheme.surfaceContainerHighest,
-                contentColor = if (dialInput.isNotBlank()) Color.White else MaterialTheme.colorScheme.onSurfaceVariant,
+                color = if (dialInput.isNotBlank()) PhoneAccents.answer else MaterialTheme.colorScheme.surfaceContainerHighest,
+                contentColor = if (dialInput.isNotBlank()) PhoneAccents.onAccent else MaterialTheme.colorScheme.onSurfaceVariant,
                 modifier = Modifier
                     .padding(bottom = 14.dp)
                     .size(width = 112.dp, height = 56.dp)
@@ -886,6 +993,7 @@ private fun KeypadTab(
 
 @Composable
 private fun RecentsTab(
+    listState: LazyListState,
     entries: List<CallLogEntry>,
     filter: RecentFilter,
     onFilterChange: (RecentFilter) -> Unit,
@@ -903,24 +1011,6 @@ private fun RecentsTab(
     val sections = remember(visibleEntries) { PhoneLogic.groupCallLogsByDay(visibleEntries) }
 
     Column(modifier = Modifier.fillMaxSize()) {
-        Row(
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = 16.dp, vertical = 6.dp)
-        ) {
-            FilterChip(
-                selected = filter == RecentFilter.ALL,
-                onClick = { onFilterChange(RecentFilter.ALL) },
-                label = { Text("All") }
-            )
-            FilterChip(
-                selected = filter == RecentFilter.MISSED,
-                onClick = { onFilterChange(RecentFilter.MISSED) },
-                label = { Text("Missed") }
-            )
-        }
-
         if (sections.isEmpty()) {
             Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
                 Column(horizontalAlignment = Alignment.CenterHorizontally) {
@@ -941,7 +1031,8 @@ private fun RecentsTab(
         }
 
         LazyColumn(
-            contentPadding = PaddingValues(bottom = 24.dp),
+            state = listState,
+            contentPadding = PaddingValues(top = 132.dp, bottom = 104.dp),
             verticalArrangement = Arrangement.spacedBy(6.dp)
         ) {
             sections.forEach { section ->
@@ -977,7 +1068,7 @@ private fun RecentsTab(
                                 Text(
                                     text = titleWithCount,
                                     fontWeight = FontWeight.SemiBold,
-                                    color = if (isMissed) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurface,
+                                    color = if (isMissed) PhoneAccents.missed else MaterialTheme.colorScheme.onSurface,
                                     maxLines = 1,
                                     overflow = TextOverflow.Ellipsis
                                 )
@@ -985,11 +1076,11 @@ private fun RecentsTab(
                                 Row(verticalAlignment = Alignment.CenterVertically) {
                                     val (dirIcon, dirTint) = when (entry.direction) {
                                         CallDirection.MISSED, CallDirection.REJECTED ->
-                                            Icons.AutoMirrored.Filled.CallMissed to MaterialTheme.colorScheme.error
+                                            Icons.AutoMirrored.Filled.CallMissed to PhoneAccents.missed
                                         CallDirection.OUTGOING ->
-                                            Icons.AutoMirrored.Filled.CallMade to Color(0xFF16A34A)
+                                            Icons.AutoMirrored.Filled.CallMade to PhoneAccents.answer
                                         else ->
-                                            Icons.AutoMirrored.Filled.CallReceived to MaterialTheme.colorScheme.primary
+                                            Icons.AutoMirrored.Filled.CallReceived to PhoneAccents.incoming
                                     }
                                     Icon(dirIcon, contentDescription = null, tint = dirTint, modifier = Modifier.size(14.dp))
                                     Spacer(Modifier.width(4.dp))
@@ -1014,7 +1105,7 @@ private fun RecentsTab(
                                     Icon(
                                         Icons.Default.Call,
                                         contentDescription = "Call $displayTitle",
-                                        tint = MaterialTheme.colorScheme.primary
+                                        tint = PhoneAccents.answer
                                     )
                                 }
                             }
@@ -1028,6 +1119,7 @@ private fun RecentsTab(
 
 @Composable
 private fun ContactsTab(
+    listState: LazyListState,
     allContacts: List<PhoneContact>,
     query: String,
     onQueryChange: (String) -> Unit,
@@ -1060,7 +1152,8 @@ private fun ContactsTab(
             }
         } else {
             LazyColumn(
-                contentPadding = PaddingValues(top = 74.dp, bottom = 100.dp),
+                state = listState,
+                contentPadding = PaddingValues(top = 168.dp, bottom = 100.dp),
                 verticalArrangement = Arrangement.spacedBy(6.dp)
             ) {
             if (query.isBlank() && favorites.isNotEmpty()) {
@@ -1124,7 +1217,7 @@ private fun ContactsTab(
                                         Icon(
                                             Icons.Default.Star,
                                             contentDescription = "Favourite",
-                                            tint = Color(0xFFF59E0B),
+                                            tint = PhoneAccents.favourite,
                                             modifier = Modifier.size(14.dp)
                                         )
                                     }
@@ -1144,7 +1237,7 @@ private fun ContactsTab(
                                 Icon(
                                     Icons.Default.Call,
                                     contentDescription = "Call",
-                                    tint = MaterialTheme.colorScheme.primary
+                                    tint = PhoneAccents.answer
                                 )
                             }
                         }
@@ -1154,13 +1247,53 @@ private fun ContactsTab(
         }
         }
 
-        StuffFloatingSearchBar(
-            query = query,
-            onQueryChange = onQueryChange,
-            placeholder = "Search contacts & numbers",
+    }
+}
+
+/** Floating glass circle for header and screen actions. */
+@Composable
+private fun PhoneGlassIconButton(
+    icon: ImageVector,
+    contentDescription: String,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+    size: Dp = 44.dp
+) {
+    StuffLiquidGlassSurface(modifier = modifier.size(size), shape = CircleShape) {
+        IconButton(onClick = onClick, modifier = Modifier.size(size)) {
+            Icon(
+                icon,
+                contentDescription = contentDescription,
+                modifier = Modifier.size(if (size >= 56.dp) 26.dp else 20.dp)
+            )
+        }
+    }
+}
+
+/** Floating glass filter pill. Selection reads as a brighter pane, not a filled chip. */
+@Composable
+private fun PhoneGlassPill(
+    label: String,
+    selected: Boolean,
+    onClick: () -> Unit
+) {
+    StuffLiquidGlassSurface(shape = CircleShape) {
+        Box(
             modifier = Modifier
-                .align(Alignment.TopCenter)
-                .padding(horizontal = 16.dp, vertical = 8.dp)
-        )
+                .clip(CircleShape)
+                .background(
+                    if (selected) MaterialTheme.colorScheme.onSurface.copy(alpha = 0.14f)
+                    else Color.Transparent
+                )
+                .clickable(onClick = onClick)
+                .padding(horizontal = 16.dp, vertical = 9.dp)
+        ) {
+            Text(
+                text = label,
+                style = MaterialTheme.typography.labelLarge,
+                fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium,
+                color = MaterialTheme.colorScheme.onSurface
+            )
+        }
     }
 }

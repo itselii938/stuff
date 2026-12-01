@@ -51,6 +51,15 @@
             android:theme="@style/Theme.Phone"
             android:turnScreenOn="true" />
 
+        <receiver
+            android:name=".CallActionReceiver"
+            android:exported="false">
+            <intent-filter>
+                <action android:name="com.eli.phone.ACTION_ANSWER" />
+                <action android:name="com.eli.phone.ACTION_END" />
+            </intent-filter>
+        </receiver>
+
         <service
             android:name=".StuffInCallService"
             android:exported="true"

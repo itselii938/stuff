@@ -36,6 +36,13 @@ public:
     void setParticleCount(int count);
     void setInteraction(int id, float x, float y, bool active);
     void setInteractionType(bool repulsive) { interactionRepulsive = repulsive; }
+    void setCutout(float left, float top, float right, float bottom) {
+        cutoutLeft = left;
+        cutoutTop = top;
+        cutoutRight = right;
+        cutoutBottom = bottom;
+        cutoutActive = right > left && bottom > top;
+    }
     void setQuality(int level) { subSteps = level; }
     void setGravity(float x, float y) { gravityVector = Vec2(x, y); }
     void setViscosity(float v) { viscosity = v; }
@@ -47,6 +54,12 @@ private:
     void computeForces(int start, int end);
     void integrate(float dt, int start, int end);
     void applyInteractionForces();
+    void applyCutoutObstacle();
+
+    // Display cutout, in view pixels. The sim treats it as a wall so the fluid
+    // flows around the camera hole instead of piling into it.
+    float cutoutLeft = 0.0f, cutoutTop = 0.0f, cutoutRight = 0.0f, cutoutBottom = 0.0f;
+    bool cutoutActive = false;
 
     struct Interaction {
         float x, y;

@@ -83,6 +83,30 @@ open class MainActivity : ComponentActivity(), SensorEventListener {
                     GLSurfaceView(context).apply {
                         glSurfaceView = this
                         setEGLContextClientVersion(3)
+                        val syncCutout = {
+                            val rect = rootWindowInsets?.displayCutout?.boundingRects?.firstOrNull()
+                            queueEvent {
+                                setCutoutNative(
+                                    rect?.left?.toFloat() ?: 0f,
+                                    rect?.top?.toFloat() ?: 0f,
+                                    rect?.right?.toFloat() ?: 0f,
+                                    rect?.bottom?.toFloat() ?: 0f
+                                )
+                            }
+                        }
+                        addOnLayoutChangeListener { _, _, _, _, _, _, _, _, _ -> syncCutout() }
+                        setOnApplyWindowInsetsListener { _, insets ->
+                            val rect = insets.displayCutout?.boundingRects?.firstOrNull()
+                            queueEvent {
+                                setCutoutNative(
+                                    rect?.left?.toFloat() ?: 0f,
+                                    rect?.top?.toFloat() ?: 0f,
+                                    rect?.right?.toFloat() ?: 0f,
+                                    rect?.bottom?.toFloat() ?: 0f
+                                )
+                            }
+                            insets
+                        }
                         setRenderer(object : GLSurfaceView.Renderer {
                             private var initialized = false
                             override fun onSurfaceCreated(gl: GL10?, config: EGLConfig?) {
@@ -427,6 +451,7 @@ open class MainActivity : ComponentActivity(), SensorEventListener {
     external fun resizeNative(width: Int, height: Int)
     external fun setParticleCountNative(count: Int)
     external fun setInteractionNative(id: Int, x: Float, y: Float, active: Boolean)
+    external fun setCutoutNative(left: Float, top: Float, right: Float, bottom: Float)
     external fun setInteractionTypeNative(repulsive: Boolean)
     external fun setBackgroundColorNative(r: Float, g: Float, b: Float)
     external fun setParticleColorNative(r: Float, g: Float, b: Float)

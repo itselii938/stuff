@@ -69,6 +69,46 @@ void FluidSystem::update(float dt) {
         applyInteractionForces();
 
         runParallel([this, currentDT](int start, int end) { integrate(currentDT, start, end); });
+
+        applyCutoutObstacle();
+    }
+}
+
+void FluidSystem::applyCutoutObstacle() {
+    if (!cutoutActive) return;
+
+    // Inflate a little so the fluid keeps clear of the physical hole rather than
+    // hugging its rim.
+    const float PAD = 10.0f;
+    const float left = cutoutLeft - PAD;
+    const float top = cutoutTop - PAD;
+    const float right = cutoutRight + PAD;
+    const float bottom = cutoutBottom + PAD;
+
+    for (auto& p : particles) {
+        if (p.position.x <= left || p.position.x >= right) continue;
+        if (p.position.y <= top || p.position.y >= bottom) continue;
+
+        // Eject through the nearest edge, so it reads as flow around an island.
+        const float dl = p.position.x - left;
+        const float dr = right - p.position.x;
+        const float dt = p.position.y - top;
+        const float db = bottom - p.position.y;
+        const float nearest = std::min(std::min(dl, dr), std::min(dt, db));
+
+        if (nearest == dl) {
+            p.position.x = left;
+            p.velocity.x = -std::abs(p.velocity.x) * 0.35f;
+        } else if (nearest == dr) {
+            p.position.x = right;
+            p.velocity.x = std::abs(p.velocity.x) * 0.35f;
+        } else if (nearest == dt) {
+            p.position.y = top;
+            p.velocity.y = -std::abs(p.velocity.y) * 0.35f;
+        } else {
+            p.position.y = bottom;
+            p.velocity.y = std::abs(p.velocity.y) * 0.35f;
+        }
     }
 }
 

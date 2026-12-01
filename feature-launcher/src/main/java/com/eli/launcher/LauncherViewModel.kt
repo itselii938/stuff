@@ -155,6 +155,7 @@ class LauncherViewModel(context: Context) : ViewModel() {
 
     init {
         refreshApps()
+        viewModelScope.launch { repository.migrateWidgetLayout() }
 
         // Turning a mini-app off in settings has to remove it from home, dock, drawer and search
         // immediately, not on the next process start.
@@ -476,9 +477,19 @@ class LauncherViewModel(context: Context) : ViewModel() {
         }
     }
 
+    fun setDevOptionsUnlocked(unlocked: Boolean) {
+        viewModelScope.launch { repository.setDevOptionsUnlocked(unlocked) }
+    }
+
     fun createFolder(name: String, appIds: List<String>, position: IntOffset = IntOffset(0, 0)) {
         viewModelScope.launch {
             repository.createFolder(name, appIds, position.x, position.y, HOME_COLUMNS, HOME_ROWS)
+        }
+    }
+
+    fun moveWidget(widgetId: String, col: Int, row: Int) {
+        viewModelScope.launch {
+            repository.moveWidget(widgetId, col, row, WIDGET_COLUMNS, WIDGET_ROWS, HOME_COLUMNS)
         }
     }
 
@@ -893,6 +904,8 @@ class LauncherViewModel(context: Context) : ViewModel() {
     companion object {
         private const val TAG = "LauncherViewModel"
         private const val WALLPAPER_FILE_NAME = "custom_wallpaper"
+        const val WIDGET_COLUMNS = 2
+        const val WIDGET_ROWS = 5
         const val HOME_COLUMNS = 4
         const val HOME_ROWS = 5
     }

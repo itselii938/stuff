@@ -76,7 +76,22 @@ data class MusicUiState(
         }
 }
 
+/**
+ * Playback outlives the screen. This model is held for the process rather than the activity, so
+ * backing out of Music keeps the queue, the player and the notification alive. The activity scoped
+ * model this replaced was cleared on finish, which killed the song the first time you left.
+ */
 class MusicViewModel(application: Application) : AndroidViewModel(application) {
+
+    companion object {
+        @Volatile
+        private var instance: MusicViewModel? = null
+
+        fun obtain(app: Application): MusicViewModel =
+            instance ?: synchronized(this) {
+                instance ?: MusicViewModel(app).also { instance = it }
+            }
+    }
 
     private val repository = MusicRepository(application)
     private val audioManager = application.getSystemService(AudioManager::class.java)
@@ -100,6 +115,7 @@ class MusicViewModel(application: Application) : AndroidViewModel(application) {
             svc.onActionNext = { skipNext() }
             svc.onActionPrev = { skipPrevious() }
             svc.onActionSeekTo = { seekTo(it) }
+            svc.onActionStop = { stopPlayback() }
             playbackService = svc
             syncMediaNotification()
         }
@@ -397,12 +413,14 @@ class MusicViewModel(application: Application) : AndroidViewModel(application) {
             }
             player.setOnCompletionListener { onTrackCompleted() }
             player.setOnErrorListener { _, what, extra ->
+                tickerJob?.cancel()
                 _uiState.update {
                     it.copy(
                         isPlaying = false,
                         errorMessage = "Unable to play '${track.title}' (code $what/$extra)"
                     )
                 }
+                syncMediaNotification()
                 true
             }
             player.prepareAsync()
@@ -601,14 +619,36 @@ class MusicViewModel(application: Application) : AndroidViewModel(application) {
     private fun startTicker() {
         tickerJob?.cancel()
         tickerJob = viewModelScope.launch {
-            while (true) {
-                val mp = mediaPlayer
-                if (mp != null && _uiState.value.isPlaying) {
-                    val pos = runCatching { mp.currentPosition.toLong() }.getOrDefault(_uiState.value.positionMs)
-                    _uiState.update { it.copy(positionMs = pos) }
+            var sinceSync = 0L
+            while (_uiState.value.isPlaying) {
+                val mp = mediaPlayer ?: break
+                val pos = runCatching { mp.currentPosition.toLong() }.getOrDefault(_uiState.value.positionMs)
+                _uiState.update { it.copy(positionMs = pos) }
+                // The notification and the home card used to keep the position from the last
+                // play/pause tap, so the seekbar drifted away from what was actually playing.
+                sinceSync += 250L
+                if (sinceSync >= 1_000L) {
+                    sinceSync = 0L
+                    syncMediaNotification()
                 }
                 delay(250L)
             }
+        }
+    }
+
+    /** Full stop, used by the notification's dismiss and stop actions. */
+    fun stopPlayback() {
+        tickerJob?.cancel()
+        stopMediaPlayerOnly()
+        _uiState.update { it.copy(isPlaying = false, positionMs = 0L) }
+        val app = getApplication<Application>()
+        StuffLiveCardStore.updateMusic(app, null, null, false, null)
+        runCatching {
+            app.startService(
+                Intent(app, MusicPlaybackService::class.java).apply {
+                    action = MusicPlaybackService.ACTION_STOP
+                }
+            )
         }
     }
 
@@ -627,7 +667,9 @@ class MusicViewModel(application: Application) : AndroidViewModel(application) {
         val artColor = TrackArtColors.cachedArgb(app, track.albumArtUri)
         StuffLiveCardStore.updateMusic(app, track.title, track.artist, state.isPlaying, artColor)
         runCatching {
-            app.startForegroundService(Intent(app, MusicPlaybackService::class.java))
+            if (playbackService == null) {
+                app.startForegroundService(Intent(app, MusicPlaybackService::class.java))
+            }
             playbackService?.updatePlaybackNotification(
                 title = track.title,
                 artist = track.artist,
