@@ -155,8 +155,11 @@ fun StuffLiquidGlassSurface(
                     )
                 }
                 if (dark) {
-                    backgroundColor(Color.White.copy(alpha = 0.02f + 0.14f * solid))
-                    tint(Color.White.copy(alpha = 0.08f * solid))
+                    // Keep the pane nearly clear and dim what sits behind it instead of painting
+                    // white inside. A white fill over a black canvas is what made these read as
+                    // solid grey islands rather than panes.
+                    backgroundColor(Color.White.copy(alpha = 0.03f + 0.05f * solid))
+                    tint(Color.White.copy(alpha = 0.05f * solid))
                 } else {
                     backgroundColor(Color.White.copy(alpha = 0.30f + 0.60f * solid))
                     tint(Color.White.copy(alpha = 0.10f + 0.32f * solid))
@@ -164,13 +167,13 @@ fun StuffLiquidGlassSurface(
                 }
             }
         }
-        val hairline = if (dark) Color.White.copy(alpha = 0.12f) else Color.Black.copy(alpha = 0.08f)
-        // The stock glass pipeline ignores explicit pane colours, so over a near black canvas
-        // the pane reads as pure background plus a rim. A faint tint painted underneath gives
-        // it something to sit on without turning it into a solid card.
-        val underlay = if (dark) Color.White.copy(alpha = 0.01f + 0.08f * solid) else Color.Transparent
+        val hairline = if (dark) Color.White.copy(alpha = 0.22f) else Color.Black.copy(alpha = 0.08f)
+        // Darker pixels behind the pane buy contrast for the white label without adding fill, so
+        // the glass can stay transparent and still stay readable over bright rows.
+        val underlay = if (dark) Color.Black.copy(alpha = 0.10f + 0.14f * solid) else Color.Transparent
         Box(
             modifier = modifier
+                .shadow(elevation, glassShape, clip = false)
                 .background(underlay, glassShape)
                 .hazeGlass(input = HazeInput.Backdrop(hazeState), style = style)
                 .clip(glassShape)
@@ -184,9 +187,9 @@ fun StuffLiquidGlassSurface(
                     .background(
                         Brush.verticalGradient(
                             listOf(
-                                Color.White.copy(alpha = 0.10f),
+                                Color.White.copy(alpha = if (dark) 0.14f else 0.10f),
                                 Color.Transparent,
-                                Color.White.copy(alpha = 0.045f)
+                                Color.White.copy(alpha = if (dark) 0.03f else 0.045f)
                             )
                         ),
                         glassShape
