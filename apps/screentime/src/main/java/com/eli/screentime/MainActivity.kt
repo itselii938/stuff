@@ -209,9 +209,7 @@ private fun ScreenTimeRoot(vm: ScreenTimeViewModel = viewModel()) {
         StuffGlassHost(modifier = Modifier.fillMaxSize().padding(innerPadding)) { sourceModifier ->
             Box(modifier = Modifier.fillMaxSize()) {
             Box(
-                modifier = sourceModifier
-                    .fillMaxSize()
-                    .padding(bottom = if (currentRoute in topRoutes) 92.dp else 0.dp)
+                modifier = sourceModifier.fillMaxSize()
             ) {
             NavHost(
                 navController = navController,

@@ -1,8 +1,11 @@
 package com.eli.launcher.ui
 
+import android.app.usage.StorageStatsManager
 import android.content.Intent
 import android.net.Uri
 import android.os.Environment
+import android.os.Process
+import android.os.storage.StorageManager
 import android.provider.Settings
 import android.widget.Toast
 import androidx.activity.compose.BackHandler
@@ -102,6 +105,7 @@ import com.eli.launcher.LauncherViewModel
 import com.eli.launcher.data.IconShape
 import com.eli.launcher.ui.shapes.getIconShape
 import com.yilai.stuff.core.InternalPermissionDecision
+import com.yilai.stuff.core.MiniAppController
 import com.yilai.stuff.core.MiniAppRegistry
 import com.yilai.stuff.core.MiniAppWindowLauncher
 import com.yilai.stuff.core.StuffHubPrefs
@@ -110,7 +114,10 @@ import com.yilai.stuff.core.StuffOtaUpdater
 import com.yilai.stuff.core.StuffPermissionBroker
 import com.yilai.stuff.core.StuffPermissionGroup
 import com.yilai.stuff.core.StuffThemeMode
+import java.io.File
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 
 private fun formatBytes(bytes: Long): String {
     if (bytes <= 0L) return "0 MB"
@@ -373,7 +380,7 @@ private enum class SettingsSection(val title: String) {
     UPDATES("App update"),
     APPS_ISOLATION("Apps & process isolation"),
     PERMISSIONS("Permissions & services"),
-    CLEANUP("Storage & cleanup"),
+    CLEANUP("Storage & mini apps"),
     PRIVACY("Privacy policy"),
     ABOUT("About Stuff"),
     DEVELOPER("Developer options")
@@ -385,7 +392,7 @@ private enum class SettingsSection(val title: String) {
  */
 private object SettingsDeepIndex {
     private val terms: Map<SettingsSection, String> = mapOf(
-        SettingsSection.APPEARANCE to "theme mode system light dark material you dynamic colour wallpaper accent palette paper ink cobalt racing green burnt ember oxblood aged brass squircle circle icon shape",
+        SettingsSection.APPEARANCE to "theme mode system light dark material you dynamic colour wallpaper accent palette paper ink cobalt racing green burnt ember oxblood aged brass squircle circle icon shape liquid glass blur clear solid transparency translucent",
         SettingsSection.HOME_DOCK to "dock home widgets grid columns rows icon size badges notification bottom widget toggle layout",
         SettingsSection.UPDATES to "update version changelog download install preparing progress check for updates ota over the air new build",
         SettingsSection.APPS_ISOLATION to "isolation isolated process sandbox memory crash restart per app mini app isolate",
@@ -548,11 +555,11 @@ fun StuffHubSettingsScreen(
             ),
             SettingsCategoryEntry(
                 section = SettingsSection.CLEANUP,
-                title = "Storage & cleanup",
-                subtitle = "Remove legacy standalone app duplicates",
+                title = "Storage & mini apps",
+                subtitle = "App size, per-app permissions, enable or disable",
                 icon = Icons.Rounded.CleaningServices,
                 badgeColor = Color(0xFFE53935),
-                keywords = "cleanup legacy standalone apps uninstall duplicates"
+                keywords = "storage data cache size permissions disable enable mini apps dormant cleanup legacy standalone apps uninstall duplicates"
             ),
             SettingsCategoryEntry(
                 section = SettingsSection.PRIVACY,
@@ -854,6 +861,19 @@ fun StuffHubSettingsScreen(
                                     }
                                 }
                             }
+
+                            item {
+                                LiquidGlassSettingsCard(
+                                    darkness = hubState.glassDarkness,
+                                    blurDp = hubState.glassBlurDp,
+                                    onDarknessChange = { value ->
+                                        StuffHubPrefs.setGlass(context, value, hubState.glassBlurDp)
+                                    },
+                                    onBlurChange = { value ->
+                                        StuffHubPrefs.setGlass(context, hubState.glassDarkness, value)
+                                    }
+                                )
+                            }
                         }
                     }
 
@@ -970,15 +990,6 @@ fun StuffHubSettingsScreen(
                                             checked = launcherSettings.showNotesWidget,
                                             onCheckedChange = { viewModel.setWidgetVisibility("notes", it) }
                                         )
-                                        HorizontalDivider()
-                                        OutlinedButton(
-                                            onClick = {
-                                                viewModel.refreshLiveCards(forceWeather = true)
-                                                Toast.makeText(context, "Refreshing bottom widgets…", Toast.LENGTH_SHORT).show()
-                                            }
-                                        ) {
-                                            Text("Refresh Widgets Now")
-                                        }
                                     }
                                 }
                             }
@@ -1311,11 +1322,39 @@ fun StuffHubSettingsScreen(
                             }
 
                             item {
-                                SettingsSectionHeader("Mini-App Permissions")
+                                Text(
+                                    "Permissions and enable switches for each mini app live in Storage & mini apps.",
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                            }
+                        }
+                    }
+
+                    SettingsSection.CLEANUP -> {
+                        LazyColumn(
+                            modifier = Modifier.fillMaxSize(),
+                            contentPadding = PaddingValues(16.dp),
+                            verticalArrangement = Arrangement.spacedBy(12.dp)
+                        ) {
+                            item { StuffStorageCard() }
+
+                            item {
+                                SettingsSectionHeader("Mini apps")
+                                Spacer(Modifier.height(8.dp))
+                                Text(
+                                    "Off really means off: the app is removed from home, dock and the drawer, its services stop and its components are disabled so nothing can launch it or wake it in the background.",
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
                             }
 
-                            items(allMiniApps.filter { it.permissionGroups.isNotEmpty() }, key = { "perm_${it.id}" }) { app ->
+                            items(
+                                allMiniApps.filter { it.id != "settings" },
+                                key = { "manage_${it.id}" }
+                            ) { app ->
                                 val expanded = expandedPermAppId == app.id
+                                val enabled = app.id !in hubState.disabledAppIds
                                 Card(
                                     shape = RoundedCornerShape(16.dp),
                                     colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow)
@@ -1328,7 +1367,14 @@ fun StuffHubSettingsScreen(
                                                 .padding(horizontal = 16.dp, vertical = 14.dp),
                                             verticalAlignment = Alignment.CenterVertically
                                         ) {
-                                            Text(app.name, modifier = Modifier.weight(1f), style = MaterialTheme.typography.bodyLarge, fontWeight = FontWeight.Medium)
+                                            Column(Modifier.weight(1f)) {
+                                                Text(app.name, style = MaterialTheme.typography.bodyLarge, fontWeight = FontWeight.Medium)
+                                                Text(
+                                                    if (enabled) "Enabled" else "Disabled",
+                                                    style = MaterialTheme.typography.bodySmall,
+                                                    color = if (enabled) MaterialTheme.colorScheme.onSurfaceVariant else MaterialTheme.colorScheme.error
+                                                )
+                                            }
                                             Icon(
                                                 imageVector = if (expanded) Icons.Default.ExpandLess else Icons.Default.ExpandMore,
                                                 contentDescription = null
@@ -1336,48 +1382,81 @@ fun StuffHubSettingsScreen(
                                         }
                                         if (expanded) {
                                             Column(
-                                                modifier = Modifier.padding(start = 16.dp, end = 16.dp, bottom = 14.dp),
-                                                verticalArrangement = Arrangement.spacedBy(12.dp)
+                                                modifier = Modifier.padding(start = 16.dp, end = 16.dp, bottom = 16.dp),
+                                                verticalArrangement = Arrangement.spacedBy(10.dp)
                                             ) {
-                                                app.permissionGroups.forEachIndexed { index, group ->
-                                                    if (index > 0) HorizontalDivider()
-                                                    val decision = hubState.permissionDecisions[app.id]?.get(group.id)
-                                                        ?: InternalPermissionDecision.UNSET
-                                                    Column(
-                                                        modifier = Modifier.fillMaxWidth(),
-                                                        verticalArrangement = Arrangement.spacedBy(6.dp)
-                                                    ) {
-                                                        Text(group.label, style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.Medium)
-                                                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                                                            listOf(
-                                                                InternalPermissionDecision.ALLOW to "Allow",
-                                                                InternalPermissionDecision.UNSET to "Ask",
-                                                                InternalPermissionDecision.DENY to "Deny"
-                                                            ).forEach { (d, lbl) ->
-                                                                FilterChip(
-                                                                    selected = decision == d,
-                                                                    onClick = { StuffHubPrefs.setPermissionDecision(context, app.id, group, d) },
-                                                                    label = { Text(lbl) }
+                                                HorizontalDivider()
+                                                Row(
+                                                    modifier = Modifier.fillMaxWidth(),
+                                                    verticalAlignment = Alignment.CenterVertically
+                                                ) {
+                                                    Column(Modifier.weight(1f)) {
+                                                        Text("Enabled", style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.Medium)
+                                                        Text(
+                                                            "Disabled apps never run, even in the background",
+                                                            style = MaterialTheme.typography.bodySmall,
+                                                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                                                        )
+                                                    }
+                                                    Switch(
+                                                        checked = enabled,
+                                                        onCheckedChange = { on ->
+                                                            MiniAppController.setEnabled(context, app.id, on)
+                                                            if (!on) Toast.makeText(context, "${app.name} disabled", Toast.LENGTH_SHORT).show()
+                                                        }
+                                                    )
+                                                }
+
+                                                if (app.permissionGroups.isNotEmpty()) {
+                                                    HorizontalDivider()
+                                                    Text(
+                                                        "Permissions",
+                                                        style = MaterialTheme.typography.labelMedium,
+                                                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                                                    )
+                                                    app.permissionGroups.forEach { group ->
+                                                        val allowed = hubState.permissionDecisions[app.id]?.get(group.id) == InternalPermissionDecision.ALLOW
+                                                        Row(
+                                                            modifier = Modifier.fillMaxWidth(),
+                                                            verticalAlignment = Alignment.CenterVertically
+                                                        ) {
+                                                            Column(Modifier.weight(1f)) {
+                                                                Text(group.label, style = MaterialTheme.typography.bodyMedium)
+                                                                Text(
+                                                                    group.description,
+                                                                    style = MaterialTheme.typography.bodySmall,
+                                                                    color = MaterialTheme.colorScheme.onSurfaceVariant
                                                                 )
                                                             }
+                                                            Spacer(Modifier.width(12.dp))
+                                                            Switch(
+                                                                checked = allowed,
+                                                                onCheckedChange = { on ->
+                                                                    StuffHubPrefs.setPermissionDecision(
+                                                                        context,
+                                                                        app.id,
+                                                                        group,
+                                                                        if (on) InternalPermissionDecision.ALLOW else InternalPermissionDecision.DENY
+                                                                    )
+                                                                }
+                                                            )
                                                         }
                                                     }
+                                                    Text(
+                                                        "Everything is denied until you allow it. Anything set to ask falls back to denied here.",
+                                                        style = MaterialTheme.typography.bodySmall,
+                                                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                                                    )
                                                 }
                                             }
                                         }
                                     }
                                 }
                             }
-                        }
-                    }
 
-                    SettingsSection.CLEANUP -> {
-                        LazyColumn(
-                            modifier = Modifier.fillMaxSize(),
-                            contentPadding = PaddingValues(16.dp),
-                            verticalArrangement = Arrangement.spacedBy(16.dp)
-                        ) {
                             item {
+                                SettingsSectionHeader("Cleanup")
+                                Spacer(Modifier.height(8.dp))
                                 LegacyStandaloneCleanupCard()
                             }
                         }
@@ -1862,6 +1941,150 @@ private val LEGACY_STANDALONE_PACKAGES = listOf(
     "com.yilai.screentime" to "Screen Time",
     "com.yilai.towerdefense" to "TD",
 )
+
+
+private data class StuffStorageBreakdown(
+    val appBytes: Long,
+    val dataBytes: Long,
+    val cacheBytes: Long
+) {
+    val total: Long get() = appBytes + dataBytes + cacheBytes
+}
+
+private fun readStuffStorage(context: android.content.Context): StuffStorageBreakdown {
+    val fromSystem = runCatching {
+        val statsManager = context.getSystemService(StorageStatsManager::class.java)
+        val storageManager = context.getSystemService(StorageManager::class.java)
+        val uuid = storageManager?.let { runCatching { StorageManager.UUID_DEFAULT }.getOrNull() }
+        val stats = statsManager.queryStatsForUid(
+            uuid ?: StorageManager.UUID_DEFAULT,
+            Process.myUid()
+        )
+        StuffStorageBreakdown(stats.appBytes, stats.dataBytes, stats.cacheBytes)
+    }.getOrNull()
+    if (fromSystem != null) return fromSystem
+
+    fun File.sizeRecursive(): Long =
+        if (!exists()) 0L else walkTopDown().filter { it.isFile }.sumOf { it.length() }
+
+    val dataDir = context.filesDir.parentFile
+    val appBytes = runCatching { context.packageManager.getApplicationInfo(context.packageName, 0).sourceDir }
+        .getOrNull()
+        ?.let { java.io.File(it).length() }
+        ?: 0L
+    val cacheBytes = (context.cacheDir.sizeRecursive() + (context.externalCacheDir?.sizeRecursive() ?: 0L))
+    val dataBytes = ((dataDir?.sizeRecursive() ?: 0L) - cacheBytes).coerceAtLeast(0L)
+    return StuffStorageBreakdown(appBytes, dataBytes, cacheBytes)
+}
+
+@Composable
+private fun StuffStorageCard() {
+    val context = LocalContext.current
+    var breakdown by remember { mutableStateOf<StuffStorageBreakdown?>(null) }
+    LaunchedEffect(Unit) {
+        breakdown = withContext(Dispatchers.IO) { readStuffStorage(context) }
+    }
+    Card(
+        shape = RoundedCornerShape(20.dp),
+        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow)
+    ) {
+        Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            Text("Stuff storage", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
+            val current = breakdown
+            if (current == null) {
+                LinearProgressIndicator(modifier = Modifier.fillMaxWidth())
+            } else {
+                Text(
+                    formatBytes(current.total),
+                    style = MaterialTheme.typography.headlineMedium,
+                    fontWeight = FontWeight.Normal
+                )
+                Row(horizontalArrangement = Arrangement.spacedBy(28.dp)) {
+                    StorageStat("App", current.appBytes)
+                    StorageStat("Data", current.dataBytes)
+                    StorageStat("Cache", current.cacheBytes)
+                }
+                Text(
+                    "Everything Stuff keeps on this device, including mini-app data.",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+            }
+        }
+    }
+}
+
+
+@Composable
+private fun LiquidGlassSettingsCard(
+    darkness: Float,
+    blurDp: Float,
+    onDarknessChange: (Float) -> Unit,
+    onBlurChange: (Float) -> Unit
+) {
+    var localDarkness by remember(darkness) { mutableStateOf(darkness) }
+    var localBlur by remember(blurDp) { mutableStateOf(blurDp) }
+    val solidPercent = (((localDarkness - 0.15f) / 0.75f) * 100f).toInt().coerceIn(0, 100)
+
+    Card(
+        shape = RoundedCornerShape(20.dp),
+        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow)
+    ) {
+        Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+            Text("Liquid Glass", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
+            Text(
+                "Applies to every floating bar, search field and nav pill in the mini apps.",
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween
+            ) {
+                Text("Pane", style = MaterialTheme.typography.bodyMedium)
+                Text("$solidPercent% solid", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            }
+            Slider(
+                value = localDarkness,
+                onValueChange = { localDarkness = it },
+                valueRange = 0.15f..0.90f,
+                onValueChangeFinished = { onDarknessChange(localDarkness) }
+            )
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween
+            ) {
+                Text("Clear", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                Text("Solid", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            }
+
+            HorizontalDivider()
+
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween
+            ) {
+                Text("Blur", style = MaterialTheme.typography.bodyMedium)
+                Text("${localBlur.toInt()} dp", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            }
+            Slider(
+                value = localBlur,
+                onValueChange = { localBlur = it },
+                valueRange = 0f..30f,
+                onValueChangeFinished = { onBlurChange(localBlur) }
+            )
+        }
+    }
+}
+
+@Composable
+private fun StorageStat(label: String, bytes: Long) {
+    Column {
+        Text(formatBytes(bytes), style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.Medium)
+        Text(label, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+    }
+}
 
 @Composable
 private fun LegacyStandaloneCleanupCard() {

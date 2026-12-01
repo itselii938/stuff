@@ -68,6 +68,8 @@ import dev.chrisbanes.haze.HazeInput
 import dev.chrisbanes.haze.hazeSource
 import dev.chrisbanes.haze.rememberHazeState
 import dev.chrisbanes.haze.glass.GlassStyle
+import dev.chrisbanes.haze.glass.OpticalSizeValue
+import dev.chrisbanes.haze.glass.RefractionProfile
 import dev.chrisbanes.haze.glass.hazeGlass
 import dev.chrisbanes.haze.glass.material3.material3
 
@@ -126,22 +128,35 @@ fun StuffLiquidGlassSurface(
 ) {
     val glassShape = shape as? RoundedCornerShape ?: RoundedCornerShape(50)
     if (hazeState != null) {
+        val hub by StuffHubPrefs.stateFlow.collectAsState()
         val dark = StuffThemeHelper.isDarkTheme()
+        // 0 = clear pane, 1 = solid pane. The stored value is 0.15..0.90 with 0.58 as the
+        // original "normal" look, so normalise it before using it as an interpolation factor.
+        val solid = ((hub.glassDarkness.coerceIn(0.15f, 0.90f) - 0.15f) / 0.75f).coerceIn(0f, 1f)
+        val blur = hub.glassBlurDp.coerceIn(0f, 30f)
         val themed = GlassStyle.regular.material3()
-        val style = remember(themed, glassShape, dark) {
+        val style = remember(themed, glassShape, dark, solid, blur) {
             themed.then {
                 shape(glassShape)
+                optics {
+                    copy(
+                        // A wider, deeper edge makes the bend on text and rows readable instead
+                        // of the faint wobble the stock Regular optics gave us.
+                        refractionStrength = 0.86f,
+                        refractionHeightFraction = 0.22f,
+                        refractionDisplacement = 62.dp,
+                        refractionProfile = RefractionProfile.Edge(28.dp),
+                        blurRadius = OpticalSizeValue.Fixed(blur.dp),
+                        depth = OpticalSizeValue.Fixed(1f)
+                    )
+                }
                 if (dark) {
-                    // Over a near black canvas the stock pane disappears entirely, leaving only
-                    // its rim. Lift it just enough to read as a lighter pane of glass.
-                    backgroundColor(Color.White.copy(alpha = 0.16f))
-                    tint(Color.White.copy(alpha = 0.10f))
+                    backgroundColor(Color.White.copy(alpha = 0.02f + 0.28f * solid))
+                    tint(Color.White.copy(alpha = 0.16f * solid))
                 } else {
-                    // Stock glass over a white backdrop lands at a muddy grey. Lift the pane toward
-                    // white so it reads as frosted glass instead of a grey slab.
-                    backgroundColor(Color.White.copy(alpha = 0.62f))
-                    tint(Color.White.copy(alpha = 0.28f))
-                    alpha(0.55f)
+                    backgroundColor(Color.White.copy(alpha = 0.30f + 0.60f * solid))
+                    tint(Color.White.copy(alpha = 0.10f + 0.32f * solid))
+                    alpha(0.62f)
                 }
             }
         }
@@ -149,7 +164,7 @@ fun StuffLiquidGlassSurface(
         // The stock glass pipeline ignores explicit pane colours, so over a near black canvas
         // the pane reads as pure background plus a rim. A faint tint painted underneath gives
         // it something to sit on without turning it into a solid card.
-        val underlay = if (dark) Color.White.copy(alpha = 0.12f) else Color.Transparent
+        val underlay = if (dark) Color.White.copy(alpha = 0.01f + 0.25f * solid) else Color.Transparent
         Box(
             modifier = modifier
                 .background(underlay, glassShape)

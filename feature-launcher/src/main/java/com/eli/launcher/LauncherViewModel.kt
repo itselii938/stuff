@@ -39,6 +39,7 @@ import com.eli.launcher.data.SettingsRepository
 import com.eli.launcher.model.AppInfo
 import com.eli.launcher.model.FileSearchResult
 import com.yilai.stuff.core.MiniAppRegistry
+import com.yilai.stuff.core.StuffHubPrefs
 import com.yilai.stuff.core.MiniAppWindowLauncher
 import com.yilai.stuff.core.StuffLiveCardStore
 import com.yilai.stuff.core.StuffLiveCardsSnapshot
@@ -53,6 +54,7 @@ import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.debounce
 import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -153,6 +155,15 @@ class LauncherViewModel(context: Context) : ViewModel() {
 
     init {
         refreshApps()
+
+        // Turning a mini-app off in settings has to remove it from home, dock, drawer and search
+        // immediately, not on the next process start.
+        viewModelScope.launch {
+            StuffHubPrefs.stateFlow
+                .map { it.disabledAppIds }
+                .distinctUntilChanged()
+                .collect { refreshApps() }
+        }
 
         // Search files safely on IO
         viewModelScope.launch(Dispatchers.IO) {
@@ -341,7 +352,8 @@ class LauncherViewModel(context: Context) : ViewModel() {
                     )
                 }.sortedBy { it.label.lowercase() }
 
-                _allApps.value = appList
+                val disabled = StuffHubPrefs.stateFlow.value.disabledAppIds
+                _allApps.value = appList.filter { it.appId !in disabled }
                 isAppsLoaded = true
             } catch (e: Exception) {
                 Log.e(TAG, "Error loading bundled mini-apps", e)

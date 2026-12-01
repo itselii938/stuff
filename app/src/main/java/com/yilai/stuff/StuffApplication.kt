@@ -3,6 +3,8 @@ package com.yilai.stuff
 import androidx.work.Configuration
 import com.eli.screentime.ScreenTimeApp
 import com.yilai.stuff.core.telemetry.StuffTelemetry
+import com.yilai.stuff.core.MiniAppController
+import com.yilai.stuff.core.StuffEdgeFadeCallback
 import com.yilai.stuff.core.MiniAppRegistry
 import com.yilai.stuff.core.MiniAppSpec
 import com.yilai.stuff.core.StuffPermissionGroup
@@ -18,7 +20,11 @@ class StuffApplication : ScreenTimeApp(), Configuration.Provider {
     override fun onCreate() {
         registerMiniApps()
         super.onCreate()
+        if (applicationInfo.processName == packageName) {
+            runCatching { MiniAppController.applyAll(this) }
+        }
         registerActivityLifecycleCallbacks(StuffTaskBrandingCallback())
+        registerActivityLifecycleCallbacks(StuffEdgeFadeCallback())
         StuffTelemetry.install(this)
     }
 

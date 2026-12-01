@@ -13,6 +13,10 @@ object MiniAppWindowLauncher {
 
     fun launch(context: Context, appId: String, extras: (Intent.() -> Unit)? = null): Boolean {
         val spec = MiniAppRegistry.byId(appId) ?: return false
+        if (!MiniAppController.isEnabled(context, appId)) {
+            Toast.makeText(context, "${spec.name} is disabled", Toast.LENGTH_SHORT).show()
+            return false
+        }
         val isolated = StuffHubPrefs.isIsolated(context, appId)
         val targetClass = if (isolated) spec.isolatedActivityClass else spec.mainActivityClass
         val intent = Intent().apply {
@@ -51,6 +55,7 @@ object MiniAppWindowLauncher {
  */
 class StuffTaskBrandingCallback : Application.ActivityLifecycleCallbacks {
     override fun onActivityCreated(activity: Activity, savedInstanceState: Bundle?) {
+        if (MiniAppController.blockIfDisabled(activity)) return
         val spec = MiniAppRegistry.byActivityClass(activity.javaClass.name) ?: return
         runCatching {
             val desc = ActivityManager.TaskDescription.Builder()

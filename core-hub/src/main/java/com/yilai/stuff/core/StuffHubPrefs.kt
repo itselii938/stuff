@@ -30,13 +30,14 @@ enum class InternalPermissionDecision {
 
 data class StuffHubState(
     val isolatedAppIds: Set<String> = setOf("shallowseek", "particles"),
+    val disabledAppIds: Set<String> = emptySet(),
     val permissionDecisions: Map<String, Map<String, InternalPermissionDecision>> = emptyMap(),
     val themeMode: StuffThemeMode = StuffThemeMode.SYSTEM,
     val dynamicColor: Boolean = false,
     val accent: StuffAccent = StuffAccent.PAPER_INK,
     val surfacePalette: StuffSurfacePalette = StuffSurfacePalette.OBSIDIAN,
     val glassDarkness: Float = 0.58f,
-    val glassBlurDp: Float = 14f,
+    val glassBlurDp: Float = 20f,
     val onboardingDone: Boolean = false,
     val otaBaseUrl: String = "https://ota-wogongzuo.cloud.run"
 )
@@ -65,6 +66,14 @@ class StuffHubProvider : ContentProvider() {
                         if (isolated) add(appId) else remove(appId)
                     }
                     current.copy(isolatedAppIds = nextSet)
+                }
+                METHOD_SET_DISABLED -> {
+                    val appId = arg ?: return Bundle()
+                    val enabled = extras?.getBoolean(KEY_BOOL, true) ?: true
+                    val nextSet = current.disabledAppIds.toMutableSet().apply {
+                        if (enabled) remove(appId) else add(appId)
+                    }
+                    current.copy(disabledAppIds = nextSet)
                 }
                 METHOD_SET_PERMISSION -> {
                     val appId = arg ?: return Bundle()
@@ -100,7 +109,7 @@ class StuffHubProvider : ContentProvider() {
                     val darkness = extras?.getFloat(KEY_GLASS_DARKNESS, current.glassDarkness)
                         ?.coerceIn(0.15f, 0.90f) ?: current.glassDarkness
                     val blur = extras?.getFloat(KEY_GLASS_BLUR, current.glassBlurDp)
-                        ?.coerceIn(0f, 28f) ?: current.glassBlurDp
+                        ?.coerceIn(0f, 30f) ?: current.glassBlurDp
                     current.copy(glassDarkness = darkness, glassBlurDp = blur)
                 }
                 METHOD_SET_PALETTE -> {
@@ -150,6 +159,7 @@ class StuffHubProvider : ContentProvider() {
     companion object {
         const val METHOD_GET_STATE = "get_state"
         const val METHOD_SET_ISOLATED = "set_isolated"
+        const val METHOD_SET_DISABLED = "set_disabled"
         const val METHOD_SET_PERMISSION = "set_permission"
         const val METHOD_SET_THEME = "set_theme"
         const val METHOD_SET_ONBOARDING_DONE = "set_onboarding_done"
@@ -171,6 +181,10 @@ class StuffHubProvider : ContentProvider() {
             val isoArr = JSONArray()
             state.isolatedAppIds.forEach { isoArr.put(it) }
             root.put("isolated", isoArr)
+
+            val disabledArr = JSONArray()
+            state.disabledAppIds.forEach { disabledArr.put(it) }
+            root.put("disabled", disabledArr)
 
             val permsObj = JSONObject()
             state.permissionDecisions.forEach { (appId, groups) ->
@@ -205,6 +219,15 @@ class StuffHubProvider : ContentProvider() {
                     add("particles")
                 }
             }
+            val disabledArr = root.optJSONArray("disabled")
+            val disabledSet = buildSet {
+                if (disabledArr != null) {
+                    for (i in 0 until disabledArr.length()) {
+                        val s = disabledArr.optString(i)
+                        if (s.isNotBlank()) add(s)
+                    }
+                }
+            }
             val permsObj = root.optJSONObject("permissions") ?: JSONObject()
             val permsMap = buildMap<String, Map<String, InternalPermissionDecision>> {
                 val appKeys = permsObj.keys()
@@ -234,13 +257,14 @@ class StuffHubProvider : ContentProvider() {
             }.getOrDefault(StuffAccent.PAPER_INK)
             return StuffHubState(
                 isolatedAppIds = isoSet,
+                disabledAppIds = disabledSet,
                 permissionDecisions = permsMap,
                 themeMode = themeMode,
                 dynamicColor = root.optBoolean("dynamicColor", false),
                 accent = accent,
                 surfacePalette = surfacePalette,
                 glassDarkness = root.optDouble("glassDarkness", 0.58).toFloat().coerceIn(0.15f, 0.90f),
-                glassBlurDp = root.optDouble("glassBlurDp", 14.0).toFloat().coerceIn(0f, 28f),
+                glassBlurDp = root.optDouble("glassBlurDp", 20.0).toFloat().let { if (it == 14f) 20f else it }.coerceIn(0f, 30f),
                 onboardingDone = root.optBoolean("onboardingDone", false),
                 otaBaseUrl = root.optString("otaBaseUrl", "https://ota-wogongzuo.cloud.run")
             )
@@ -276,6 +300,19 @@ object StuffHubPrefs {
         val extras = Bundle().apply { putBoolean(StuffHubProvider.KEY_BOOL, isolated) }
         val bundle = runCatching {
             context.contentResolver.call(providerUri(context), StuffHubProvider.METHOD_SET_ISOLATED, appId, extras)
+        }.getOrNull()
+        bundle?.getString(StuffHubProvider.KEY_JSON)?.let {
+            runCatching { StuffHubProvider.decodeState(it) }.getOrNull()?.let { s -> _state.value = s }
+        }
+    }
+
+    fun isDisabled(context: Context, appId: String): Boolean =
+        appId in refresh(context).disabledAppIds
+
+    fun setDisabled(context: Context, appId: String, enabled: Boolean) {
+        val extras = Bundle().apply { putBoolean(StuffHubProvider.KEY_BOOL, enabled) }
+        val bundle = runCatching {
+            context.contentResolver.call(providerUri(context), StuffHubProvider.METHOD_SET_DISABLED, appId, extras)
         }.getOrNull()
         bundle?.getString(StuffHubProvider.KEY_JSON)?.let {
             runCatching { StuffHubProvider.decodeState(it) }.getOrNull()?.let { s -> _state.value = s }
@@ -340,7 +377,7 @@ object StuffHubPrefs {
     fun setGlass(context: Context, darkness: Float, blurDp: Float) {
         val extras = Bundle().apply {
             putFloat(StuffHubProvider.KEY_GLASS_DARKNESS, darkness.coerceIn(0.15f, 0.90f))
-            putFloat(StuffHubProvider.KEY_GLASS_BLUR, blurDp.coerceIn(0f, 28f))
+            putFloat(StuffHubProvider.KEY_GLASS_BLUR, blurDp.coerceIn(0f, 30f))
         }
         val bundle = runCatching {
             context.contentResolver.call(providerUri(context), StuffHubProvider.METHOD_SET_GLASS, null, extras)
