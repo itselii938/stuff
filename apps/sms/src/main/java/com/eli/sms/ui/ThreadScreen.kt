@@ -50,6 +50,7 @@ import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.text.selection.SelectionContainer
@@ -122,6 +123,7 @@ import androidx.compose.ui.draw.blur
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.layout.ContentScale
@@ -141,6 +143,7 @@ import com.eli.sms.MessageDeliveryStatus
 import com.eli.sms.MmsAttachmentPart
 import com.eli.sms.ScheduledSmsItem
 import com.eli.sms.SimSubscriptionInfo
+import com.yilai.stuff.core.StuffLiquidGlassSurface
 import com.eli.sms.SmsFormatting
 import com.eli.sms.SmsMmsMessage
 import com.eli.sms.SmsSettings
@@ -1380,188 +1383,167 @@ fun MessageComposerBar(
     onSend: () -> Unit
 ) {
     var attachMenuExpanded by remember { mutableStateOf(false) }
+    val activeSim = activeSubscriptions.firstOrNull { it.subscriptionId == selectedSubscriptionId }
+        ?: activeSubscriptions.firstOrNull()
 
-    Surface(
-        tonalElevation = 2.dp,
-        color = MaterialTheme.colorScheme.surface.copy(alpha = 0.92f),
-        modifier = Modifier.fillMaxWidth()
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(horizontal = 12.dp, vertical = 8.dp)
     ) {
-        Column(modifier = Modifier.padding(horizontal = 10.dp, vertical = 8.dp)) {
-            if (composerAttachments.isNotEmpty()) {
-                LazyRow(
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(horizontal = 4.dp, vertical = 4.dp)
-                        .testTag(SmsTestTags.COMPOSER_ATTACHMENTS)
-                ) {
-                    items(composerAttachments, key = { it.uriString }) { att ->
-                        InputChip(
-                            selected = true,
-                            onClick = {},
-                            label = {
-                                Text(
-                                    text = if (att.sizeBytes > 0) {
-                                        "${att.displayName} (${SmsFormatting.formatFileSize(att.sizeBytes)})"
-                                    } else {
-                                        att.displayName
-                                    },
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis
-                                )
-                            },
-                            trailingIcon = {
-                                IconButton(
-                                    onClick = { onRemoveAttachment(att) },
-                                    modifier = Modifier
-                                        .size(18.dp)
-                                        .testTag(SmsTestTags.removeAttachmentButton(att.uriString))
-                                ) {
-                                    Icon(
-                                        Icons.Default.Close,
-                                        contentDescription = "Remove attachment",
-                                        modifier = Modifier.size(14.dp)
-                                    )
-                                }
-                            }
-                        )
-                    }
-                }
-            }
-
-            if (composerText.isNotEmpty() && composerAttachments.isEmpty()) {
-                val est = remember(composerText) { SmsFormatting.estimateSegments(composerText) }
-                if (est.segmentCount > 1 || est.isUnicode || est.remainingInCurrentSegment <= 30) {
-                    Text(
-                        text = SmsFormatting.formatSegmentCounter(composerText),
-                        style = MaterialTheme.typography.labelSmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        modifier = Modifier.padding(start = 16.dp, bottom = 4.dp)
-                    )
-                }
-            }
-
-            Row(
-                verticalAlignment = Alignment.Bottom,
-                modifier = Modifier.fillMaxWidth()
+        if (composerAttachments.isNotEmpty()) {
+            LazyRow(
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(bottom = 6.dp)
+                    .testTag(SmsTestTags.COMPOSER_ATTACHMENTS)
             ) {
-                Box {
-                    IconButton(
-                        onClick = { attachMenuExpanded = true },
-                        modifier = Modifier.testTag(SmsTestTags.BTN_ATTACH)
-                    ) {
-                        Icon(Icons.Default.AddCircleOutline, contentDescription = "Attach media")
-                    }
-                    DropdownMenu(
-                        expanded = attachMenuExpanded,
-                        onDismissRequest = { attachMenuExpanded = false }
-                    ) {
-                        DropdownMenuItem(
-                            text = { Text("Photo / Video") },
-                            leadingIcon = { Icon(Icons.Default.Image, contentDescription = null) },
-                            onClick = {
-                                attachMenuExpanded = false
-                                onPickPhotoVideo()
-                            }
-                        )
-                        DropdownMenuItem(
-                            text = { Text("Voice note") },
-                            leadingIcon = { Icon(Icons.Default.Mic, contentDescription = null) },
-                            onClick = {
-                                attachMenuExpanded = false
-                                onRecordVoice()
-                            }
-                        )
-                        DropdownMenuItem(
-                            text = { Text(if (isDictating) "Stop dictation" else "Dictate speech") },
-                            leadingIcon = { Icon(Icons.Default.Mic, contentDescription = null) },
-                            onClick = {
-                                attachMenuExpanded = false
-                                onDictate()
-                            }
-                        )
-                        DropdownMenuItem(
-                            text = { Text("File") },
-                            leadingIcon = { Icon(Icons.Default.AttachFile, contentDescription = null) },
-                            onClick = {
-                                attachMenuExpanded = false
-                                onPickFile()
-                            }
-                        )
-                    }
-                }
-
-                if (activeSubscriptions.size > 1) {
-                    val activeSim = activeSubscriptions.firstOrNull {
-                        it.subscriptionId == selectedSubscriptionId
-                    } ?: activeSubscriptions.first()
-                    AssistChip(
-                        onClick = onCycleSim,
-                        label = { Text("SIM ${activeSim.slotIndex + 1}") },
-                        leadingIcon = {
-                            Icon(
-                                Icons.Default.SimCard,
-                                contentDescription = null,
-                                modifier = Modifier.size(16.dp)
+                items(composerAttachments, key = { it.uriString }) { att ->
+                    InputChip(
+                        selected = true,
+                        onClick = {},
+                        label = {
+                            Text(
+                                text = if (att.sizeBytes > 0) {
+                                    "${att.displayName} (${SmsFormatting.formatFileSize(att.sizeBytes)})"
+                                } else {
+                                    att.displayName
+                                },
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
                             )
                         },
-                        modifier = Modifier
-                            .padding(end = 6.dp, bottom = 4.dp)
-                            .testTag(SmsTestTags.BTN_SIM_SELECTOR)
+                        trailingIcon = {
+                            IconButton(
+                                onClick = { onRemoveAttachment(att) },
+                                modifier = Modifier
+                                    .size(18.dp)
+                                    .testTag(SmsTestTags.removeAttachmentButton(att.uriString))
+                            ) {
+                                Icon(Icons.Default.Close, contentDescription = "Remove attachment", modifier = Modifier.size(14.dp))
+                            }
+                        }
                     )
                 }
+            }
+        }
 
-                OutlinedTextField(
-                    value = composerText,
-                    onValueChange = onComposerTextChange,
-                    placeholder = {
+        if (composerText.isNotEmpty() && composerAttachments.isEmpty()) {
+            val est = remember(composerText) { SmsFormatting.estimateSegments(composerText) }
+            if (est.segmentCount > 1 || est.isUnicode || est.remainingInCurrentSegment <= 30) {
+                Text(
+                    text = SmsFormatting.formatSegmentCounter(composerText),
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.padding(start = 16.dp, bottom = 4.dp)
+                )
+            }
+        }
+
+        Row(
+            verticalAlignment = Alignment.Bottom,
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            modifier = Modifier.fillMaxWidth()
+        ) {
+            Box {
+                StuffLiquidGlassSurface(modifier = Modifier.size(48.dp), shape = CircleShape) {
+                    IconButton(
+                        onClick = { attachMenuExpanded = true },
+                        modifier = Modifier
+                            .size(48.dp)
+                            .testTag(SmsTestTags.BTN_ATTACH)
+                    ) {
+                        Icon(Icons.Default.AddCircleOutline, contentDescription = "Attach or pick SIM")
+                    }
+                }
+                DropdownMenu(
+                    expanded = attachMenuExpanded,
+                    onDismissRequest = { attachMenuExpanded = false }
+                ) {
+                    if (activeSubscriptions.size > 1 && activeSim != null) {
+                        DropdownMenuItem(
+                            text = { Text("Send from ${activeSim.label}") },
+                            leadingIcon = { Icon(Icons.Default.SimCard, contentDescription = null) },
+                            onClick = {
+                                attachMenuExpanded = false
+                                onCycleSim()
+                            }
+                        )
+                    }
+                    DropdownMenuItem(
+                        text = { Text("Photo / Video") },
+                        leadingIcon = { Icon(Icons.Default.Image, contentDescription = null) },
+                        onClick = { attachMenuExpanded = false; onPickPhotoVideo() }
+                    )
+                    DropdownMenuItem(
+                        text = { Text(if (isDictating) "Stop dictation" else "Dictate speech") },
+                        leadingIcon = { Icon(Icons.Default.Mic, contentDescription = null) },
+                        onClick = { attachMenuExpanded = false; onDictate() }
+                    )
+                    DropdownMenuItem(
+                        text = { Text("File") },
+                        leadingIcon = { Icon(Icons.Default.AttachFile, contentDescription = null) },
+                        onClick = { attachMenuExpanded = false; onPickFile() }
+                    )
+                }
+            }
+
+            StuffLiquidGlassSurface(
+                modifier = Modifier.weight(1f),
+                shape = RoundedCornerShape(26.dp)
+            ) {
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 16.dp, vertical = 13.dp)
+                ) {
+                    if (composerText.isEmpty()) {
                         Text(
                             when {
                                 isDictating -> "Listening…"
                                 composerAttachments.isNotEmpty() -> "Add caption (MMS)"
-                                else -> "Text message  (or /)"
-                            }
-                        )
-                    },
-                    maxLines = 5,
-                    shape = RoundedCornerShape(26.dp),
-                    colors = OutlinedTextFieldDefaults.colors(
-                        focusedContainerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
-                        unfocusedContainerColor = MaterialTheme.colorScheme.surfaceContainer,
-                        focusedBorderColor = MaterialTheme.colorScheme.primary.copy(alpha = 0.55f),
-                        unfocusedBorderColor = Color.Gray.copy(alpha = 0.25f)
-                    ),
-                    keyboardOptions = KeyboardOptions(
-                        imeAction = if (enterToSend) ImeAction.Send else ImeAction.Default
-                    ),
-                    keyboardActions = KeyboardActions(
-                        onSend = { if (enterToSend && sendEnabled) onSend() }
-                    ),
-                    modifier = Modifier
-                        .weight(1f)
-                        .testTag(SmsTestTags.COMPOSER_TEXT_FIELD)
-                )
-
-                Spacer(Modifier.width(6.dp))
-
-                Surface(
-                    onClick = onSend,
-                    enabled = sendEnabled && !isSending,
-                    shape = CircleShape,
-                    color = if (sendEnabled && !isSending) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.surfaceContainerHighest,
-                    contentColor = if (sendEnabled && !isSending) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurfaceVariant,
-                    modifier = Modifier
-                        .padding(bottom = 4.dp)
-                        .size(44.dp)
-                        .testTag(SmsTestTags.BTN_SEND_MESSAGE)
-                ) {
-                    Box(contentAlignment = Alignment.Center) {
-                        Icon(
-                            imageVector = Icons.AutoMirrored.Filled.Send,
-                            contentDescription = "Send",
-                            modifier = Modifier.size(20.dp)
+                                else -> "Text message"
+                            },
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            maxLines = 1
                         )
                     }
+                    BasicTextField(
+                        value = composerText,
+                        onValueChange = onComposerTextChange,
+                        textStyle = MaterialTheme.typography.bodyMedium.copy(
+                            color = MaterialTheme.colorScheme.onSurface
+                        ),
+                        cursorBrush = SolidColor(MaterialTheme.colorScheme.primary),
+                        maxLines = 5,
+                        keyboardOptions = KeyboardOptions(
+                            imeAction = if (enterToSend) ImeAction.Send else ImeAction.Default
+                        ),
+                        keyboardActions = KeyboardActions(
+                            onSend = { if (enterToSend && sendEnabled) onSend() }
+                        ),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .testTag(SmsTestTags.COMPOSER_TEXT_FIELD)
+                    )
+                }
+            }
+
+            StuffLiquidGlassSurface(modifier = Modifier.size(48.dp), shape = CircleShape) {
+                IconButton(
+                    onClick = { if (sendEnabled) onSend() else onRecordVoice() },
+                    enabled = !isSending,
+                    modifier = Modifier
+                        .size(48.dp)
+                        .testTag(SmsTestTags.BTN_SEND_MESSAGE)
+                ) {
+                    Icon(
+                        imageVector = if (sendEnabled) Icons.AutoMirrored.Filled.Send else Icons.Default.Mic,
+                        contentDescription = if (sendEnabled) "Send" else "Voice note",
+                        modifier = Modifier.size(22.dp)
+                    )
                 }
             }
         }
