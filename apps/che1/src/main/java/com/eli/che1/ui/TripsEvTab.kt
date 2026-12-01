@@ -182,7 +182,9 @@ fun TripsEvTab(
             Text(
                 text = "Trips, EV & Maintenance",
                 style = MaterialTheme.typography.headlineSmall,
-                fontWeight = FontWeight.SemiBold
+                fontWeight = FontWeight.SemiBold,
+                modifier = Modifier.weight(1f),
+                maxLines = 2
             )
             Button(
                 onClick = {

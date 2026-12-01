@@ -84,12 +84,19 @@ object StuffEdgeFade {
         private fun applyInsets(insets: WindowInsetsCompat) {
             val statusBar = insets.getInsets(WindowInsetsCompat.Type.statusBars()).top
             val navigationBar = insets.getInsets(WindowInsetsCompat.Type.navigationBars()).bottom
-            topHeightPx = statusBar + 16f * density
-            bottomHeightPx = navigationBar + 20f * density
+            topHeightPx = statusBar + 30f * density
+            bottomHeightPx = navigationBar + 34f * density
             tintColor = if (isNightMode()) Color.BLACK else Color.rgb(250, 250, 251)
             dirty = true
             invalidate()
         }
+
+        private fun softTint(): Int = Color.argb(
+            190,
+            Color.red(tintColor),
+            Color.green(tintColor),
+            Color.blue(tintColor)
+        )
 
         private fun isNightMode(): Boolean =
             (resources.configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK) ==
@@ -121,7 +128,8 @@ object StuffEdgeFade {
             topPaint.shader = if (topHeightPx > 0f) {
                 LinearGradient(
                     0f, 0f, 0f, topHeightPx,
-                    tintColor, Color.TRANSPARENT,
+                    intArrayOf(tintColor, softTint(), Color.TRANSPARENT),
+                    floatArrayOf(0f, 0.35f, 1f),
                     Shader.TileMode.CLAMP
                 )
             } else {
@@ -131,7 +139,8 @@ object StuffEdgeFade {
             bottomPaint.shader = if (bottomHeightPx > 0f && height > 0) {
                 LinearGradient(
                     0f, startY, 0f, height.toFloat(),
-                    Color.TRANSPARENT, tintColor,
+                    intArrayOf(Color.TRANSPARENT, softTint(), tintColor),
+                    floatArrayOf(0f, 0.65f, 1f),
                     Shader.TileMode.CLAMP
                 )
             } else {

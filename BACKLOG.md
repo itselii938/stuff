@@ -23,6 +23,21 @@ few days.
 - Per app opt in, and local only stays the default.
 - Details get worked out next week.
 
+## ShallowFind without the Mac
+
+- The Mac stops being infrastructure. A Cloudflare Worker holds the provider
+  keys, issues short lived per device tokens and counts quota per device per day.
+- Chats live in local SQLite by default, no server needed. Sync only once the
+  account from the section above exists, encrypted with a key derived from that
+  account.
+- Offline still works on a cached signed token with a grace window, so a plane
+  or a dead network is not an error screen.
+
+## Next week
+
+- Optional polls and surveys, off by default, only if 1.6.0 ships publicly.
+  Nothing collected beyond the answer itself, and the results page says so.
+
 ## Terminal, the big version
 
 - Its own mini app window with a real prompt and real history.
@@ -33,3 +48,5 @@ few days.
 
 - Raw APK downloads from the OTA page, so nobody has to unzip app.apk.zip by
   hand.
+- Email mini app.
+- Maps mini app.

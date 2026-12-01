@@ -59,6 +59,10 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
+import androidx.compose.ui.zIndex
+import com.yilai.stuff.core.StuffFloatingSearchBar
+import com.yilai.stuff.core.StuffGlassHost
+import com.yilai.stuff.core.StuffLiquidGlassSurface
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draganddrop.DragAndDropEvent
 import androidx.compose.ui.draganddrop.DragAndDropTarget
@@ -169,98 +173,78 @@ fun AppDrawer(
         onAppClick(app.appId)
     }
 
-    Column(
+    StuffGlassHost(
         modifier = modifier
             .fillMaxSize()
             .background(MaterialTheme.colorScheme.surface)
-            .windowInsetsPadding(WindowInsets.statusBars)
-            .windowInsetsPadding(WindowInsets.navigationBars)
-            .imePadding()
-            .padding(top = 16.dp)
-    ) {
-        Row(
-            verticalAlignment = Alignment.CenterVertically,
+    ) { glassSource ->
+        Box(
             modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = 20.dp, vertical = 8.dp)
-                .dragAndDropTarget(
-                    shouldStartDragAndDrop = { true },
-                    target = collapseTarget
-                )
+                .fillMaxSize()
+                .windowInsetsPadding(WindowInsets.statusBars)
+                .windowInsetsPadding(WindowInsets.navigationBars)
+                .imePadding()
         ) {
-            OutlinedTextField(
-                value = searchQuery,
-                onValueChange = { viewModel.onSearchQueryChanged(it) },
+            Box(
                 modifier = Modifier
-                    .weight(1f)
-                    .focusRequester(focusRequester)
-                    .focusProperties {
-                        canFocus = isExpanded
-                    },
-                placeholder = { Text("Search", color = MaterialTheme.colorScheme.onSurfaceVariant) },
-                leadingIcon = {
-                    Icon(
-                        painter = painterResource(R.drawable.ic_search),
-                        contentDescription = null,
-                        tint = MaterialTheme.colorScheme.onSurfaceVariant
+                    .fillMaxSize()
+                    .then(glassSource)
+            ) {
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                modifier = Modifier
+                    .align(Alignment.TopCenter)
+                    .fillMaxWidth()
+                    .padding(horizontal = 20.dp, vertical = 12.dp)
+                    .zIndex(2f)
+                    .dragAndDropTarget(
+                        shouldStartDragAndDrop = { true },
+                        target = collapseTarget
                     )
-                },
-                trailingIcon = {
-                    if (searchQuery.isNotEmpty()) {
-                        IconButton(onClick = { viewModel.onSearchQueryChanged("") }) {
+            ) {
+                StuffFloatingSearchBar(
+                    query = searchQuery,
+                    onQueryChange = { viewModel.onSearchQueryChanged(it) },
+                    placeholder = "Search",
+                    focusRequester = focusRequester,
+                    keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
+                    keyboardActions = KeyboardActions(
+                        onSearch = {
+                            val firstApp = filteredApps.firstOrNull()
+                            if (firstApp != null) {
+                                launchOrOpenSettings(firstApp)
+                            } else if (searchQuery.isNotBlank()) {
+                                launchWebSearch(context, searchQuery)
+                            }
+                        }
+                    ),
+                    modifier = Modifier
+                        .weight(1f)
+                        .focusProperties { canFocus = isExpanded }
+                )
+
+                if (searchQuery.isBlank()) {
+                    Spacer(Modifier.width(8.dp))
+                    StuffLiquidGlassSurface(modifier = Modifier.size(48.dp), shape = CircleShape) {
+                        IconButton(
+                            onClick = { viewModel.sortDrawerAlphabetically() },
+                            modifier = Modifier.size(48.dp)
+                        ) {
                             Icon(
-                                painter = painterResource(R.drawable.ic_close),
-                                contentDescription = "Clear search",
-                                tint = MaterialTheme.colorScheme.onSurfaceVariant
+                                painter = painterResource(R.drawable.ic_sort),
+                                contentDescription = "Sort Apps A-Z",
+                                tint = MaterialTheme.colorScheme.onSurface
                             )
                         }
                     }
-                },
-                shape = RoundedCornerShape(28.dp),
-                singleLine = true,
-                keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
-                keyboardActions = KeyboardActions(
-                    onSearch = {
-                        val firstApp = filteredApps.firstOrNull()
-                        if (firstApp != null) {
-                            launchOrOpenSettings(firstApp)
-                        } else if (searchQuery.isNotBlank()) {
-                            launchWebSearch(context, searchQuery)
-                        }
-                    }
-                ),
-                colors = OutlinedTextFieldDefaults.colors(
-                    unfocusedContainerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
-                    focusedContainerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
-                    unfocusedBorderColor = Color.Transparent,
-                    focusedBorderColor = MaterialTheme.colorScheme.outline,
-                    unfocusedTextColor = MaterialTheme.colorScheme.onSurface,
-                    focusedTextColor = MaterialTheme.colorScheme.onSurface
-                )
-            )
-
-            if (searchQuery.isBlank()) {
-                Spacer(Modifier.width(8.dp))
-                IconButton(
-                    onClick = { viewModel.sortDrawerAlphabetically() },
-                    modifier = Modifier
-                        .size(48.dp)
-                        .background(MaterialTheme.colorScheme.surfaceContainerHigh, CircleShape)
-                ) {
-                    Icon(
-                        painter = painterResource(R.drawable.ic_sort),
-                        contentDescription = "Sort Apps A-Z",
-                        tint = MaterialTheme.colorScheme.onSurface
-                    )
                 }
             }
-        }
 
         Box(modifier = Modifier.fillMaxSize()) {
             if (searchQuery.isNotBlank()) {
                 LazyVerticalGrid(
                     columns = GridCells.Fixed(4),
-                    contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 16.dp, bottom = 32.dp),
+                    contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 92.dp, bottom = 32.dp),
                     modifier = Modifier.fillMaxSize()
                 ) {
                     item(span = { GridItemSpan(4) }) {
@@ -424,7 +408,7 @@ fun AppDrawer(
                     ) {
                         LazyVerticalGrid(
                             columns = GridCells.Fixed(4),
-                            contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 16.dp, bottom = 48.dp),
+                            contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 92.dp, bottom = 48.dp),
                             modifier = Modifier.fillMaxSize()
                         ) {
                             if (pageIndex == 0 && folders.isNotEmpty()) {
@@ -724,8 +708,10 @@ fun AppDrawer(
                         )
                     )
             )
+            }
         }
     }
+}
 }
 
 @Composable

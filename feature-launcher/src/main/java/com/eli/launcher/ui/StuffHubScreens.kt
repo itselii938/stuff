@@ -609,15 +609,16 @@ fun StuffHubSettingsScreen(
         Scaffold(
             containerColor = MaterialTheme.colorScheme.surface
         ) { padding ->
-            Box(
+            com.yilai.stuff.core.StuffGlassHost(
                 modifier = Modifier
                     .fillMaxSize()
                     .padding(padding)
                     .navigationBarsPadding()
-            ) {
+            ) { glassSource ->
+                Box(modifier = Modifier.fillMaxSize()) {
                 LazyColumn(
                     state = listState,
-                    modifier = Modifier.fillMaxSize(),
+                    modifier = Modifier.fillMaxSize().then(glassSource),
                     contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 110.dp),
                     verticalArrangement = Arrangement.spacedBy(10.dp)
                 ) {
@@ -668,6 +669,7 @@ fun StuffHubSettingsScreen(
                         .align(Alignment.BottomCenter)
                         .padding(horizontal = 20.dp, vertical = 16.dp)
                 )
+                }
             }
         }
         return
@@ -1467,43 +1469,7 @@ fun StuffHubSettingsScreen(
                         var optedIn by remember {
                             mutableStateOf(StuffTelemetry.isOptedIn(context))
                         }
-                        Column(Modifier.fillMaxSize()) {
-                            if (isBetaBuild) {
-                                Card(
-                                    shape = RoundedCornerShape(20.dp),
-                                    colors = CardDefaults.cardColors(
-                                        containerColor = MaterialTheme.colorScheme.surfaceContainerLow
-                                    ),
-                                    modifier = Modifier
-                                        .fillMaxWidth()
-                                        .padding(start = 16.dp, end = 16.dp, top = 16.dp)
-                                ) {
-                                    Row(
-                                        modifier = Modifier
-                                            .fillMaxWidth()
-                                            .padding(16.dp),
-                                        verticalAlignment = Alignment.CenterVertically
-                                    ) {
-                                        Column(Modifier.weight(1f)) {
-                                            Text("Usage insights", style = MaterialTheme.typography.bodyLarge)
-                                            Text(
-                                                "Anonymous weekly summary",
-                                                style = MaterialTheme.typography.bodySmall,
-                                                color = MaterialTheme.colorScheme.onSurfaceVariant
-                                            )
-                                        }
-                                        Switch(
-                                            checked = optedIn,
-                                            onCheckedChange = { checked ->
-                                                optedIn = checked
-                                                scope.launch { StuffTelemetry.setOptedIn(context, checked) }
-                                            }
-                                        )
-                                    }
-                                }
-                            }
-                            Box(Modifier.weight(1f)) { PrivacyPolicyContent(isBetaBuild) }
-                        }
+                        PrivacyPolicyContent(isBetaBuild)
                     }
 
                     SettingsSection.ABOUT -> {
@@ -1690,6 +1656,40 @@ private fun PrivacyPolicyContent(isBetaBuild: Boolean) {
         contentPadding = PaddingValues(16.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {
+        if (isBetaBuild) {
+            item {
+                val context = LocalContext.current
+                val scope = rememberCoroutineScope()
+                var optedIn by remember { mutableStateOf(StuffTelemetry.isOptedIn(context)) }
+                Card(
+                    shape = RoundedCornerShape(20.dp),
+                    colors = CardDefaults.cardColors(
+                        containerColor = MaterialTheme.colorScheme.surfaceContainerLow
+                    )
+                ) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth().padding(16.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Column(Modifier.weight(1f)) {
+                            Text("Usage insights", style = MaterialTheme.typography.bodyLarge)
+                            Text(
+                                "App opens, crashes and device specs. Off by default.",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
+                        Switch(
+                            checked = optedIn,
+                            onCheckedChange = { checked ->
+                                optedIn = checked
+                                scope.launch { StuffTelemetry.setOptedIn(context, checked) }
+                            }
+                        )
+                    }
+                }
+            }
+        }
         item {
             Text(
                 "What Stuff does with your data",
@@ -1729,7 +1729,7 @@ private fun PrivacyPolicyContent(isBetaBuild: Boolean) {
             item {
                 PrivacyBlock(
                     "Optional usage report",
-                    "Off by default. One report a week, Friday night, only if the phone has network and Data Saver allows it. It carries a random install ID, app version, device model, Android version, CPU type, RAM and storage, permission states, mini-app opens and foreground time, Tower Defense plays, egg IDs, crash summaries and update timing. Never messages, photos, contacts, location, clipboard, file names or chat text. Server rows are deleted after 90 days. Clearing app data makes a new install ID."
+                    "Off by default. It carries a random install ID, app version, device model, Android version, CPU type, RAM and storage, permission states, mini-app opens and foreground time, Tower Defense plays, egg IDs, crash summaries and update timing. Never messages, photos, contacts, location, clipboard, file names or chat text. Server rows are deleted after 90 days. Clearing app data makes a new install ID."
                 )
             }
         }
