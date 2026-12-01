@@ -530,8 +530,11 @@ fun ConversationListScreen(
                             placeholder = "Search messages or contacts",
                             modifier = Modifier.padding(horizontal = 12.dp)
                         )
-                        StuffFloatingPillRow(
-                            modifier = Modifier.padding(horizontal = 12.dp)
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(horizontal = 12.dp),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
                         ) {
                             ConversationFilter.entries.forEach { filter ->
                                 val selected = state.activeFilter == filter

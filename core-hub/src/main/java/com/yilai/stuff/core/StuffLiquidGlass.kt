@@ -155,8 +155,8 @@ fun StuffLiquidGlassSurface(
                     )
                 }
                 if (dark) {
-                    backgroundColor(Color.White.copy(alpha = 0.02f + 0.28f * solid))
-                    tint(Color.White.copy(alpha = 0.16f * solid))
+                    backgroundColor(Color.White.copy(alpha = 0.02f + 0.14f * solid))
+                    tint(Color.White.copy(alpha = 0.08f * solid))
                 } else {
                     backgroundColor(Color.White.copy(alpha = 0.30f + 0.60f * solid))
                     tint(Color.White.copy(alpha = 0.10f + 0.32f * solid))
@@ -168,7 +168,7 @@ fun StuffLiquidGlassSurface(
         // The stock glass pipeline ignores explicit pane colours, so over a near black canvas
         // the pane reads as pure background plus a rim. A faint tint painted underneath gives
         // it something to sit on without turning it into a solid card.
-        val underlay = if (dark) Color.White.copy(alpha = 0.01f + 0.25f * solid) else Color.Transparent
+        val underlay = if (dark) Color.White.copy(alpha = 0.01f + 0.08f * solid) else Color.Transparent
         Box(
             modifier = modifier
                 .background(underlay, glassShape)
@@ -176,6 +176,22 @@ fun StuffLiquidGlassSurface(
                 .clip(glassShape)
         ) {
             content()
+            // A faint top sheen and bottom bounce. On a pure black backdrop there is nothing to
+            // refract, and without this the pane reads as a flat grey capsule instead of glass.
+            Box(
+                Modifier
+                    .matchParentSize()
+                    .background(
+                        Brush.verticalGradient(
+                            listOf(
+                                Color.White.copy(alpha = 0.10f),
+                                Color.Transparent,
+                                Color.White.copy(alpha = 0.045f)
+                            )
+                        ),
+                        glassShape
+                    )
+            )
             // A hairline keeps floating chrome legible on flat backdrops where refraction has
             // nothing to show, without turning the glass into a solid card.
             androidx.compose.foundation.layout.Box(

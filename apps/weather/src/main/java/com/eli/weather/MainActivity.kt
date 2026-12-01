@@ -66,6 +66,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.zIndex
 import androidx.compose.ui.unit.sp
 import com.yilai.stuff.core.StuffLiveCardStore
 import com.yilai.stuff.core.StuffLocationHelper
@@ -373,44 +374,30 @@ fun WeatherAppRoot() {
             )
         }
     ) { innerPadding ->
-        Column(
+        com.yilai.stuff.core.StuffGlassHost(
             modifier = Modifier
                 .fillMaxSize()
                 .padding(innerPadding)
                 .padding(horizontal = 16.dp)
-        ) {
-            TextField(
-                value = cityQuery,
-                onValueChange = { cityQuery = it },
-                placeholder = { Text("Search city", color = MaterialTheme.colorScheme.onSurfaceVariant) },
-                leadingIcon = { Icon(Icons.Default.Search, contentDescription = null, tint = MaterialTheme.colorScheme.onSurfaceVariant) },
-                trailingIcon = {
-                    if (cityQuery.isNotEmpty()) {
-                        IconButton(onClick = {
-                            cityQuery = ""
-                            searchResults = emptyList()
-                        }) {
-                            Icon(Icons.Default.Close, contentDescription = "Clear search")
-                        }
-                    }
-                },
-                singleLine = true,
-                shape = CircleShape,
-                colors = TextFieldDefaults.colors(
-                    focusedContainerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
-                    unfocusedContainerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
-                    focusedIndicatorColor = Color.Transparent,
-                    unfocusedIndicatorColor = Color.Transparent
-                ),
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(top = 4.dp, bottom = 10.dp)
-            )
-
+        ) { glassSource ->
+            Box(modifier = Modifier.fillMaxSize()) {
+                com.yilai.stuff.core.StuffFloatingSearchBar(
+                    query = cityQuery,
+                    onQueryChange = {
+                        cityQuery = it
+                        if (it.isEmpty()) searchResults = emptyList()
+                    },
+                    placeholder = "Search city",
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(bottom = 10.dp)
+                        .zIndex(2f)
+                )
             LazyColumn(
                 modifier = Modifier
-                    .weight(1f)
-                    .fillMaxWidth(),
+                    .fillMaxSize()
+                    .padding(top = 64.dp)
+                    .then(glassSource),
                 contentPadding = PaddingValues(bottom = 12.dp),
                 verticalArrangement = Arrangement.spacedBy(12.dp)
             ) {
@@ -671,6 +658,7 @@ fun WeatherAppRoot() {
                 }
             }
             }
+        }
         }
     }
 }

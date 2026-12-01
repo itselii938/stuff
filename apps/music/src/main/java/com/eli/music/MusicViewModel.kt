@@ -43,7 +43,7 @@ data class MusicUiState(
     val positionMs: Long = 0L,
     val durationMs: Long = 0L,
     val shuffleEnabled: Boolean = false,
-    val repeatMode: RepeatMode = RepeatMode.OFF,
+    val repeatMode: RepeatMode = RepeatMode.ALL,
     val playbackSpeed: Float = 1.0f,
     val eqPreset: EqualizerPreset = EqualizerPreset.NORMAL,
     val sleepTimerRemainingSec: Int = 0,

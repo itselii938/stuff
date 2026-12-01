@@ -5,8 +5,8 @@ Working queue after beta18. Grouped so each group can ship as one build.
 ## Search and glass
 
 - [x] App drawer search
-- [ ] Weather search
-- [ ] Lock search is not floating
+- [x] Weather search
+- [x] Lock search is not floating
 - [ ] Contacts search has no Liquid Glass
 - [x] Settings search has no Liquid Glass
 - [ ] Buttons inside each photo need Liquid Glass
@@ -34,7 +34,7 @@ Working queue after beta18. Grouped so each group can ship as one build.
 
 ## Messages
 
-- [ ] Remove the box around the folder buttons under search
+- [x] Remove the box around the folder buttons under search
 - [ ] Composer: drop the "(or /)" label
 - [ ] Move the SIM 1/2 button inside the plus button, label it with the SIM name
 - [ ] Send becomes a voice note button, and morphs to send once there is text
@@ -48,7 +48,7 @@ Working queue after beta18. Grouped so each group can ship as one build.
 - [ ] The current song banner across the bottom is ugly, replace it
 - [ ] Back out of Music stops playback once and then stops doing it
 - [ ] Now bar and live notification sometimes disagree with actual playback
-- [ ] Playlists loop by default instead of stopping at the end
+- [x] Playlists loop by default instead of stopping at the end
 
 ## Particles
 
