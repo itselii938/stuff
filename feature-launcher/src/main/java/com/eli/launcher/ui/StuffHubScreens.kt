@@ -1160,7 +1160,7 @@ fun StuffHubSettingsScreen(
                                                 if (preparingOta) {
                                                     LinearProgressIndicator(modifier = Modifier.fillMaxWidth())
                                                     Text("Preparing update…", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                                                } else if (otaTotal > 0L) {
+                                                } else if (otaTotal > 0L && otaBytes <= otaTotal) {
                                                     val shown = (otaProgress ?: 0f).coerceIn(0f, 1f)
                                                     LinearProgressIndicator(progress = { shown }, modifier = Modifier.fillMaxWidth())
                                                     Text(

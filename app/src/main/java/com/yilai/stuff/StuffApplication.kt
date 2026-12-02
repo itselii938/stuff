@@ -305,6 +305,64 @@ class StuffApplication : ScreenTimeApp(), Configuration.Provider {
                     defaultIsolated = false,
                     permissionGroups = listOf(StuffPermissionGroup.LOCATION),
                     usesLocalDatabase = true
+                ),
+                MiniAppSpec(
+                    id = "passwords",
+                    name = "Passwords",
+                    defaultFolder = "Utilities",
+                    mainActivityClass = "com.eli.passwords.MainActivity",
+                    isolatedActivityClass = "com.yilai.stuff.PasswordsIsolatedActivity",
+                    iconRes = com.eli.passwords.R.mipmap.ic_miniapp_passwords,
+                    defaultIsolated = true
+                ),
+                MiniAppSpec(
+                    id = "authenticator",
+                    name = "Authenticator",
+                    defaultFolder = "Utilities",
+                    mainActivityClass = "com.eli.authenticator.MainActivity",
+                    isolatedActivityClass = "com.yilai.stuff.AuthenticatorIsolatedActivity",
+                    iconRes = com.eli.authenticator.R.mipmap.ic_miniapp_authenticator,
+                    defaultIsolated = true,
+                    permissionGroups = listOf(StuffPermissionGroup.CAMERA)
+                ),
+                MiniAppSpec(
+                    id = "email",
+                    name = "Email",
+                    defaultFolder = "Utilities",
+                    mainActivityClass = "com.eli.email.MainActivity",
+                    isolatedActivityClass = "com.yilai.stuff.EmailIsolatedActivity",
+                    iconRes = com.eli.email.R.mipmap.ic_miniapp_email,
+                    defaultIsolated = false,
+                    permissionGroups = listOf(StuffPermissionGroup.NOTIFICATIONS),
+                    usesLocalDatabase = true
+                ),
+                MiniAppSpec(
+                    id = "maps",
+                    name = "Maps",
+                    defaultFolder = "Utilities",
+                    mainActivityClass = "com.eli.maps.MainActivity",
+                    isolatedActivityClass = "com.yilai.stuff.MapsIsolatedActivity",
+                    iconRes = com.eli.maps.R.mipmap.ic_miniapp_maps,
+                    defaultIsolated = false,
+                    permissionGroups = listOf(StuffPermissionGroup.LOCATION, StuffPermissionGroup.NOTIFICATIONS)
+                ),
+                MiniAppSpec(
+                    id = "translate",
+                    name = "Translate",
+                    defaultFolder = "Utilities",
+                    mainActivityClass = "com.eli.translate.MainActivity",
+                    isolatedActivityClass = "com.yilai.stuff.TranslateIsolatedActivity",
+                    iconRes = com.eli.translate.R.mipmap.ic_miniapp_translate,
+                    defaultIsolated = false
+                ),
+                MiniAppSpec(
+                    id = "feedback",
+                    name = "Feedback",
+                    defaultFolder = "System",
+                    mainActivityClass = "com.eli.feedback.MainActivity",
+                    isolatedActivityClass = "com.yilai.stuff.FeedbackIsolatedActivity",
+                    iconRes = com.eli.feedback.R.mipmap.ic_miniapp_feedback,
+                    defaultIsolated = false
                 )
             )
         )

@@ -1,0 +1,11 @@
+name = "stuff-translate-worker"
+main = "src/index.ts"
+compatibility_date = "2025-05-01"
+
+[ai]
+binding = "AI"
+
+# Optional KV namespace for rate-limit counters & pack caching:
+# [[kv_namespaces]]
+# binding = "TRANSLATE_KV"
+# id = "REPLACE_WITH_KV_ID"

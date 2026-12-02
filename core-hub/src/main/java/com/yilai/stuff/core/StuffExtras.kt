@@ -355,12 +355,13 @@ object StuffOtaUpdater {
         val request = Request.Builder()
             .url(url)
             .header("Accept", "application/octet-stream")
+            .header("Accept-Encoding", "identity")
             .build()
         client.newCall(request).execute().use { response ->
             check(response.isSuccessful) { "Download failed: HTTP ${response.code}" }
             val body = response.body ?: error("Download returned no body")
             val headerTotal = body.contentLength()
-            val total = if (headerTotal > 0L) headerTotal else release.fileSize
+            var total = if (headerTotal > 0L) headerTotal else release.fileSize
             onBytes(0L, total)
             if (total <= 0L) onProgress(-1f)
 
@@ -375,6 +376,10 @@ object StuffOtaUpdater {
                         written += read
                         if (written > MAX_APK_BYTES) error("Download exceeded the size limit")
                         output.write(buffer, 0, read)
+                        if (headerTotal <= 0L && total > 0L && written > total) {
+                            total = -1L
+                            onProgress(-1f)
+                        }
                         onBytes(written, total)
                         if (total > 0L) {
                             onProgress((written.toFloat() / total.toFloat()).coerceIn(0f, 1f))

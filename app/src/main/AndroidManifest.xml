@@ -121,6 +121,31 @@
         <activity android:name=".CalendarIsolatedActivity" android:exported="false" android:process=":iso_calendar" android:taskAffinity="${applicationId}.task.calendar" android:label="@string/calendar_app_name" android:theme="@style/Theme.Calendar" android:windowSoftInputMode="adjustResize" />
         <activity android:name=".RecorderIsolatedActivity" android:exported="false" android:process=":iso_recorder" android:taskAffinity="${applicationId}.task.recorder" android:label="@string/recorder_app_name" android:theme="@style/Theme.Recorder" android:windowSoftInputMode="adjustResize" />
         <activity android:name=".WeatherIsolatedActivity" android:exported="false" android:process=":iso_weather" android:taskAffinity="${applicationId}.task.weather" android:label="@string/weather_app_name" android:theme="@style/Theme.Weather" android:windowSoftInputMode="adjustResize" />
+        <activity android:name=".PasswordsIsolatedActivity" android:exported="false" android:process=":iso_passwords" android:taskAffinity="${applicationId}.task.passwords" android:label="@string/passwords_app_name" android:theme="@style/Theme.Passwords" android:windowSoftInputMode="adjustResize" />
+        <activity android:name=".AuthenticatorIsolatedActivity" android:exported="false" android:process=":iso_authenticator" android:taskAffinity="${applicationId}.task.authenticator" android:label="@string/authenticator_app_name" android:theme="@style/Theme.Authenticator" android:windowSoftInputMode="adjustResize" />
+        <activity android:name=".EmailIsolatedActivity" android:exported="false" android:process=":iso_email" android:taskAffinity="${applicationId}.task.email" android:label="@string/email_app_name" android:theme="@style/Theme.Email" android:windowSoftInputMode="adjustResize" />
+        <activity android:name=".MapsIsolatedActivity" android:exported="false" android:process=":iso_maps" android:taskAffinity="${applicationId}.task.maps" android:label="@string/maps_app_name" android:theme="@style/Theme.Maps" android:windowSoftInputMode="adjustResize" />
+        <activity android:name=".TranslateIsolatedActivity" android:exported="false" android:process=":iso_translate" android:taskAffinity="${applicationId}.task.translate" android:label="@string/translate_app_name" android:theme="@style/Theme.Translate" android:windowSoftInputMode="adjustResize" />
+        <activity android:name=".FeedbackIsolatedActivity" android:exported="false" android:process=":iso_feedback" android:taskAffinity="${applicationId}.task.feedback" android:label="@string/feedback_app_name" android:theme="@style/Theme.Feedback" android:windowSoftInputMode="adjustResize" />
+
+        <service
+            android:name="com.eli.passwords.StuffAutofillService"
+            android:exported="true"
+            android:label="@string/passwords_app_name"
+            android:permission="android.permission.BIND_AUTOFILL_SERVICE"
+            android:process=":iso_passwords">
+            <intent-filter>
+                <action android:name="android.service.autofill.AutofillService" />
+            </intent-filter>
+            <meta-data
+                android:name="android.autofill"
+                android:resource="@xml/autofill_service" />
+        </service>
+
+        <service
+            android:name="com.eli.maps.MapsNavigationService"
+            android:exported="false"
+            android:foregroundServiceType="location" />
 
         <!-- Default SMS handler components (matching apps/sms/src/main/AndroidManifest.xml FQCNs) -->
         <activity

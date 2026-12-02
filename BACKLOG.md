@@ -50,3 +50,4 @@ few days.
   hand.
 - Email mini app.
 - Maps mini app.
+- AR features for Maps: live camera AR walking directions (floating turn arrows, street name overlays, and nearby POI pins anchored via GPS + compass + IMU).

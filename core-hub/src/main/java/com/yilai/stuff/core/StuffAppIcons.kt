@@ -16,19 +16,25 @@ import androidx.compose.material.icons.filled.ChatBubble
 import androidx.compose.material.icons.filled.Cloud
 import androidx.compose.material.icons.filled.Description
 import androidx.compose.material.icons.filled.DirectionsRun
+import androidx.compose.material.icons.filled.Email
+import androidx.compose.material.icons.filled.Feedback
 import androidx.compose.material.icons.filled.Folder
 import androidx.compose.material.icons.filled.Grain
 import androidx.compose.material.icons.filled.Image
+import androidx.compose.material.icons.filled.Key
 import androidx.compose.material.icons.filled.Keyboard
 import androidx.compose.material.icons.filled.Language
 import androidx.compose.material.icons.filled.Lock
+import androidx.compose.material.icons.filled.Map
 import androidx.compose.material.icons.filled.Mic
 import androidx.compose.material.icons.filled.MusicNote
 import androidx.compose.material.icons.filled.Phone
 import androidx.compose.material.icons.filled.PhotoCamera
 import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material.icons.filled.Terminal
+import androidx.compose.material.icons.filled.Translate
 import androidx.compose.material.icons.filled.TwoWheeler
+import androidx.compose.material.icons.filled.VerifiedUser
 import androidx.compose.material.icons.filled.WifiTethering
 import androidx.compose.material.icons.filled.Work
 import androidx.compose.material.icons.outlined.AccessTime
@@ -41,19 +47,25 @@ import androidx.compose.material.icons.outlined.ChatBubble
 import androidx.compose.material.icons.outlined.Cloud
 import androidx.compose.material.icons.outlined.Description
 import androidx.compose.material.icons.outlined.DirectionsRun
+import androidx.compose.material.icons.outlined.Email
+import androidx.compose.material.icons.outlined.Feedback
 import androidx.compose.material.icons.outlined.Folder
 import androidx.compose.material.icons.outlined.Grain
 import androidx.compose.material.icons.outlined.Image
+import androidx.compose.material.icons.outlined.Key
 import androidx.compose.material.icons.outlined.Keyboard
 import androidx.compose.material.icons.outlined.Language
 import androidx.compose.material.icons.outlined.Lock
+import androidx.compose.material.icons.outlined.Map
 import androidx.compose.material.icons.outlined.Mic
 import androidx.compose.material.icons.outlined.MusicNote
 import androidx.compose.material.icons.outlined.Phone
 import androidx.compose.material.icons.outlined.PhotoCamera
 import androidx.compose.material.icons.outlined.Settings
 import androidx.compose.material.icons.outlined.Terminal
+import androidx.compose.material.icons.outlined.Translate
 import androidx.compose.material.icons.outlined.TwoWheeler
+import androidx.compose.material.icons.outlined.VerifiedUser
 import androidx.compose.material.icons.outlined.WifiTethering
 import androidx.compose.material.icons.outlined.Work
 import androidx.compose.material3.Icon
@@ -100,7 +112,13 @@ object StuffAppIcons {
         "phone" to Pair2(Icons.Filled.Phone, Icons.Outlined.Phone),
         "calendar" to Pair2(Icons.Filled.CalendarMonth, Icons.Outlined.CalendarMonth),
         "recorder" to Pair2(Icons.Filled.Mic, Icons.Outlined.Mic),
-        "weather" to Pair2(Icons.Filled.Cloud, Icons.Outlined.Cloud)
+        "weather" to Pair2(Icons.Filled.Cloud, Icons.Outlined.Cloud),
+        "passwords" to Pair2(Icons.Filled.Key, Icons.Outlined.Key),
+        "authenticator" to Pair2(Icons.Filled.VerifiedUser, Icons.Outlined.VerifiedUser),
+        "email" to Pair2(Icons.Filled.Email, Icons.Outlined.Email),
+        "maps" to Pair2(Icons.Filled.Map, Icons.Outlined.Map),
+        "translate" to Pair2(Icons.Filled.Translate, Icons.Outlined.Translate),
+        "feedback" to Pair2(Icons.Filled.Feedback, Icons.Outlined.Feedback)
     )
 
     fun has(appId: String): Boolean = glyphs.containsKey(appId)

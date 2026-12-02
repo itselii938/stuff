@@ -134,6 +134,13 @@ dependencies {
     implementation(project(":app-calendar"))
     implementation(project(":app-recorder"))
     implementation(project(":app-weather"))
+    implementation(project(":core-vault"))
+    implementation(project(":app-passwords"))
+    implementation(project(":app-authenticator"))
+    implementation(project(":app-email"))
+    implementation(project(":app-maps"))
+    implementation(project(":app-translate"))
+    implementation(project(":app-feedback"))
 
     implementation(libs.androidx.core.ktx)
     implementation(libs.androidx.appcompat)
