@@ -1,5 +1,5 @@
 game.png
-size: 1024, 2048
+size: 2048, 2048
 format: RGBA8888
 filter: Linear, Linear
 repeat: none
@@ -47,406 +47,483 @@ pad_build
   index: -1
 pad_highground
   rotate: false
-  xy: 4, 184
+  xy: 956, 4
   size: 128, 128
   orig: 128, 128
   offset: 0, 0
   index: -1
 portal_spawn
   rotate: false
-  xy: 136, 184
+  xy: 1088, 4
   size: 128, 128
   orig: 128, 128
   offset: 0, 0
   index: -1
 tower_sentry_base
   rotate: false
-  xy: 268, 184
+  xy: 1220, 4
   size: 128, 128
   orig: 128, 128
   offset: 0, 0
   index: -1
 tower_sentry_turret_1
   rotate: false
-  xy: 400, 184
+  xy: 1352, 4
   size: 128, 128
   orig: 128, 128
   offset: 0, 0
   index: -1
 tower_sentry_turret_2
   rotate: false
-  xy: 532, 184
+  xy: 1484, 4
   size: 128, 128
   orig: 128, 128
   offset: 0, 0
   index: -1
 tower_sentry_turret_3
   rotate: false
-  xy: 664, 184
+  xy: 1616, 4
   size: 128, 128
   orig: 128, 128
   offset: 0, 0
   index: -1
 tower_sentry_turret_vulcan
   rotate: false
-  xy: 796, 184
+  xy: 1748, 4
   size: 128, 128
   orig: 128, 128
   offset: 0, 0
   index: -1
 tower_sentry_turret_sniper
   rotate: false
-  xy: 4, 316
+  xy: 1880, 4
   size: 128, 128
   orig: 128, 128
   offset: 0, 0
   index: -1
 tower_howitzer_base
   rotate: false
-  xy: 136, 316
+  xy: 4, 184
   size: 128, 128
   orig: 128, 128
   offset: 0, 0
   index: -1
 tower_howitzer_turret_1
   rotate: false
-  xy: 268, 316
+  xy: 136, 184
   size: 128, 128
   orig: 128, 128
   offset: 0, 0
   index: -1
 tower_howitzer_turret_2
   rotate: false
-  xy: 400, 316
+  xy: 268, 184
   size: 128, 128
   orig: 128, 128
   offset: 0, 0
   index: -1
 tower_howitzer_turret_3
   rotate: false
-  xy: 532, 316
+  xy: 400, 184
   size: 128, 128
   orig: 128, 128
   offset: 0, 0
   index: -1
 tower_howitzer_turret_siege
   rotate: false
-  xy: 664, 316
+  xy: 532, 184
   size: 128, 128
   orig: 128, 128
   offset: 0, 0
   index: -1
 tower_howitzer_turret_napalm
   rotate: false
-  xy: 796, 316
+  xy: 664, 184
   size: 128, 128
   orig: 128, 128
   offset: 0, 0
   index: -1
 tower_sam_base
   rotate: false
-  xy: 4, 448
+  xy: 796, 184
   size: 128, 128
   orig: 128, 128
   offset: 0, 0
   index: -1
 tower_sam_turret_1
   rotate: false
-  xy: 136, 448
+  xy: 928, 184
   size: 128, 128
   orig: 128, 128
   offset: 0, 0
   index: -1
 tower_sam_turret_2
   rotate: false
-  xy: 268, 448
+  xy: 1060, 184
   size: 128, 128
   orig: 128, 128
   offset: 0, 0
   index: -1
 tower_sam_turret_3
   rotate: false
-  xy: 400, 448
+  xy: 1192, 184
   size: 128, 128
   orig: 128, 128
   offset: 0, 0
   index: -1
 tower_sam_turret_hydra
   rotate: false
-  xy: 532, 448
+  xy: 1324, 184
   size: 128, 128
   orig: 128, 128
   offset: 0, 0
   index: -1
 tower_sam_turret_rail
   rotate: false
-  xy: 664, 448
+  xy: 1456, 184
   size: 128, 128
   orig: 128, 128
   offset: 0, 0
   index: -1
 tower_cryo_base
   rotate: false
-  xy: 796, 448
+  xy: 1588, 184
   size: 128, 128
   orig: 128, 128
   offset: 0, 0
   index: -1
 tower_cryo_turret_1
   rotate: false
-  xy: 4, 580
+  xy: 1720, 184
   size: 128, 128
   orig: 128, 128
   offset: 0, 0
   index: -1
 tower_cryo_turret_2
   rotate: false
-  xy: 136, 580
+  xy: 1852, 184
   size: 128, 128
   orig: 128, 128
   offset: 0, 0
   index: -1
 tower_cryo_turret_3
   rotate: false
-  xy: 268, 580
+  xy: 4, 316
   size: 128, 128
   orig: 128, 128
   offset: 0, 0
   index: -1
 tower_cryo_turret_frost
   rotate: false
-  xy: 400, 580
+  xy: 136, 316
   size: 128, 128
   orig: 128, 128
   offset: 0, 0
   index: -1
 tower_cryo_turret_emp
   rotate: false
-  xy: 532, 580
+  xy: 268, 316
   size: 128, 128
   orig: 128, 128
   offset: 0, 0
   index: -1
 tower_sapper_base
   rotate: false
-  xy: 664, 580
+  xy: 400, 316
   size: 128, 128
   orig: 128, 128
   offset: 0, 0
   index: -1
 tower_sapper_turret_1
   rotate: false
-  xy: 796, 580
+  xy: 532, 316
   size: 128, 128
   orig: 128, 128
   offset: 0, 0
   index: -1
 tower_sapper_turret_cluster
   rotate: false
-  xy: 4, 712
+  xy: 664, 316
   size: 128, 128
   orig: 128, 128
   offset: 0, 0
   index: -1
 tower_sapper_turret_thermo
   rotate: false
-  xy: 136, 712
+  xy: 796, 316
   size: 128, 128
   orig: 128, 128
   offset: 0, 0
   index: -1
 tower_radar_base
   rotate: false
-  xy: 268, 712
+  xy: 928, 316
   size: 128, 128
   orig: 128, 128
   offset: 0, 0
   index: -1
 tower_radar_dish
   rotate: false
-  xy: 400, 712
+  xy: 1060, 316
   size: 128, 128
   orig: 128, 128
   offset: 0, 0
   index: -1
 tower_radar_awacs
   rotate: false
-  xy: 532, 712
+  xy: 1192, 316
   size: 128, 128
   orig: 128, 128
   offset: 0, 0
   index: -1
 tower_radar_supply
   rotate: false
-  xy: 664, 712
+  xy: 1324, 316
   size: 128, 128
   orig: 128, 128
   offset: 0, 0
   index: -1
 enemy_chopper_body
   rotate: false
-  xy: 796, 712
+  xy: 1456, 316
   size: 128, 128
   orig: 128, 128
   offset: 0, 0
   index: -1
 enemy_chopper_rotor
   rotate: false
-  xy: 4, 844
+  xy: 1588, 316
   size: 128, 128
   orig: 128, 128
   offset: 0, 0
   index: -1
 enemy_tank
   rotate: false
-  xy: 136, 844
-  size: 120, 120
-  orig: 120, 120
+  xy: 1720, 316
+  size: 128, 128
+  orig: 128, 128
   offset: 0, 0
   index: -1
 obstacle_rock
   rotate: false
-  xy: 260, 844
-  size: 112, 112
-  orig: 112, 112
+  xy: 1852, 316
+  size: 128, 128
+  orig: 128, 128
   offset: 0, 0
   index: -1
 obstacle_tree
   rotate: false
-  xy: 376, 844
-  size: 112, 112
-  orig: 112, 112
+  xy: 4, 448
+  size: 128, 128
+  orig: 128, 128
   offset: 0, 0
   index: -1
 obstacle_wreck
   rotate: false
-  xy: 492, 844
-  size: 112, 112
-  orig: 112, 112
+  xy: 136, 448
+  size: 128, 128
+  orig: 128, 128
   offset: 0, 0
   index: -1
 enemy_apc
   rotate: false
-  xy: 608, 844
+  xy: 268, 448
+  size: 128, 128
+  orig: 128, 128
+  offset: 0, 0
+  index: -1
+tile_grass_1
+  rotate: false
+  xy: 400, 448
+  size: 128, 128
+  orig: 128, 128
+  offset: 0, 0
+  index: -1
+tile_grass_2
+  rotate: false
+  xy: 532, 448
+  size: 128, 128
+  orig: 128, 128
+  offset: 0, 0
+  index: -1
+tile_sand_1
+  rotate: false
+  xy: 664, 448
+  size: 128, 128
+  orig: 128, 128
+  offset: 0, 0
+  index: -1
+tile_sand_2
+  rotate: false
+  xy: 796, 448
+  size: 128, 128
+  orig: 128, 128
+  offset: 0, 0
+  index: -1
+tile_stone_1
+  rotate: false
+  xy: 928, 448
+  size: 128, 128
+  orig: 128, 128
+  offset: 0, 0
+  index: -1
+enemy_buggy
+  rotate: false
+  xy: 1060, 448
+  size: 112, 112
+  orig: 112, 112
+  offset: 0, 0
+  index: -1
+prop_tree_1
+  rotate: false
+  xy: 1176, 448
   size: 112, 112
   orig: 112, 112
   offset: 0, 0
   index: -1
 enemy_medic
   rotate: false
-  xy: 724, 844
-  size: 104, 104
-  orig: 104, 104
-  offset: 0, 0
-  index: -1
-enemy_buggy
-  rotate: false
-  xy: 832, 844
+  xy: 1292, 448
   size: 96, 96
   orig: 96, 96
   offset: 0, 0
   index: -1
 enemy_riot
   rotate: false
-  xy: 932, 844
-  size: 88, 88
-  orig: 88, 88
+  xy: 1392, 448
+  size: 96, 96
+  orig: 96, 96
   offset: 0, 0
   index: -1
 enemy_stealth
   rotate: false
-  xy: 4, 976
-  size: 84, 84
-  orig: 84, 84
+  xy: 1492, 448
+  size: 96, 96
+  orig: 96, 96
   offset: 0, 0
   index: -1
 enemy_infantry
   rotate: false
-  xy: 92, 976
-  size: 80, 80
-  orig: 80, 80
+  xy: 1592, 448
+  size: 96, 96
+  orig: 96, 96
+  offset: 0, 0
+  index: -1
+prop_bush_1
+  rotate: false
+  xy: 1692, 448
+  size: 96, 96
+  orig: 96, 96
+  offset: 0, 0
+  index: -1
+prop_bush_2
+  rotate: false
+  xy: 1792, 448
+  size: 96, 96
+  orig: 96, 96
+  offset: 0, 0
+  index: -1
+prop_rock_1
+  rotate: false
+  xy: 1892, 448
+  size: 96, 96
+  orig: 96, 96
+  offset: 0, 0
+  index: -1
+prop_rock_2
+  rotate: false
+  xy: 4, 580
+  size: 96, 96
+  orig: 96, 96
+  offset: 0, 0
+  index: -1
+prop_crater_1
+  rotate: false
+  xy: 104, 580
+  size: 96, 96
+  orig: 96, 96
   offset: 0, 0
   index: -1
 soft_circle
   rotate: false
-  xy: 176, 976
+  xy: 204, 580
   size: 64, 64
   orig: 64, 64
   offset: 0, 0
   index: -1
 smoke_puff
   rotate: false
-  xy: 244, 976
+  xy: 272, 580
   size: 64, 64
   orig: 64, 64
   offset: 0, 0
   index: -1
 ui_panel
   rotate: false
-  xy: 312, 976
+  xy: 340, 580
   size: 64, 64
   orig: 64, 64
   offset: 0, 0
   index: -1
 ui_button
   rotate: false
-  xy: 380, 976
+  xy: 408, 580
   size: 64, 64
   orig: 64, 64
   offset: 0, 0
   index: -1
 ui_button_active
   rotate: false
-  xy: 448, 976
+  xy: 476, 580
   size: 64, 64
   orig: 64, 64
   offset: 0, 0
   index: -1
+proj_missile
+  rotate: false
+  xy: 544, 580
+  size: 64, 64
+  orig: 64, 64
+  offset: 0, 0
+  index: -1
+proj_shell
+  rotate: false
+  xy: 612, 580
+  size: 56, 56
+  orig: 56, 56
+  offset: 0, 0
+  index: -1
 frost_shard
   rotate: false
-  xy: 516, 976
+  xy: 672, 580
   size: 48, 48
   orig: 48, 48
   offset: 0, 0
   index: -1
 mine_proximity
   rotate: false
-  xy: 568, 976
+  xy: 724, 580
   size: 48, 48
   orig: 48, 48
   offset: 0, 0
   index: -1
-proj_shell
+proj_bullet
   rotate: false
-  xy: 620, 976
-  size: 36, 36
-  orig: 36, 36
-  offset: 0, 0
-  index: -1
-proj_missile
-  rotate: false
-  xy: 660, 976
-  size: 48, 24
-  orig: 48, 24
+  xy: 776, 580
+  size: 48, 48
+  orig: 48, 48
   offset: 0, 0
   index: -1
 spark_streak
   rotate: false
-  xy: 712, 976
+  xy: 828, 580
   size: 64, 16
   orig: 64, 16
   offset: 0, 0
   index: -1
-proj_bullet
-  rotate: false
-  xy: 780, 976
-  size: 32, 16
-  orig: 32, 16
-  offset: 0, 0
-  index: -1
 white_pixel
   rotate: false
-  xy: 816, 976
+  xy: 896, 580
   size: 8, 8
   orig: 8, 8
   offset: 0, 0

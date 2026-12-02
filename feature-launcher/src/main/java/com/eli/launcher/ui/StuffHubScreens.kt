@@ -872,7 +872,11 @@ fun StuffHubSettingsScreen(
                                             Column(Modifier.weight(1f)) {
                                                 Text("Home Wallpaper", style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.Medium)
                                                 Text(
-                                                    if (launcherSettings.wallpaperUri != null) "Custom wallpaper active" else "Using theme background",
+                                                    when {
+                                                        launcherSettings.useParticlesWallpaper -> "Interactive theme particles active"
+                                                        launcherSettings.wallpaperUri != null -> "Custom wallpaper active"
+                                                        else -> "Using theme background"
+                                                    },
                                                     style = MaterialTheme.typography.bodySmall,
                                                     color = MaterialTheme.colorScheme.onSurfaceVariant
                                                 )
@@ -888,6 +892,28 @@ fun StuffHubSettingsScreen(
                                                     Text("Pick")
                                                 }
                                             }
+                                        }
+
+                                        HorizontalDivider()
+
+                                        Row(
+                                            modifier = Modifier.fillMaxWidth(),
+                                            verticalAlignment = Alignment.CenterVertically,
+                                            horizontalArrangement = Arrangement.SpaceBetween
+                                        ) {
+                                            Column(Modifier.weight(1f)) {
+                                                Text("Particles Live Wallpaper", style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.Medium)
+                                                Text(
+                                                    "Theme-colored fluid particles that react to touch on empty home space",
+                                                    style = MaterialTheme.typography.bodySmall,
+                                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                                )
+                                            }
+                                            Spacer(Modifier.width(12.dp))
+                                            Switch(
+                                                checked = launcherSettings.useParticlesWallpaper,
+                                                onCheckedChange = { viewModel.setUseParticlesWallpaper(it) }
+                                            )
                                         }
                                     }
                                 }
@@ -920,6 +946,44 @@ fun StuffHubSettingsScreen(
                                     colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow)
                                 ) {
                                     Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                                        Row(
+                                            modifier = Modifier.fillMaxWidth(),
+                                            verticalAlignment = Alignment.CenterVertically,
+                                            horizontalArrangement = Arrangement.SpaceBetween
+                                        ) {
+                                            Column(Modifier.weight(1f)) {
+                                                Text("Home Screen Pages", style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.Medium)
+                                                Text(
+                                                    "Swipe left/right between ${launcherSettings.homePageCount} page${if (launcherSettings.homePageCount == 1) "" else "s"}",
+                                                    style = MaterialTheme.typography.bodySmall,
+                                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                                )
+                                            }
+                                            Row(
+                                                verticalAlignment = Alignment.CenterVertically,
+                                                horizontalArrangement = Arrangement.spacedBy(4.dp)
+                                            ) {
+                                                OutlinedButton(
+                                                    onClick = { viewModel.setHomePageCount((launcherSettings.homePageCount - 1).coerceAtLeast(1)) },
+                                                    enabled = launcherSettings.homePageCount > 1,
+                                                    contentPadding = PaddingValues(horizontal = 12.dp, vertical = 4.dp)
+                                                ) { Text("-") }
+                                                Text(
+                                                    "${launcherSettings.homePageCount}",
+                                                    style = MaterialTheme.typography.titleSmall,
+                                                    fontWeight = FontWeight.SemiBold,
+                                                    modifier = Modifier.padding(horizontal = 6.dp)
+                                                )
+                                                OutlinedButton(
+                                                    onClick = { viewModel.setHomePageCount((launcherSettings.homePageCount + 1).coerceAtMost(6)) },
+                                                    enabled = launcherSettings.homePageCount < 6,
+                                                    contentPadding = PaddingValues(horizontal = 12.dp, vertical = 4.dp)
+                                                ) { Text("+") }
+                                            }
+                                        }
+
+                                        HorizontalDivider()
+
                                         Row(
                                             modifier = Modifier.fillMaxWidth(),
                                             verticalAlignment = Alignment.CenterVertically,

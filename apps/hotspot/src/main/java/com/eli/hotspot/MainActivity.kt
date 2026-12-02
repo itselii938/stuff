@@ -9,6 +9,11 @@ import android.graphics.Bitmap
 import android.graphics.Canvas
 import android.graphics.Color
 import android.graphics.Paint
+import android.net.ConnectivityManager
+import android.net.Network
+import android.net.NetworkCapabilities
+import android.net.NetworkRequest
+import android.net.wifi.WifiNetworkSpecifier
 import android.os.Bundle
 import android.os.IBinder
 import android.util.Log
@@ -168,12 +173,15 @@ open class MainActivity : AppCompatActivity() {
         binding.connectNearbyBtn.setOnClickListener {
             val device = it.tag as? BluetoothDevice
             if (device != null) {
+                Toast.makeText(this, "Requesting Stuff hotspot credentials…", Toast.LENGTH_SHORT).show()
                 bleManager.requestConnection(device) { result ->
                     runOnUiThread {
                         if (result != null) {
                             val parts = result.split("|")
                             if (parts.size >= 2) {
-                                Toast.makeText(this, "Received credentials for ${parts[0]}", Toast.LENGTH_LONG).show()
+                                val ssid = parts[0].trim()
+                                val pass = parts[1].trim()
+                                joinStuffHotspotWifi(ssid, pass)
                             }
                         } else {
                             Toast.makeText(this, "Connection denied", Toast.LENGTH_SHORT).show()
@@ -192,6 +200,43 @@ open class MainActivity : AppCompatActivity() {
                         binding.clientCountText.text = getString(R.string.connected_clients, count)
                     }
             }
+        }
+    }
+
+    private var activeWifiCallback: ConnectivityManager.NetworkCallback? = null
+
+    private fun joinStuffHotspotWifi(ssid: String, passphrase: String) {
+        val cm = getSystemService(Context.CONNECTIVITY_SERVICE) as? ConnectivityManager ?: return
+        val specifier = WifiNetworkSpecifier.Builder()
+            .setSsid(ssid)
+            .setWpa2Passphrase(passphrase)
+            .build()
+        val request = NetworkRequest.Builder()
+            .addTransportType(NetworkCapabilities.TRANSPORT_WIFI)
+            .setNetworkSpecifier(specifier)
+            .build()
+        activeWifiCallback?.let { runCatching { cm.unregisterNetworkCallback(it) } }
+        val cb = object : ConnectivityManager.NetworkCallback() {
+            override fun onAvailable(network: Network) {
+                cm.bindProcessToNetwork(network)
+                runOnUiThread {
+                    Toast.makeText(this@MainActivity, "Connected to $ssid!", Toast.LENGTH_LONG).show()
+                }
+            }
+            override fun onUnavailable() {
+                runOnUiThread {
+                    val clip = getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
+                    clip.setPrimaryClip(ClipData.newPlainText("Hotspot Password", passphrase))
+                    Toast.makeText(this@MainActivity, "Could not auto-join $ssid (password copied)", Toast.LENGTH_LONG).show()
+                }
+            }
+        }
+        activeWifiCallback = cb
+        runCatching {
+            cm.requestNetwork(request, cb)
+            Toast.makeText(this, "Connecting to $ssid…", Toast.LENGTH_SHORT).show()
+        }.onFailure {
+            Toast.makeText(this, "Received credentials for $ssid", Toast.LENGTH_LONG).show()
         }
     }
 

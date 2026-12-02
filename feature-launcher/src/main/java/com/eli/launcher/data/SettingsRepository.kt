@@ -25,9 +25,40 @@ enum class IconShape {
     ARCH
 }
 
+enum class QuickPanelSliderStyle {
+    VERTICAL,
+    HORIZONTAL
+}
+
+data class QuickPanelConfig(
+    val sliderStyle: QuickPanelSliderStyle = QuickPanelSliderStyle.VERTICAL,
+    val enabledTiles: List<String> = DEFAULT_TILES,
+    val showBrightnessSlider: Boolean = true,
+    val showVolumeSlider: Boolean = true,
+    val showCompassLevel: Boolean = true,
+    val showNowPlaying: Boolean = true
+) {
+    companion object {
+        val ALL_TILES = listOf(
+            "wifi",
+            "mobile_data",
+            "bluetooth",
+            "hotspot",
+            "torch",
+            "qr_scanner",
+            "auto_rotate",
+            "dnd"
+        )
+        val DEFAULT_TILES = ALL_TILES
+    }
+}
+
 data class LauncherSettings(
     val iconShape: IconShape = IconShape.SQUIRCLE,
     val wallpaperUri: String? = null,
+    val useParticlesWallpaper: Boolean = false,
+    val homePageCount: Int = 1,
+    val quickPanelConfig: QuickPanelConfig = QuickPanelConfig(),
     val pinnedApps: List<PinnedApp> = emptyList(),
     val folders: List<LauncherFolder> = emptyList(),
     val dockApps: List<String> = emptyList(),
@@ -49,13 +80,15 @@ data class LauncherSettings(
 data class WidgetPosition(
     val id: String,
     val col: Int,
-    val row: Int
+    val row: Int,
+    val page: Int = 0
 )
 
 data class PinnedApp(
     val packageName: String,
     val col: Int,
-    val row: Int
+    val row: Int,
+    val page: Int = 0
 )
 
 data class LauncherFolder(
@@ -63,12 +96,16 @@ data class LauncherFolder(
     val name: String,
     val appIds: List<String>,
     val col: Int,
-    val row: Int
+    val row: Int,
+    val page: Int = 0
 )
 
 class SettingsRepository(private val context: Context) {
     private val ICON_SHAPE = stringPreferencesKey("icon_shape")
     private val WALLPAPER_URI = stringPreferencesKey("wallpaper_uri")
+    private val USE_PARTICLES_WALLPAPER = booleanPreferencesKey("use_particles_wallpaper")
+    private val HOME_PAGE_COUNT = intPreferencesKey("home_page_count")
+    private val QUICK_PANEL_CONFIG = stringPreferencesKey("quick_panel_config")
     private val PINNED_APPS = stringPreferencesKey("pinned_apps")
     private val FOLDERS = stringPreferencesKey("folders")
     private val WIDGET_POSITIONS = stringPreferencesKey("widget_positions")
@@ -95,9 +132,17 @@ class SettingsRepository(private val context: Context) {
             IconShape.SQUIRCLE
         }
         val wallpaperUri = preferences[WALLPAPER_URI]
+        val useParticlesWallpaper = preferences[USE_PARTICLES_WALLPAPER] ?: false
         val pinnedApps = decodePinnedApps(preferences[PINNED_APPS].orEmpty())
         val folders = decodeFolders(preferences[FOLDERS].orEmpty())
         val widgetPositions = decodeWidgetPositions(preferences[WIDGET_POSITIONS].orEmpty())
+        val maxUsedPage = maxOf(
+            pinnedApps.maxOfOrNull { it.page } ?: 0,
+            folders.maxOfOrNull { it.page } ?: 0,
+            widgetPositions.maxOfOrNull { it.page } ?: 0
+        )
+        val homePageCount = maxOf(preferences[HOME_PAGE_COUNT] ?: 1, maxUsedPage + 1).coerceIn(1, 6)
+        val quickPanelConfig = decodeQuickPanelConfig(preferences[QUICK_PANEL_CONFIG].orEmpty())
         val dockApps = decodeStringList(preferences[DOCK_APPS])
         val showDock = preferences[SHOW_DOCK] ?: true
         val isDockCustomized = preferences[DOCK_CUSTOMIZED] ?: false
@@ -110,6 +155,9 @@ class SettingsRepository(private val context: Context) {
         LauncherSettings(
             iconShape = iconShape,
             wallpaperUri = wallpaperUri,
+            useParticlesWallpaper = useParticlesWallpaper,
+            homePageCount = homePageCount,
+            quickPanelConfig = quickPanelConfig,
             pinnedApps = pinnedApps,
             folders = folders,
             widgetPositions = widgetPositions,
@@ -142,21 +190,48 @@ class SettingsRepository(private val context: Context) {
         }
     }
 
+    suspend fun setUseParticlesWallpaper(enabled: Boolean) {
+        context.dataStore.edit { preferences ->
+            preferences[USE_PARTICLES_WALLPAPER] = enabled
+        }
+    }
+
+    suspend fun setHomePageCount(count: Int) {
+        context.dataStore.edit { preferences ->
+            preferences[HOME_PAGE_COUNT] = count.coerceIn(1, 6)
+        }
+    }
+
+    suspend fun updateQuickPanelConfig(config: QuickPanelConfig) {
+        context.dataStore.edit { preferences ->
+            preferences[QUICK_PANEL_CONFIG] = encodeQuickPanelConfig(config)
+        }
+    }
+
     suspend fun updatePinnedApps(apps: List<PinnedApp>) {
         context.dataStore.edit { preferences ->
             preferences[PINNED_APPS] = encodePinnedApps(apps)
         }
     }
 
-    suspend fun pinApp(appId: String, col: Int, row: Int, columns: Int = 4, rows: Int = 5, mergeIntoFolder: Boolean = true) {
+    suspend fun pinApp(
+        appId: String,
+        col: Int,
+        row: Int,
+        columns: Int = 4,
+        rows: Int = 5,
+        mergeIntoFolder: Boolean = true,
+        page: Int = 0
+    ) {
         context.dataStore.edit { preferences ->
             val current = decodePinnedApps(preferences[PINNED_APPS].orEmpty()).toMutableList()
             val folders = decodeFolders(preferences[FOLDERS].orEmpty()).toMutableList()
             val targetCol = col.coerceIn(0, columns - 1)
             val targetRow = row.coerceIn(0, rows - 1)
+            val targetPage = page.coerceIn(0, 5)
 
-            // Check if target cell has an existing folder
-            val folderIdx = folders.indexOfFirst { it.col == targetCol && it.row == targetRow }
+            // Check if target cell has an existing folder on this page
+            val folderIdx = folders.indexOfFirst { it.page == targetPage && it.col == targetCol && it.row == targetRow }
             if (folderIdx >= 0 && mergeIntoFolder) {
                 val targetFolder = folders[folderIdx]
                 if (appId !in targetFolder.appIds) {
@@ -168,9 +243,9 @@ class SettingsRepository(private val context: Context) {
                 return@edit
             }
 
-            // Check if target cell has another pinned app -> create a folder!
+            // Check if target cell has another pinned app on this page -> create a folder!
             val occupantIdx = current.indexOfFirst {
-                it.packageName != appId && it.col == targetCol && it.row == targetRow
+                it.packageName != appId && it.page == targetPage && it.col == targetCol && it.row == targetRow
             }
             if (occupantIdx >= 0 && mergeIntoFolder) {
                 val occupant = current[occupantIdx]
@@ -180,7 +255,8 @@ class SettingsRepository(private val context: Context) {
                     name = "Folder",
                     appIds = listOf(occupant.packageName, appId).distinct(),
                     col = targetCol,
-                    row = targetRow
+                    row = targetRow,
+                    page = targetPage
                 )
                 folders.add(newFolder)
                 preferences[PINNED_APPS] = encodePinnedApps(current)
@@ -188,9 +264,10 @@ class SettingsRepository(private val context: Context) {
                 return@edit
             }
 
-            val occupiedCells = current.map { it.col to it.row } + folders.map { it.col to it.row }
+            val occupiedCells = current.filter { it.page == targetPage }.map { it.col to it.row } +
+                folders.filter { it.page == targetPage }.map { it.col to it.row }
             val resolvedCell = if ((targetCol to targetRow) in occupiedCells &&
-                current.none { it.packageName == appId && it.col == targetCol && it.row == targetRow }
+                current.none { it.packageName == appId && it.page == targetPage && it.col == targetCol && it.row == targetRow }
             ) {
                 findNearestFreeCellFromPairs(occupiedCells, targetCol, targetRow, columns, rows)
             } else {
@@ -198,8 +275,12 @@ class SettingsRepository(private val context: Context) {
             } ?: return@edit
 
             current.removeAll { it.packageName == appId }
-            current.add(PinnedApp(appId, resolvedCell.first, resolvedCell.second))
+            current.add(PinnedApp(appId, resolvedCell.first, resolvedCell.second, targetPage))
             preferences[PINNED_APPS] = encodePinnedApps(current)
+            val existingPages = preferences[HOME_PAGE_COUNT] ?: 1
+            if (targetPage + 1 > existingPages) {
+                preferences[HOME_PAGE_COUNT] = (targetPage + 1).coerceIn(1, 6)
+            }
         }
     }
 
@@ -237,7 +318,7 @@ class SettingsRepository(private val context: Context) {
         }
     }
 
-    suspend fun moveFolder(folderId: String, col: Int, row: Int, columns: Int = 4, rows: Int = 5) {
+    suspend fun moveFolder(folderId: String, col: Int, row: Int, columns: Int = 4, rows: Int = 5, page: Int = 0) {
         context.dataStore.edit { preferences ->
             val current = decodePinnedApps(preferences[PINNED_APPS].orEmpty()).toMutableList()
             val folders = decodeFolders(preferences[FOLDERS].orEmpty()).toMutableList()
@@ -246,22 +327,31 @@ class SettingsRepository(private val context: Context) {
             val moving = folders[idx]
             val targetCol = col.coerceIn(0, columns - 1)
             val targetRow = row.coerceIn(0, rows - 1)
-            if (moving.col == targetCol && moving.row == targetRow) return@edit
-            // A folder may never be dropped on top of a widget.
-            if ((targetCol to targetRow) in widgetCoveredCells(preferences, columns)) return@edit
+            val targetPage = page.coerceIn(0, 5)
+            if (moving.page == targetPage && moving.col == targetCol && moving.row == targetRow) return@edit
+            // A folder may never be dropped on top of a widget on the same page.
+            if ((targetCol to targetRow) in widgetCoveredCells(preferences, columns, page = targetPage)) return@edit
 
-            val otherFolderIdx = folders.indexOfFirst { it.id != folderId && it.col == targetCol && it.row == targetRow }
-            val otherAppIdx = current.indexOfFirst { it.col == targetCol && it.row == targetRow }
+            val otherFolderIdx = folders.indexOfFirst {
+                it.id != folderId && it.page == targetPage && it.col == targetCol && it.row == targetRow
+            }
+            val otherAppIdx = current.indexOfFirst {
+                it.page == targetPage && it.col == targetCol && it.row == targetRow
+            }
 
             if (otherFolderIdx >= 0) {
-                folders[otherFolderIdx] = folders[otherFolderIdx].copy(col = moving.col, row = moving.row)
+                folders[otherFolderIdx] = folders[otherFolderIdx].copy(col = moving.col, row = moving.row, page = moving.page)
             } else if (otherAppIdx >= 0) {
-                current[otherAppIdx] = current[otherAppIdx].copy(col = moving.col, row = moving.row)
+                current[otherAppIdx] = current[otherAppIdx].copy(col = moving.col, row = moving.row, page = moving.page)
             }
-            folders[idx] = moving.copy(col = targetCol, row = targetRow)
+            folders[idx] = moving.copy(col = targetCol, row = targetRow, page = targetPage)
 
             preferences[PINNED_APPS] = encodePinnedApps(current)
             preferences[FOLDERS] = encodeFolders(folders)
+            val existingPages = preferences[HOME_PAGE_COUNT] ?: 1
+            if (targetPage + 1 > existingPages) {
+                preferences[HOME_PAGE_COUNT] = (targetPage + 1).coerceIn(1, 6)
+            }
         }
     }
 
@@ -348,10 +438,12 @@ class SettingsRepository(private val context: Context) {
     private fun widgetCoveredCells(
         preferences: androidx.datastore.preferences.core.Preferences,
         iconColumns: Int,
-        widgetColumns: Int = 2
+        widgetColumns: Int = 2,
+        page: Int = 0
     ): Set<Pair<Int, Int>> {
         val span = (iconColumns / widgetColumns).coerceAtLeast(1)
         return decodeWidgetPositions(preferences[WIDGET_POSITIONS].orEmpty())
+            .filter { it.page == page }
             .flatMap { w -> (0 until span).map { dx -> (w.col * span + dx) to w.row } }
             .toSet()
     }
@@ -362,23 +454,25 @@ class SettingsRepository(private val context: Context) {
         row: Int,
         columns: Int = 2,
         rows: Int = 5,
-        iconColumns: Int = 4
+        iconColumns: Int = 4,
+        page: Int = 0
     ) {
         context.dataStore.edit { preferences ->
             val targetCol = col.coerceIn(0, columns - 1)
             val targetRow = row.coerceIn(0, rows - 1)
+            val targetPage = page.coerceIn(0, 5)
             val span = (iconColumns / columns).coerceAtLeast(1)
             val covered = (0 until span).map { targetCol * span + it to targetRow }.toSet()
             val foldersNow = decodeFolders(preferences[FOLDERS].orEmpty())
-            // Never park a widget on a folder; the folder would be buried underneath it.
-            if (foldersNow.any { (it.col to it.row) in covered }) return@edit
+            // Never park a widget on a folder on the same page; the folder would be buried underneath it.
+            if (foldersNow.any { it.page == targetPage && (it.col to it.row) in covered }) return@edit
             val current = decodeWidgetPositions(preferences[WIDGET_POSITIONS].orEmpty())
             val storedById = current.associateBy { it.id }
             val defaults = mapOf(
-                "weather" to (0 to 3),
-                "music" to (1 to 3),
-                "calendar" to (0 to 4),
-                "notes" to (1 to 4)
+                "weather" to Triple(0, 3, 0),
+                "music" to Triple(1, 3, 0),
+                "calendar" to Triple(0, 4, 0),
+                "notes" to Triple(1, 4, 0)
             )
             val visibleIds = buildSet {
                 if (preferences[SHOW_WEATHER_WIDGET] ?: true) add("weather")
@@ -386,21 +480,26 @@ class SettingsRepository(private val context: Context) {
                 if (preferences[SHOW_CALENDAR_WIDGET] ?: true) add("calendar")
                 if (preferences[SHOW_NOTES_WIDGET] ?: true) add("notes")
             }
-            // Never stack a widget on top of another visible widget.
+            // Never stack a widget on top of another visible widget on the same page.
             val occupiedByOtherWidget = visibleIds
                 .filter { it != widgetId }
                 .any { otherId ->
-                    val otherPos = storedById[otherId]?.let { it.col to it.row } ?: defaults[otherId]
-                    otherPos == (targetCol to targetRow)
+                    val otherPos = storedById[otherId]?.let { Triple(it.col, it.row, it.page) } ?: defaults[otherId]
+                    otherPos == Triple(targetCol, targetRow, targetPage)
                 }
             if (occupiedByOtherWidget) return@edit
 
             val next = current.filterNot { it.id == widgetId } + WidgetPosition(
                 id = widgetId,
                 col = targetCol,
-                row = targetRow
+                row = targetRow,
+                page = targetPage
             )
             preferences[WIDGET_POSITIONS] = encodeWidgetPositions(next)
+            val existingPages = preferences[HOME_PAGE_COUNT] ?: 1
+            if (targetPage + 1 > existingPages) {
+                preferences[HOME_PAGE_COUNT] = (targetPage + 1).coerceIn(1, 6)
+            }
         }
     }
 
@@ -630,6 +729,48 @@ class SettingsRepository(private val context: Context) {
             return candidates.minByOrNull { (c, r) -> abs(c - targetCol) + abs(r - targetRow) }
         }
 
+        internal fun encodeQuickPanelConfig(config: QuickPanelConfig): String {
+            val arr = JSONArray()
+            config.enabledTiles.forEach { arr.put(it) }
+            return JSONObject()
+                .put("sliderStyle", config.sliderStyle.name)
+                .put("enabledTiles", arr)
+                .put("showBrightnessSlider", config.showBrightnessSlider)
+                .put("showVolumeSlider", config.showVolumeSlider)
+                .put("showCompassLevel", config.showCompassLevel)
+                .put("showNowPlaying", config.showNowPlaying)
+                .toString()
+        }
+
+        internal fun decodeQuickPanelConfig(data: String): QuickPanelConfig {
+            if (data.isBlank()) return QuickPanelConfig()
+            return runCatching {
+                val obj = JSONObject(data)
+                val style = runCatching {
+                    QuickPanelSliderStyle.valueOf(obj.optString("sliderStyle", QuickPanelSliderStyle.VERTICAL.name))
+                }.getOrDefault(QuickPanelSliderStyle.VERTICAL)
+                val tilesArr = obj.optJSONArray("enabledTiles")
+                val tiles = if (tilesArr != null) {
+                    buildList {
+                        for (i in 0 until tilesArr.length()) {
+                            val id = tilesArr.optString(i)
+                            if (id.isNotBlank() && id in QuickPanelConfig.ALL_TILES) add(id)
+                        }
+                    }
+                } else {
+                    QuickPanelConfig.DEFAULT_TILES
+                }
+                QuickPanelConfig(
+                    sliderStyle = style,
+                    enabledTiles = tiles,
+                    showBrightnessSlider = obj.optBoolean("showBrightnessSlider", true),
+                    showVolumeSlider = obj.optBoolean("showVolumeSlider", true),
+                    showCompassLevel = obj.optBoolean("showCompassLevel", true),
+                    showNowPlaying = obj.optBoolean("showNowPlaying", true)
+                )
+            }.getOrDefault(QuickPanelConfig())
+        }
+
         internal fun encodeWidgetPositions(positions: List<WidgetPosition>): String {
             val array = JSONArray()
             positions.forEach { pos ->
@@ -638,6 +779,7 @@ class SettingsRepository(private val context: Context) {
                         .put("id", pos.id)
                         .put("col", pos.col)
                         .put("row", pos.row)
+                        .put("page", pos.page)
                 )
             }
             return array.toString()
@@ -651,7 +793,7 @@ class SettingsRepository(private val context: Context) {
                     val obj = array.optJSONObject(i) ?: return@mapNotNull null
                     val id = obj.optString("id")
                     if (id.isBlank()) return@mapNotNull null
-                    WidgetPosition(id, obj.optInt("col", 0), obj.optInt("row", 0))
+                    WidgetPosition(id, obj.optInt("col", 0), obj.optInt("row", 0), obj.optInt("page", 0))
                 }
             }.getOrDefault(emptyList())
         }
@@ -667,6 +809,7 @@ class SettingsRepository(private val context: Context) {
                     .put("apps", appsArr)
                     .put("col", folder.col)
                     .put("row", folder.row)
+                    .put("page", folder.page)
                 array.put(obj)
             }
             return array.toString()
@@ -691,7 +834,7 @@ class SettingsRepository(private val context: Context) {
                             }
                         }
                         if (id.isNotBlank() && appIds.isNotEmpty()) {
-                            add(LauncherFolder(id, name, appIds, obj.optInt("col", 0), obj.optInt("row", 0)))
+                            add(LauncherFolder(id, name, appIds, obj.optInt("col", 0), obj.optInt("row", 0), obj.optInt("page", 0)))
                         }
                     }
                 }
@@ -767,6 +910,7 @@ class SettingsRepository(private val context: Context) {
                     .put("id", app.packageName)
                     .put("col", app.col)
                     .put("row", app.row)
+                    .put("page", app.page)
                 array.put(obj)
             }
             return array.toString()
@@ -783,7 +927,7 @@ class SettingsRepository(private val context: Context) {
                             val obj = array.optJSONObject(i) ?: continue
                             val id = obj.optString("id")
                             if (id.isNotBlank()) {
-                                add(PinnedApp(id, obj.optInt("col", 0), obj.optInt("row", 0)))
+                                add(PinnedApp(id, obj.optInt("col", 0), obj.optInt("row", 0), obj.optInt("page", 0)))
                             }
                         }
                     }

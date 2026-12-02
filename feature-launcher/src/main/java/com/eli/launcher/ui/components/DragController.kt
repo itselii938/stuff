@@ -94,6 +94,7 @@ class DragController(private val touchSlopPx: Float) {
 
     var homeGridCoordinates: LayoutCoordinates? = null
     var dockCoordinates: LayoutCoordinates? = null
+    var currentHomePage by mutableStateOf(0)
 
     private var lastTouchDownOffset: Offset? = null
     private var initialPointerOffset: Offset? = null

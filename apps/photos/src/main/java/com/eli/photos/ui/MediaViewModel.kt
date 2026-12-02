@@ -39,6 +39,21 @@ class MediaViewModel(private val repository: MediaRepository) : ViewModel() {
         }
     }
 
+    fun injectExternalUri(uri: android.net.Uri, mimeType: String) {
+        val existing = _mediaItems.value
+        if (existing.any { it.uri == uri }) return
+        val externalItem = MediaItem(
+            id = -System.currentTimeMillis(),
+            uri = uri,
+            displayName = uri.lastPathSegment ?: "Media",
+            mimeType = mimeType,
+            dateAdded = System.currentTimeMillis() / 1000L,
+            durationMs = 0L,
+            isFavorite = false
+        )
+        _mediaItems.value = listOf(externalItem) + existing
+    }
+
     fun onFavoriteClicked(item: MediaItem) {
         viewModelScope.launch {
             _pendingIntent.value = repository.toggleFavorite(item)

@@ -425,9 +425,7 @@ fun NoteEditorScreen(
                                 onClick = {
                                     showMoreMenu = false
                                     val shareIntent = NotesExporter.createPlainTextShareIntent(currentNoteSnapshot)
-                                    val chooser = Intent.createChooser(shareIntent, "Share note")
-                                    runCatching { context.startActivity(chooser) }
-                                        .onFailure { onShowMessage("No app available to share text") }
+                                    com.yilai.stuff.core.StuffShareSheet.shareIntent(context, shareIntent, "Share note")
                                 },
                                 modifier = Modifier.testTag("editor_share_text")
                             )

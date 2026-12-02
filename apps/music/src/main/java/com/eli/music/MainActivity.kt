@@ -42,6 +42,7 @@ import androidx.compose.material.icons.automirrored.filled.QueueMusic
 import androidx.compose.material.icons.automirrored.filled.Sort
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.AudioFile
+import androidx.compose.material.icons.filled.BarChart
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.DeleteOutline
 import androidx.compose.material.icons.filled.Equalizer
@@ -192,6 +193,8 @@ fun MusicAppRoot(
         1f - offset
     } else 1f
     var showSortMenu by remember { mutableStateOf(false) }
+    var showStatsSheet by remember { mutableStateOf(false) }
+    val listeningStats by viewModel.listeningStats.collectAsState()
     var showNowPlayingSheet by remember { mutableStateOf(false) }
     var showCreatePlaylistDialog by remember { mutableStateOf(false) }
     var trackForPlaylistDialog by remember { mutableStateOf<AudioTrack?>(null) }
@@ -241,6 +244,12 @@ fun MusicAppRoot(
                                 .alpha(titleAlpha)
                         )
                         if (selectedTab == 0) {
+                            StuffGlassIconButton(
+                                icon = Icons.Default.BarChart,
+                                contentDescription = "Listening Stats",
+                                onClick = { showStatsSheet = true }
+                            )
+                            Spacer(Modifier.width(8.dp))
                             Box {
                                 StuffGlassIconButton(
                                     icon = Icons.AutoMirrored.Filled.Sort,
@@ -427,6 +436,12 @@ fun MusicAppRoot(
                     )
                 }
             }
+        }
+    }
+
+    if (showStatsSheet) {
+        ModalBottomSheet(onDismissRequest = { showStatsSheet = false }) {
+            ListeningStatsSheetContent(stats = listeningStats)
         }
     }
 
@@ -1250,6 +1265,144 @@ private fun PlaylistsTab(
                     }
                 }
             }
+        }
+    }
+}
+
+@Composable
+private fun ListeningStatsSheetContent(stats: ListeningStatsSummary) {
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .navigationBarsPadding()
+            .padding(horizontal = 20.dp, vertical = 12.dp),
+        verticalArrangement = Arrangement.spacedBy(14.dp)
+    ) {
+        Text(
+            text = "Listening Stats",
+            style = MaterialTheme.typography.headlineSmall,
+            fontWeight = FontWeight.Bold
+        )
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(10.dp)
+        ) {
+            StatMetricCard(
+                label = "Today",
+                value = "${stats.todayMinutes}m",
+                sub = "${stats.todayPlays} plays",
+                modifier = Modifier.weight(1f)
+            )
+            StatMetricCard(
+                label = "Streak",
+                value = "${stats.streakDays}d",
+                sub = "daily",
+                modifier = Modifier.weight(1f)
+            )
+            StatMetricCard(
+                label = "All-time",
+                value = "${stats.totalMinutes}m",
+                sub = "${stats.totalPlays} plays",
+                modifier = Modifier.weight(1f)
+            )
+        }
+
+        if (stats.last7Days.isNotEmpty()) {
+            val maxMin = (stats.last7Days.maxOfOrNull { it.minutes } ?: 1).coerceAtLeast(1)
+            Card(
+                shape = RoundedCornerShape(18.dp),
+                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerHigh),
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text("Last 7 days (minutes)", style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.SemiBold)
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(84.dp),
+                        horizontalArrangement = Arrangement.SpaceEvenly,
+                        verticalAlignment = Alignment.Bottom
+                    ) {
+                        stats.last7Days.forEach { day ->
+                            val frac = (day.minutes.toFloat() / maxMin.toFloat()).coerceIn(0.06f, 1f)
+                            Column(
+                                horizontalAlignment = Alignment.CenterHorizontally,
+                                verticalArrangement = Arrangement.Bottom
+                            ) {
+                                Text(
+                                    text = if (day.minutes > 0) "${day.minutes}" else "",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                                Box(
+                                    modifier = Modifier
+                                        .width(20.dp)
+                                        .height((50f * frac).dp)
+                                        .clip(RoundedCornerShape(6.dp))
+                                        .background(
+                                            if (day.minutes > 0) MaterialTheme.colorScheme.primary
+                                            else MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.4f)
+                                        )
+                                )
+                                Spacer(Modifier.height(4.dp))
+                                Text(
+                                    text = day.shortLabel,
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+        }
+
+        if (stats.topTracks.isNotEmpty()) {
+            Text("Top Tracks", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
+            stats.topTracks.forEach { (title, count) ->
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween
+                ) {
+                    Text(title, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
+                    Text("$count plays", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.primary)
+                }
+            }
+        }
+
+        if (stats.topArtists.isNotEmpty()) {
+            Text("Top Artists", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
+            stats.topArtists.forEach { (artist, count) ->
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween
+                ) {
+                    Text(artist, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
+                    Text("$count plays", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.primary)
+                }
+            }
+        }
+
+        Spacer(Modifier.height(8.dp))
+    }
+}
+
+@Composable
+private fun StatMetricCard(
+    label: String,
+    value: String,
+    sub: String,
+    modifier: Modifier = Modifier
+) {
+    Card(
+        shape = RoundedCornerShape(16.dp),
+        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerHigh),
+        modifier = modifier
+    ) {
+        Column(modifier = Modifier.padding(12.dp)) {
+            Text(label, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            Text(value, style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.primary)
+            Text(sub, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
     }
 }

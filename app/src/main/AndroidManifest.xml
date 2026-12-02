@@ -57,6 +57,28 @@
 
         <!-- Dedicated Stuff Settings mini-app (main + isolated proxy) -->
         <activity
+            android:name="com.eli.launcher.StuffShareActivity"
+            android:exported="true"
+            android:label="Share to Stuff"
+            android:theme="@android:style/Theme.Translucent.NoTitleBar">
+            <intent-filter>
+                <action android:name="android.intent.action.SEND" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <data android:mimeType="text/*" />
+            </intent-filter>
+            <intent-filter>
+                <action android:name="android.intent.action.SEND" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <data android:mimeType="image/*" />
+            </intent-filter>
+            <intent-filter>
+                <action android:name="android.intent.action.SEND" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <data android:mimeType="video/*" />
+            </intent-filter>
+        </activity>
+
+        <activity
             android:name="com.eli.launcher.StuffSettingsActivity"
             android:exported="true"
             android:label="Settings"

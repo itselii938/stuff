@@ -19,7 +19,8 @@ data class AppInfo(
     val iconBitmap: ImageBitmap? = null,
     val notificationCount: Int = 0,
     val isUninstallable: Boolean = true,
-    val homeScreenPos: IntOffset? = null
+    val homeScreenPos: IntOffset? = null,
+    val homeScreenPage: Int = 0
 )
 
 @Immutable

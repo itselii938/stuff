@@ -230,6 +230,77 @@ fun TodayScreen(
                     }
                 }
 
+                // Battery Usage & Foreground / Background Breakdown
+                item(key = "battery_fg_bg") {
+                    val ctx = androidx.compose.ui.platform.LocalContext.current
+                    val report = androidx.compose.runtime.remember(summary?.totalMillis, state.isRefreshing) {
+                        com.eli.screentime.data.usage.BatteryAndBackgroundHelper.collectToday(ctx)
+                    }
+                    val fgMs = if (report.totalForegroundMillis > 0L) report.totalForegroundMillis else totalMillis
+                    val bgMs = report.totalBackgroundMillis
+                    val fgBgSum = (fgMs + bgMs).coerceAtLeast(1L)
+                    val fgShare = (fgMs.toFloat() / fgBgSum.toFloat()).coerceIn(0f, 1f)
+
+                    Card(
+                        shape = RoundedCornerShape(22.dp),
+                        colors = CardDefaults.cardColors(
+                            containerColor = MaterialTheme.colorScheme.surfaceContainerLow
+                        )
+                    ) {
+                        Column(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(16.dp),
+                            verticalArrangement = Arrangement.spacedBy(10.dp)
+                        ) {
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Text(
+                                    text = "Battery & Activity Split",
+                                    style = MaterialTheme.typography.titleSmall,
+                                    fontWeight = FontWeight.SemiBold
+                                )
+                                Text(
+                                    text = "${report.batteryPercent}%${if (report.isCharging) " ⚡" else ""} • ${String.format(java.util.Locale.US, "%.1f°C", report.temperatureC)} • ${report.healthLabel}",
+                                    style = MaterialTheme.typography.labelMedium,
+                                    color = MaterialTheme.colorScheme.primary
+                                )
+                            }
+
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.SpaceBetween
+                            ) {
+                                Column {
+                                    Text("Foreground", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                    Text(TimeUtils.formatDuration(fgMs), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
+                                }
+                                Column(horizontalAlignment = Alignment.End) {
+                                    Text("Background", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                    Text(TimeUtils.formatDuration(bgMs), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
+                                }
+                            }
+
+                            LinearProgressIndicator(
+                                progress = { fgShare },
+                                strokeCap = StrokeCap.Round,
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .height(8.dp)
+                                    .clip(RoundedCornerShape(4.dp))
+                            )
+                            Text(
+                                text = "Foreground ${(fgShare * 100).roundToInt()}% • Background ${((1f - fgShare) * 100).roundToInt()}%",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
+                    }
+                }
+
                 // 24-Hour Activity Chart
                 item(key = "hourly_chart") {
                     Card(

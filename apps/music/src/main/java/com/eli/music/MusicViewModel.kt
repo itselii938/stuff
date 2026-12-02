@@ -94,10 +94,15 @@ class MusicViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     private val repository = MusicRepository(application)
+    private val statsStore = ListeningStatsStore(application)
     private val audioManager = application.getSystemService(AudioManager::class.java)
 
     private val _uiState = MutableStateFlow(MusicUiState())
     val uiState: StateFlow<MusicUiState> = _uiState.asStateFlow()
+
+    private val _listeningStats = MutableStateFlow(ListeningStatsSummary())
+    val listeningStats: StateFlow<ListeningStatsSummary> = _listeningStats.asStateFlow()
+    private var lastRecordedPlayUri: String? = null
 
     private var mediaPlayer: MediaPlayer? = null
     private var equalizer: Equalizer? = null
@@ -156,6 +161,7 @@ class MusicViewModel(application: Application) : AndroidViewModel(application) {
             serviceBound = true
         }
         viewModelScope.launch(Dispatchers.IO) {
+            _listeningStats.value = statsStore.loadSummary()
             val persisted = repository.loadPersistedState()
             importedTracks = persisted.importedTracks
             _uiState.update {
@@ -620,16 +626,31 @@ class MusicViewModel(application: Application) : AndroidViewModel(application) {
         tickerJob?.cancel()
         tickerJob = viewModelScope.launch {
             var sinceSync = 0L
+            var sinceStats = 0L
             while (_uiState.value.isPlaying) {
                 val mp = mediaPlayer ?: break
+                val track = _uiState.value.currentTrack
+                if (track != null && track.uriString != lastRecordedPlayUri) {
+                    lastRecordedPlayUri = track.uriString
+                    withContext(Dispatchers.IO) {
+                        _listeningStats.value = statsStore.recordTrackPlay(track)
+                    }
+                }
                 val pos = runCatching { mp.currentPosition.toLong() }.getOrDefault(_uiState.value.positionMs)
                 _uiState.update { it.copy(positionMs = pos) }
                 // The notification and the home card used to keep the position from the last
                 // play/pause tap, so the seekbar drifted away from what was actually playing.
                 sinceSync += 250L
+                sinceStats += 250L
                 if (sinceSync >= 1_000L) {
                     sinceSync = 0L
                     syncMediaNotification()
+                }
+                if (sinceStats >= 5_000L) {
+                    sinceStats = 0L
+                    withContext(Dispatchers.IO) {
+                        _listeningStats.value = statsStore.recordListeningSeconds(5)
+                    }
                 }
                 delay(250L)
             }

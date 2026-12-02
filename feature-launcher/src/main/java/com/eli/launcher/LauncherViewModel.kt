@@ -207,8 +207,9 @@ class LauncherViewModel(context: Context) : ViewModel() {
                     if (seenPinnedIds.add(app.appId)) {
                         val col = pinned.col.coerceIn(0, HOME_COLUMNS - 1)
                         val row = pinned.row.coerceIn(0, HOME_ROWS - 1)
-                        resolvedPinned.add(app.copy(homeScreenPos = IntOffset(col, row)))
-                        cleanedPinned.add(PinnedApp(app.appId, col, row))
+                        val page = pinned.page.coerceIn(0, 5)
+                        resolvedPinned.add(app.copy(homeScreenPos = IntOffset(col, row), homeScreenPage = page))
+                        cleanedPinned.add(PinnedApp(app.appId, col, row, page))
                     }
                 }
                 _pinnedApps.value = resolvedPinned
@@ -225,16 +226,18 @@ class LauncherViewModel(context: Context) : ViewModel() {
                     if (appsInFolder.isNotEmpty()) {
                         val col = folder.col.coerceIn(0, HOME_COLUMNS - 1)
                         val row = folder.row.coerceIn(0, HOME_ROWS - 1)
+                        val page = folder.page.coerceIn(0, 5)
                         resolvedFolders.add(
                             ResolvedFolder(
                                 id = folder.id,
                                 name = folder.name,
                                 apps = appsInFolder,
                                 col = col,
-                                row = row
+                                row = row,
+                                page = page
                             )
                         )
-                        cleanedFolders.add(folder.copy(appIds = appsInFolder.map { it.appId }, col = col, row = row))
+                        cleanedFolders.add(folder.copy(appIds = appsInFolder.map { it.appId }, col = col, row = row, page = page))
                     }
                 }
                 _folders.value = resolvedFolders
@@ -465,9 +468,9 @@ class LauncherViewModel(context: Context) : ViewModel() {
         _searchQuery.value = query
     }
 
-    fun pinApp(appId: String, position: IntOffset, mergeIntoFolder: Boolean = true) {
+    fun pinApp(appId: String, position: IntOffset, mergeIntoFolder: Boolean = true, page: Int = 0) {
         viewModelScope.launch {
-            repository.pinApp(appId, position.x, position.y, HOME_COLUMNS, HOME_ROWS, mergeIntoFolder)
+            repository.pinApp(appId, position.x, position.y, HOME_COLUMNS, HOME_ROWS, mergeIntoFolder, page)
         }
     }
 
@@ -481,21 +484,33 @@ class LauncherViewModel(context: Context) : ViewModel() {
         viewModelScope.launch { repository.setDevOptionsUnlocked(unlocked) }
     }
 
+    fun setUseParticlesWallpaper(enabled: Boolean) {
+        viewModelScope.launch { repository.setUseParticlesWallpaper(enabled) }
+    }
+
+    fun setHomePageCount(count: Int) {
+        viewModelScope.launch { repository.setHomePageCount(count) }
+    }
+
+    fun updateQuickPanelConfig(config: com.eli.launcher.data.QuickPanelConfig) {
+        viewModelScope.launch { repository.updateQuickPanelConfig(config) }
+    }
+
     fun createFolder(name: String, appIds: List<String>, position: IntOffset = IntOffset(0, 0)) {
         viewModelScope.launch {
             repository.createFolder(name, appIds, position.x, position.y, HOME_COLUMNS, HOME_ROWS)
         }
     }
 
-    fun moveWidget(widgetId: String, col: Int, row: Int) {
+    fun moveWidget(widgetId: String, col: Int, row: Int, page: Int = 0) {
         viewModelScope.launch {
-            repository.moveWidget(widgetId, col, row, WIDGET_COLUMNS, WIDGET_ROWS, HOME_COLUMNS)
+            repository.moveWidget(widgetId, col, row, WIDGET_COLUMNS, WIDGET_ROWS, HOME_COLUMNS, page)
         }
     }
 
-    fun moveFolder(folderId: String, position: IntOffset) {
+    fun moveFolder(folderId: String, position: IntOffset, page: Int = 0) {
         viewModelScope.launch {
-            repository.moveFolder(folderId, position.x, position.y, HOME_COLUMNS, HOME_ROWS)
+            repository.moveFolder(folderId, position.x, position.y, HOME_COLUMNS, HOME_ROWS, page)
         }
     }
 
@@ -676,11 +691,14 @@ class LauncherViewModel(context: Context) : ViewModel() {
     }
 
     fun sortDrawerAlphabetically() {
-        val sorted = _allApps.value.sortedBy { it.label.lowercase() }.map { it.appId }
-        if (sorted.isEmpty()) return
-        val pages = sorted.chunked(20)
+        val currentPages = _drawerPages.value
+        if (currentPages.isEmpty()) return
+        // Sort alphabetically *within each page* so the user's page grouping is preserved.
+        val sortedPages = currentPages.map { page ->
+            page.sortedBy { it.label.lowercase() }.map { it.appId }
+        }
         viewModelScope.launch {
-            repository.updateDrawerPages(pages)
+            repository.updateDrawerPages(sortedPages)
         }
     }
 
@@ -886,7 +904,8 @@ class LauncherViewModel(context: Context) : ViewModel() {
         val name: String,
         val apps: List<AppInfo>,
         val col: Int,
-        val row: Int
+        val row: Int,
+        val page: Int = 0
     )
 
     private data class RawAppEntry(

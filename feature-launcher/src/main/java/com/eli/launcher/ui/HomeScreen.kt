@@ -11,6 +11,7 @@ import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.draganddrop.dragAndDropSource
+import androidx.compose.foundation.draganddrop.dragAndDropTarget
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.PaddingValues
@@ -20,6 +21,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -27,12 +29,16 @@ import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
+import androidx.compose.foundation.pager.HorizontalPager
+import androidx.compose.foundation.pager.rememberPagerState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Pause
@@ -57,9 +63,12 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draganddrop.DragAndDropEvent
+import androidx.compose.ui.draganddrop.DragAndDropTarget
 import androidx.compose.ui.draganddrop.DragAndDropTransferData
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.graphicsLayer
@@ -84,6 +93,9 @@ import com.eli.launcher.ui.components.FolderDialog
 import com.eli.launcher.ui.components.FolderIcon
 import com.eli.launcher.ui.components.LocalDragController
 import com.eli.launcher.ui.components.SecurityChallenge
+import com.eli.launcher.ui.components.withDragTracking
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.launch
 
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
@@ -257,86 +269,207 @@ fun HomeScreen(
                         delay(15_000L)
                     }
                 }
-                // Single BoxWithConstraints for the pinned home grid (above dock)
-                BoxWithConstraints(
+                val homePageCount = settings.homePageCount.coerceIn(1, 6)
+                val homePagerState = rememberPagerState(pageCount = { homePageCount })
+                val pagerScope = rememberCoroutineScope()
+
+                LaunchedEffect(homePagerState.currentPage) {
+                    dragController?.currentHomePage = homePagerState.currentPage
+                }
+                LaunchedEffect(homePageCount) {
+                    if (homePagerState.currentPage >= homePageCount) {
+                        homePagerState.scrollToPage((homePageCount - 1).coerceAtLeast(0))
+                    }
+                }
+
+                // Multi-page Home Screen pager (above dock)
+                Box(
                     modifier = Modifier
                         .weight(1f)
                         .fillMaxWidth()
                         .onGloballyPositioned { dragController?.homeGridCoordinates = it }
                 ) {
-                    val cellWidth = maxWidth / columns
-                    val cellHeight = maxHeight / rows
+                    HorizontalPager(
+                        state = homePagerState,
+                        modifier = Modifier.fillMaxSize()
+                    ) { pageIndex ->
+                        val pagePinnedApps = pinnedApps.filter { it.homeScreenPage == pageIndex }
+                        val pageFolders = folders.filter { it.page == pageIndex }
 
-                    pinnedApps.forEach { app ->
-                        key(app.uniqueKey) {
-                            val pos = app.homeScreenPos ?: IntOffset.Zero
-                            Box(
-                                modifier = Modifier
-                                    .size(cellWidth, cellHeight)
-                                    .offset(
-                                        x = cellWidth * pos.x,
-                                        y = cellHeight * pos.y
-                                    ),
-                                contentAlignment = Alignment.Center
-                            ) {
-                                AppIcon(
-                                    app = app,
-                                    iconShape = settings.iconShape,
-                                    notificationCount = notificationCounts[app.packageName] ?: 0,
-                                    labelColor = labelColor,
-                                    labelShadow = labelShadow,
-                                    instanceKey = "home_${app.uniqueKey}",
-                                    dragPayload = DragPayload.HomeApp(app.appId),
-                                    showRemoveOption = true,
-                                    onRemove = { viewModel.unpinApp(app.appId) },
-                                    showPinToDockOption = dockApps.none { it.appId == app.appId },
-                                    onPinToDock = { viewModel.pinToDock(app.appId) },
-                                    onClick = { viewModel.launchApp(context, app) }
-                                )
+                        BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
+                            val cellWidth = maxWidth / columns
+                            val cellHeight = maxHeight / rows
+
+                            pagePinnedApps.forEach { app ->
+                                key(app.uniqueKey) {
+                                    val pos = app.homeScreenPos ?: IntOffset.Zero
+                                    Box(
+                                        modifier = Modifier
+                                            .size(cellWidth, cellHeight)
+                                            .offset(
+                                                x = cellWidth * pos.x,
+                                                y = cellHeight * pos.y
+                                            ),
+                                        contentAlignment = Alignment.Center
+                                    ) {
+                                        AppIcon(
+                                            app = app,
+                                            iconShape = settings.iconShape,
+                                            notificationCount = notificationCounts[app.packageName] ?: 0,
+                                            labelColor = labelColor,
+                                            labelShadow = labelShadow,
+                                            instanceKey = "home_${app.uniqueKey}",
+                                            dragPayload = DragPayload.HomeApp(app.appId),
+                                            showRemoveOption = true,
+                                            onRemove = { viewModel.unpinApp(app.appId) },
+                                            showPinToDockOption = dockApps.none { it.appId == app.appId },
+                                            onPinToDock = { viewModel.pinToDock(app.appId) },
+                                            onClick = { viewModel.launchApp(context, app) }
+                                        )
+                                    }
+                                }
                             }
+
+                            pageFolders.forEach { folder ->
+                                key(folder.id) {
+                                    Box(
+                                        modifier = Modifier
+                                            .size(cellWidth, cellHeight)
+                                            .offset(
+                                                x = cellWidth * folder.col,
+                                                y = cellHeight * folder.row
+                                            ),
+                                        contentAlignment = Alignment.Center
+                                    ) {
+                                        val badgeSum = folder.apps.sumOf { notificationCounts[it.packageName] ?: 0 }
+                                        FolderIcon(
+                                            folder = folder,
+                                            iconShape = settings.iconShape,
+                                            notificationCount = badgeSum,
+                                            labelColor = labelColor,
+                                            labelShadow = labelShadow,
+                                            onClick = {
+                                                openFolderInRenameMode = false
+                                                openFolderId = folder.id
+                                            },
+                                            onRenameRequest = {
+                                                openFolderInRenameMode = true
+                                                openFolderId = folder.id
+                                            },
+                                            onDeleteFolder = { viewModel.deleteFolder(folder.id) }
+                                        )
+                                    }
+                                }
+                            }
+
+                            HomeWidgetLayer(
+                                pageIndex = pageIndex,
+                                cellWidth = maxWidth / LauncherViewModel.WIDGET_COLUMNS,
+                                cellHeight = maxHeight / LauncherViewModel.WIDGET_ROWS,
+                                snapshot = liveCards,
+                                settings = settings,
+                                onMusicPlayPause = { viewModel.sendMusicWidgetAction("com.eli.music.ACTION_PLAY_PAUSE") },
+                                onMusicNext = { viewModel.sendMusicWidgetAction("com.eli.music.ACTION_NEXT") },
+                                onOpenMiniApp = { id -> StuffHandoffs.openMiniApp(context, id) }
+                            )
                         }
                     }
 
-                    folders.forEach { folder ->
-                        key(folder.id) {
+                    // Drag-to-edge page flip zones (also auto-adds a new Home page on right edge up to 6)
+                    if (dragController?.activePayload != null) {
+                        var leftHoverJob by remember { mutableStateOf<Job?>(null) }
+                        var rightHoverJob by remember { mutableStateOf<Job?>(null) }
+                        Row(Modifier.fillMaxSize()) {
                             Box(
                                 modifier = Modifier
-                                    .size(cellWidth, cellHeight)
-                                    .offset(
-                                        x = cellWidth * folder.col,
-                                        y = cellHeight * folder.row
-                                    ),
-                                contentAlignment = Alignment.Center
-                            ) {
-                                val badgeSum = folder.apps.sumOf { notificationCounts[it.packageName] ?: 0 }
-                                FolderIcon(
-                                    folder = folder,
-                                    iconShape = settings.iconShape,
-                                    notificationCount = badgeSum,
-                                    labelColor = labelColor,
-                                    labelShadow = labelShadow,
-                                    onClick = {
-                                        openFolderInRenameMode = false
-                                        openFolderId = folder.id
-                                    },
-                                    onRenameRequest = {
-                                        openFolderInRenameMode = true
-                                        openFolderId = folder.id
-                                    },
-                                    onDeleteFolder = { viewModel.deleteFolder(folder.id) }
-                                )
-                            }
+                                    .fillMaxHeight()
+                                    .width(44.dp)
+                                    .dragAndDropTarget(
+                                        shouldStartDragAndDrop = { homePagerState.currentPage > 0 },
+                                        target = remember(dragController, homePagerState) {
+                                            object : DragAndDropTarget {
+                                                override fun onEntered(event: DragAndDropEvent) {
+                                                    if (leftHoverJob?.isActive == true) return
+                                                    leftHoverJob = pagerScope.launch {
+                                                        delay(400)
+                                                        if (homePagerState.currentPage > 0) {
+                                                            homePagerState.animateScrollToPage(homePagerState.currentPage - 1)
+                                                        }
+                                                    }
+                                                }
+                                                override fun onExited(event: DragAndDropEvent) {
+                                                    leftHoverJob?.cancel()
+                                                    leftHoverJob = null
+                                                }
+                                                override fun onEnded(event: DragAndDropEvent) {
+                                                    leftHoverJob?.cancel()
+                                                    leftHoverJob = null
+                                                }
+                                                override fun onDrop(event: DragAndDropEvent): Boolean = false
+                                            }.withDragTracking(dragController)
+                                        }
+                                    )
+                            )
+                            Spacer(Modifier.weight(1f))
+                            Box(
+                                modifier = Modifier
+                                    .fillMaxHeight()
+                                    .width(44.dp)
+                                    .dragAndDropTarget(
+                                        shouldStartDragAndDrop = { homePagerState.currentPage < 5 },
+                                        target = remember(dragController, homePagerState, homePageCount) {
+                                            object : DragAndDropTarget {
+                                                override fun onEntered(event: DragAndDropEvent) {
+                                                    if (rightHoverJob?.isActive == true) return
+                                                    rightHoverJob = pagerScope.launch {
+                                                        delay(400)
+                                                        val next = homePagerState.currentPage + 1
+                                                        if (next < homePageCount) {
+                                                            homePagerState.animateScrollToPage(next)
+                                                        } else if (homePageCount < 6) {
+                                                            viewModel.setHomePageCount(homePageCount + 1)
+                                                            delay(120)
+                                                            homePagerState.animateScrollToPage(next)
+                                                        }
+                                                    }
+                                                }
+                                                override fun onExited(event: DragAndDropEvent) {
+                                                    rightHoverJob?.cancel()
+                                                    rightHoverJob = null
+                                                }
+                                                override fun onEnded(event: DragAndDropEvent) {
+                                                    rightHoverJob?.cancel()
+                                                    rightHoverJob = null
+                                                }
+                                                override fun onDrop(event: DragAndDropEvent): Boolean = false
+                                            }.withDragTracking(dragController)
+                                        }
+                                    )
+                            )
                         }
                     }
-                    HomeWidgetLayer(
-                        cellWidth = maxWidth / LauncherViewModel.WIDGET_COLUMNS,
-                        cellHeight = maxHeight / LauncherViewModel.WIDGET_ROWS,
-                        snapshot = liveCards,
-                        settings = settings,
-                        onMusicPlayPause = { viewModel.sendMusicWidgetAction("com.eli.music.ACTION_PLAY_PAUSE") },
-                        onMusicNext = { viewModel.sendMusicWidgetAction("com.eli.music.ACTION_NEXT") },
-                        onOpenMiniApp = { id -> StuffHandoffs.openMiniApp(context, id) }
-                    )
+                }
+
+                if (homePageCount > 1) {
+                    Row(
+                        modifier = Modifier
+                            .align(Alignment.CenterHorizontally)
+                            .padding(vertical = 4.dp),
+                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        repeat(homePageCount) { idx ->
+                            val selected = homePagerState.currentPage == idx
+                            Box(
+                                modifier = Modifier
+                                    .size(if (selected) 7.dp else 5.dp)
+                                    .background(
+                                        color = if (selected) labelColor else labelColor.copy(alpha = 0.35f),
+                                        shape = CircleShape
+                                    )
+                            )
+                        }
+                    }
                 }
 
                 // Dock at the bottom (toggleable in Settings)
@@ -433,6 +566,7 @@ private data class WidgetSkin(
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
 private fun HomeWidgetLayer(
+    pageIndex: Int,
     cellWidth: androidx.compose.ui.unit.Dp,
     cellHeight: androidx.compose.ui.unit.Dp,
     snapshot: StuffLiveCardsSnapshot,
@@ -536,6 +670,8 @@ private fun HomeWidgetLayer(
     val stored = settings.widgetPositions.associateBy { it.id }
 
     cards.forEach { card ->
+        val widgetPage = stored[card.appId]?.page ?: 0
+        if (widgetPage != pageIndex) return@forEach
         key(card.appId) {
             val pos = stored[card.appId]?.let { IntOffset(it.col, it.row) }
                 ?: defaults[card.appId]

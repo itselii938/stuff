@@ -79,6 +79,7 @@ fun CommandsScreen(viewModel: MainViewModel) {
     var isRunningShell by remember { mutableStateOf(false) }
 
     var pingResult by remember { mutableStateOf<String?>(null) }
+    var deviceHealth by remember { mutableStateOf<com.eli.appstore.utils.DeviceHealthSnapshot?>(null) }
     var activeFilter by remember { mutableStateOf(AppFilter.USER) }
     var inspectedPkg by remember { mutableStateOf<PackageInspection?>(null) }
     var confirmClearPkg by remember { mutableStateOf<String?>(null) }
@@ -196,6 +197,9 @@ fun CommandsScreen(viewModel: MainViewModel) {
                         verticalArrangement = Arrangement.spacedBy(8.dp),
                         maxItemsInEachRow = 3
                     ) {
+                        QuickCommandChip("Device Health", Icons.Default.HealthAndSafety) {
+                            deviceHealth = com.eli.appstore.utils.DeviceDiagnostics.collectHealthSnapshot(context)
+                        }
                         QuickCommandChip("Ping Server", Icons.Default.NetworkCheck) {
                             pingResult = "Pinging..."
                             viewModel.pingOtaServer(context) { pingResult = it }
@@ -461,10 +465,20 @@ fun CommandsScreen(viewModel: MainViewModel) {
                     terminalLines = terminalLines + "$ $cmd"
                     terminalInput = ""
                     scope.launch {
-                        val res = if (ShizukuHelper.hasPermission()) {
-                            ShizukuHelper.runShell(cmd)
-                        } else {
-                            LocalShell.run(cmd)
+                        val lowerCmd = cmd.lowercase()
+                        val res = when {
+                            lowerCmd == "install-python" -> {
+                                val msg = com.eli.appstore.utils.PythonRuntimeManager.installPython(context) { status ->
+                                    terminalLines = terminalLines + status
+                                }
+                                com.eli.appstore.utils.ShellResult(0, msg, "")
+                            }
+                            lowerCmd == "python" || lowerCmd == "python3" || lowerCmd == "py" ||
+                                lowerCmd.startsWith("python ") || lowerCmd.startsWith("python3 ") || lowerCmd.startsWith("py ") -> {
+                                com.eli.appstore.utils.PythonRuntimeManager.runPythonCommand(context, cmd)
+                            }
+                            ShizukuHelper.hasPermission() -> ShizukuHelper.runShell(cmd)
+                            else -> LocalShell.run(cmd)
                         }
                         val body = res.combined.trim().take(12000)
                         terminalLines = terminalLines + buildList {
@@ -498,6 +512,58 @@ fun CommandsScreen(viewModel: MainViewModel) {
             },
             dismissButton = {
                 TextButton(onClick = { confirmClearPkg = null }) { Text("Cancel") }
+            }
+        )
+    }
+
+    // Device Health Dashboard Dialog
+    deviceHealth?.let { health ->
+        val usedRamMb = (health.ramTotalMb - health.ramAvailMb).coerceAtLeast(0L)
+        val ramPct = if (health.ramTotalMb > 0L) (usedRamMb.toFloat() / health.ramTotalMb.toFloat()).coerceIn(0f, 1f) else 0f
+        val usedStorageGb = (health.storageTotalGb - health.storageAvailGb).coerceAtLeast(0f)
+        val storagePct = if (health.storageTotalGb > 0f) (usedStorageGb / health.storageTotalGb).coerceIn(0f, 1f) else 0f
+        AlertDialog(
+            onDismissRequest = { deviceHealth = null },
+            title = { Text("Device Health") },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Text(health.modelName, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
+                    Text("${health.androidVersion} • Patch ${health.securityPatch}", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    HorizontalDivider()
+                    Text(
+                        "Battery: ${health.batteryPercent}%${if (health.batteryCharging) " (Charging)" else ""} • ${health.batteryHealth}",
+                        style = MaterialTheme.typography.bodyMedium,
+                        fontWeight = FontWeight.Medium
+                    )
+                    Text(
+                        "Temp: ${String.format(java.util.Locale.US, "%.1f°C", health.batteryTempC)} • ${health.batteryVoltageMv} mV • Thermal: ${health.thermalStatus}",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                    Text(
+                        "RAM: ${usedRamMb} MB / ${health.ramTotalMb} MB used${if (health.lowMemory) " (Low!)" else ""}",
+                        style = MaterialTheme.typography.bodySmall
+                    )
+                    LinearProgressIndicator(progress = { ramPct }, modifier = Modifier.fillMaxWidth())
+                    Text(
+                        "Storage: ${String.format(java.util.Locale.US, "%.1f", usedStorageGb)} GB / ${String.format(java.util.Locale.US, "%.1f", health.storageTotalGb)} GB (${String.format(java.util.Locale.US, "%.1f", health.storageAvailGb)} GB free)",
+                        style = MaterialTheme.typography.bodySmall
+                    )
+                    LinearProgressIndicator(progress = { storagePct }, modifier = Modifier.fillMaxWidth())
+                    Text(
+                        "Uptime: ${String.format(java.util.Locale.US, "%.1f", health.uptimeHours)} hours",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
+            },
+            confirmButton = {
+                TextButton(onClick = {
+                    deviceHealth = com.eli.appstore.utils.DeviceDiagnostics.collectHealthSnapshot(context)
+                }) { Text("Refresh") }
+            },
+            dismissButton = {
+                TextButton(onClick = { deviceHealth = null }) { Text("Close") }
             }
         )
     }
@@ -592,11 +658,12 @@ private fun TerminalWindow(
     val textColor = Color(0xFFDCE7E0)
     val presets = remember {
         listOf(
+            "install-python" to "install python",
+            "python3 -c \"import sys; print(sys.version)\"" to "python3",
             "pm list packages -3" to "packages",
             "logcat -d -s StuffOta:* | tail -40" to "ota log",
             "ls -l /sdcard/Download" to "downloads",
-            "df -h /data" to "disk",
-            "pm install -r /sdcard/Download/update.apk" to "install apk"
+            "df -h /data" to "disk"
         )
     }
 

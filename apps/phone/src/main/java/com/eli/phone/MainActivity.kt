@@ -53,6 +53,7 @@ import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Call
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Contacts
+import androidx.compose.material.icons.filled.QrCode2
 import androidx.compose.material.icons.filled.DeleteSweep
 import androidx.compose.material.icons.filled.Dialpad
 import androidx.compose.material.icons.filled.History
@@ -1120,37 +1121,95 @@ private fun ContactsTab(
     onCall: (String) -> Unit,
     onMessage: (String) -> Unit
 ) {
+    val context = LocalContext.current
+    var myCard by remember { mutableStateOf(MyContactCardStore.load(context)) }
+    var showMyCardDialog by remember { mutableStateOf(false) }
+
     val favorites = remember(allContacts) { allContacts.filter { it.isFavorite } }
     val filtered = remember(allContacts, query) { PhoneLogic.filterContacts(allContacts, query) }
     val grouped = remember(filtered) {
         filtered.groupBy { PhoneLogic.contactSectionLetter(it.displayName) }
     }
 
+    val topInset = WindowInsets.statusBars.asPaddingValues().calculateTopPadding()
+    val bottomInset = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
+
     Box(modifier = Modifier.fillMaxSize()) {
-        if (filtered.isEmpty()) {
-            Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                    Icon(
-                        Icons.Default.Contacts,
-                        contentDescription = null,
-                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                        modifier = Modifier.size(42.dp)
-                    )
-                    Spacer(Modifier.height(8.dp))
-                    Text(
-                        text = if (query.isBlank()) "No contacts" else "No matching contacts",
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
+        LazyColumn(
+            state = listState,
+            contentPadding = PaddingValues(top = topInset + 116.dp, bottom = bottomInset + 100.dp),
+            verticalArrangement = Arrangement.spacedBy(6.dp),
+            modifier = Modifier.fillMaxSize()
+        ) {
+            if (query.isBlank()) {
+                item(key = "my_contact_card") {
+                    Surface(
+                        shape = RoundedCornerShape(20.dp),
+                        color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.55f),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 16.dp, vertical = 4.dp)
+                            .clip(RoundedCornerShape(20.dp))
+                            .clickable { showMyCardDialog = true }
+                    ) {
+                        Row(
+                            modifier = Modifier.padding(horizontal = 14.dp, vertical = 12.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            PhoneContactAvatar(
+                                displayName = myCard.name.ifBlank { "Me" },
+                                photoUri = null,
+                                size = 46.dp
+                            )
+                            Spacer(Modifier.width(12.dp))
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text(
+                                    text = myCard.name.ifBlank { "My Card" },
+                                    style = MaterialTheme.typography.titleMedium,
+                                    fontWeight = FontWeight.SemiBold
+                                )
+                                Text(
+                                    text = myCard.phone.ifBlank { "Tap to set up your contact & share QR" },
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    maxLines = 1
+                                )
+                            }
+                            Icon(
+                                imageVector = Icons.Default.QrCode2,
+                                contentDescription = "Share my contact QR",
+                                tint = MaterialTheme.colorScheme.primary,
+                                modifier = Modifier.size(28.dp)
+                            )
+                        }
+                    }
                 }
             }
-        } else {
-            val topInset = WindowInsets.statusBars.asPaddingValues().calculateTopPadding()
-            val bottomInset = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
-            LazyColumn(
-                state = listState,
-                contentPadding = PaddingValues(top = topInset + 116.dp, bottom = bottomInset + 100.dp),
-                verticalArrangement = Arrangement.spacedBy(6.dp)
-            ) {
+
+            if (filtered.isEmpty()) {
+                item(key = "empty_contacts") {
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(top = 64.dp),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                            Icon(
+                                Icons.Default.Contacts,
+                                contentDescription = null,
+                                tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                                modifier = Modifier.size(42.dp)
+                            )
+                            Spacer(Modifier.height(8.dp))
+                            Text(
+                                text = if (query.isBlank()) "No contacts" else "No matching contacts",
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
+                    }
+                }
+            } else {
             if (query.isBlank() && favorites.isNotEmpty()) {
                 item(key = "favourites_header") {
                     DaySectionHeader(title = "Favourites")
@@ -1239,9 +1298,16 @@ private fun ContactsTab(
                     }
                 }
             }
+            }
         }
-        }
+    }
 
+    if (showMyCardDialog) {
+        MyContactCardDialog(
+            initialCard = myCard,
+            onSaved = { myCard = it },
+            onDismiss = { showMyCardDialog = false }
+        )
     }
 }
 

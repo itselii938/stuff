@@ -31,12 +31,15 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.ContentCut
 import androidx.compose.material.icons.filled.DeleteOutline
+import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.Mic
 import androidx.compose.material.icons.filled.Pause
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.Share
 import androidx.compose.material.icons.filled.Stop
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
@@ -44,9 +47,13 @@ import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.RangeSlider
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.dynamicDarkColorScheme
 import androidx.compose.material3.dynamicLightColorScheme
@@ -128,6 +135,18 @@ fun RecorderAppRoot() {
 
     var playingPath by remember { mutableStateOf<String?>(null) }
     var mediaPlayer by remember { mutableStateOf<MediaPlayer?>(null) }
+    var searchQuery by remember { mutableStateOf("") }
+    var renamingMemo by remember { mutableStateOf<VoiceMemo?>(null) }
+    var renameDraft by remember { mutableStateOf("") }
+    var trimmingMemo by remember { mutableStateOf<VoiceMemo?>(null) }
+    var trimDurationMs by remember { mutableLongStateOf(0L) }
+    var trimRange by remember { mutableStateOf(0f..1f) }
+    var isTrimming by remember { mutableStateOf(false) }
+
+    val filteredMemos = remember(memos, searchQuery) {
+        val q = searchQuery.trim()
+        if (q.isEmpty()) memos else memos.filter { it.name.contains(q, ignoreCase = true) }
+    }
 
     fun stopPlayback() {
         runCatching { mediaPlayer?.stop() }
@@ -212,17 +231,29 @@ fun RecorderAppRoot() {
     com.yilai.stuff.core.StuffGlassHost(
         modifier = Modifier.fillMaxSize(),
         overlay = {
-            com.yilai.stuff.core.StuffFloatingTopBar(
-                title = "Voice Recorder",
-                modifier = Modifier.align(Alignment.TopCenter)
-            )
+            Column(
+                modifier = Modifier
+                    .align(Alignment.TopCenter)
+                    .fillMaxWidth(),
+                verticalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                com.yilai.stuff.core.StuffFloatingTopBar(
+                    title = "Voice Recorder"
+                )
+                com.yilai.stuff.core.StuffFloatingSearchBar(
+                    query = searchQuery,
+                    onQueryChange = { searchQuery = it },
+                    placeholder = "Search recordings",
+                    modifier = Modifier.padding(horizontal = 16.dp)
+                )
+            }
         }
     ) { sourceModifier ->
         Column(
             modifier = sourceModifier
                 .fillMaxSize()
                 .padding(horizontal = 16.dp)
-                .padding(top = topInset + 68.dp, bottom = bottomInset)
+                .padding(top = topInset + 124.dp, bottom = bottomInset)
         ) {
             if (!hasMicPermission) {
                 Card(
@@ -306,13 +337,18 @@ fun RecorderAppRoot() {
             }
 
             Spacer(Modifier.height(16.dp))
-            Text("Recordings (${memos.size})", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+            Text(
+                if (searchQuery.isBlank()) "Recordings (${memos.size})" else "Matches (${filteredMemos.size})",
+                style = MaterialTheme.typography.titleMedium,
+                fontWeight = FontWeight.Bold,
+                color = MaterialTheme.colorScheme.onBackground
+            )
             Spacer(Modifier.height(8.dp))
 
-            if (memos.isEmpty()) {
+            if (filteredMemos.isEmpty()) {
                 Column(modifier = Modifier.weight(1f).fillMaxWidth()) {
                     Text(
-                        "No recordings",
+                        if (searchQuery.isBlank()) "No recordings" else "No matching recordings",
                         style = MaterialTheme.typography.bodyMedium,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                         modifier = Modifier.padding(vertical = 6.dp)
@@ -324,7 +360,7 @@ fun RecorderAppRoot() {
                     contentPadding = PaddingValues(vertical = 4.dp),
                     verticalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
-                    items(memos, key = { it.path }) { memo ->
+                    items(filteredMemos, key = { it.path }) { memo ->
                         val isPlayingThis = playingPath == memo.path
                         Surface(
                             shape = RoundedCornerShape(14.dp),
@@ -359,40 +395,73 @@ fun RecorderAppRoot() {
                                 )
                                 Spacer(Modifier.width(10.dp))
                                 Column(modifier = Modifier.weight(1f)) {
-                                    Text(memo.name, fontWeight = FontWeight.SemiBold)
+                                    Text(memo.name, fontWeight = FontWeight.SemiBold, maxLines = 1)
                                     Text(
                                         "${RecorderLogic.formatSize(memo.sizeBytes)} • ${dateFormat.format(Date(memo.lastModifiedMs))}",
                                         style = MaterialTheme.typography.bodySmall,
                                         color = MaterialTheme.colorScheme.onSurfaceVariant
                                     )
                                 }
-                                IconButton(onClick = {
-                                    runCatching {
-                                        val uri = FileProvider.getUriForFile(
-                                            context,
-                                            "${context.packageName}.fileprovider",
-                                            File(memo.path)
-                                        )
-                                        val share = Intent(Intent.ACTION_SEND).apply {
-                                            type = "audio/mp4"
-                                            putExtra(Intent.EXTRA_STREAM, uri)
-                                            addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
-                                        }
-                                        context.startActivity(Intent.createChooser(share, "Share Voice Memo"))
-                                    }
-                                }) {
-                                    Icon(Icons.Default.Share, contentDescription = "Share")
+                                IconButton(
+                                    onClick = {
+                                        renamingMemo = memo
+                                        renameDraft = memo.name
+                                    },
+                                    modifier = Modifier.size(36.dp)
+                                ) {
+                                    Icon(Icons.Default.Edit, contentDescription = "Rename", modifier = Modifier.size(19.dp))
                                 }
-                                IconButton(onClick = {
-                                    if (isPlayingThis) stopPlayback()
-                                    scope.launch {
-                                        memos = withContext(Dispatchers.IO) {
-                                            File(memo.path).delete()
-                                            loadMemosSync()
+                                IconButton(
+                                    onClick = {
+                                        if (isPlayingThis) stopPlayback()
+                                        scope.launch {
+                                            val dur = withContext(Dispatchers.IO) { AudioTrimmer.getDurationMs(memo.path) }
+                                            if (dur < 500L) {
+                                                Toast.makeText(context, "Recording too short to trim", Toast.LENGTH_SHORT).show()
+                                            } else {
+                                                trimDurationMs = dur
+                                                trimRange = 0f..1f
+                                                trimmingMemo = memo
+                                            }
                                         }
-                                    }
-                                }) {
-                                    Icon(Icons.Default.DeleteOutline, contentDescription = "Delete")
+                                    },
+                                    modifier = Modifier.size(36.dp)
+                                ) {
+                                    Icon(Icons.Default.ContentCut, contentDescription = "Trim", modifier = Modifier.size(19.dp))
+                                }
+                                IconButton(
+                                    onClick = {
+                                        runCatching {
+                                            val uri = FileProvider.getUriForFile(
+                                                context,
+                                                "${context.packageName}.fileprovider",
+                                                File(memo.path)
+                                            )
+                                            val share = Intent(Intent.ACTION_SEND).apply {
+                                                type = "audio/mp4"
+                                                putExtra(Intent.EXTRA_STREAM, uri)
+                                                addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                                            }
+                                            com.yilai.stuff.core.StuffShareSheet.shareIntent(context, share, "Share Voice Memo")
+                                        }
+                                    },
+                                    modifier = Modifier.size(36.dp)
+                                ) {
+                                    Icon(Icons.Default.Share, contentDescription = "Share", modifier = Modifier.size(19.dp))
+                                }
+                                IconButton(
+                                    onClick = {
+                                        if (isPlayingThis) stopPlayback()
+                                        scope.launch {
+                                            memos = withContext(Dispatchers.IO) {
+                                                File(memo.path).delete()
+                                                loadMemosSync()
+                                            }
+                                        }
+                                    },
+                                    modifier = Modifier.size(36.dp)
+                                ) {
+                                    Icon(Icons.Default.DeleteOutline, contentDescription = "Delete", modifier = Modifier.size(19.dp))
                                 }
                             }
                         }
@@ -400,5 +469,109 @@ fun RecorderAppRoot() {
                 }
             }
         }
+    }
+
+    // Rename Recording Dialog
+    renamingMemo?.let { target ->
+        AlertDialog(
+            onDismissRequest = { renamingMemo = null },
+            title = { Text("Rename recording") },
+            text = {
+                OutlinedTextField(
+                    value = renameDraft,
+                    onValueChange = { renameDraft = it },
+                    singleLine = true,
+                    label = { Text("Name") },
+                    modifier = Modifier.fillMaxWidth()
+                )
+            },
+            confirmButton = {
+                TextButton(
+                    onClick = {
+                        val sanitized = renameDraft.trim().replace(Regex("[/\\\\:*?\"<>|]"), "_")
+                        if (sanitized.isBlank()) return@TextButton
+                        val src = File(target.path)
+                        val dst = File(src.parentFile, "$sanitized.${src.extension}")
+                        if (dst.exists() && dst.absolutePath != src.absolutePath) {
+                            Toast.makeText(context, "A recording with that name already exists", Toast.LENGTH_SHORT).show()
+                            return@TextButton
+                        }
+                        if (playingPath == target.path) stopPlayback()
+                        scope.launch {
+                            val ok = withContext(Dispatchers.IO) { src.renameTo(dst) }
+                            if (ok) {
+                                memos = withContext(Dispatchers.IO) { loadMemosSync() }
+                                renamingMemo = null
+                            } else {
+                                Toast.makeText(context, "Unable to rename recording", Toast.LENGTH_SHORT).show()
+                            }
+                        }
+                    }
+                ) { Text("Save") }
+            },
+            dismissButton = {
+                TextButton(onClick = { renamingMemo = null }) { Text("Cancel") }
+            }
+        )
+    }
+
+    // Trim Recording Dialog
+    trimmingMemo?.let { target ->
+        val startMs = (trimRange.start * trimDurationMs).toLong()
+        val endMs = (trimRange.endInclusive * trimDurationMs).toLong()
+        AlertDialog(
+            onDismissRequest = { if (!isTrimming) trimmingMemo = null },
+            title = { Text("Trim \"${target.name}\"") },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Text(
+                        text = "${RecorderLogic.formatElapsed(startMs)}  →  ${RecorderLogic.formatElapsed(endMs)}  (${RecorderLogic.formatElapsed((endMs - startMs).coerceAtLeast(0L))})",
+                        style = MaterialTheme.typography.titleSmall,
+                        fontWeight = FontWeight.SemiBold
+                    )
+                    RangeSlider(
+                        value = trimRange,
+                        onValueChange = { r ->
+                            if (r.endInclusive - r.start >= 0.02f) {
+                                trimRange = r
+                            }
+                        },
+                        valueRange = 0f..1f
+                    )
+                    Text(
+                        text = "Saves a lossless trimmed copy next to the original.",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
+            },
+            confirmButton = {
+                TextButton(
+                    enabled = !isTrimming && endMs > startMs + 200L,
+                    onClick = {
+                        isTrimming = true
+                        scope.launch {
+                            val src = File(target.path)
+                            val stamp = SimpleDateFormat("HHmmss", Locale.UK).format(Date())
+                            val dst = File(recDir, "${target.name}_trim_$stamp.m4a")
+                            val ok = withContext(Dispatchers.IO) {
+                                AudioTrimmer.trimAudio(src, dst, startMs, endMs)
+                            }
+                            isTrimming = false
+                            if (ok) {
+                                memos = withContext(Dispatchers.IO) { loadMemosSync() }
+                                trimmingMemo = null
+                                Toast.makeText(context, "Saved trimmed recording", Toast.LENGTH_SHORT).show()
+                            } else {
+                                Toast.makeText(context, "Unable to trim recording", Toast.LENGTH_SHORT).show()
+                            }
+                        }
+                    }
+                ) { Text(if (isTrimming) "Trimming…" else "Save Copy") }
+            },
+            dismissButton = {
+                TextButton(enabled = !isTrimming, onClick = { trimmingMemo = null }) { Text("Cancel") }
+            }
+        )
     }
 }

@@ -1,16 +1,12 @@
 package com.eli.launcher.ui
 
 import androidx.activity.compose.BackHandler
+import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.draganddrop.dragAndDropTarget
-import androidx.compose.foundation.gestures.AnchoredDraggableDefaults
-import androidx.compose.foundation.gestures.AnchoredDraggableState
-import androidx.compose.foundation.gestures.DraggableAnchors
-import androidx.compose.foundation.gestures.Orientation
-import androidx.compose.foundation.gestures.anchoredDraggable
-import androidx.compose.foundation.gestures.animateTo
+import androidx.compose.foundation.gestures.detectVerticalDragGestures
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.fillMaxSize
@@ -22,6 +18,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -52,10 +49,15 @@ import androidx.core.net.toUri
 import coil.compose.AsyncImage
 import com.eli.launcher.LauncherViewModel
 import com.eli.launcher.ui.components.DragPayload
+import com.eli.launcher.ui.components.HomeParticlesWallpaper
 import com.eli.launcher.ui.components.LocalDragController
+import com.eli.launcher.ui.components.ParticlesTouchState
+import com.eli.launcher.ui.components.QuickPanelOverlay
 import com.eli.launcher.ui.components.rememberDragController
 import com.eli.launcher.ui.components.withDragTracking
+import com.yilai.stuff.core.StuffGlassHost
 import kotlinx.coroutines.launch
+import kotlin.math.abs
 import kotlin.math.roundToInt
 
 enum class DrawerState {
@@ -72,16 +74,72 @@ fun MainLayout(
 ) {
     val density = LocalDensity.current
     val viewConfiguration = LocalViewConfiguration.current
-    val snapAnimationSpec = remember { tween<Float>(durationMillis = 300) }
+    val snapAnimationSpec = remember { tween<Float>(durationMillis = 260) }
     val scope = rememberCoroutineScope()
     val settings by viewModel.settings.collectAsState()
+    val liveCards by viewModel.liveCards.collectAsState()
 
     var isSearchFocused by remember { mutableStateOf(false) }
+    // Unified vertical sheet offset:
+    //  0f               -> Home Screen
+    // +screenHeightPx   -> Quick Panel fully open
+    // -screenHeightPx   -> App Drawer fully open
+    val sheetOffset = remember { Animatable(0f) }
+    var lastScreenHeightPx by remember { mutableStateOf(1f) }
+    var gestureZone by remember { mutableIntStateOf(0) } // 0=undecided, 1=QuickPanel, -1=AppDrawer
+    val particlesTouch = remember { ParticlesTouchState() }
     val dragController = rememberDragController(viewConfiguration.touchSlop)
 
+    val quickPanelProgress by remember {
+        derivedStateOf {
+            if (lastScreenHeightPx > 1f) (sheetOffset.value / lastScreenHeightPx).coerceIn(0f, 1f) else 0f
+        }
+    }
+    val drawerProgress by remember {
+        derivedStateOf {
+            if (lastScreenHeightPx > 1f) (-sheetOffset.value / lastScreenHeightPx).coerceIn(0f, 1f) else 0f
+        }
+    }
+    val isDrawerExpanded by remember {
+        derivedStateOf { drawerProgress > 0.5f }
+    }
+
     CompositionLocalProvider(LocalDragController provides dragController) {
+        StuffGlassHost(
+            modifier = modifier.fillMaxSize(),
+            overlay = {
+                if (!settings.isHighSecurityMode) {
+                    QuickPanelOverlay(
+                        revealProgress = quickPanelProgress,
+                        config = settings.quickPanelConfig,
+                        liveCards = liveCards,
+                        onUpdateConfig = { viewModel.updateQuickPanelConfig(it) },
+                        onMusicPlayPause = { viewModel.sendMusicWidgetAction("com.eli.music.ACTION_PLAY_PAUSE") },
+                        onMusicNext = { viewModel.sendMusicWidgetAction("com.eli.music.ACTION_NEXT") },
+                        onDragDelta = { delta ->
+                            scope.launch {
+                                sheetOffset.snapTo((sheetOffset.value + delta).coerceIn(0f, lastScreenHeightPx))
+                            }
+                        },
+                        onDragEnd = { lastDelta ->
+                            scope.launch {
+                                val target = if (sheetOffset.value < lastScreenHeightPx * 0.72f || lastDelta < -16f) {
+                                    0f
+                                } else {
+                                    lastScreenHeightPx
+                                }
+                                sheetOffset.animateTo(target, snapAnimationSpec)
+                            }
+                        },
+                        onDismiss = {
+                            scope.launch { sheetOffset.animateTo(0f, snapAnimationSpec) }
+                        }
+                    )
+                }
+            }
+        ) { glassSource ->
         BoxWithConstraints(
-            modifier = modifier.fillMaxSize()
+            modifier = glassSource.fillMaxSize()
         ) {
             val wallpaperUri = settings.wallpaperUri
             Box(
@@ -89,7 +147,12 @@ fun MainLayout(
                     .fillMaxSize()
                     .background(MaterialTheme.colorScheme.background)
             )
-            if (wallpaperUri != null) {
+            if (settings.useParticlesWallpaper) {
+                HomeParticlesWallpaper(
+                    touchState = particlesTouch,
+                    active = quickPanelProgress < 0.05f && !isDrawerExpanded
+                )
+            } else if (wallpaperUri != null) {
                 AsyncImage(
                     model = wallpaperUri.toUri(),
                     contentDescription = null,
@@ -98,48 +161,32 @@ fun MainLayout(
                 )
             }
 
-            val screenHeightPx = with(density) { maxHeight.toPx() }
+            val screenHeightPx = with(density) { maxHeight.toPx() }.coerceAtLeast(1f)
+            LaunchedEffect(screenHeightPx) {
+                lastScreenHeightPx = screenHeightPx
+            }
             val velocityThresholdPx = with(density) { 100.dp.toPx() }
 
-            val state = remember {
-                AnchoredDraggableState(initialValue = DrawerState.Collapsed)
-            }
-
-            val flingBehavior = AnchoredDraggableDefaults.flingBehavior(
-                state = state,
-                positionalThreshold = { distance -> distance * 0.4f },
-                animationSpec = snapAnimationSpec
-            )
-
-            LaunchedEffect(screenHeightPx) {
-                state.updateAnchors(
-                    DraggableAnchors {
-                        DrawerState.Collapsed at screenHeightPx
-                        DrawerState.Expanded at 0f
-                    }
-                )
-            }
-
-            // Force-collapse drawer if High Security Mode turns on
+            // Force-collapse drawer / quick panel if High Security Mode turns on
             LaunchedEffect(settings.isHighSecurityMode) {
-                if (settings.isHighSecurityMode && state.currentValue != DrawerState.Collapsed) {
+                if (settings.isHighSecurityMode && sheetOffset.value != 0f) {
                     isSearchFocused = false
-                    state.animateTo(DrawerState.Collapsed, snapAnimationSpec)
+                    sheetOffset.animateTo(0f, snapAnimationSpec)
                 }
             }
 
-            val nestedScrollConnection = remember(state, settings.isHighSecurityMode, screenHeightPx, velocityThresholdPx) {
+            val nestedScrollConnection = remember(sheetOffset, settings.isHighSecurityMode, screenHeightPx, velocityThresholdPx) {
                 object : NestedScrollConnection {
                     override fun onPreScroll(available: Offset, source: NestedScrollSource): Offset {
                         val delta = available.y
                         if (settings.isHighSecurityMode) return Offset.Zero
-
-                        val offset = state.offset
-                        return if (delta < 0 && !offset.isNaN() && offset > 0f) {
-                            state.dispatchRawDelta(delta).toOffset()
-                        } else {
-                            Offset.Zero
+                        if (delta < 0f && sheetOffset.value < 0f && sheetOffset.value > -screenHeightPx) {
+                            val next = (sheetOffset.value + delta).coerceIn(-screenHeightPx, 0f)
+                            val consumed = next - sheetOffset.value
+                            scope.launch { sheetOffset.snapTo(next) }
+                            return Offset(0f, consumed)
                         }
+                        return Offset.Zero
                     }
 
                     override fun onPostScroll(
@@ -149,52 +196,36 @@ fun MainLayout(
                     ): Offset {
                         val delta = available.y
                         if (settings.isHighSecurityMode) return Offset.Zero
-
-                        val offset = state.offset
-                        if (source == NestedScrollSource.UserInput &&
-                            delta > 20f &&
-                            !screenHeightPx.isNaN() &&
-                            !offset.isNaN() &&
-                            offset >= (screenHeightPx - 1f) &&
-                            !isSearchFocused
-                        ) {
-                            isSearchFocused = true
-                            scope.launch { state.animateTo(DrawerState.Expanded, snapAnimationSpec) }
-                            return Offset(0f, delta)
+                        // Only pull drawer down toward Home (never cross 0f into Quick Panel from nested scroll)
+                        if (delta > 0f && sheetOffset.value < 0f) {
+                            val next = (sheetOffset.value + delta).coerceIn(-screenHeightPx, 0f)
+                            val used = next - sheetOffset.value
+                            scope.launch { sheetOffset.snapTo(next) }
+                            return Offset(0f, used)
                         }
-
-                        return if (delta > 0) {
-                            state.dispatchRawDelta(delta).toOffset()
-                        } else {
-                            Offset.Zero
-                        }
+                        return Offset.Zero
                     }
 
                     override suspend fun onPostFling(consumed: Velocity, available: Velocity): Velocity {
                         if (settings.isHighSecurityMode) return Velocity.Zero
-                        val currentOffset = currentOffsetOr(state, screenHeightPx)
-                        if (currentOffset < screenHeightPx - 1f) {
+                        if (sheetOffset.value < 0f && sheetOffset.value > -screenHeightPx) {
                             val target = when {
-                                available.y > velocityThresholdPx -> DrawerState.Collapsed
-                                available.y < -velocityThresholdPx -> DrawerState.Expanded
-                                currentOffset > screenHeightPx * 0.4f -> DrawerState.Collapsed
-                                else -> DrawerState.Expanded
+                                available.y > velocityThresholdPx -> 0f
+                                available.y < -velocityThresholdPx -> -screenHeightPx
+                                sheetOffset.value > -screenHeightPx * 0.4f -> 0f
+                                else -> -screenHeightPx
                             }
-                            state.animateTo(target, snapAnimationSpec)
+                            sheetOffset.animateTo(target, snapAnimationSpec)
                         }
                         return super.onPostFling(consumed, available)
                     }
                 }
             }
 
-            val isDrawerExpanded by remember {
-                derivedStateOf { state.currentValue == DrawerState.Expanded }
-            }
-
             BackHandler(enabled = isDrawerExpanded) {
                 scope.launch {
                     isSearchFocused = false
-                    state.animateTo(DrawerState.Collapsed, snapAnimationSpec)
+                    sheetOffset.animateTo(0f, snapAnimationSpec)
                 }
             }
 
@@ -205,7 +236,7 @@ fun MainLayout(
                 }
             }
 
-            val rootDragTracker = remember(dragController, state, settings.isHighSecurityMode) {
+            val rootDragTracker = remember(dragController, sheetOffset, settings.isHighSecurityMode) {
                 object : DragAndDropTarget {
                     override fun onEnded(event: DragAndDropEvent) {
                         dragController.onDragEnded(event.toAndroidDragEvent().result)
@@ -213,7 +244,7 @@ fun MainLayout(
 
                     override fun onDrop(event: DragAndDropEvent): Boolean {
                         if (settings.isHighSecurityMode) return false
-                        if (state.targetValue != DrawerState.Collapsed) return false
+                        if (sheetOffset.value < -lastScreenHeightPx * 0.5f) return false
                         if (!dragController.hasMovedBeyondSlop) return false
 
                         val dragEvent = event.toAndroidDragEvent()
@@ -255,6 +286,7 @@ fun MainLayout(
                             if (localGrid.x in 0f..gridCoords.size.width.toFloat() &&
                                 localGrid.y in 0f..gridCoords.size.height.toFloat()
                             ) {
+                                val targetPage = dragController.currentHomePage
                                 if (payload is DragPayload.HomeWidget) {
                                     val wCols = LauncherViewModel.WIDGET_COLUMNS
                                     val wRows = LauncherViewModel.WIDGET_ROWS
@@ -262,7 +294,7 @@ fun MainLayout(
                                         .toInt().coerceIn(0, wCols - 1)
                                     val wRow = (localGrid.y / (gridCoords.size.height.toFloat() / wRows))
                                         .toInt().coerceIn(0, wRows - 1)
-                                    viewModel.moveWidget(payload.widgetId, wCol, wRow)
+                                    viewModel.moveWidget(payload.widgetId, wCol, wRow, page = targetPage)
                                     return true
                                 }
                                 val columns = LauncherViewModel.HOME_COLUMNS
@@ -272,9 +304,9 @@ fun MainLayout(
                                 val row = (localGrid.y / (gridCoords.size.height.toFloat() / rows))
                                     .toInt().coerceIn(0, rows - 1)
                                 when (payload) {
-                                    is DragPayload.HomeFolder -> viewModel.moveFolder(payload.folderId, IntOffset(col, row))
+                                    is DragPayload.HomeFolder -> viewModel.moveFolder(payload.folderId, IntOffset(col, row), page = targetPage)
                                     is DragPayload.FolderApp -> viewModel.moveAppOutOfFolder(payload.folderId, payload.appId, IntOffset(col, row))
-                                    else -> viewModel.pinApp(payload.appId, IntOffset(col, row))
+                                    else -> viewModel.pinApp(payload.appId, IntOffset(col, row), page = targetPage)
                                 }
                                 return true
                             }
@@ -288,28 +320,77 @@ fun MainLayout(
             Box(
                 Modifier
                     .fillMaxSize()
-                    .pointerInput(dragController) {
+                    .pointerInput(dragController, settings.useParticlesWallpaper, settings.isHighSecurityMode) {
                         awaitPointerEventScope {
                             while (true) {
                                 val event = awaitPointerEvent(PointerEventPass.Initial)
-                                if (event.type == PointerEventType.Press && dragController.activeInstanceKey == null) {
-                                    val pos = event.changes.firstOrNull()?.position
-                                    if (pos != null) {
-                                        dragController.recordTouchDown(pos.x, pos.y)
+                                val pos = event.changes.firstOrNull()?.position
+                                when (event.type) {
+                                    PointerEventType.Press -> {
+                                        if (pos != null && dragController.activeInstanceKey == null) {
+                                            dragController.recordTouchDown(pos.x, pos.y)
+                                            if (settings.useParticlesWallpaper && sheetOffset.value == 0f) {
+                                                particlesTouch.update(pos.x, pos.y, true)
+                                            }
+                                        }
                                     }
+                                    PointerEventType.Move -> {
+                                        if (pos != null && dragController.activePayload == null &&
+                                            settings.useParticlesWallpaper && sheetOffset.value == 0f
+                                        ) {
+                                            particlesTouch.update(pos.x, pos.y, true)
+                                        }
+                                    }
+                                    PointerEventType.Release -> {
+                                        particlesTouch.update(0f, 0f, false)
+                                    }
+                                    else -> Unit
                                 }
                             }
                         }
                     }
+                    .pointerInput(settings.isHighSecurityMode, screenHeightPx) {
+                        if (settings.isHighSecurityMode) return@pointerInput
+                        var lastDelta = 0f
+                        detectVerticalDragGestures(
+                            onDragStart = {
+                                lastDelta = 0f
+                                gestureZone = when {
+                                    sheetOffset.value > 4f -> 1
+                                    sheetOffset.value < -4f -> -1
+                                    else -> 0
+                                }
+                            },
+                            onVerticalDrag = { change, dragAmount ->
+                                if (dragController.activePayload != null) return@detectVerticalDragGestures
+                                change.consume()
+                                lastDelta = dragAmount
+                                if (gestureZone == 0) {
+                                    gestureZone = if (dragAmount > 0f) 1 else -1
+                                }
+                                val minBound = if (gestureZone == 1) 0f else -screenHeightPx
+                                val maxBound = if (gestureZone == -1) 0f else screenHeightPx
+                                val next = (sheetOffset.value + dragAmount).coerceIn(minBound, maxBound)
+                                scope.launch { sheetOffset.snapTo(next) }
+                            },
+                            onDragEnd = {
+                                val target = when {
+                                    gestureZone == 1 && (sheetOffset.value > screenHeightPx * 0.25f || lastDelta > 16f) -> screenHeightPx
+                                    gestureZone == -1 && (sheetOffset.value < -screenHeightPx * 0.25f || lastDelta < -16f) -> -screenHeightPx
+                                    else -> 0f
+                                }
+                                gestureZone = 0
+                                scope.launch { sheetOffset.animateTo(target, snapAnimationSpec) }
+                            },
+                            onDragCancel = {
+                                gestureZone = 0
+                                scope.launch { sheetOffset.animateTo(0f, snapAnimationSpec) }
+                            }
+                        )
+                    }
                     .dragAndDropTarget(
                         shouldStartDragAndDrop = { !settings.isHighSecurityMode },
                         target = rootDragTracker
-                    )
-                    .anchoredDraggable(
-                        state = state,
-                        orientation = Orientation.Vertical,
-                        enabled = !settings.isHighSecurityMode,
-                        flingBehavior = flingBehavior
                     )
                     .nestedScroll(nestedScrollConnection)
             ) {
@@ -317,11 +398,7 @@ fun MainLayout(
                     viewModel = viewModel,
                     onLongPressBackground = onOpenSettings,
                     modifier = Modifier.graphicsLayer {
-                        val o = currentOffsetOr(state, screenHeightPx)
-                        val progress = if (screenHeightPx > 0f) {
-                            ((screenHeightPx - o) / screenHeightPx).coerceIn(0f, 1f)
-                        } else 0f
-                        val scale = lerp(1f, 0.92f, progress)
+                        val scale = lerp(1f, 0.92f, drawerProgress)
                         scaleX = scale
                         scaleY = scale
                     }
@@ -332,12 +409,8 @@ fun MainLayout(
                     Modifier
                         .fillMaxSize()
                         .drawBehind {
-                            val o = currentOffsetOr(state, screenHeightPx)
-                            val progress = if (screenHeightPx > 0f) {
-                                ((screenHeightPx - o) / screenHeightPx).coerceIn(0f, 1f)
-                            } else 0f
-                            if (progress > 0f) {
-                                drawRect(Color.Black.copy(alpha = lerp(0f, 0.6f, progress)))
+                            if (drawerProgress > 0f) {
+                                drawRect(Color.Black.copy(alpha = lerp(0f, 0.6f, drawerProgress)))
                             }
                         }
                 )
@@ -350,29 +423,23 @@ fun MainLayout(
                         onAppClick = {
                             scope.launch {
                                 isSearchFocused = false
-                                state.animateTo(DrawerState.Collapsed, snapAnimationSpec)
+                                sheetOffset.animateTo(0f, snapAnimationSpec)
                             }
                         },
                         onOpenSettings = onOpenSettings,
                         onDragToHome = {
                             scope.launch {
                                 isSearchFocused = false
-                                state.animateTo(DrawerState.Collapsed, snapAnimationSpec)
+                                sheetOffset.animateTo(0f, snapAnimationSpec)
                             }
                         },
                         modifier = Modifier.offset {
-                            IntOffset(0, currentOffsetOr(state, screenHeightPx).roundToInt())
+                            IntOffset(0, ((1f - drawerProgress) * screenHeightPx).roundToInt())
                         }
                     )
                 }
             }
         }
+        }
     }
 }
-
-private fun currentOffsetOr(state: AnchoredDraggableState<DrawerState>, fallback: Float): Float {
-    val offset = state.offset
-    return if (offset.isNaN()) fallback else offset
-}
-
-fun Float.toOffset() = Offset(0f, this)

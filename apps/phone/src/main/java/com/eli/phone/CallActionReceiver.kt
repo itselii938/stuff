@@ -15,11 +15,15 @@ class CallActionReceiver : BroadcastReceiver() {
         when (intent.action) {
             ACTION_ANSWER -> service.answer()
             ACTION_END -> service.disconnect()
+            ACTION_TOGGLE_MUTE -> service.toggleMute()
+            ACTION_TOGGLE_SPEAKER -> service.toggleSpeaker()
         }
     }
 
     companion object {
         const val ACTION_ANSWER = "com.eli.phone.ACTION_ANSWER"
         const val ACTION_END = "com.eli.phone.ACTION_END"
+        const val ACTION_TOGGLE_MUTE = "com.eli.phone.ACTION_TOGGLE_MUTE"
+        const val ACTION_TOGGLE_SPEAKER = "com.eli.phone.ACTION_TOGGLE_SPEAKER"
     }
 }

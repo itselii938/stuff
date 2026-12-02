@@ -7,7 +7,23 @@ import android.content.Context
 import android.content.ContextWrapper
 import android.content.Intent
 import android.content.pm.PackageManager
+import android.graphics.Bitmap
+import android.graphics.BitmapFactory
+import android.graphics.ImageFormat
+import android.graphics.Matrix
+import android.hardware.Sensor
+import android.hardware.SensorEvent
+import android.hardware.SensorEventListener
+import android.hardware.SensorManager
 import android.hardware.camera2.CameraCharacteristics
+import android.hardware.camera2.CameraManager
+import androidx.exifinterface.media.ExifInterface
+import androidx.compose.foundation.Canvas
+import androidx.compose.material.icons.filled.DocumentScanner
+import androidx.compose.material.icons.filled.QrCodeScanner
+import androidx.compose.ui.draw.rotate
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.drawscope.Stroke
 import android.net.Uri
 import android.os.Bundle
 import android.provider.MediaStore
@@ -180,15 +196,49 @@ private val LensTargetSaver = Saver<LensTarget, String>(
 
 open class MainActivity : ComponentActivity() {
     private lateinit var cameraExecutor: ExecutorService
+    private var startInQrMode by mutableStateOf(false)
+    private var startInPdfMode by mutableStateOf(false)
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
         cameraExecutor = Executors.newSingleThreadExecutor()
+        startInQrMode = intent?.getStringExtra("stuff_start_mode") == "qr"
+        startInPdfMode = intent?.getStringExtra("stuff_start_mode") == "pdf"
 
         setContent {
             CameraTheme {
-                CameraScreen(cameraExecutor)
+                when {
+                    startInQrMode -> QrScannerScreen(
+                        cameraExecutor = cameraExecutor,
+                        onClose = { finish() },
+                        onSwitchToCamera = { startInQrMode = false }
+                    )
+                    startInPdfMode -> PdfScannerScreen(
+                        cameraExecutor = cameraExecutor,
+                        onClose = { startInPdfMode = false }
+                    )
+                    else -> CameraScreen(
+                        cameraExecutor = cameraExecutor,
+                        onOpenQrScanner = { startInQrMode = true },
+                        onOpenPdfScanner = { startInPdfMode = true }
+                    )
+                }
+            }
+        }
+    }
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        setIntent(intent)
+        when (intent.getStringExtra("stuff_start_mode")) {
+            "qr" -> {
+                startInPdfMode = false
+                startInQrMode = true
+            }
+            "pdf" -> {
+                startInQrMode = false
+                startInPdfMode = true
             }
         }
     }
@@ -267,7 +317,11 @@ private fun CameraExtensionOption.toCameraXExtensionMode(): Int = when (this) {
 }
 
 @Composable
-fun CameraScreen(cameraExecutor: ExecutorService) {
+fun CameraScreen(
+    cameraExecutor: ExecutorService,
+    onOpenQrScanner: () -> Unit = {},
+    onOpenPdfScanner: () -> Unit = {}
+) {
     val context = LocalContext.current
     val lifecycleOwner = LocalLifecycleOwner.current
     val activity = remember(context) { context.findActivity() }
@@ -394,7 +448,11 @@ fun CameraScreen(cameraExecutor: ExecutorService) {
     )
 
     if (evaluation.hasCameraAccess) {
-        CameraContent(cameraExecutor)
+        CameraContent(
+            cameraExecutor = cameraExecutor,
+            onOpenQrScanner = onOpenQrScanner,
+            onOpenPdfScanner = onOpenPdfScanner
+        )
     } else {
         PermissionRationale(
             evaluation = evaluation,
@@ -409,7 +467,11 @@ fun CameraScreen(cameraExecutor: ExecutorService) {
 }
 
 @Composable
-fun CameraContent(cameraExecutor: ExecutorService) {
+fun CameraContent(
+    cameraExecutor: ExecutorService,
+    onOpenQrScanner: () -> Unit = {},
+    onOpenPdfScanner: () -> Unit = {}
+) {
     val context = LocalContext.current
     val lifecycleOwner = LocalLifecycleOwner.current
     val activity = remember(context) { context.findActivity() }
@@ -656,8 +718,64 @@ fun CameraContent(cameraExecutor: ExecutorService) {
         }
     }
 
-    // Orientation Handling for both ImageCapture and VideoCapture
+    // Orientation Handling for both ImageCapture, VideoCapture, and rotating UI icons
     var currentRotation by remember { mutableIntStateOf(Surface.ROTATION_0) }
+    val targetIconRotationDeg = when (currentRotation) {
+        Surface.ROTATION_90 -> 90f
+        Surface.ROTATION_270 -> -90f
+        Surface.ROTATION_180 -> 180f
+        else -> 0f
+    }
+    val uiIconRotationDeg by animateFloatAsState(
+        targetValue = targetIconRotationDeg,
+        animationSpec = tween(220),
+        label = "camera_ui_rotation"
+    )
+
+    // Hardware-detected MP modes (e.g., 12MP / 50MP from StreamConfigurationMap)
+    val availableMpTiers = remember(context) { detectHardwareMpTiers(context) }
+    var selectedMpIndex by rememberSaveable { mutableIntStateOf(0) }
+    val selectedMpLabel = availableMpTiers.getOrElse(selectedMpIndex) { 12 }
+
+    // Tap-to-focus visual ring state
+    var focusRingPos by remember { mutableStateOf<Offset?>(null) }
+    LaunchedEffect(focusRingPos) {
+        if (focusRingPos != null) {
+            delay(1_100L)
+            focusRingPos = null
+        }
+    }
+
+    // Gyro-assisted software preview stabilization for high zoom (>= 4x)
+    var stabOffsetX by remember { mutableFloatStateOf(0f) }
+    var stabOffsetY by remember { mutableFloatStateOf(0f) }
+    DisposableEffect(desiredDisplayZoom >= 4f) {
+        if (desiredDisplayZoom < 4f) {
+            stabOffsetX = 0f
+            stabOffsetY = 0f
+            onDispose { }
+        } else {
+            val sm = context.getSystemService(Context.SENSOR_SERVICE) as? SensorManager
+            val gyro = sm?.getDefaultSensor(Sensor.TYPE_GYROSCOPE)
+            val listener = object : SensorEventListener {
+                override fun onSensorChanged(event: SensorEvent) {
+                    // Counteract subtle hand micro-jitter with damped high-pass shift
+                    val gain = (desiredDisplayZoom * 2.2f).coerceAtMost(48f)
+                    stabOffsetX = (stabOffsetX * 0.78f - event.values[1] * gain).coerceIn(-64f, 64f)
+                    stabOffsetY = (stabOffsetY * 0.78f + event.values[0] * gain).coerceIn(-64f, 64f)
+                }
+                override fun onAccuracyChanged(sensor: Sensor?, accuracy: Int) = Unit
+            }
+            if (gyro != null) {
+                sm.registerListener(listener, gyro, SensorManager.SENSOR_DELAY_GAME)
+            }
+            onDispose {
+                sm?.unregisterListener(listener)
+                stabOffsetX = 0f
+                stabOffsetY = 0f
+            }
+        }
+    }
     DisposableEffect(Unit) {
         val listener = object : OrientationEventListener(context) {
             override fun onOrientationChanged(orientation: Int) {
@@ -1067,7 +1185,7 @@ fun CameraContent(cameraExecutor: ExecutorService) {
                 imageCapture?.let { capture ->
                     isCapturing = true
                     haptic.performHapticFeedback(HapticFeedbackType.LongPress)
-                    takePhoto(context, capture, cameraExecutor) { uri ->
+                    takePhoto(context, capture, cameraExecutor, overflowDigitalScale) { uri ->
                         lastCapturedUri = uri
                         prefs.edit { putString(KEY_LAST_URI, uri.toString()) }
                     }
@@ -1128,6 +1246,7 @@ fun CameraContent(cameraExecutor: ExecutorService) {
                         override fun onSingleTapUp(e: MotionEvent): Boolean {
                             if (sawMultiTouch || scaleDetector.isInProgress) return false
                             val cam = latestBoundCamera?.camera ?: return false
+                            focusRingPos = Offset(e.x, e.y)
                             val point = latestPreviewView.meteringPointFactory.createPoint(e.x, e.y)
                             val action = FocusMeteringAction.Builder(point).build()
                             cam.cameraControl.startFocusAndMetering(action)
@@ -1167,8 +1286,22 @@ fun CameraContent(cameraExecutor: ExecutorService) {
                 .graphicsLayer {
                     scaleX = animatedDigitalScale
                     scaleY = animatedDigitalScale
+                    translationX = stabOffsetX
+                    translationY = stabOffsetY
                 }
         )
+
+        // Tap-to-focus visual ring
+        focusRingPos?.let { pos ->
+            Canvas(modifier = Modifier.fillMaxSize()) {
+                drawCircle(
+                    color = Color(0xFFFACC15),
+                    radius = 34.dp.toPx(),
+                    center = pos,
+                    style = Stroke(width = 2.dp.toPx())
+                )
+            }
+        }
 
         // Smooth fade mask while front/back or physical lens switch is rebinding
         if (switchOverlayAlpha > 0.01f) {
@@ -1283,7 +1416,32 @@ fun CameraContent(cameraExecutor: ExecutorService) {
                         FlashSetting.OFF -> Icons.Default.FlashOff
                         FlashSetting.AUTO -> Icons.Default.FlashAuto
                     }
-                    Icon(icon, contentDescription = "Flash Mode", tint = Color.White)
+                    Icon(icon, contentDescription = "Flash Mode", tint = Color.White, modifier = Modifier.rotate(uiIconRotationDeg))
+                }
+
+                // Hardware-detected MP Mode Pill (e.g., 12MP / 50MP — digital zoom works in all MP modes)
+                if (cameraMode == CameraMode.PHOTO && availableMpTiers.size > 1) {
+                    Button(
+                        onClick = {
+                            if (!isRecording) {
+                                selectedMpIndex = (selectedMpIndex + 1) % availableMpTiers.size
+                                feedbackMessage = "${availableMpTiers[selectedMpIndex]}MP mode"
+                            }
+                        },
+                        colors = ButtonDefaults.buttonColors(
+                            containerColor = if (selectedMpIndex > 0) MaterialTheme.colorScheme.primary.copy(alpha = 0.72f)
+                            else Color.Black.copy(alpha = 0.38f)
+                        ),
+                        shape = RoundedCornerShape(16.dp),
+                        modifier = Modifier.height(40.dp)
+                    ) {
+                        Text(
+                            text = "${selectedMpLabel}MP",
+                            color = Color.White,
+                            fontWeight = FontWeight.SemiBold,
+                            modifier = Modifier.rotate(uiIconRotationDeg)
+                        )
+                    }
                 }
 
                 // Aspect Ratio (guarded against mid-recording unbind; fixed to 16:9 in Video mode)
@@ -1421,49 +1579,74 @@ fun CameraContent(cameraExecutor: ExecutorService) {
             contentAlignment = Alignment.BottomCenter
         ) {
             Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                // Mode Toggle
-                Row(
-                    modifier = Modifier
-                        .background(Color.Black.copy(alpha = 0.5f), RoundedCornerShape(20.dp))
-                        .padding(horizontal = 4.dp, vertical = 4.dp),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                // Liquid Glass Mode Toggle (Photo | Video | QR | PDF)
+                com.yilai.stuff.core.StuffLiquidGlassSurface(
+                    shape = RoundedCornerShape(24.dp),
+                    variant = com.yilai.stuff.core.StuffGlassVariant.CLEAR
                 ) {
-                    IconButton(
-                        onClick = { if (!isRecording) cameraMode = CameraMode.PHOTO },
-                        modifier = Modifier.background(
-                            if (cameraMode == CameraMode.PHOTO) Color.White.copy(alpha = 0.2f) else Color.Transparent,
-                            CircleShape
-                        )
+                    Row(
+                        modifier = Modifier.padding(horizontal = 6.dp, vertical = 4.dp),
+                        horizontalArrangement = Arrangement.spacedBy(6.dp)
                     ) {
-                        Icon(
-                            Icons.Default.PhotoCamera,
-                            "Photo Mode",
-                            tint = if (cameraMode == CameraMode.PHOTO) Color.White else Color.Gray
-                        )
-                    }
-                    IconButton(
-                        onClick = {
-                            if (!isRecording) {
-                                isTimerRunning = false
-                                cameraMode = CameraMode.VIDEO
-                                if (!hasMicAccess && !micPromptedThisSession) {
-                                    micPromptedThisSession = true
-                                    micPromptPending = true
-                                    micPromptPaused = false
-                                    micPermLauncher.launch(Manifest.permission.RECORD_AUDIO)
+                        IconButton(
+                            onClick = { if (!isRecording) cameraMode = CameraMode.PHOTO },
+                            modifier = Modifier.background(
+                                if (cameraMode == CameraMode.PHOTO) Color.White.copy(alpha = 0.24f) else Color.Transparent,
+                                CircleShape
+                            )
+                        ) {
+                            Icon(
+                                Icons.Default.PhotoCamera,
+                                "Photo Mode",
+                                tint = if (cameraMode == CameraMode.PHOTO) Color.White else Color.White.copy(alpha = 0.6f),
+                                modifier = Modifier.rotate(uiIconRotationDeg)
+                            )
+                        }
+                        IconButton(
+                            onClick = {
+                                if (!isRecording) {
+                                    isTimerRunning = false
+                                    cameraMode = CameraMode.VIDEO
+                                    if (!hasMicAccess && !micPromptedThisSession) {
+                                        micPromptedThisSession = true
+                                        micPromptPending = true
+                                        micPromptPaused = false
+                                        micPermLauncher.launch(Manifest.permission.RECORD_AUDIO)
+                                    }
                                 }
-                            }
-                        },
-                        modifier = Modifier.background(
-                            if (cameraMode == CameraMode.VIDEO) Color.White.copy(alpha = 0.2f) else Color.Transparent,
-                            CircleShape
-                        )
-                    ) {
-                        Icon(
-                            Icons.Default.Videocam,
-                            "Video Mode",
-                            tint = if (cameraMode == CameraMode.VIDEO) Color.White else Color.Gray
-                        )
+                            },
+                            modifier = Modifier.background(
+                                if (cameraMode == CameraMode.VIDEO) Color.White.copy(alpha = 0.24f) else Color.Transparent,
+                                CircleShape
+                            )
+                        ) {
+                            Icon(
+                                Icons.Default.Videocam,
+                                "Video Mode",
+                                tint = if (cameraMode == CameraMode.VIDEO) Color.White else Color.White.copy(alpha = 0.6f),
+                                modifier = Modifier.rotate(uiIconRotationDeg)
+                            )
+                        }
+                        IconButton(
+                            onClick = { if (!isRecording) onOpenQrScanner() }
+                        ) {
+                            Icon(
+                                Icons.Default.QrCodeScanner,
+                                "QR Scanner",
+                                tint = Color.White.copy(alpha = 0.8f),
+                                modifier = Modifier.rotate(uiIconRotationDeg)
+                            )
+                        }
+                        IconButton(
+                            onClick = { if (!isRecording) onOpenPdfScanner() }
+                        ) {
+                            Icon(
+                                Icons.Default.DocumentScanner,
+                                "Scan PDF",
+                                tint = Color.White.copy(alpha = 0.8f),
+                                modifier = Modifier.rotate(uiIconRotationDeg)
+                            )
+                        }
                     }
                 }
 
@@ -1594,7 +1777,7 @@ fun CameraContent(cameraExecutor: ExecutorService) {
                                     imageCapture?.let { capture ->
                                         isCapturing = true
                                         haptic.performHapticFeedback(HapticFeedbackType.LongPress)
-                                        takePhoto(context, capture, cameraExecutor) { uri ->
+                                        takePhoto(context, capture, cameraExecutor, overflowDigitalScale) { uri ->
                                             lastCapturedUri = uri
                                             prefs.edit { putString(KEY_LAST_URI, uri.toString()) }
                                         }
@@ -1696,10 +1879,30 @@ fun CameraContent(cameraExecutor: ExecutorService) {
     }
 }
 
+private fun detectHardwareMpTiers(context: Context): List<Int> {
+    return runCatching {
+        val cm = context.getSystemService(Context.CAMERA_SERVICE) as? CameraManager ?: return@runCatching listOf(12)
+        var maxMp = 12
+        for (id in cm.cameraIdList) {
+            val chars = cm.getCameraCharacteristics(id)
+            if (chars.get(CameraCharacteristics.LENS_FACING) != CameraCharacteristics.LENS_FACING_BACK) continue
+            val map = chars.get(CameraCharacteristics.SCALER_STREAM_CONFIGURATION_MAP) ?: continue
+            val normalSizes = map.getOutputSizes(ImageFormat.JPEG)?.toList().orEmpty()
+            val highResSizes = map.getHighResolutionOutputSizes(ImageFormat.JPEG)?.toList().orEmpty()
+            (normalSizes + highResSizes).forEach { sz ->
+                val mp = ((sz.width.toLong() * sz.height.toLong()) / 1_000_000L).toInt()
+                if (mp > maxMp) maxMp = mp
+            }
+        }
+        if (maxMp >= 24) listOf(12, maxMp) else listOf(maxMp.coerceAtLeast(12))
+    }.getOrDefault(listOf(12))
+}
+
 private fun takePhoto(
     context: Context,
     imageCapture: ImageCapture,
     executor: ExecutorService,
+    digitalCropFactor: Float = 1f,
     onPhotoSaved: (Uri) -> Unit
 ) {
     val name = SimpleDateFormat("yyyy-MM-dd-HH-mm-ss-SSS", Locale.US)
@@ -1727,13 +1930,50 @@ private fun takePhoto(
             }
 
             override fun onImageSaved(output: ImageCapture.OutputFileResults) {
-                Log.d(TAG, "Photo capture succeeded: ${output.savedUri}")
+                val savedUri = output.savedUri
+                if (savedUri != null && digitalCropFactor > 1.03f) {
+                    applyDigitalZoomCrop(context, savedUri, digitalCropFactor)
+                }
+                Log.d(TAG, "Photo capture succeeded: $savedUri")
                 ContextCompat.getMainExecutor(context).execute {
-                    output.savedUri?.let(onPhotoSaved)
+                    savedUri?.let(onPhotoSaved)
                 }
             }
         }
     )
+}
+
+private fun applyDigitalZoomCrop(context: Context, uri: Uri, cropFactor: Float) {
+    runCatching {
+        val orientation = context.contentResolver.openInputStream(uri)?.use { stream ->
+            ExifInterface(stream).getAttributeInt(ExifInterface.TAG_ORIENTATION, ExifInterface.ORIENTATION_NORMAL)
+        } ?: ExifInterface.ORIENTATION_NORMAL
+
+        val raw = context.contentResolver.openInputStream(uri)?.use { stream ->
+            BitmapFactory.decodeStream(stream)
+        } ?: return
+
+        val matrix = Matrix().apply {
+            when (orientation) {
+                ExifInterface.ORIENTATION_ROTATE_90 -> postRotate(90f)
+                ExifInterface.ORIENTATION_ROTATE_180 -> postRotate(180f)
+                ExifInterface.ORIENTATION_ROTATE_270 -> postRotate(270f)
+            }
+        }
+        val oriented = if (orientation != ExifInterface.ORIENTATION_NORMAL) {
+            Bitmap.createBitmap(raw, 0, 0, raw.width, raw.height, matrix, true)
+        } else raw
+
+        val cropW = (oriented.width / cropFactor).toInt().coerceIn(64, oriented.width)
+        val cropH = (oriented.height / cropFactor).toInt().coerceIn(64, oriented.height)
+        val x = ((oriented.width - cropW) / 2).coerceAtLeast(0)
+        val y = ((oriented.height - cropH) / 2).coerceAtLeast(0)
+        val cropped = Bitmap.createBitmap(oriented, x, y, cropW, cropH)
+
+        context.contentResolver.openOutputStream(uri, "wt")?.use { out ->
+            cropped.compress(Bitmap.CompressFormat.JPEG, 94, out)
+        }
+    }
 }
 
 private fun startRecording(

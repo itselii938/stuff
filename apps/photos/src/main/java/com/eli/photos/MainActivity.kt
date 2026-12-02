@@ -1,6 +1,7 @@
 package com.eli.photos
 
 import android.Manifest
+import android.app.Activity
 import android.content.Intent
 import android.os.Build
 import android.os.Bundle
@@ -8,6 +9,7 @@ import androidx.activity.ComponentActivity
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
+import androidx.activity.result.IntentSenderRequest
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
@@ -50,6 +52,25 @@ open class MainActivity : ComponentActivity() {
                 )
                 val navController = rememberNavController()
                 val mediaItems by viewModel.mediaItems.collectAsState()
+                val pendingIntent by viewModel.pendingIntent.collectAsState()
+
+                val intentSenderLauncher = rememberLauncherForActivityResult(
+                    contract = ActivityResultContracts.StartIntentSenderForResult()
+                ) { result ->
+                    viewModel.consumePendingIntent()
+                    if (result.resultCode == Activity.RESULT_OK) {
+                        viewModel.loadMedia()
+                    }
+                }
+
+                LaunchedEffect(pendingIntent) {
+                    val pi = pendingIntent ?: return@LaunchedEffect
+                    runCatching {
+                        intentSenderLauncher.launch(IntentSenderRequest.Builder(pi.intentSender).build())
+                    }.onFailure {
+                        viewModel.consumePendingIntent()
+                    }
+                }
 
                 val permissionLauncher = com.yilai.stuff.core.rememberStuffMultiplePermissionsLauncher("photos") { permissions ->
                     val isGranted = permissions.values.all { it }
@@ -105,14 +126,19 @@ open class MainActivity : ComponentActivity() {
                 }
 
                 LaunchedEffect(incomingIntent, mediaItems) {
-                    val target = incomingIntent
-                    val uri = target?.data ?: target?.getStringExtra(com.yilai.stuff.core.StuffHandoffs.EXTRA_OPEN_URI)?.let { android.net.Uri.parse(it) }
-                    if (uri != null && mediaItems.isNotEmpty()) {
-                        val idx = mediaItems.indexOfFirst { it.uri == uri || it.uri.lastPathSegment == uri.lastPathSegment }
-                        if (idx >= 0) {
-                            navController.navigate("detail/$idx") { launchSingleTop = true }
-                            incomingIntent = null
-                        }
+                    val target = incomingIntent ?: return@LaunchedEffect
+                    val uri = target.data
+                        ?: target.getStringExtra(com.yilai.stuff.core.StuffHandoffs.EXTRA_OPEN_URI)?.let { android.net.Uri.parse(it) }
+                        ?: return@LaunchedEffect
+                    val idx = mediaItems.indexOfFirst { it.uri == uri || it.uri.lastPathSegment == uri.lastPathSegment }
+                    if (idx >= 0) {
+                        navController.navigate("detail/$idx") { launchSingleTop = true }
+                        incomingIntent = null
+                    } else if (target.action == Intent.ACTION_VIEW) {
+                        val mime = target.type ?: contentResolver.getType(uri) ?: "image/*"
+                        viewModel.injectExternalUri(uri, mime)
+                        navController.navigate("detail/0") { launchSingleTop = true }
+                        incomingIntent = null
                     }
                 }
             }

@@ -5,8 +5,15 @@ import android.app.Notification
 import android.app.NotificationChannel
 import android.app.NotificationManager
 import android.app.PendingIntent
+import android.app.Person
 import android.content.Intent
 import android.content.pm.PackageManager
+import android.graphics.Bitmap
+import android.graphics.BitmapFactory
+import android.graphics.Canvas
+import android.graphics.Paint
+import android.graphics.drawable.Icon
+import android.net.Uri
 import android.telecom.Call
 import android.telecom.CallAudioState
 import android.telecom.InCallService
@@ -237,42 +244,104 @@ class StuffInCallService : InCallService() {
             },
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
         )
-        val actionLabel = if (ringing) "Decline" else "End call"
-        val actionIntent = PendingIntent.getBroadcast(
+        val endIntent = PendingIntent.getBroadcast(
             this,
             41,
             Intent(this, CallActionReceiver::class.java).apply { action = CallActionReceiver.ACTION_END },
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
         )
+        val answerIntent = PendingIntent.getBroadcast(
+            this,
+            42,
+            Intent(this, CallActionReceiver::class.java).apply { action = CallActionReceiver.ACTION_ANSWER },
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+        )
+        val muteIntent = PendingIntent.getBroadcast(
+            this,
+            43,
+            Intent(this, CallActionReceiver::class.java).apply { action = CallActionReceiver.ACTION_TOGGLE_MUTE },
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+        )
+        val speakerIntent = PendingIntent.getBroadcast(
+            this,
+            44,
+            Intent(this, CallActionReceiver::class.java).apply { action = CallActionReceiver.ACTION_TOGGLE_SPEAKER },
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+        )
+
+        val personIcon = buildCallerIcon(title, state.photoUri)
+        val caller = Person.Builder()
+            .setName(title)
+            .setIcon(personIcon)
+            .setImportant(true)
+            .build()
+
+        val callStyle = if (ringing) {
+            Notification.CallStyle.forIncomingCall(caller, endIntent, answerIntent)
+        } else {
+            Notification.CallStyle.forOngoingCall(caller, endIntent)
+        }
 
         val builder = Notification.Builder(this, CHANNEL_ID)
             .setSmallIcon(android.R.drawable.ic_menu_call)
             .setContentTitle(title)
             .setContentText(body)
             .setContentIntent(open)
+            .setFullScreenIntent(open, ringing)
             .setOngoing(true)
-            .setOnlyAlertOnce(true)
+            .setOnlyAlertOnce(!ringing)
             .setCategory(Notification.CATEGORY_CALL)
             .setVisibility(Notification.VISIBILITY_PUBLIC)
-            .addAction(
+            .setStyle(callStyle)
+
+        if (state.state == Call.STATE_ACTIVE && state.connectTimeMillis > 0L) {
+            builder.setUsesChronometer(true)
+            builder.setWhen(state.connectTimeMillis)
+            builder.setShowWhen(true)
+        }
+
+        if (!ringing) {
+            builder.addAction(
                 Notification.Action.Builder(
-                    android.R.drawable.ic_menu_close_clear_cancel,
-                    actionLabel,
-                    actionIntent
+                    Icon.createWithResource(this, android.R.drawable.ic_lock_silent_mode),
+                    if (state.isMuted) "Unmute" else "Mute",
+                    muteIntent
                 ).build()
             )
-        if (ringing) {
-            val answerIntent = PendingIntent.getBroadcast(
-                this,
-                42,
-                Intent(this, CallActionReceiver::class.java).apply { action = CallActionReceiver.ACTION_ANSWER },
-                PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
-            )
             builder.addAction(
-                Notification.Action.Builder(android.R.drawable.ic_menu_call, "Answer", answerIntent).build()
+                Notification.Action.Builder(
+                    Icon.createWithResource(this, android.R.drawable.ic_lock_silent_mode_off),
+                    if (state.isSpeaker) "Earpiece" else "Speaker",
+                    speakerIntent
+                ).build()
             )
         }
         runCatching { nm.notify(NOTIFICATION_ID, builder.build()) }
+    }
+
+    private fun buildCallerIcon(name: String, photoUri: String?): Icon {
+        if (!photoUri.isNullOrBlank()) {
+            val bmp = runCatching {
+                contentResolver.openInputStream(Uri.parse(photoUri))?.use { BitmapFactory.decodeStream(it) }
+            }.getOrNull()
+            if (bmp != null) return Icon.createWithBitmap(bmp)
+        }
+        // Fallback crisp monogram avatar
+        val size = 128
+        val bmp = Bitmap.createBitmap(size, size, Bitmap.Config.ARGB_8888)
+        val canvas = Canvas(bmp)
+        val bgPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = 0xFF334155.toInt() }
+        canvas.drawCircle(size / 2f, size / 2f, size / 2f, bgPaint)
+        val initial = name.trim().firstOrNull()?.uppercaseChar()?.toString() ?: "?"
+        val textPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            color = 0xFFFFFFFF.toInt()
+            textSize = 56f
+            textAlign = Paint.Align.CENTER
+            isFakeBoldText = true
+        }
+        val baseline = size / 2f - (textPaint.descent() + textPaint.ascent()) / 2f
+        canvas.drawText(initial, size / 2f, baseline, textPaint)
+        return Icon.createWithBitmap(bmp)
     }
 
     private fun clearNotification() {

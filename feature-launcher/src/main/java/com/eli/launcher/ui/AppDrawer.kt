@@ -544,7 +544,7 @@ fun AppDrawer(
                                     dragController.activePayload !is DragPayload.DrawerApp
                                 ) return
                                 leftHoverJob = scope.launch {
-                                    delay(500)
+                                    delay(320)
                                     if (pageIndex > 0) {
                                         pagerState.animateScrollToPage(pageIndex - 1)
                                     }
@@ -553,7 +553,7 @@ fun AppDrawer(
                             Box(
                                 modifier = Modifier
                                     .fillMaxHeight()
-                                    .width(28.dp)
+                                    .width(48.dp)
                                     .dragAndDropTarget(
                                         shouldStartDragAndDrop = { pageIndex > 0 },
                                         target = remember(pageIndex, dragController) {
@@ -596,7 +596,7 @@ fun AppDrawer(
                                     dragController.activePayload !is DragPayload.DrawerApp
                                 ) return
                                 rightHoverJob = scope.launch {
-                                    delay(500)
+                                    delay(320)
                                     if (pageIndex < drawerPages.size - 1) {
                                         pagerState.animateScrollToPage(pageIndex + 1)
                                     } else {
@@ -609,7 +609,7 @@ fun AppDrawer(
                             Box(
                                 modifier = Modifier
                                     .fillMaxHeight()
-                                    .width(28.dp)
+                                    .width(48.dp)
                                     .dragAndDropTarget(
                                         shouldStartDragAndDrop = { true },
                                         target = remember(pageIndex, drawerPages.size, dragController) {
@@ -782,9 +782,23 @@ fun AppIconWithReorder(
     onReorder: (Int, Int, Int, Int) -> Unit,
     onClick: () -> Unit
 ) {
+    var isDragHovered by remember(pageIndex, index) { mutableStateOf(false) }
     val dropTarget = remember(pageIndex, index, onReorder, dragController) {
         object : DragAndDropTarget {
+            override fun onEntered(event: DragAndDropEvent) {
+                isDragHovered = true
+            }
+
+            override fun onExited(event: DragAndDropEvent) {
+                isDragHovered = false
+            }
+
+            override fun onEnded(event: DragAndDropEvent) {
+                isDragHovered = false
+            }
+
             override fun onDrop(event: DragAndDropEvent): Boolean {
+                isDragHovered = false
                 if (dragController != null && !dragController.hasMovedBeyondSlop) return false
 
                 val androidEvent = event.toAndroidDragEvent()
@@ -804,10 +818,21 @@ fun AppIconWithReorder(
     }
 
     Box(
-        modifier = Modifier.dragAndDropTarget(
-            shouldStartDragAndDrop = { true },
-            target = dropTarget
-        )
+        modifier = Modifier
+            .then(
+                if (isDragHovered) {
+                    Modifier.background(
+                        MaterialTheme.colorScheme.primary.copy(alpha = 0.18f),
+                        RoundedCornerShape(18.dp)
+                    )
+                } else {
+                    Modifier
+                }
+            )
+            .dragAndDropTarget(
+                shouldStartDragAndDrop = { true },
+                target = dropTarget
+            )
     ) {
         AppIcon(
             app = app,
