@@ -16,6 +16,9 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.asPaddingValues
+import androidx.compose.foundation.layout.statusBars
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxHeight
@@ -97,6 +100,7 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
@@ -171,6 +175,16 @@ fun MusicAppRoot(
     }
 
     var selectedTab by remember { mutableIntStateOf(0) }
+    val libraryListState = androidx.compose.foundation.lazy.rememberLazyListState()
+    // The big title belongs to the page, not to the chrome: fade it out as rows reach it so the
+    // glass pieces are the only things pinned to the top.
+    val titleAlpha = if (selectedTab == 0) {
+        val offset = when {
+            libraryListState.firstVisibleItemIndex > 0 -> 1f
+            else -> (libraryListState.firstVisibleItemScrollOffset / 360f).coerceIn(0f, 1f)
+        }
+        1f - offset
+    } else 1f
     var showSortMenu by remember { mutableStateOf(false) }
     var showNowPlayingSheet by remember { mutableStateOf(false) }
     var showCreatePlaylistDialog by remember { mutableStateOf(false) }
@@ -227,7 +241,9 @@ fun MusicAppRoot(
                             fontSize = 28.sp,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis,
-                            modifier = Modifier.weight(1f)
+                            modifier = Modifier
+                                .weight(1f)
+                                .alpha(titleAlpha)
                         )
                         if (selectedTab == 0) {
                             Box {
@@ -315,6 +331,49 @@ fun MusicAppRoot(
                                 }
                             }
                         }
+
+                    val browsingGroups = (uiState.browseTab == LibraryBrowseTab.ALBUMS ||
+                        uiState.browseTab == LibraryBrowseTab.ARTISTS ||
+                        uiState.browseTab == LibraryBrowseTab.FOLDERS) &&
+                        uiState.selectedGroupFilter == null &&
+                        uiState.searchQuery.isBlank()
+                    if (!browsingGroups && uiState.visibleTracks.isNotEmpty()) {
+                        // Count and shuffle are their own glass pieces, not a bar under the tabs.
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(horizontal = 16.dp),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            com.yilai.stuff.core.StuffLiquidGlassSurface(shape = CircleShape) {
+                                Text(
+                                    text = if (uiState.visibleTracks.size == 1) "1 track"
+                                    else "${uiState.visibleTracks.size} tracks",
+                                    style = MaterialTheme.typography.labelLarge,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    modifier = Modifier.padding(horizontal = 14.dp, vertical = 8.dp)
+                                )
+                            }
+                            com.yilai.stuff.core.StuffLiquidGlassSurface(shape = CircleShape) {
+                                Row(
+                                    modifier = Modifier
+                                        .clip(CircleShape)
+                                        .clickable { viewModel.shuffleAll(uiState.visibleTracks) }
+                                        .padding(horizontal = 16.dp, vertical = 9.dp),
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    Icon(
+                                        Icons.Default.Shuffle,
+                                        contentDescription = null,
+                                        modifier = Modifier.size(16.dp)
+                                    )
+                                    Spacer(Modifier.width(6.dp))
+                                    Text("Shuffle All", style = MaterialTheme.typography.labelLarge)
+                                }
+                            }
+                        }
+                    }
                     }
                 }
             }
@@ -324,6 +383,7 @@ fun MusicAppRoot(
             if (selectedTab == 0) {
                 LibraryTab(
                     uiState = uiState,
+                    listState = libraryListState,
                     onSearchChange = viewModel::onSearchQueryChange,
                     onBrowseTabSelected = viewModel::onBrowseTabSelected,
                     onSelectGroupFilter = viewModel::onSelectGroupFilter,
@@ -504,6 +564,7 @@ fun MusicAppRoot(
 @Composable
 private fun LibraryTab(
     uiState: MusicUiState,
+    listState: androidx.compose.foundation.lazy.LazyListState,
     onSearchChange: (String) -> Unit,
     onBrowseTabSelected: (LibraryBrowseTab) -> Unit,
     onSelectGroupFilter: (String?) -> Unit,
@@ -516,60 +577,82 @@ private fun LibraryTab(
     onToggleFavorite: (AudioTrack) -> Unit,
     onAddToPlaylist: (AudioTrack) -> Unit
 ) {
-    Box(modifier = Modifier.fillMaxSize()) {
-        Column(modifier = Modifier.fillMaxSize()) {
-            Spacer(Modifier.height(196.dp))
+    val tracks = uiState.visibleTracks
+    val showGroupBrowser = (uiState.browseTab == LibraryBrowseTab.ALBUMS ||
+        uiState.browseTab == LibraryBrowseTab.ARTISTS ||
+        uiState.browseTab == LibraryBrowseTab.FOLDERS) &&
+        uiState.selectedGroupFilter == null &&
+        uiState.searchQuery.isBlank()
 
+    val groups = remember(uiState.allTracks, uiState.browseTab) {
+        uiState.allTracks.groupBy {
+            when (uiState.browseTab) {
+                LibraryBrowseTab.ALBUMS -> it.album
+                LibraryBrowseTab.ARTISTS -> it.artist
+                LibraryBrowseTab.FOLDERS -> it.folderName
+                LibraryBrowseTab.TRACKS, LibraryBrowseTab.FAVOURITES -> ""
+            }
+        }.entries.sortedBy { it.key.lowercase() }
+    }
+
+    // The list owns the whole screen and reserves the floating chrome with padding, so rows keep
+    // scrolling underneath the glass instead of stopping at the bottom edge of the header.
+    val topInset = WindowInsets.statusBars.asPaddingValues().calculateTopPadding()
+
+    LazyColumn(
+        state = listState,
+        modifier = Modifier.fillMaxSize(),
+        contentPadding = PaddingValues(
+            start = 16.dp,
+            end = 16.dp,
+            top = topInset + 216.dp,
+            bottom = 150.dp
+        ),
+        verticalArrangement = Arrangement.spacedBy(8.dp)
+    ) {
         if (!uiState.hasAudioPermission) {
-            Card(
-                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.secondaryContainer),
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = 16.dp, vertical = 4.dp)
-            ) {
-                Row(
-                    modifier = Modifier.padding(12.dp),
-                    verticalAlignment = Alignment.CenterVertically
+            item {
+                Card(
+                    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.secondaryContainer),
+                    modifier = Modifier.fillMaxWidth()
                 ) {
-                    Column(modifier = Modifier.weight(1f)) {
-                        Text("Audio permission needed", fontWeight = FontWeight.SemiBold)
-                        Text(
-                            "Grant access to scan MP3s, or open files directly.",
-                            style = MaterialTheme.typography.bodySmall
-                        )
+                    Row(
+                        modifier = Modifier.padding(12.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text("Audio permission needed", fontWeight = FontWeight.SemiBold)
+                            Text(
+                                "Grant access to scan MP3s, or open files directly.",
+                                style = MaterialTheme.typography.bodySmall
+                            )
+                        }
+                        TextButton(onClick = onRequestPermission) { Text("Grant") }
                     }
-                    TextButton(onClick = onRequestPermission) { Text("Grant") }
                 }
             }
         }
 
-        val showGroupBrowser = (uiState.browseTab == LibraryBrowseTab.ALBUMS ||
-            uiState.browseTab == LibraryBrowseTab.ARTISTS ||
-            uiState.browseTab == LibraryBrowseTab.FOLDERS) &&
-            uiState.selectedGroupFilter == null &&
-            uiState.searchQuery.isBlank()
-
-        if (showGroupBrowser) {
-            val groups = remember(uiState.allTracks, uiState.browseTab) {
-                uiState.allTracks.groupBy {
-                    when (uiState.browseTab) {
-                        LibraryBrowseTab.ALBUMS -> it.album
-                        LibraryBrowseTab.ARTISTS -> it.artist
-                        LibraryBrowseTab.FOLDERS -> it.folderName
-                        LibraryBrowseTab.TRACKS, LibraryBrowseTab.FAVOURITES -> ""
+        when {
+            showGroupBrowser -> {
+                if (groups.isEmpty()) {
+                    item {
+                        Box(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .height(220.dp),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Text(
+                                "No ${uiState.browseTab.label.lowercase()} found",
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
                     }
-                }.entries.sortedBy { it.key.lowercase() }
-            }
-            if (groups.isEmpty()) {
-                Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                    Text("No ${uiState.browseTab.label.lowercase()} found", color = MaterialTheme.colorScheme.onSurfaceVariant)
-                }
-            } else {
-                LazyColumn(
-                    contentPadding = PaddingValues(horizontal = 16.dp, vertical = 8.dp),
-                    verticalArrangement = Arrangement.spacedBy(8.dp)
-                ) {
-                    items(groups, key = { it.key }) { (groupName, groupTracks) ->
+                } else {
+                    items(groups, key = { it.key }) { entry ->
+                        val groupName = entry.key
+                        val groupTracks = entry.value
                         Surface(
                             shape = RoundedCornerShape(14.dp),
                             tonalElevation = 1.dp,
@@ -584,7 +667,12 @@ private fun LibraryTab(
                                 TrackArtwork(artUri = groupTracks.firstOrNull()?.albumArtUri, sizeDp = 42)
                                 Spacer(Modifier.width(12.dp))
                                 Column(modifier = Modifier.weight(1f)) {
-                                    Text(groupName, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                    Text(
+                                        groupName,
+                                        fontWeight = FontWeight.SemiBold,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis
+                                    )
                                     Text(
                                         if (groupTracks.size == 1) "1 track" else "${groupTracks.size} tracks",
                                         style = MaterialTheme.typography.bodySmall,
@@ -596,85 +684,64 @@ private fun LibraryTab(
                     }
                 }
             }
-            return@Column
-        }
 
-        if (uiState.selectedGroupFilter != null) {
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = 16.dp, vertical = 4.dp),
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                TextButton(onClick = { onSelectGroupFilter(null) }) {
-                    Text("← All ${uiState.browseTab.label}")
-                }
-                Spacer(Modifier.width(8.dp))
-                Text(
-                    uiState.selectedGroupFilter,
-                    fontWeight = FontWeight.SemiBold,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis
-                )
-            }
-        }
-
-        val tracks = uiState.visibleTracks
-        if (tracks.isEmpty()) {
-            Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                Column(horizontalAlignment = Alignment.CenterHorizontally, modifier = Modifier.padding(24.dp)) {
-                    Icon(
-                        Icons.Default.AudioFile,
-                        contentDescription = null,
-                        modifier = Modifier.size(48.dp),
-                        tint = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
-                    Spacer(Modifier.height(12.dp))
-                    Text(
-                        text = if (uiState.searchQuery.isNotBlank()) {
-                            "No matching tracks"
-                        } else if (uiState.browseTab == LibraryBrowseTab.FAVOURITES) {
-                            "No favourites"
-                        } else {
-                            "No audio files"
-                        },
-                        style = MaterialTheme.typography.titleMedium
-                    )
-                    Spacer(Modifier.height(8.dp))
-                    OutlinedButton(onClick = onOpenFiles) {
-                        Icon(Icons.Default.FolderOpen, contentDescription = null)
-                        Spacer(Modifier.width(8.dp))
-                        Text("Open Audio File")
+            tracks.isEmpty() -> {
+                item {
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(240.dp),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                            Icon(
+                                Icons.Default.AudioFile,
+                                contentDescription = null,
+                                modifier = Modifier.size(48.dp),
+                                tint = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                            Spacer(Modifier.height(12.dp))
+                            Text(
+                                text = if (uiState.searchQuery.isNotBlank()) {
+                                    "No matching tracks"
+                                } else if (uiState.browseTab == LibraryBrowseTab.FAVOURITES) {
+                                    "No favourites"
+                                } else {
+                                    "No audio files"
+                                },
+                                style = MaterialTheme.typography.titleMedium
+                            )
+                            Spacer(Modifier.height(8.dp))
+                            OutlinedButton(onClick = onOpenFiles) {
+                                Icon(Icons.Default.FolderOpen, contentDescription = null)
+                                Spacer(Modifier.width(8.dp))
+                                Text("Open Audio File")
+                            }
+                        }
                     }
                 }
             }
-        } else {
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = 16.dp, vertical = 4.dp),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Text(
-                    text = if (tracks.size == 1) "1 track" else "${tracks.size} tracks",
-                    style = MaterialTheme.typography.labelLarge,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                )
-                FilledTonalButton(
-                    onClick = onShuffleAll,
-                    contentPadding = PaddingValues(horizontal = 14.dp, vertical = 6.dp)
-                ) {
-                    Icon(Icons.Default.Shuffle, contentDescription = null, modifier = Modifier.size(16.dp))
-                    Spacer(Modifier.width(6.dp))
-                    Text("Shuffle All", style = MaterialTheme.typography.labelLarge)
-                }
-            }
 
-            LazyColumn(
-                contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 140.dp),
-                verticalArrangement = Arrangement.spacedBy(8.dp)
-            ) {
+            else -> {
+                if (uiState.selectedGroupFilter != null) {
+                    item {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            TextButton(onClick = { onSelectGroupFilter(null) }) {
+                                Text("← All ${uiState.browseTab.label}")
+                            }
+                            Spacer(Modifier.width(8.dp))
+                            Text(
+                                uiState.selectedGroupFilter,
+                                fontWeight = FontWeight.SemiBold,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                        }
+                    }
+                }
                 items(tracks, key = { it.id }) { track ->
                     val isCurrent = uiState.currentTrack?.uriString == track.uriString
                     val isFavorite = track.uriString in uiState.favoriteUris
@@ -692,10 +759,7 @@ private fun LibraryTab(
             }
         }
     }
-
-    }
 }
-
 @Composable
 private fun TrackRow(
     track: AudioTrack,

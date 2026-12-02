@@ -137,7 +137,10 @@ fun StuffLiquidGlassSurface(
         // 0 = clear pane, 1 = solid pane. The stored value is 0.15..0.90 with 0.58 as the
         // original "normal" look, so normalise it before using it as an interpolation factor.
         val solid = ((hub.glassDarkness.coerceIn(0.15f, 0.90f) - 0.15f) / 0.75f).coerceIn(0f, 1f)
-        val blur = hub.glassBlurDp.coerceIn(0f, 30f)
+        // A zero blur turns the pane into a clear window: rows scroll by sharp and unreadable
+        // behind it. Floating chrome always keeps enough diffusion to stay legible.
+        val blurSetting = hub.glassBlurDp.coerceIn(0f, 30f)
+        val blur = if (blurSetting < 12f) 16f else blurSetting
         val themed = GlassStyle.regular.material3()
         val style = remember(themed, glassShape, dark, solid, blur) {
             themed.then {
@@ -170,14 +173,18 @@ fun StuffLiquidGlassSurface(
         val hairline = if (dark) Color.White.copy(alpha = 0.22f) else Color.Black.copy(alpha = 0.08f)
         // Darker pixels behind the pane buy contrast for the white label without adding fill, so
         // the glass can stay transparent and still stay readable over bright rows.
-        val underlay = if (dark) Color.Black.copy(alpha = 0.10f + 0.14f * solid) else Color.Transparent
+        val underlay = if (dark) Color.Black.copy(alpha = 0.62f + 0.14f * solid) else Color.Transparent
         Box(
             modifier = modifier
                 .shadow(elevation, glassShape, clip = false)
-                .background(underlay, glassShape)
                 .hazeGlass(input = HazeInput.Backdrop(hazeState), style = style)
                 .clip(glassShape)
         ) {
+            // Painted above the glass draw, not below it: the effect paints its own copy of the
+            // backdrop last, which would otherwise cover any tint we drew underneath.
+            if (underlay.alpha > 0f) {
+                Box(Modifier.matchParentSize().background(underlay, glassShape))
+            }
             content()
             // A faint top sheen and bottom bounce. On a pure black backdrop there is nothing to
             // refract, and without this the pane reads as a flat grey capsule instead of glass.
