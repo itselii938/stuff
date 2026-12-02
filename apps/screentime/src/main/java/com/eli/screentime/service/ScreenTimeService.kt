@@ -77,6 +77,9 @@ class ScreenTimeService : AccessibilityService() {
     // Tracks recent Mindful Pause approvals so switching briefly doesn't re-prompt immediately
     private val mindfulApprovals = ConcurrentHashMap<String, Long>()
 
+    @Volatile
+    private var sessionApprovedPackage: String? = null
+
     override fun onServiceConnected() {
         super.onServiceConnected()
         isRunning = true
@@ -121,6 +124,8 @@ class ScreenTimeService : AccessibilityService() {
         overlayController = BlockingOverlayController(
             service = this,
             onGoHome = {
+                currentPackage?.let { mindfulApprovals.remove(it) }
+                sessionApprovedPackage = null
                 currentPackage = null
                 cancelActiveJobs()
                 performGlobalAction(GLOBAL_ACTION_HOME)
@@ -220,11 +225,21 @@ class ScreenTimeService : AccessibilityService() {
     }
 
     private fun handleWindowStateChanged(app: ScreenTimeApp, pkg: String, className: String?) {
+        // 0. Ignore window events emitted by our own TYPE_ACCESSIBILITY_OVERLAY attaching/focusing,
+        // otherwise attaching the Mindful Pause / Block overlay immediately self-dismisses in a loop!
+        if (pkg == packageName && overlayController?.isShowing == true) {
+            val isOverlayWindow = className == null ||
+                className.startsWith("android.widget.") ||
+                className.startsWith("android.view.")
+            if (isOverlayWindow) return
+        }
+
         // 1. Returning to Home launcher or opening Screen Time itself immediately clears enforcement & overlay
         val launchers = app.installedAppsProvider.getLauncherPackages()
         if (pkg == packageName || pkg in launchers) {
-            if (currentPackage != null) {
+            if (currentPackage != null || overlayController?.isShowing == true) {
                 currentPackage = null
+                sessionApprovedPackage = null
                 cancelActiveJobs()
                 mainHandler.post { overlayController?.hide() }
             }
@@ -247,6 +262,9 @@ class ScreenTimeService : AccessibilityService() {
         // 4. If user switched to a different app, cancel previous countdown and evaluate the new app
         if (currentPackage != pkg) {
             currentPackage = pkg
+            if (sessionApprovedPackage != pkg) {
+                sessionApprovedPackage = null
+            }
             enforcementJob?.cancel()
             mainHandler.post { overlayController?.hide() }
             scheduleEvaluationFor(app, pkg)
@@ -313,7 +331,8 @@ class ScreenTimeService : AccessibilityService() {
 
             // Optional Mindful Launch Pause (if configured for this app and not recently approved)
             val approvedAt = mindfulApprovals[pkg] ?: 0L
-            if (eval.requiresMindfulPause && (now - approvedAt) > MINDFUL_APPROVAL_TTL_MS) {
+            val isApprovedThisSession = sessionApprovedPackage == pkg
+            if (eval.requiresMindfulPause && !isApprovedThisSession && (now - approvedAt) > MINDFUL_APPROVAL_TTL_MS) {
                 val icon = app.installedAppsProvider.loadIconBitmap(pkg)
                 val todayOpens = (liveWindow.apps[pkg]?.launches ?: 0).coerceAtLeast(1)
                 withContext(Dispatchers.Main) {
@@ -325,6 +344,7 @@ class ScreenTimeService : AccessibilityService() {
                             todayOpens = todayOpens,
                             todayUsageMillis = eval.usedMillis,
                             onContinue = {
+                                sessionApprovedPackage = pkg
                                 mindfulApprovals[pkg] = System.currentTimeMillis()
                                 scheduleEvaluationFor(app, pkg)
                             }

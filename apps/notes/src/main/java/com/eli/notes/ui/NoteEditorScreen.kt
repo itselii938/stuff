@@ -34,11 +34,13 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.automirrored.filled.FormatListBulleted
 import androidx.compose.material.icons.filled.ArrowDropDown
+import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.CheckBox
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Code
 import androidx.compose.material.icons.filled.DeleteOutline
 import androidx.compose.material.icons.filled.Edit
+import androidx.compose.material.icons.filled.FolderOpen
 import androidx.compose.material.icons.filled.FormatBold
 import androidx.compose.material.icons.filled.FormatItalic
 import androidx.compose.material.icons.filled.FormatQuote
@@ -51,6 +53,7 @@ import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.Share
 import androidx.compose.material.icons.filled.Visibility
 import androidx.compose.material.icons.outlined.PushPin
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.ColorScheme
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
@@ -131,6 +134,7 @@ fun NoteEditorScreen(
 
     val context = LocalContext.current
     var showFolderMenu by remember { mutableStateOf(false) }
+    var showFolderPickerDialog by remember { mutableStateOf(false) }
     var showMoreMenu by remember { mutableStateOf(false) }
     var showFindReplace by remember { mutableStateOf(false) }
     var findQuery by remember { mutableStateOf("") }
@@ -389,12 +393,26 @@ fun NoteEditorScreen(
                                 modifier = Modifier.testTag("editor_toggle_reading_view")
                             )
                             DropdownMenuItem(
+                                text = { Text("Move to folder") },
+                                leadingIcon = {
+                                    Icon(Icons.Default.FolderOpen, contentDescription = null)
+                                },
+                                onClick = {
+                                    showMoreMenu = false
+                                    showFolderPickerDialog = true
+                                },
+                                modifier = Modifier.testTag("editor_more_move_folder")
+                            )
+                            DropdownMenuItem(
                                 text = { Text("Find and replace") },
                                 leadingIcon = {
                                     Icon(Icons.Default.Search, contentDescription = null)
                                 },
                                 onClick = {
                                     showMoreMenu = false
+                                    if (editor.editorMode == EditorMode.PREVIEW) {
+                                        onModeChange(EditorMode.EDIT)
+                                    }
                                     showFindReplace = true
                                 },
                                 modifier = Modifier.testTag("editor_find_replace")
@@ -521,6 +539,74 @@ fun NoteEditorScreen(
             }
         }
     }
+
+    if (showFolderPickerDialog) {
+        AlertDialog(
+            onDismissRequest = { showFolderPickerDialog = false },
+            title = { Text("Move to folder") },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clip(RoundedCornerShape(10.dp))
+                            .clickable {
+                                onFolderChange(null)
+                                showFolderPickerDialog = false
+                            }
+                            .padding(horizontal = 12.dp, vertical = 10.dp)
+                            .testTag("editor_folder_dialog_unfiled"),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Text(
+                            text = FOLDER_UNFILED_NAME,
+                            style = MaterialTheme.typography.bodyLarge,
+                            modifier = Modifier.weight(1f)
+                        )
+                        if (editor.folderId == null) {
+                            Icon(
+                                imageVector = Icons.Default.Check,
+                                contentDescription = "Selected",
+                                tint = MaterialTheme.colorScheme.primary
+                            )
+                        }
+                    }
+                    folders.forEach { folder ->
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clip(RoundedCornerShape(10.dp))
+                                .clickable {
+                                    onFolderChange(folder.id)
+                                    showFolderPickerDialog = false
+                                }
+                                .padding(horizontal = 12.dp, vertical = 10.dp)
+                                .testTag("editor_folder_dialog_${folder.id}"),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Text(
+                                text = folder.name,
+                                style = MaterialTheme.typography.bodyLarge,
+                                modifier = Modifier.weight(1f)
+                            )
+                            if (editor.folderId == folder.id) {
+                                Icon(
+                                    imageVector = Icons.Default.Check,
+                                    contentDescription = "Selected",
+                                    tint = MaterialTheme.colorScheme.primary
+                                )
+                            }
+                        }
+                    }
+                }
+            },
+            confirmButton = {
+                TextButton(onClick = { showFolderPickerDialog = false }) {
+                    Text("Close")
+                }
+            }
+        )
+    }
 }
 
 @Composable
@@ -550,6 +636,7 @@ private fun FindReplaceBar(
                     value = findQuery,
                     onValueChange = onFindQueryChange,
                     placeholder = "Find in note",
+                    autoFocus = true,
                     modifier = Modifier.weight(1f)
                 )
                 Text(
@@ -591,9 +678,16 @@ private fun FindField(
     value: String,
     onValueChange: (String) -> Unit,
     placeholder: String,
+    autoFocus: Boolean = false,
     modifier: Modifier = Modifier
 ) {
     val focusRequester = remember { FocusRequester() }
+    LaunchedEffect(autoFocus) {
+        if (autoFocus) {
+            kotlinx.coroutines.delay(60)
+            focusRequester.requestFocus()
+        }
+    }
     Box(
         modifier = modifier
             .clip(RoundedCornerShape(10.dp))

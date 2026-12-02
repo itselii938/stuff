@@ -117,6 +117,7 @@ fun NotesApp(viewModel: NotesViewModel) {
             onOpenNote = viewModel::openNote,
             onTogglePinNote = viewModel::togglePinNote,
             onDeleteNote = viewModel::deleteNote,
+            onMoveNoteToFolder = viewModel::moveNoteToFolder,
             onCreateFolder = viewModel::createFolder,
             onRenameFolder = viewModel::renameFolder,
             onDeleteFolder = viewModel::deleteFolder,

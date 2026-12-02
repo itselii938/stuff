@@ -77,37 +77,58 @@ void FluidSystem::update(float dt) {
 void FluidSystem::applyCutoutObstacle() {
     if (!cutoutActive) return;
 
-    // Inflate a little so the fluid keeps clear of the physical hole rather than
-    // hugging its rim.
-    const float PAD = 10.0f;
-    const float left = cutoutLeft - PAD;
-    const float top = cutoutTop - PAD;
-    const float right = cutoutRight + PAD;
-    const float bottom = cutoutBottom + PAD;
+    // Model the camera cutout as a rounded pill/circle (matches punch-holes & pill notches)
+    // inflated slightly so particles flow cleanly around the physical bezel instead of clipping it.
+    const float PAD = 14.0f;
+    const float cx = 0.5f * (cutoutLeft + cutoutRight);
+    const float cy = 0.5f * (cutoutTop + cutoutBottom);
+    const float halfW = 0.5f * (cutoutRight - cutoutLeft);
+    const float halfH = 0.5f * (cutoutBottom - cutoutTop);
+    const float cornerR = std::min(halfW, halfH);
+    const float innerHalfW = std::max(0.0f, halfW - cornerR);
+    const float innerHalfH = std::max(0.0f, halfH - cornerR);
+    const float solidR = cornerR + PAD;
+    const float pushR = solidR + 12.0f;
 
     for (auto& p : particles) {
-        if (p.position.x <= left || p.position.x >= right) continue;
-        if (p.position.y <= top || p.position.y >= bottom) continue;
+        // Signed distance to rounded rectangle (pill/circle)
+        float dx = p.position.x - cx;
+        float dy = p.position.y - cy;
+        float clampedX = std::max(-innerHalfW, std::min(innerHalfW, dx));
+        float clampedY = std::max(-innerHalfH, std::min(innerHalfH, dy));
+        float rx = dx - clampedX;
+        float ry = dy - clampedY;
+        float dist = std::sqrt(rx * rx + ry * ry);
 
-        // Eject through the nearest edge, so it reads as flow around an island.
-        const float dl = p.position.x - left;
-        const float dr = right - p.position.x;
-        const float dt = p.position.y - top;
-        const float db = bottom - p.position.y;
-        const float nearest = std::min(std::min(dl, dr), std::min(dt, db));
+        if (dist >= pushR) continue;
 
-        if (nearest == dl) {
-            p.position.x = left;
-            p.velocity.x = -std::abs(p.velocity.x) * 0.35f;
-        } else if (nearest == dr) {
-            p.position.x = right;
-            p.velocity.x = std::abs(p.velocity.x) * 0.35f;
-        } else if (nearest == dt) {
-            p.position.y = top;
-            p.velocity.y = -std::abs(p.velocity.y) * 0.35f;
+        float nx, ny;
+        if (dist > 0.001f) {
+            nx = rx / dist;
+            ny = ry / dist;
         } else {
-            p.position.y = bottom;
-            p.velocity.y = std::abs(p.velocity.y) * 0.35f;
+            // Particle landed right on the inner spine; push downward/outward
+            nx = (dx >= 0.0f) ? 1.0f : -1.0f;
+            ny = 1.0f;
+            float inv = 1.0f / std::sqrt(nx * nx + ny * ny);
+            nx *= inv;
+            ny *= inv;
+        }
+
+        if (dist < solidR) {
+            // Hard boundary ejection + slip tangent so fluid flows around the cutout smoothly
+            p.position.x = cx + clampedX + nx * solidR;
+            p.position.y = cy + clampedY + ny * solidR;
+            float vn = p.velocity.x * nx + p.velocity.y * ny;
+            if (vn < 0.0f) {
+                p.velocity.x -= 1.35f * vn * nx;
+                p.velocity.y -= 1.35f * vn * ny;
+            }
+        } else {
+            // Gentle cushion just outside the rim to deflect approaching particles around the curve
+            float t = (pushR - dist) / (pushR - solidR);
+            p.velocity.x += nx * t * 18.0f;
+            p.velocity.y += ny * t * 18.0f;
         }
     }
 }

@@ -6,15 +6,36 @@
 static FluidSystem* fluidSystem = nullptr;
 static Renderer* renderer = nullptr;
 
+static bool hasPendingCutout = false;
+static float pendingCutoutL = 0.0f;
+static float pendingCutoutT = 0.0f;
+static float pendingCutoutR = 0.0f;
+static float pendingCutoutB = 0.0f;
+
+static bool hasPendingBgColor = false;
+static float pendingBgR = 0.0f, pendingBgG = 0.0f, pendingBgB = 0.0f;
+
+static bool hasPendingParticleColor = false;
+static float pendingPR = 0.2f, pendingPG = 0.5f, pendingPB = 1.0f;
+
 extern "C" JNIEXPORT void JNICALL
 Java_com_eli_cpp_MainActivity_initNative(JNIEnv* env, jobject /* this */, jint count, jfloat width, jfloat height) {
     if (fluidSystem) delete fluidSystem;
     if (renderer) delete renderer;
 
     fluidSystem = new FluidSystem(count, width, height);
+    if (hasPendingCutout) {
+        fluidSystem->setCutout(pendingCutoutL, pendingCutoutT, pendingCutoutR, pendingCutoutB);
+    }
     renderer = new Renderer();
     renderer->init();
     renderer->resize(width, height);
+    if (hasPendingBgColor) {
+        renderer->setBackgroundColor(pendingBgR, pendingBgG, pendingBgB);
+    }
+    if (hasPendingParticleColor) {
+        renderer->setParticleColor(pendingPR, pendingPG, pendingPB);
+    }
 }
 
 extern "C" JNIEXPORT void JNICALL
@@ -64,6 +85,11 @@ Java_com_eli_cpp_MainActivity_setInteractionNative(JNIEnv* env, jobject /* this 
 
 extern "C" JNIEXPORT void JNICALL
 Java_com_eli_cpp_MainActivity_setCutoutNative(JNIEnv* env, jobject /* this */, jfloat left, jfloat top, jfloat right, jfloat bottom) {
+    hasPendingCutout = true;
+    pendingCutoutL = left;
+    pendingCutoutT = top;
+    pendingCutoutR = right;
+    pendingCutoutB = bottom;
     if (fluidSystem) {
         fluidSystem->setCutout(left, top, right, bottom);
     }
@@ -92,6 +118,10 @@ Java_com_eli_cpp_MainActivity_setGravityNative(JNIEnv* env, jobject /* this */, 
 
 extern "C" JNIEXPORT void JNICALL
 Java_com_eli_cpp_MainActivity_setBackgroundColorNative(JNIEnv* env, jobject /* this */, jfloat r, jfloat g, jfloat b) {
+    hasPendingBgColor = true;
+    pendingBgR = r;
+    pendingBgG = g;
+    pendingBgB = b;
     if (renderer) {
         renderer->setBackgroundColor(r, g, b);
     }
@@ -99,6 +129,10 @@ Java_com_eli_cpp_MainActivity_setBackgroundColorNative(JNIEnv* env, jobject /* t
 
 extern "C" JNIEXPORT void JNICALL
 Java_com_eli_cpp_MainActivity_setParticleColorNative(JNIEnv* env, jobject /* this */, jfloat r, jfloat g, jfloat b) {
+    hasPendingParticleColor = true;
+    pendingPR = r;
+    pendingPG = g;
+    pendingPB = b;
     if (renderer) {
         renderer->setParticleColor(r, g, b);
     }

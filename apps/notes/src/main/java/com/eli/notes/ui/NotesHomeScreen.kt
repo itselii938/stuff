@@ -1,7 +1,17 @@
 package com.eli.notes.ui
 
+import android.content.ClipData
+import android.content.ClipDescription
 import androidx.compose.foundation.ExperimentalFoundationApi
+import androidx.compose.foundation.border
 import androidx.compose.foundation.combinedClickable
+import androidx.compose.foundation.draganddrop.dragAndDropSource
+import androidx.compose.foundation.draganddrop.dragAndDropTarget
+import androidx.compose.ui.draganddrop.DragAndDropEvent
+import androidx.compose.ui.draganddrop.DragAndDropTarget
+import androidx.compose.ui.draganddrop.DragAndDropTransferData
+import androidx.compose.ui.draganddrop.mimeTypes
+import androidx.compose.ui.draganddrop.toAndroidDragEvent
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -104,6 +114,7 @@ fun NotesHomeScreen(
     onOpenNote: (String) -> Unit,
     onTogglePinNote: (String) -> Unit,
     onDeleteNote: (String) -> Unit,
+    onMoveNoteToFolder: (String, String?) -> Unit,
     onCreateFolder: (String) -> Boolean,
     onRenameFolder: (String, String) -> Boolean,
     onDeleteFolder: (String) -> Unit,
@@ -206,21 +217,100 @@ fun NotesHomeScreen(
                                 modifier = Modifier.testTag("folder_chip_all")
                             )
                             val unfiledCount = uiState.folderCounts[FOLDER_UNFILED_ID] ?: 0
+                            var unfiledDragHovered by remember { mutableStateOf(false) }
+                            val unfiledDropTarget = remember(onMoveNoteToFolder) {
+                                object : DragAndDropTarget {
+                                    override fun onEntered(event: DragAndDropEvent) {
+                                        unfiledDragHovered = true
+                                    }
+
+                                    override fun onExited(event: DragAndDropEvent) {
+                                        unfiledDragHovered = false
+                                    }
+
+                                    override fun onEnded(event: DragAndDropEvent) {
+                                        unfiledDragHovered = false
+                                    }
+
+                                    override fun onDrop(event: DragAndDropEvent): Boolean {
+                                        unfiledDragHovered = false
+                                        val noteId = event.toAndroidDragEvent().clipData
+                                            ?.takeIf { it.itemCount > 0 }
+                                            ?.getItemAt(0)?.text?.toString()
+                                            ?: return false
+                                        onMoveNoteToFolder(noteId, null)
+                                        return true
+                                    }
+                                }
+                            }
                             com.yilai.stuff.core.StuffGlassSegmentTab(
                                 label = "$FOLDER_UNFILED_NAME ($unfiledCount)",
                                 selected = uiState.folderFilter == FolderFilter.Unfiled,
                                 onClick = { onSelectFolder(FolderFilter.Unfiled) },
-                                modifier = Modifier.testTag("folder_chip_unfiled")
+                                modifier = Modifier
+                                    .testTag("folder_chip_unfiled")
+                                    .then(
+                                        if (unfiledDragHovered) {
+                                            Modifier.border(2.dp, MaterialTheme.colorScheme.primary, CircleShape)
+                                        } else {
+                                            Modifier
+                                        }
+                                    )
+                                    .dragAndDropTarget(
+                                        shouldStartDragAndDrop = { event ->
+                                            event.mimeTypes().contains(ClipDescription.MIMETYPE_TEXT_PLAIN)
+                                        },
+                                        target = unfiledDropTarget
+                                    )
                             )
                             uiState.folders.forEach { folder ->
                                 val count = uiState.folderCounts[folder.id] ?: 0
                                 val isSelected = uiState.folderFilter == FolderFilter.Custom(folder.id)
+                                var folderDragHovered by remember(folder.id) { mutableStateOf(false) }
+                                val folderDropTarget = remember(folder.id, onMoveNoteToFolder) {
+                                    object : DragAndDropTarget {
+                                        override fun onEntered(event: DragAndDropEvent) {
+                                            folderDragHovered = true
+                                        }
+
+                                        override fun onExited(event: DragAndDropEvent) {
+                                            folderDragHovered = false
+                                        }
+
+                                        override fun onEnded(event: DragAndDropEvent) {
+                                            folderDragHovered = false
+                                        }
+
+                                        override fun onDrop(event: DragAndDropEvent): Boolean {
+                                            folderDragHovered = false
+                                            val noteId = event.toAndroidDragEvent().clipData
+                                                ?.takeIf { it.itemCount > 0 }
+                                                ?.getItemAt(0)?.text?.toString()
+                                                ?: return false
+                                            onMoveNoteToFolder(noteId, folder.id)
+                                            return true
+                                        }
+                                    }
+                                }
                                 com.yilai.stuff.core.StuffGlassSegmentTab(
                                     label = "${folder.name} ($count)",
                                     selected = isSelected,
                                     onClick = { onSelectFolder(FolderFilter.Custom(folder.id)) },
                                     modifier = Modifier
                                         .testTag("folder_chip_${folder.id}")
+                                        .then(
+                                            if (folderDragHovered) {
+                                                Modifier.border(2.dp, MaterialTheme.colorScheme.primary, CircleShape)
+                                            } else {
+                                                Modifier
+                                            }
+                                        )
+                                        .dragAndDropTarget(
+                                            shouldStartDragAndDrop = { event ->
+                                                event.mimeTypes().contains(ClipDescription.MIMETYPE_TEXT_PLAIN)
+                                            },
+                                            target = folderDropTarget
+                                        )
                                         .combinedClickable(
                                             onClick = { onSelectFolder(FolderFilter.Custom(folder.id)) },
                                             onLongClick = { folderDialogState = FolderDialogState.Manage }
@@ -524,6 +614,13 @@ private fun NoteCard(
         ),
         modifier = Modifier
             .fillMaxWidth()
+            .dragAndDropSource(
+                transferData = { _ ->
+                    DragAndDropTransferData(
+                        clipData = ClipData.newPlainText("stuff_note_id", note.id)
+                    )
+                }
+            )
             .testTag("note_card_${note.id}")
     ) {
         Column(modifier = Modifier.padding(12.dp)) {

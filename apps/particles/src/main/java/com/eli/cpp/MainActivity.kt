@@ -85,25 +85,41 @@ open class MainActivity : ComponentActivity(), SensorEventListener {
                         setEGLContextClientVersion(3)
                         val syncCutout = {
                             val rect = rootWindowInsets?.displayCutout?.boundingRects?.firstOrNull()
+                            val loc = IntArray(2)
+                            getLocationOnScreen(loc)
+                            val ox = loc[0].toFloat()
+                            val oy = loc[1].toFloat()
                             queueEvent {
-                                setCutoutNative(
-                                    rect?.left?.toFloat() ?: 0f,
-                                    rect?.top?.toFloat() ?: 0f,
-                                    rect?.right?.toFloat() ?: 0f,
-                                    rect?.bottom?.toFloat() ?: 0f
-                                )
+                                if (rect != null) {
+                                    setCutoutNative(
+                                        rect.left.toFloat() - ox,
+                                        rect.top.toFloat() - oy,
+                                        rect.right.toFloat() - ox,
+                                        rect.bottom.toFloat() - oy
+                                    )
+                                } else {
+                                    setCutoutNative(0f, 0f, 0f, 0f)
+                                }
                             }
                         }
                         addOnLayoutChangeListener { _, _, _, _, _, _, _, _, _ -> syncCutout() }
                         setOnApplyWindowInsetsListener { _, insets ->
                             val rect = insets.displayCutout?.boundingRects?.firstOrNull()
+                            val loc = IntArray(2)
+                            getLocationOnScreen(loc)
+                            val ox = loc[0].toFloat()
+                            val oy = loc[1].toFloat()
                             queueEvent {
-                                setCutoutNative(
-                                    rect?.left?.toFloat() ?: 0f,
-                                    rect?.top?.toFloat() ?: 0f,
-                                    rect?.right?.toFloat() ?: 0f,
-                                    rect?.bottom?.toFloat() ?: 0f
-                                )
+                                if (rect != null) {
+                                    setCutoutNative(
+                                        rect.left.toFloat() - ox,
+                                        rect.top.toFloat() - oy,
+                                        rect.right.toFloat() - ox,
+                                        rect.bottom.toFloat() - oy
+                                    )
+                                } else {
+                                    setCutoutNative(0f, 0f, 0f, 0f)
+                                }
                             }
                             insets
                         }
@@ -120,6 +136,7 @@ open class MainActivity : ComponentActivity(), SensorEventListener {
                                 } else {
                                     resizeNative(width, height)
                                 }
+                                post { syncCutout() }
                             }
                             override fun onDrawFrame(gl: GL10?) {
                                 stepNative()

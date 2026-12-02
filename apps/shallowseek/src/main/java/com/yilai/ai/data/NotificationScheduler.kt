@@ -154,29 +154,36 @@ object NotificationScheduler {
     }
 
     private fun postSingle(context: Context, title: String, body: String) {
-        val nm = context.getSystemService(NotificationManager::class.java) ?: return
-        val launchIntent = Intent(context, MainActivity::class.java).apply {
-            flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP
-        }
-        val pi = PendingIntent.getActivity(
-            context,
-            0,
-            launchIntent,
-            PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT
-        )
-        val id = notifIdCounter.incrementAndGet()
-        val notif = NotificationCompat.Builder(context, CHANNEL_ID)
-            .setSmallIcon(R.mipmap.ic_miniapp_shallowseek)
-            .setContentTitle(title)
-            .setContentText(body)
-            .setStyle(NotificationCompat.BigTextStyle().bigText(body))
-            .setPriority(NotificationCompat.PRIORITY_HIGH)
-            .setContentIntent(pi)
-            .setAutoCancel(true)
-            .build()
-        nm.notify(id, notif)
-        synchronized(postedIds) {
-            postedIds.add(id)
+        com.yilai.stuff.core.stuffPostBannerOrNotify(
+            context = context,
+            appId = "shallowseek",
+            title = title,
+            body = body
+        ) {
+            val nm = context.getSystemService(NotificationManager::class.java) ?: return@stuffPostBannerOrNotify
+            val launchIntent = Intent(context, MainActivity::class.java).apply {
+                flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP
+            }
+            val pi = PendingIntent.getActivity(
+                context,
+                0,
+                launchIntent,
+                PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT
+            )
+            val id = notifIdCounter.incrementAndGet()
+            val notif = NotificationCompat.Builder(context, CHANNEL_ID)
+                .setSmallIcon(R.mipmap.ic_miniapp_shallowseek)
+                .setContentTitle(title)
+                .setContentText(body)
+                .setStyle(NotificationCompat.BigTextStyle().bigText(body))
+                .setPriority(NotificationCompat.PRIORITY_HIGH)
+                .setContentIntent(pi)
+                .setAutoCancel(true)
+                .build()
+            nm.notify(id, notif)
+            synchronized(postedIds) {
+                postedIds.add(id)
+            }
         }
     }
 

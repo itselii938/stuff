@@ -59,8 +59,9 @@ object SmsNotificationHelper {
             return
         }
         val displayBody = if (settings.showNotificationPreview) messageBody else "New message"
-        if (com.yilai.stuff.core.StuffForeground.isForeground) {
-            com.yilai.stuff.core.StuffBanners.show(
+        if (com.yilai.stuff.core.StuffForeground.isAnyStuffForeground(context)) {
+            com.yilai.stuff.core.StuffBanners.postAcrossProcesses(
+                context = context,
                 appId = "sms",
                 title = senderDisplayName.ifBlank { senderAddress },
                 body = displayBody

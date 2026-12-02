@@ -445,11 +445,19 @@ fun StuffHubSettingsScreen(
         if (channel == "fdroid" && parsed == SettingsSection.UPDATES) SettingsSection.MAIN else parsed
     }
     var searchQuery by rememberSaveable { mutableStateOf("") }
-    var devOptionsUnlocked by rememberSaveable { mutableStateOf(launcherSettings.isDevOptionsUnlocked) }
-    LaunchedEffect(launcherSettings.isDevOptionsUnlocked) {
-        if (launcherSettings.isDevOptionsUnlocked) devOptionsUnlocked = true
+    var devOptionsUnlocked by rememberSaveable {
+        mutableStateOf(launcherSettings.isDevOptionsUnlocked || hubState.devOptionsUnlocked)
     }
-    var devTapCount by remember { mutableStateOf(0) }
+    LaunchedEffect(launcherSettings.isDevOptionsUnlocked, hubState.devOptionsUnlocked) {
+        if (launcherSettings.isDevOptionsUnlocked || hubState.devOptionsUnlocked) {
+            devOptionsUnlocked = true
+            if (!hubState.devOptionsUnlocked) {
+                StuffHubPrefs.setDevOptionsUnlocked(context, true)
+            }
+        }
+    }
+    var devTapCount by remember(activeSection) { mutableStateOf(0) }
+    var devStatusNotice by remember(activeSection) { mutableStateOf<String?>(null) }
     var appFilterQuery by rememberSaveable { mutableStateOf("") }
 
     var expandedPermAppId by remember { mutableStateOf<String?>(null) }
@@ -653,18 +661,10 @@ fun StuffHubSettingsScreen(
                             modifier = Modifier.padding(start = 8.dp, top = 16.dp, bottom = 20.dp)
                         ) {
                             Text(
-                                if (channel == "beta") "Stuff Beta" else "Settings",
+                                "Settings",
                                 style = MaterialTheme.typography.headlineLarge,
                                 fontWeight = FontWeight.Normal
                             )
-                            if (channel == "beta") {
-                                Text(
-                                    "Beta OTA",
-                                    style = MaterialTheme.typography.bodySmall,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                    modifier = Modifier.padding(top = 4.dp)
-                                )
-                            }
                         }
                     }
                     if (visibleEntries.isEmpty()) {
@@ -1644,9 +1644,18 @@ fun StuffHubSettingsScreen(
                                                         if (devTapCount >= 7) {
                                                             devOptionsUnlocked = true
                                                             devTapCount = 0
+                                                            devStatusNotice = "Developer options enabled"
                                                             viewModel.setDevOptionsUnlocked(true)
+                                                            StuffHubPrefs.setDevOptionsUnlocked(context, true)
                                                             com.yilai.stuff.core.telemetry.StuffTelemetry
                                                                 .discoverEgg(context, "developer_options")
+                                                        } else if (devTapCount >= 3) {
+                                                            devStatusNotice = "${7 - devTapCount} more taps to enable Developer options"
+                                                        }
+                                                    } else {
+                                                        devTapCount++
+                                                        if (devTapCount >= 3) {
+                                                            devStatusNotice = "Developer options already enabled"
                                                         }
                                                     }
                                                 }
@@ -1654,18 +1663,12 @@ fun StuffHubSettingsScreen(
                                         ) {
                                             AboutRow("Version", "v$versionName (Build $versionCode)")
                                         }
-                                        if (!devOptionsUnlocked && devTapCount >= 3) {
+                                        devStatusNotice?.let { notice ->
                                             Text(
-                                                "${7 - devTapCount} more taps to enable Developer options",
+                                                notice,
                                                 style = MaterialTheme.typography.bodySmall,
-                                                color = MaterialTheme.colorScheme.onSurfaceVariant
-                                            )
-                                        }
-                                        if (devOptionsUnlocked) {
-                                            Text(
-                                                "Developer options enabled",
-                                                style = MaterialTheme.typography.bodySmall,
-                                                color = MaterialTheme.colorScheme.primary
+                                                color = if (devOptionsUnlocked) MaterialTheme.colorScheme.primary
+                                                else MaterialTheme.colorScheme.onSurfaceVariant
                                             )
                                         }
                                         HorizontalDivider()

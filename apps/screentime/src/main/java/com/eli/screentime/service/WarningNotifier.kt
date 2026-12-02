@@ -81,17 +81,27 @@ class WarningNotifier(private val context: Context) {
             .setContentIntent(openIntent)
             .build()
 
-        runCatching {
-            if (ContextCompat.checkSelfPermission(context, Manifest.permission.POST_NOTIFICATIONS) == PackageManager.PERMISSION_GRANTED) {
-                NotificationManagerCompat.from(context).notify(dedupeKey.hashCode(), notification)
+        com.yilai.stuff.core.stuffPostBannerOrNotify(
+            context = context,
+            appId = "screentime",
+            title = title,
+            body = body
+        ) {
+            runCatching {
+                if (ContextCompat.checkSelfPermission(context, Manifest.permission.POST_NOTIFICATIONS) == PackageManager.PERMISSION_GRANTED) {
+                    NotificationManagerCompat.from(context).notify(dedupeKey.hashCode(), notification)
+                }
             }
         }
     }
 
     fun notifyDailyGoalReached(dayKey: String, totalMillis: Long, goalMinutes: Int) {
-        if (!hasNotificationPermission()) return
+        if (!hasNotificationPermission() && !com.yilai.stuff.core.StuffForeground.isAnyStuffForeground(context)) return
         val dedupeKey = "goal:$dayKey"
         if (!sentKeys.add(dedupeKey)) return
+
+        val goalTitle = "Daily screen time goal reached"
+        val goalBody = "You've used ${TimeUtils.formatDuration(totalMillis)} today (goal: ${TimeUtils.formatMinutes(goalMinutes)})."
 
         val openIntent = PendingIntent.getActivity(
             context,
@@ -104,16 +114,23 @@ class WarningNotifier(private val context: Context) {
 
         val notification = NotificationCompat.Builder(context, CHANNEL_GOAL)
             .setSmallIcon(R.drawable.ic_stat_screentime)
-            .setContentTitle("Daily screen time goal reached")
-            .setContentText("You've used ${TimeUtils.formatDuration(totalMillis)} today (goal: ${TimeUtils.formatMinutes(goalMinutes)}).")
+            .setContentTitle(goalTitle)
+            .setContentText(goalBody)
             .setPriority(NotificationCompat.PRIORITY_DEFAULT)
             .setAutoCancel(true)
             .setContentIntent(openIntent)
             .build()
 
-        runCatching {
-            if (ContextCompat.checkSelfPermission(context, Manifest.permission.POST_NOTIFICATIONS) == PackageManager.PERMISSION_GRANTED) {
-                NotificationManagerCompat.from(context).notify(NOTIFICATION_ID_GOAL, notification)
+        com.yilai.stuff.core.stuffPostBannerOrNotify(
+            context = context,
+            appId = "screentime",
+            title = goalTitle,
+            body = goalBody
+        ) {
+            runCatching {
+                if (ContextCompat.checkSelfPermission(context, Manifest.permission.POST_NOTIFICATIONS) == PackageManager.PERMISSION_GRANTED) {
+                    NotificationManagerCompat.from(context).notify(NOTIFICATION_ID_GOAL, notification)
+                }
             }
         }
     }

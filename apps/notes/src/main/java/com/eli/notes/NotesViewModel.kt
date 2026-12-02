@@ -332,6 +332,38 @@ class NotesViewModel(
         }
     }
 
+    fun moveNoteToFolder(noteId: String, folderId: String?) {
+        val validFolderId = folderId?.takeIf { id ->
+            _uiState.value.folders.any { it.id == id }
+        }
+        val targetFolderName = validFolderId?.let { id ->
+            _uiState.value.folders.firstOrNull { it.id == id }?.name
+        } ?: com.eli.notes.data.FOLDER_UNFILED_NAME
+        var moved = false
+        _uiState.update { state ->
+            val target = state.allNotes.firstOrNull { it.id == noteId } ?: return@update state
+            if (target.folderId == validFolderId) return@update state
+            moved = true
+            val updated = target.copy(folderId = validFolderId, updatedAt = clock())
+            val updatedNotes = state.allNotes.map { if (it.id == noteId) updated else it }
+            val updatedEditor = state.activeEditor?.let { ed ->
+                if (ed.noteId == noteId) ed.copy(folderId = validFolderId) else ed
+            }
+            recomputeDerived(
+                state.copy(
+                    allNotes = updatedNotes,
+                    activeEditor = updatedEditor
+                )
+            )
+        }
+        if (moved) {
+            persistCurrentStateAsync()
+            viewModelScope.launch {
+                _events.emit(NotesUiEvent.ShowMessage("Moved to $targetFolderName"))
+            }
+        }
+    }
+
     fun toggleEditorPin() {
         updateActiveEditor(bumpTimestamp = false) { editor ->
             val nextPinned = !editor.isPinned

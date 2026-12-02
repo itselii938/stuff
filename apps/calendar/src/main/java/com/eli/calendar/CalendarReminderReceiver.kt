@@ -17,30 +17,38 @@ class CalendarReminderReceiver : BroadcastReceiver() {
         val title = intent.getStringExtra(EXTRA_TITLE)?.takeIf { it.isNotBlank() } ?: "Upcoming Event"
         val timeLabel = intent.getStringExtra(EXTRA_TIME).orEmpty()
         val eventId = intent.getStringExtra(EXTRA_EVENT_ID) ?: title
+        val body = if (timeLabel.isNotBlank()) timeLabel else "Scheduled reminder"
 
-        val nm = context.getSystemService(NotificationManager::class.java) ?: return
-        val channel = NotificationChannel(
-            CHANNEL_ID,
-            "Calendar Reminders",
-            NotificationManager.IMPORTANCE_HIGH
-        )
-        nm.createNotificationChannel(channel)
-
-        if (ContextCompat.checkSelfPermission(context, Manifest.permission.POST_NOTIFICATIONS)
-            != PackageManager.PERMISSION_GRANTED
+        com.yilai.stuff.core.stuffPostBannerOrNotify(
+            context = context,
+            appId = "calendar",
+            title = title,
+            body = body
         ) {
-            return
+            val nm = context.getSystemService(NotificationManager::class.java) ?: return@stuffPostBannerOrNotify
+            val channel = NotificationChannel(
+                CHANNEL_ID,
+                "Calendar Reminders",
+                NotificationManager.IMPORTANCE_HIGH
+            )
+            nm.createNotificationChannel(channel)
+
+            if (ContextCompat.checkSelfPermission(context, Manifest.permission.POST_NOTIFICATIONS)
+                != PackageManager.PERMISSION_GRANTED
+            ) {
+                return@stuffPostBannerOrNotify
+            }
+
+            val notification = NotificationCompat.Builder(context, CHANNEL_ID)
+                .setSmallIcon(android.R.drawable.ic_menu_my_calendar)
+                .setContentTitle(title)
+                .setContentText(body)
+                .setPriority(NotificationCompat.PRIORITY_HIGH)
+                .setAutoCancel(true)
+                .build()
+
+            NotificationManagerCompat.from(context).notify(eventId.hashCode(), notification)
         }
-
-        val notification = NotificationCompat.Builder(context, CHANNEL_ID)
-            .setSmallIcon(android.R.drawable.ic_menu_my_calendar)
-            .setContentTitle(title)
-            .setContentText(if (timeLabel.isNotBlank()) timeLabel else "Scheduled reminder")
-            .setPriority(NotificationCompat.PRIORITY_HIGH)
-            .setAutoCancel(true)
-            .build()
-
-        NotificationManagerCompat.from(context).notify(eventId.hashCode(), notification)
     }
 
     companion object {

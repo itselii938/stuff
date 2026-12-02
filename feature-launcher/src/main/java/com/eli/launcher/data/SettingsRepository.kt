@@ -373,8 +373,29 @@ class SettingsRepository(private val context: Context) {
             // Never park a widget on a folder; the folder would be buried underneath it.
             if (foldersNow.any { (it.col to it.row) in covered }) return@edit
             val current = decodeWidgetPositions(preferences[WIDGET_POSITIONS].orEmpty())
-                .filterNot { it.id == widgetId }
-            val next = current + WidgetPosition(
+            val storedById = current.associateBy { it.id }
+            val defaults = mapOf(
+                "weather" to (0 to 3),
+                "music" to (1 to 3),
+                "calendar" to (0 to 4),
+                "notes" to (1 to 4)
+            )
+            val visibleIds = buildSet {
+                if (preferences[SHOW_WEATHER_WIDGET] ?: true) add("weather")
+                if (preferences[SHOW_MUSIC_WIDGET] ?: true) add("music")
+                if (preferences[SHOW_CALENDAR_WIDGET] ?: true) add("calendar")
+                if (preferences[SHOW_NOTES_WIDGET] ?: true) add("notes")
+            }
+            // Never stack a widget on top of another visible widget.
+            val occupiedByOtherWidget = visibleIds
+                .filter { it != widgetId }
+                .any { otherId ->
+                    val otherPos = storedById[otherId]?.let { it.col to it.row } ?: defaults[otherId]
+                    otherPos == (targetCol to targetRow)
+                }
+            if (occupiedByOtherWidget) return@edit
+
+            val next = current.filterNot { it.id == widgetId } + WidgetPosition(
                 id = widgetId,
                 col = targetCol,
                 row = targetRow

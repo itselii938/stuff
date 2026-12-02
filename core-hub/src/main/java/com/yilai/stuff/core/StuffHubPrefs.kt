@@ -39,6 +39,7 @@ data class StuffHubState(
     val glassDarkness: Float = 0.58f,
     val glassBlurDp: Float = 20f,
     val onboardingDone: Boolean = false,
+    val devOptionsUnlocked: Boolean = false,
     val otaBaseUrl: String = "https://ota-wogongzuo.cloud.run"
 )
 
@@ -49,12 +50,30 @@ data class StuffHubState(
 class StuffHubProvider : ContentProvider() {
 
     private val lock = Any()
+    private val foregroundCountsByProcess = java.util.concurrent.ConcurrentHashMap<String, Int>()
     private val stateFile: File
         get() = File(requireNotNull(context).filesDir, "stuff_hub_state.json")
 
     override fun onCreate(): Boolean = true
 
     override fun call(method: String, arg: String?, extras: Bundle?): Bundle {
+        if (method == METHOD_SET_FOREGROUND_COUNT) {
+            val proc = arg ?: ""
+            val count = extras?.getInt(KEY_COUNT, 0) ?: 0
+            if (count <= 0) {
+                foregroundCountsByProcess.remove(proc)
+            } else {
+                foregroundCountsByProcess[proc] = count
+            }
+            return Bundle().apply {
+                putBoolean(KEY_BOOL, foregroundCountsByProcess.values.any { it > 0 })
+            }
+        }
+        if (method == METHOD_IS_ANY_FOREGROUND) {
+            return Bundle().apply {
+                putBoolean(KEY_BOOL, foregroundCountsByProcess.values.any { it > 0 })
+            }
+        }
         synchronized(lock) {
             val current = readFromDisk()
             val updated = when (method) {
@@ -124,6 +143,10 @@ class StuffHubProvider : ContentProvider() {
                     }.getOrDefault(current.accent)
                     current.copy(accent = accent)
                 }
+                METHOD_SET_DEV_OPTIONS -> {
+                    val unlocked = extras?.getBoolean(KEY_BOOL, true) ?: true
+                    current.copy(devOptionsUnlocked = unlocked)
+                }
                 else -> current
             }
             writeToDisk(updated)
@@ -167,8 +190,12 @@ class StuffHubProvider : ContentProvider() {
         const val METHOD_SET_GLASS = "set_glass"
         const val METHOD_SET_PALETTE = "set_palette"
         const val METHOD_SET_ACCENT = "set_accent"
+        const val METHOD_SET_DEV_OPTIONS = "set_dev_options"
+        const val METHOD_SET_FOREGROUND_COUNT = "set_foreground_count"
+        const val METHOD_IS_ANY_FOREGROUND = "is_any_foreground"
         const val KEY_JSON = "json"
         const val KEY_BOOL = "bool"
+        const val KEY_COUNT = "count"
         const val KEY_GROUP = "group"
         const val KEY_DECISION = "decision"
         const val KEY_THEME_MODE = "theme_mode"
@@ -200,6 +227,7 @@ class StuffHubProvider : ContentProvider() {
             root.put("glassDarkness", state.glassDarkness.toDouble())
             root.put("glassBlurDp", state.glassBlurDp.toDouble())
             root.put("onboardingDone", state.onboardingDone)
+            root.put("devOptionsUnlocked", state.devOptionsUnlocked)
             root.put("otaBaseUrl", state.otaBaseUrl)
             return root.toString()
         }
@@ -266,6 +294,7 @@ class StuffHubProvider : ContentProvider() {
                 glassDarkness = root.optDouble("glassDarkness", 0.58).toFloat().coerceIn(0.15f, 0.90f),
                 glassBlurDp = root.optDouble("glassBlurDp", 20.0).toFloat().let { if (it == 14f) 20f else it }.coerceIn(0f, 30f),
                 onboardingDone = root.optBoolean("onboardingDone", false),
+                devOptionsUnlocked = root.optBoolean("devOptionsUnlocked", false),
                 otaBaseUrl = root.optString("otaBaseUrl", "https://ota-wogongzuo.cloud.run")
             )
         }
@@ -403,5 +432,37 @@ object StuffHubPrefs {
         bundle?.getString(StuffHubProvider.KEY_JSON)?.let {
             runCatching { StuffHubProvider.decodeState(it) }.getOrNull()?.let { s -> _state.value = s }
         }
+    }
+
+    fun setDevOptionsUnlocked(context: Context, unlocked: Boolean) {
+        val extras = Bundle().apply { putBoolean(StuffHubProvider.KEY_BOOL, unlocked) }
+        val bundle = runCatching {
+            context.contentResolver.call(providerUri(context), StuffHubProvider.METHOD_SET_DEV_OPTIONS, null, extras)
+        }.getOrNull()
+        bundle?.getString(StuffHubProvider.KEY_JSON)?.let {
+            runCatching { StuffHubProvider.decodeState(it) }.getOrNull()?.let { s -> _state.value = s }
+        }
+    }
+
+    fun reportForegroundCount(context: Context, processName: String, count: Int) {
+        runCatching {
+            context.contentResolver.call(
+                providerUri(context),
+                StuffHubProvider.METHOD_SET_FOREGROUND_COUNT,
+                processName,
+                Bundle().apply { putInt(StuffHubProvider.KEY_COUNT, count) }
+            )
+        }
+    }
+
+    fun isAnyProcessForeground(context: Context): Boolean {
+        return runCatching {
+            context.contentResolver.call(
+                providerUri(context),
+                StuffHubProvider.METHOD_IS_ANY_FOREGROUND,
+                null,
+                null
+            )?.getBoolean(StuffHubProvider.KEY_BOOL, false) ?: false
+        }.getOrDefault(false)
     }
 }
