@@ -15,6 +15,7 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.asPaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
@@ -173,6 +174,9 @@ fun AppDrawer(
         onAppClick(app.appId)
     }
 
+    val topInset = WindowInsets.statusBars.asPaddingValues().calculateTopPadding()
+    val bottomInset = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
+
     StuffGlassHost(
         modifier = modifier
             .fillMaxSize()
@@ -219,7 +223,11 @@ fun AppDrawer(
 
                     if (searchQuery.isBlank()) {
                         Spacer(Modifier.width(8.dp))
-                        StuffLiquidGlassSurface(modifier = Modifier.size(48.dp), shape = CircleShape) {
+                        StuffLiquidGlassSurface(
+                            modifier = Modifier.size(48.dp),
+                            shape = CircleShape,
+                            interactionSource = remember { androidx.compose.foundation.interaction.MutableInteractionSource() }
+                        ) {
                             IconButton(
                                 onClick = { viewModel.sortDrawerAlphabetically() },
                                 modifier = Modifier.size(48.dp)
@@ -239,15 +247,13 @@ fun AppDrawer(
         Box(
             modifier = Modifier
                 .fillMaxSize()
-                .windowInsetsPadding(WindowInsets.statusBars)
-                .windowInsetsPadding(WindowInsets.navigationBars)
                 .imePadding()
                 .then(glassSource)
         ) {
             if (searchQuery.isNotBlank()) {
                 LazyVerticalGrid(
                     columns = GridCells.Fixed(4),
-                    contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 92.dp, bottom = 32.dp),
+                    contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = topInset + 76.dp, bottom = bottomInset + 32.dp),
                     modifier = Modifier.fillMaxSize()
                 ) {
                     item(span = { GridItemSpan(4) }) {
@@ -411,7 +417,7 @@ fun AppDrawer(
                     ) {
                         LazyVerticalGrid(
                             columns = GridCells.Fixed(4),
-                            contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 92.dp, bottom = 48.dp),
+                            contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = topInset + 76.dp, bottom = bottomInset + 48.dp),
                             modifier = Modifier.fillMaxSize()
                         ) {
                             if (pageIndex == 0 && folders.isNotEmpty()) {

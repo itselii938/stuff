@@ -5,7 +5,13 @@ import android.content.Intent
 import android.media.projection.MediaProjectionManager
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.asPaddingValues
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.navigationBars
+import androidx.compose.foundation.layout.statusBars
+import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -210,156 +216,288 @@ fun ChatScreen(
         }
     }
 
-    Scaffold(
-        modifier = modifier.clickable(
-            interactionSource = remember { MutableInteractionSource() },
-            indication = null,
-        ) {
-            focusManager.clearFocus()
-        },
-        containerColor = MaterialTheme.colorScheme.background,
-        topBar = {
-            TopAppBar(
-                colors = TopAppBarDefaults.topAppBarColors(
-                    containerColor = if (textingMode) MaterialTheme.colorScheme.surfaceContainerLow
-                    else MaterialTheme.colorScheme.background,
-                    titleContentColor = MaterialTheme.colorScheme.onBackground,
-                ),
-                navigationIcon = {
-                    IconButton(onClick = onOpenDrawer) {
-                        Icon(Icons.Default.Menu, contentDescription = "Menu")
-                    }
-                },
-                title = {
-                    if (textingMode) {
-                        Row(
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(10.dp),
-                        ) {
-                            BrandMark(
-                                size = 32.dp,
-                                circular = true,
-                                isTempChat = isTempChat,
-                            )
-                            Column {
+    val topInset = androidx.compose.foundation.layout.WindowInsets.statusBars
+        .asPaddingValues().calculateTopPadding()
+    val bottomInset = androidx.compose.foundation.layout.WindowInsets.navigationBars
+        .asPaddingValues().calculateBottomPadding()
+
+    com.yilai.stuff.core.StuffGlassHost(
+        modifier = modifier
+            .fillMaxSize()
+            .background(MaterialTheme.colorScheme.background)
+            .clickable(
+                interactionSource = remember { MutableInteractionSource() },
+                indication = null,
+            ) {
+                focusManager.clearFocus()
+            },
+        overlay = {
+            Column(
+                modifier = Modifier
+                    .align(Alignment.TopCenter)
+                    .fillMaxWidth()
+                    .statusBarsPadding()
+                    .padding(horizontal = 12.dp, vertical = 8.dp),
+                verticalArrangement = Arrangement.spacedBy(6.dp),
+            ) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    com.yilai.stuff.core.StuffGlassIconButton(
+                        icon = Icons.Default.Menu,
+                        contentDescription = "Menu",
+                        onClick = onOpenDrawer,
+                    )
+
+                    com.yilai.stuff.core.StuffLiquidGlassSurface(
+                        modifier = Modifier
+                            .weight(1f)
+                            .height(44.dp),
+                        shape = CircleShape,
+                    ) {
+                        if (textingMode) {
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                modifier = Modifier
+                                    .align(Alignment.CenterStart)
+                                    .padding(horizontal = 8.dp),
+                            ) {
+                                BrandMark(
+                                    size = 30.dp,
+                                    circular = true,
+                                    isTempChat = isTempChat,
+                                )
+                                Column {
+                                    Text(
+                                        text = if (isTempChat) "ShallowFind · Temp" else "ShallowFind",
+                                        style = MaterialTheme.typography.titleSmall,
+                                        fontWeight = FontWeight.SemiBold,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis,
+                                    )
+                                    Text(
+                                        text = when {
+                                            (isGenerating && aiOutputStarted) || isTypingNextBubble -> "typing…"
+                                            isTempChat -> "Not saved"
+                                            isLocalMode -> when {
+                                                crashedLocalModelId != null -> "Safe mode"
+                                                localEngineState is LocalEngineState.Loaded ->
+                                                    "Local · ${(localEngineState as LocalEngineState.Loaded).displayName}"
+                                                localEngineState is LocalEngineState.Loading -> "Loading model…"
+                                                localEngineState is LocalEngineState.Error -> "Load error"
+                                                else -> "Local offline ready"
+                                            }
+                                            connectionState == LMStudioBleClient.ConnectionStatus.READY -> "Online"
+                                            else -> "Offline"
+                                        },
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = if ((isGenerating && aiOutputStarted) || isTypingNextBubble) MaterialTheme.colorScheme.primary
+                                        else MaterialTheme.colorScheme.onSurfaceVariant,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis,
+                                    )
+                                }
+                            }
+                        } else {
+                            Column(
+                                modifier = Modifier
+                                    .align(Alignment.CenterStart)
+                                    .padding(horizontal = 16.dp),
+                            ) {
                                 Text(
-                                    text = if (isTempChat) "ShallowFind · Temp" else "ShallowFind",
+                                    text = activeChatTitle,
                                     style = MaterialTheme.typography.titleSmall,
                                     fontWeight = FontWeight.SemiBold,
                                     maxLines = 1,
                                     overflow = TextOverflow.Ellipsis,
                                 )
-                                Text(
-                                    text = when {
-                                        (isGenerating && aiOutputStarted) || isTypingNextBubble -> "typing…"
-                                        isTempChat -> "Not saved"
-                                        isLocalMode -> when {
-                                            crashedLocalModelId != null -> "Safe mode"
-                                            localEngineState is LocalEngineState.Loaded ->
-                                                "Local · ${(localEngineState as LocalEngineState.Loaded).displayName}"
-                                            localEngineState is LocalEngineState.Loading -> "Loading model…"
-                                            localEngineState is LocalEngineState.Error -> "Load error"
-                                            else -> "Local offline ready"
-                                        }
-                                        connectionState == LMStudioBleClient.ConnectionStatus.READY -> "Online"
-                                        else -> "Offline"
-                                    },
-                                    style = MaterialTheme.typography.labelSmall,
-                                    color = if ((isGenerating && aiOutputStarted) || isTypingNextBubble) MaterialTheme.colorScheme.primary
-                                    else MaterialTheme.colorScheme.onSurfaceVariant,
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis,
-                                )
-                            }
-                        }
-                    } else {
-                        Column {
-                            Text(
-                                text = activeChatTitle,
-                                style = MaterialTheme.typography.titleMedium,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis,
-                            )
-                            if (isTempChat) {
-                                Text(
-                                    text = "Not saved",
-                                    style = MaterialTheme.typography.labelSmall,
-                                    color = MaterialTheme.colorScheme.tertiary,
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis,
-                                )
+                                if (isTempChat) {
+                                    Text(
+                                        text = "Not saved",
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = MaterialTheme.colorScheme.tertiary,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis,
+                                    )
+                                }
                             }
                         }
                     }
-                },
-                actions = {
-                    // Temp Chat toggle pill
-                    Surface(
-                        shape = CircleShape,
-                        color = if (isTempChat) MaterialTheme.colorScheme.tertiaryContainer
-                        else MaterialTheme.colorScheme.surfaceContainerHigh,
-                        modifier = Modifier
-                            .clip(CircleShape)
-                            .clickable { viewModel.toggleTempChat() },
-                    ) {
-                        Row(
-                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(5.dp),
-                        ) {
-                            Icon(
-                                imageVector = Icons.Default.VisibilityOff,
-                                contentDescription = "Temp Chat",
-                                tint = if (isTempChat) MaterialTheme.colorScheme.onTertiaryContainer
-                                else MaterialTheme.colorScheme.onSurfaceVariant,
-                                modifier = Modifier.size(14.dp),
-                            )
-                        }
-                    }
 
-                    Spacer(Modifier.width(4.dp))
+                    com.yilai.stuff.core.StuffGlassIconButton(
+                        icon = Icons.Default.VisibilityOff,
+                        contentDescription = "Temp Chat",
+                        size = 42.dp,
+                        iconSize = 18.dp,
+                        tint = if (isTempChat) MaterialTheme.colorScheme.primary
+                        else MaterialTheme.colorScheme.onSurfaceVariant,
+                        tintColor = if (isTempChat) MaterialTheme.colorScheme.primary.copy(alpha = 0.22f) else null,
+                        onClick = { viewModel.toggleTempChat() },
+                    )
 
-                    // Texting mode manual toggle pill
-                    Surface(
-                        shape = CircleShape,
-                        color = if (textingMode) MaterialTheme.colorScheme.primaryContainer
-                        else MaterialTheme.colorScheme.surfaceContainerHigh,
-                        modifier = Modifier
-                            .clip(CircleShape)
-                            .clickable { viewModel.toggleTextingMode() },
-                    ) {
-                        Row(
-                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(5.dp),
-                        ) {
-                            Icon(
-                                imageVector = if (textingMode) Icons.AutoMirrored.Filled.Chat else Icons.AutoMirrored.Outlined.Chat,
-                                contentDescription = if (textingMode) "Switch to normal mode" else "Switch to texting mode",
-                                tint = if (textingMode) MaterialTheme.colorScheme.onPrimaryContainer
-                                else MaterialTheme.colorScheme.onSurfaceVariant,
-                                modifier = Modifier.size(14.dp),
-                            )
-                        }
-                    }
-
-                    Spacer(Modifier.width(4.dp))
+                    com.yilai.stuff.core.StuffGlassIconButton(
+                        icon = if (textingMode) Icons.AutoMirrored.Filled.Chat else Icons.AutoMirrored.Outlined.Chat,
+                        contentDescription = if (textingMode) "Switch to normal mode" else "Switch to texting mode",
+                        size = 42.dp,
+                        iconSize = 18.dp,
+                        tint = if (textingMode) MaterialTheme.colorScheme.primary
+                        else MaterialTheme.colorScheme.onSurfaceVariant,
+                        tintColor = if (textingMode) MaterialTheme.colorScheme.primary.copy(alpha = 0.22f) else null,
+                        onClick = { viewModel.toggleTextingMode() },
+                    )
 
                     if ((currentChatId != null) || viewModel.messages.isNotEmpty()) {
-                        IconButton(onClick = { viewModel.startNewChat() }) {
-                            Icon(
-                                imageVector = Icons.Default.EditNote,
-                                contentDescription = "New chat",
-                                tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                        com.yilai.stuff.core.StuffGlassIconButton(
+                            icon = Icons.Default.EditNote,
+                            contentDescription = "New chat",
+                            size = 42.dp,
+                            iconSize = 20.dp,
+                            onClick = { viewModel.startNewChat() },
+                        )
+                    }
+                }
+
+                banner?.let { text ->
+                    Surface(
+                        shape = RoundedCornerShape(12.dp),
+                        color = MaterialTheme.colorScheme.tertiaryContainer,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clickable { viewModel.dismissBanner() },
+                    ) {
+                        Text(
+                            text = text,
+                            fontSize = 12.sp,
+                            color = MaterialTheme.colorScheme.onTertiaryContainer,
+                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
+                        )
+                    }
+                }
+
+                val showRemotePicker = !isLocalMode &&
+                    transportPref == "ble" &&
+                    authState == AuthState.SIGNED_IN &&
+                    (remoteCatalog.any { it.provider == "peer_ble" } || selectedRemoteRouteId.startsWith("peer:"))
+
+                if (showRemotePicker) {
+                    var modelMenuExpanded by remember { mutableStateOf(false) }
+                    val currentChipLabel = when {
+                        selectedRemoteRouteId.startsWith("peer:") && selectedRemoteOption != null ->
+                            "${selectedRemoteOption!!.peerDeviceName ?: "Peer"} · ${selectedRemoteOption!!.displayName}"
+                        selectedRemoteRouteId.startsWith("peer:") ->
+                            "Peer Device (Offline)"
+                        else -> "ShallowFind (Cloud)"
+                    }
+                    Box(modifier = Modifier.fillMaxWidth()) {
+                        com.yilai.stuff.core.StuffGlassPillButton(
+                            label = currentChipLabel,
+                            leadingIcon = Icons.Default.Memory,
+                            selected = selectedRemoteRouteId.startsWith("peer:"),
+                            onClick = {
+                                viewModel.refreshRemoteModelCatalog()
+                                modelMenuExpanded = true
+                            },
+                        )
+
+                        DropdownMenu(
+                            expanded = modelMenuExpanded,
+                            onDismissRequest = { modelMenuExpanded = false },
+                        ) {
+                            DropdownMenuItem(
+                                text = {
+                                    val cloudOpt = remoteCatalog.firstOrNull { it.provider != "peer_ble" }
+                                    Column {
+                                        Text("ShallowFind (Cloud)", fontWeight = FontWeight.Medium)
+                                        Text(
+                                            text = cloudOpt?.unavailableReason
+                                                ?: (cloudOpt?.sourceLabel?.ifBlank { "DeepSeek Cloud" } ?: "DeepSeek Cloud"),
+                                            style = MaterialTheme.typography.bodySmall,
+                                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                        )
+                                    }
+                                },
+                                trailingIcon = {
+                                    if (!selectedRemoteRouteId.startsWith("peer:")) {
+                                        Icon(Icons.Default.Check, contentDescription = null, modifier = Modifier.size(18.dp))
+                                    }
+                                },
+                                onClick = {
+                                    modelMenuExpanded = false
+                                    viewModel.setRemoteModelRoute("")
+                                },
                             )
+
+                            val peerOptions = remoteCatalog.filter { it.provider == "peer_ble" }
+                            for (opt in peerOptions) {
+                                val selected = selectedRemoteRouteId == opt.routeId
+                                DropdownMenuItem(
+                                    enabled = workerLinked,
+                                    text = {
+                                        Column {
+                                            Text(
+                                                text = "${opt.peerDeviceName ?: "Peer"} · ${opt.displayName}",
+                                                fontWeight = FontWeight.Medium,
+                                            )
+                                            Text(
+                                                text = when {
+                                                    !workerLinked -> "Requires AI Worker on both devices"
+                                                    opt.busy -> "Busy generating…"
+                                                    else -> "Bluetooth Offline · Running in background"
+                                                },
+                                                style = MaterialTheme.typography.bodySmall,
+                                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                            )
+                                        }
+                                    },
+                                    trailingIcon = {
+                                        if (selected) {
+                                            Icon(Icons.Default.Check, contentDescription = null, modifier = Modifier.size(18.dp))
+                                        }
+                                    },
+                                    onClick = {
+                                        modelMenuExpanded = false
+                                        viewModel.setRemoteModelRoute(opt.routeId)
+                                    },
+                                )
+                            }
                         }
                     }
+                }
 
-                    Spacer(Modifier.width(6.dp))
-                },
-            )
-        },
-        bottomBar = {
+                if (!isTempChat || selectedRemoteRouteId.startsWith("peer:")) {
+                    upstreamIssue?.let { text ->
+                        Surface(
+                            shape = RoundedCornerShape(12.dp),
+                            color = MaterialTheme.colorScheme.errorContainer,
+                            modifier = Modifier.fillMaxWidth(),
+                        ) {
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(horizontal = 12.dp, vertical = 6.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                            ) {
+                                Text(
+                                    text = text,
+                                    fontSize = 12.sp,
+                                    color = MaterialTheme.colorScheme.onErrorContainer,
+                                    modifier = Modifier.weight(1f),
+                                )
+                                if (selectedRemoteRouteId.startsWith("peer:")) {
+                                    TextButton(onClick = { viewModel.setRemoteModelRoute("") }) {
+                                        Text("Use Cloud", fontSize = 12.sp)
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+
             ChatInput(
                 text = inputText,
                 onTextChange = { inputText = it },
@@ -376,193 +514,14 @@ fun ChatScreen(
                 onAttachmentChange = { stagedAttachment = it },
                 supportsImageAttachment = !isLocalMode || localActiveSupportsVision,
                 textingMode = textingMode,
+                modifier = Modifier.align(Alignment.BottomCenter),
             )
         },
-    ) { innerPadding ->
-        Column(
-            modifier = Modifier
-                .padding(innerPadding)
-                .fillMaxSize(),
-        ) {
-            banner?.let { text ->
-                Surface(
-                    shape = RoundedCornerShape(12.dp),
-                    color = MaterialTheme.colorScheme.tertiaryContainer,
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(horizontal = 14.dp, vertical = 6.dp)
-                        .clickable { viewModel.dismissBanner() },
-                ) {
-                    Text(
-                        text = text,
-                        fontSize = 12.sp,
-                        color = MaterialTheme.colorScheme.onTertiaryContainer,
-                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
-                    )
-                }
-            }
-
-            val showRemotePicker = !isLocalMode &&
-                transportPref == "ble" &&
-                authState == AuthState.SIGNED_IN &&
-                (remoteCatalog.any { it.provider == "peer_ble" } || selectedRemoteRouteId.startsWith("peer:"))
-
-            if (showRemotePicker) {
-                var modelMenuExpanded by remember { mutableStateOf(false) }
-                val currentChipLabel = when {
-                    selectedRemoteRouteId.startsWith("peer:") && selectedRemoteOption != null ->
-                        "${selectedRemoteOption!!.peerDeviceName ?: "Peer"} · ${selectedRemoteOption!!.displayName}"
-                    selectedRemoteRouteId.startsWith("peer:") ->
-                        "Peer Device (Offline)"
-                    else -> "ShallowFind (Cloud)"
-                }
-                Box(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(horizontal = 14.dp, vertical = 4.dp),
-                ) {
-                    Surface(
-                        shape = CircleShape,
-                        color = if (selectedRemoteRouteId.startsWith("peer:")) {
-                            MaterialTheme.colorScheme.secondaryContainer
-                        } else {
-                            MaterialTheme.colorScheme.surfaceContainerHigh
-                        },
-                        modifier = Modifier
-                            .clip(CircleShape)
-                            .clickable {
-                                viewModel.refreshRemoteModelCatalog()
-                                modelMenuExpanded = true
-                            },
-                    ) {
-                        Row(
-                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(6.dp),
-                        ) {
-                            Icon(
-                                imageVector = Icons.Default.Memory,
-                                contentDescription = null,
-                                modifier = Modifier.size(15.dp),
-                                tint = MaterialTheme.colorScheme.primary,
-                            )
-                            Text(
-                                text = currentChipLabel,
-                                style = MaterialTheme.typography.labelMedium,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis,
-                            )
-                            Icon(
-                                imageVector = Icons.Default.KeyboardArrowDown,
-                                contentDescription = "Choose model",
-                                modifier = Modifier.size(16.dp),
-                            )
-                        }
-                    }
-
-                    DropdownMenu(
-                        expanded = modelMenuExpanded,
-                        onDismissRequest = { modelMenuExpanded = false },
-                    ) {
-                        DropdownMenuItem(
-                            text = {
-                                val cloudOpt = remoteCatalog.firstOrNull { it.provider != "peer_ble" }
-                                Column {
-                                    Text("ShallowFind (Cloud)", fontWeight = FontWeight.Medium)
-                                    Text(
-                                        text = cloudOpt?.unavailableReason
-                                            ?: (cloudOpt?.sourceLabel?.ifBlank { "DeepSeek Cloud" } ?: "DeepSeek Cloud"),
-                                        style = MaterialTheme.typography.bodySmall,
-                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                    )
-                                }
-                            },
-                            trailingIcon = {
-                                if (!selectedRemoteRouteId.startsWith("peer:")) {
-                                    Icon(Icons.Default.Check, contentDescription = null, modifier = Modifier.size(18.dp))
-                                }
-                            },
-                            onClick = {
-                                modelMenuExpanded = false
-                                viewModel.setRemoteModelRoute("")
-                            },
-                        )
-
-                        val peerOptions = remoteCatalog.filter { it.provider == "peer_ble" }
-                        for (opt in peerOptions) {
-                            val selected = selectedRemoteRouteId == opt.routeId
-                            DropdownMenuItem(
-                                enabled = workerLinked,
-                                text = {
-                                    Column {
-                                        Text(
-                                            text = "${opt.peerDeviceName ?: "Peer"} · ${opt.displayName}",
-                                            fontWeight = FontWeight.Medium,
-                                        )
-                                        Text(
-                                            text = when {
-                                                !workerLinked -> "Requires AI Worker on both devices"
-                                                opt.busy -> "Busy generating…"
-                                                else -> "Bluetooth Offline · Running in background"
-                                            },
-                                            style = MaterialTheme.typography.bodySmall,
-                                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                        )
-                                    }
-                                },
-                                trailingIcon = {
-                                    if (selected) {
-                                        Icon(Icons.Default.Check, contentDescription = null, modifier = Modifier.size(18.dp))
-                                    }
-                                },
-                                onClick = {
-                                    modelMenuExpanded = false
-                                    viewModel.setRemoteModelRoute(opt.routeId)
-                                },
-                            )
-                        }
-                    }
-                }
-            }
-
-            // Upstream issue is shown when not in Temp Chat, or when an explicitly chosen peer device is blocked.
-            if (!isTempChat || selectedRemoteRouteId.startsWith("peer:")) {
-                upstreamIssue?.let { text ->
-                    Surface(
-                        shape = RoundedCornerShape(12.dp),
-                        color = MaterialTheme.colorScheme.errorContainer,
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(horizontal = 14.dp, vertical = 6.dp),
-                    ) {
-                        Row(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .padding(horizontal = 12.dp, vertical = 6.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.SpaceBetween,
-                        ) {
-                            Text(
-                                text = text,
-                                fontSize = 12.sp,
-                                color = MaterialTheme.colorScheme.onErrorContainer,
-                                modifier = Modifier.weight(1f),
-                            )
-                            if (selectedRemoteRouteId.startsWith("peer:")) {
-                                TextButton(onClick = { viewModel.setRemoteModelRoute("") }) {
-                                    Text("Use Cloud", fontSize = 12.sp)
-                                }
-                            }
-                        }
-                    }
-                }
-            }
-
+    ) { sourceModifier ->
+        Box(modifier = sourceModifier.fillMaxSize()) {
             if (isLoadingChat) {
                 Box(
-                    modifier = Modifier
-                        .weight(1f)
-                        .fillMaxWidth(),
+                    modifier = Modifier.fillMaxSize(),
                     contentAlignment = Alignment.Center,
                 ) {
                     Column(
@@ -591,7 +550,9 @@ fun ChatScreen(
                     needsLocalModel = isLocalMode && localEngineState !is LocalEngineState.Loaded && crashedLocalModelId == null,
                     onOpenSettings = onOpenSettings,
                     onRegenerate = { viewModel.regenerateLastResponse() },
-                    modifier = Modifier.weight(1f),
+                    topContentPadding = topInset + 68.dp,
+                    bottomContentPadding = bottomInset + 84.dp,
+                    modifier = Modifier.fillMaxSize(),
                 )
             }
         }

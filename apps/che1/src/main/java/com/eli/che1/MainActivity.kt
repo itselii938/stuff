@@ -11,6 +11,7 @@ import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.DirectionsCar
@@ -238,11 +239,40 @@ fun CarSuiteRoot(
     Scaffold(
         modifier = Modifier.fillMaxSize(),
         snackbarHost = { SnackbarHost(hostState = snackbarHostState) },
-    ) { innerPadding ->
-        StuffGlassHost(modifier = Modifier.fillMaxSize().padding(innerPadding)) { sourceModifier ->
-            Box(modifier = Modifier.fillMaxSize()) {
-                Box(modifier = sourceModifier.fillMaxSize().padding(bottom = 92.dp)) {
-                    val contentModifier = Modifier
+        contentWindowInsets = androidx.compose.foundation.layout.WindowInsets(0, 0, 0, 0)
+    ) { _ ->
+        StuffGlassHost(
+            modifier = Modifier.fillMaxSize(),
+            overlay = {
+                StuffFloatingNavBar(
+                    tabs = listOf(
+                        StuffNavTab("parking", "Parking", Icons.Default.LocalParking, Che1TestTags.TAB_PARKING),
+                        StuffNavTab("obd", "OBD-II", Icons.Default.Speed, Che1TestTags.TAB_OBD),
+                        StuffNavTab("trips", "Trips & EV", Icons.Default.DirectionsCar, Che1TestTags.TAB_TRIPS_EV)
+                    ),
+                    selectedId = when (uiState.activeTab) {
+                        CarSuiteTab.PARKING -> "parking"
+                        CarSuiteTab.OBD -> "obd"
+                        CarSuiteTab.TRIPS_EV -> "trips"
+                    },
+                    onSelect = { id ->
+                        viewModel.selectTab(
+                            when (id) {
+                                "parking" -> CarSuiteTab.PARKING
+                                "obd" -> CarSuiteTab.OBD
+                                else -> CarSuiteTab.TRIPS_EV
+                            }
+                        )
+                    },
+                    modifier = Modifier
+                        .align(Alignment.BottomCenter)
+                        .navigationBarsPadding()
+                        .padding(horizontal = 20.dp, vertical = 12.dp)
+                )
+            }
+        ) { sourceModifier ->
+            Box(modifier = sourceModifier.fillMaxSize()) {
+                val contentModifier = Modifier
         when (uiState.activeTab) {
             CarSuiteTab.PARKING -> {
                 ParkingTab(
@@ -341,32 +371,7 @@ fun CarSuiteRoot(
                     modifier = contentModifier
                 )
             }
-                    }
                 }
-                StuffFloatingNavBar(
-                    tabs = listOf(
-                        StuffNavTab("parking", "Parking", Icons.Default.LocalParking, Che1TestTags.TAB_PARKING),
-                        StuffNavTab("obd", "OBD-II", Icons.Default.Speed, Che1TestTags.TAB_OBD),
-                        StuffNavTab("trips", "Trips & EV", Icons.Default.DirectionsCar, Che1TestTags.TAB_TRIPS_EV)
-                    ),
-                    selectedId = when (uiState.activeTab) {
-                        CarSuiteTab.PARKING -> "parking"
-                        CarSuiteTab.OBD -> "obd"
-                        CarSuiteTab.TRIPS_EV -> "trips"
-                    },
-                    onSelect = { id ->
-                        viewModel.selectTab(
-                            when (id) {
-                                "parking" -> CarSuiteTab.PARKING
-                                "obd" -> CarSuiteTab.OBD
-                                else -> CarSuiteTab.TRIPS_EV
-                            }
-                        )
-                    },
-                    modifier = Modifier
-                        .align(Alignment.BottomCenter)
-                        .padding(horizontal = 20.dp, vertical = 12.dp)
-                )
             }
         }
     }

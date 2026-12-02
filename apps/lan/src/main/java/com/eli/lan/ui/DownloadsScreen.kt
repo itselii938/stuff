@@ -38,44 +38,43 @@ fun DownloadsScreen(
     val downloadDao = db.downloadDao()
     val downloads by downloadDao.getAllDownloads().collectAsState(initial = emptyList())
 
-    Scaffold(
-        topBar = {
-            TopAppBar(
-                title = { Text("Downloads") },
-                navigationIcon = {
-                    IconButton(onClick = onBack) {
-                        Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back")
-                    }
-                },
+    val topInset = WindowInsets.statusBars.asPaddingValues().calculateTopPadding()
+    val bottomInset = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
+
+    com.yilai.stuff.core.StuffGlassHost(
+        modifier = Modifier.fillMaxSize(),
+        overlay = {
+            com.yilai.stuff.core.StuffFloatingTopBar(
+                title = "Downloads",
+                onBack = onBack,
+                modifier = Modifier.align(Alignment.TopCenter),
                 actions = {
                     if (downloads.isNotEmpty()) {
-                        IconButton(onClick = {
-                            coroutineScope.launch {
-                                downloadDao.clearAll()
+                        com.yilai.stuff.core.StuffGlassIconButton(
+                            icon = Icons.Default.DeleteSweep,
+                            contentDescription = "Clear all downloads",
+                            onClick = {
+                                coroutineScope.launch {
+                                    downloadDao.clearAll()
+                                }
                             }
-                        }) {
-                            Icon(Icons.Default.DeleteSweep, contentDescription = "Clear all downloads")
-                        }
+                        )
                     }
                 }
             )
         }
-    ) { innerPadding ->
+    ) { sourceModifier ->
         if (downloads.isEmpty()) {
             Box(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .padding(innerPadding),
+                modifier = sourceModifier.fillMaxSize(),
                 contentAlignment = Alignment.Center
             ) {
                 Text("No downloads", color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
         } else {
             LazyColumn(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .padding(innerPadding),
-                contentPadding = PaddingValues(bottom = 16.dp)
+                modifier = sourceModifier.fillMaxSize(),
+                contentPadding = PaddingValues(top = topInset + 68.dp, bottom = bottomInset + 24.dp)
             ) {
                 items(downloads, key = { it.id }) { item ->
                     DownloadItemRow(

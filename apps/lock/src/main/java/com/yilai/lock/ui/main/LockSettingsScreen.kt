@@ -19,6 +19,9 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.asPaddingValues
+import androidx.compose.foundation.layout.navigationBars
+import androidx.compose.foundation.layout.statusBars
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
@@ -176,66 +179,72 @@ fun LockSettingsScreen(
         )
     }
 
-    Scaffold(
-        topBar = {
-            TopAppBar(
-                title = {
-                    Column {
-                        Text(
-                            text = "Lock",
-                            fontWeight = FontWeight.SemiBold
-                        )
-                        Text(
-                            text = if (isLockerEnabled) {
-                                "${lockedPackages.size} protected"
-                            } else {
-                                "Protection paused"
-                            },
-                            style = MaterialTheme.typography.labelMedium,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
-                        )
-                    }
-                },
-                actions = {
-                    IconButton(onClick = { showBehaviorDialog = true }) {
-                        Icon(
-                            imageVector = Icons.Rounded.Tune,
-                            contentDescription = "Lock Behaviour"
-                        )
-                    }
-                    IconButton(onClick = { showLaunchInfoDialog = true }) {
-                        Icon(
-                            imageVector = Icons.Rounded.Info,
-                            contentDescription = "Intent Launch Info"
-                        )
-                    }
-                }
-            )
+    val topInset = androidx.compose.foundation.layout.WindowInsets.statusBars
+        .asPaddingValues().calculateTopPadding()
+    val bottomInset = androidx.compose.foundation.layout.WindowInsets.navigationBars
+        .asPaddingValues().calculateBottomPadding()
+    val listState = androidx.compose.foundation.lazy.rememberLazyListState()
+    val titleAlpha = remember(listState) {
+        androidx.compose.runtime.derivedStateOf {
+            if (listState.firstVisibleItemIndex > 0) 0f
+            else (1f - listState.firstVisibleItemScrollOffset / 96f).coerceIn(0f, 1f)
         }
-    ) { innerPadding ->
-        com.yilai.stuff.core.StuffGlassHost(
-            modifier = Modifier
-                .fillMaxSize()
-                .padding(innerPadding)
-        ) { glassSource ->
-            Box(modifier = Modifier.fillMaxSize()) {
+    }.value
+
+    com.yilai.stuff.core.StuffGlassHost(
+        modifier = Modifier.fillMaxSize(),
+        overlay = {
+            Column(
+                modifier = Modifier
+                    .align(Alignment.TopCenter)
+                    .fillMaxWidth(),
+                verticalArrangement = Arrangement.spacedBy(6.dp)
+            ) {
+                com.yilai.stuff.core.StuffFloatingTopBar(
+                    title = "Lock",
+                    subtitle = if (isLockerEnabled) {
+                        "${lockedPackages.size} protected"
+                    } else {
+                        "Protection paused"
+                    },
+                    titleAlpha = titleAlpha,
+                    actions = {
+                        com.yilai.stuff.core.StuffGlassIconButton(
+                            icon = Icons.Rounded.Tune,
+                            contentDescription = "Lock Behaviour",
+                            onClick = { showBehaviorDialog = true }
+                        )
+                        com.yilai.stuff.core.StuffGlassIconButton(
+                            icon = Icons.Rounded.Info,
+                            contentDescription = "Intent Launch Info",
+                            onClick = { showLaunchInfoDialog = true }
+                        )
+                    }
+                )
                 com.yilai.stuff.core.StuffFloatingSearchBar(
                     query = searchQuery,
                     onQueryChange = { searchQuery = it },
                     placeholder = "Search apps or package name...",
                     modifier = Modifier
                         .fillMaxWidth()
-                        .padding(horizontal = 16.dp, vertical = 8.dp)
-                        .zIndex(2f)
+                        .padding(horizontal = 16.dp)
                 )
-            LazyColumn(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .padding(top = 72.dp)
-                    .then(glassSource),
-                contentPadding = PaddingValues(horizontal = 16.dp, vertical = 8.dp),
-                verticalArrangement = Arrangement.spacedBy(12.dp)
-            ) {
+            }
+        }
+    ) { glassSource ->
+        LazyColumn(
+            state = listState,
+            modifier = Modifier
+                .fillMaxSize()
+                .then(glassSource),
+            contentPadding = PaddingValues(
+                start = 16.dp,
+                end = 16.dp,
+                top = topInset + 132.dp,
+                bottom = bottomInset + 24.dp
+            ),
+            verticalArrangement = Arrangement.spacedBy(12.dp)
+        ) {
                 item(key = "master_toggle") {
                     MasterStatusCard(
                         isLockerEnabled = isLockerEnabled,
@@ -354,8 +363,6 @@ fun LockSettingsScreen(
                     )
                 }
             }
-            }
-        }
         }
     }
 

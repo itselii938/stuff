@@ -25,10 +25,15 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.asPaddingValues
+import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBars
 import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListState
@@ -112,6 +117,9 @@ import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import com.yilai.stuff.core.StuffFloatingNavBar
 import com.yilai.stuff.core.StuffGlassHost
+import com.yilai.stuff.core.StuffGlassFab
+import com.yilai.stuff.core.StuffGlassIconButton
+import com.yilai.stuff.core.StuffGlassPillButton
 import com.yilai.stuff.core.StuffLiquidGlassSurface
 import com.yilai.stuff.core.StuffFloatingSearchBar
 import com.yilai.stuff.core.StuffHandoffs
@@ -290,132 +298,30 @@ fun PhoneAppRoot(initialDialNumber: String = "") {
         }
     }
 
-    StuffGlassHost(modifier = Modifier.fillMaxSize()) { sourceModifier ->
-        Box(modifier = Modifier.fillMaxSize()) {
-            Box(modifier = sourceModifier.fillMaxSize()) {
-                // No top inset here: the lists bleed under the floating header so the only
-                // thing softening them is the decor edge fade, never a hard clip line.
-                Column(modifier = Modifier.fillMaxSize()) {
-            if (!hasAllPerms) {
-                Card(
-                    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.secondaryContainer),
-                    shape = RoundedCornerShape(16.dp),
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .statusBarsPadding()
-                        .padding(top = 76.dp)
-                        .padding(horizontal = 16.dp, vertical = 6.dp)
-                ) {
-                    Row(
-                        modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp),
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Text(
-                            "Allow Phone and Contacts to make and manage calls.",
-                            style = MaterialTheme.typography.bodySmall,
-                            modifier = Modifier.weight(1f)
-                        )
-                        TextButton(onClick = { permLauncher.launch(PHONE_PERMISSIONS) }) {
-                            Text("Allow")
-                        }
-                    }
-                }
-            }
-
-            when (selectedTab) {
-                0 -> KeypadTab(
-                    listState = keypadListState,
-                    dialInput = dialInput,
-                    t9Matches = remember(contacts, dialInput) { PhoneLogic.matchT9(contacts, dialInput) },
-                    onAppend = { dialInput += it },
-                    onBackspace = { if (dialInput.isNotEmpty()) dialInput = dialInput.dropLast(1) },
-                    onClearAll = { dialInput = "" },
-                    onCall = { number ->
-                        if (!repo.placeCall(number)) {
-                            showToast("Unable to start call")
-                        }
-                    },
-                    onVoicemail = {
-                        val vm = repo.getVoicemailNumber()
-                        if (!vm.isNullOrBlank()) {
-                            repo.placeCall(vm)
-                        } else {
-                            showToast("No voicemail number configured")
-                        }
-                    },
-                    onMessage = { number -> StuffHandoffs.openSms(context, number) },
-                    onAddToContact = {
-                        addDialogPrefillPhone = dialInput
-                        showAddDialog = true
-                    },
-                    onCopy = {
-                        copyToClipboard(context, "Phone number", dialInput)
-                        showToast("Number copied")
-                    }
-                )
-
-                1 -> RecentsTab(
-                    listState = recentsListState,
-                    entries = callLog,
-                    filter = recentFilter,
-                    onFilterChange = { recentFilter = it },
-                    onClusterClick = { activeCallCluster = it },
-                    onCall = { number ->
-                        if (!repo.placeCall(number)) showToast("Unable to start call")
-                    }
-                )
-
-                else -> ContactsTab(
-                    listState = contactsListState,
-                    allContacts = contacts,
-                    query = contactQuery,
-                    onQueryChange = { contactQuery = it },
-                    onContactClick = { activeContactSheet = it },
-                    onCall = { number ->
-                        if (!repo.placeCall(number)) showToast("Unable to start call")
-                    },
-                    onMessage = { number -> StuffHandoffs.openSms(context, number) }
-                )
-            }
-                }
-            }
-
-            // Soft scrim under the floating header. Without it, rows scrolling up behind the
-            // chips read as a sliced row rather than content passing under glass.
-            Box(
-                modifier = Modifier
-                    .align(Alignment.TopCenter)
-                    .fillMaxWidth()
-                    .height(132.dp)
-                    .background(
-                        Brush.verticalGradient(
-                            0f to MaterialTheme.colorScheme.background,
-                            0.52f to MaterialTheme.colorScheme.background,
-                            0.80f to MaterialTheme.colorScheme.background.copy(alpha = 0.70f),
-                            1f to Color.Transparent
-                        )
-                    )
-            )
-
+    StuffGlassHost(
+        modifier = Modifier.fillMaxSize(),
+        overlay = {
             Row(
                 verticalAlignment = Alignment.CenterVertically,
                 modifier = Modifier
                     .align(Alignment.TopCenter)
                     .fillMaxWidth()
                     .statusBarsPadding()
-                    .padding(start = 20.dp, end = 12.dp, top = lerp(8.dp, 2.dp, scrollProgress), bottom = 6.dp)
+                    .padding(start = 20.dp, end = 16.dp, top = lerp(8.dp, 2.dp, scrollProgress), bottom = 6.dp)
             ) {
                 Text(
                     text = "Phone",
                     color = MaterialTheme.colorScheme.onBackground,
-                    fontSize = lerp(36.sp, 21.sp, scrollProgress),
+                    fontSize = lerp(34.sp, 21.sp, scrollProgress),
                     fontWeight = FontWeight.Bold,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
-                    modifier = Modifier.weight(1f)
+                    modifier = Modifier
+                        .weight(1f)
+                        .graphicsLayer { alpha = (1f - scrollProgress).coerceIn(0f, 1f) }
                 )
                 if (!isDefaultDialer) {
-                    PhoneGlassPill(
+                    StuffGlassPillButton(
                         label = "Set Default",
                         selected = false,
                         onClick = {
@@ -424,7 +330,7 @@ fun PhoneAppRoot(initialDialNumber: String = "") {
                     )
                     Spacer(Modifier.width(8.dp))
                 }
-                PhoneGlassIconButton(
+                StuffGlassIconButton(
                     icon = Icons.Default.PersonAdd,
                     contentDescription = "Add contact",
                     onClick = {
@@ -434,7 +340,7 @@ fun PhoneAppRoot(initialDialNumber: String = "") {
                 )
                 Spacer(Modifier.width(8.dp))
                 Box {
-                    PhoneGlassIconButton(
+                    StuffGlassIconButton(
                         icon = Icons.Default.MoreVert,
                         contentDescription = "More options",
                         onClick = { overflowExpanded = true }
@@ -477,14 +383,14 @@ fun PhoneAppRoot(initialDialNumber: String = "") {
                         .align(Alignment.TopCenter)
                         .fillMaxWidth()
                         .statusBarsPadding()
-                        .padding(top = 62.dp, start = 16.dp, end = 16.dp)
+                        .padding(top = 60.dp, start = 16.dp, end = 16.dp)
                 ) {
-                    PhoneGlassPill(
+                    StuffGlassPillButton(
                         label = "All",
                         selected = recentFilter == RecentFilter.ALL,
                         onClick = { recentFilter = RecentFilter.ALL }
                     )
-                    PhoneGlassPill(
+                    StuffGlassPillButton(
                         label = "Missed",
                         selected = recentFilter == RecentFilter.MISSED,
                         onClick = { recentFilter = RecentFilter.MISSED }
@@ -501,15 +407,14 @@ fun PhoneAppRoot(initialDialNumber: String = "") {
                         .align(Alignment.TopCenter)
                         .statusBarsPadding()
                         .padding(horizontal = 16.dp)
-                        .padding(top = 56.dp)
+                        .padding(top = 58.dp)
                 )
             }
 
             if (selectedTab == 2) {
-                PhoneGlassIconButton(
+                StuffGlassFab(
                     icon = Icons.Default.Add,
                     contentDescription = "New contact",
-                    size = 56.dp,
                     onClick = {
                         addDialogPrefillPhone = ""
                         showAddDialog = true
@@ -559,6 +464,92 @@ fun PhoneAppRoot(initialDialNumber: String = "") {
                     .navigationBarsPadding()
                     .padding(bottom = 88.dp)
             )
+        }
+    ) { sourceModifier ->
+        Box(modifier = sourceModifier.fillMaxSize()) {
+            Column(modifier = Modifier.fillMaxSize()) {
+                if (!hasAllPerms) {
+                    Card(
+                        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.secondaryContainer),
+                        shape = RoundedCornerShape(16.dp),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .statusBarsPadding()
+                            .padding(top = 76.dp)
+                            .padding(horizontal = 16.dp, vertical = 6.dp)
+                    ) {
+                        Row(
+                            modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Text(
+                                "Allow Phone and Contacts to make and manage calls.",
+                                style = MaterialTheme.typography.bodySmall,
+                                modifier = Modifier.weight(1f)
+                            )
+                            TextButton(onClick = { permLauncher.launch(PHONE_PERMISSIONS) }) {
+                                Text("Allow")
+                            }
+                        }
+                    }
+                }
+
+                when (selectedTab) {
+                    0 -> KeypadTab(
+                        listState = keypadListState,
+                        dialInput = dialInput,
+                        t9Matches = remember(contacts, dialInput) { PhoneLogic.matchT9(contacts, dialInput) },
+                        onAppend = { dialInput += it },
+                        onBackspace = { if (dialInput.isNotEmpty()) dialInput = dialInput.dropLast(1) },
+                        onClearAll = { dialInput = "" },
+                        onCall = { number ->
+                            if (!repo.placeCall(number)) {
+                                showToast("Unable to start call")
+                            }
+                        },
+                        onVoicemail = {
+                            val vm = repo.getVoicemailNumber()
+                            if (!vm.isNullOrBlank()) {
+                                repo.placeCall(vm)
+                            } else {
+                                showToast("No voicemail number configured")
+                            }
+                        },
+                        onMessage = { number -> StuffHandoffs.openSms(context, number) },
+                        onAddToContact = {
+                            addDialogPrefillPhone = dialInput
+                            showAddDialog = true
+                        },
+                        onCopy = {
+                            copyToClipboard(context, "Phone number", dialInput)
+                            showToast("Number copied")
+                        }
+                    )
+
+                    1 -> RecentsTab(
+                        listState = recentsListState,
+                        entries = callLog,
+                        filter = recentFilter,
+                        onFilterChange = { recentFilter = it },
+                        onClusterClick = { activeCallCluster = it },
+                        onCall = { number ->
+                            if (!repo.placeCall(number)) showToast("Unable to start call")
+                        }
+                    )
+
+                    else -> ContactsTab(
+                        listState = contactsListState,
+                        allContacts = contacts,
+                        query = contactQuery,
+                        onQueryChange = { contactQuery = it },
+                        onContactClick = { activeContactSheet = it },
+                        onCall = { number ->
+                            if (!repo.placeCall(number)) showToast("Unable to start call")
+                        },
+                        onMessage = { number -> StuffHandoffs.openSms(context, number) }
+                    )
+                }
+            }
         }
     }
 
@@ -1030,9 +1021,11 @@ private fun RecentsTab(
             return
         }
 
+        val topInset = WindowInsets.statusBars.asPaddingValues().calculateTopPadding()
+        val bottomInset = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
         LazyColumn(
             state = listState,
-            contentPadding = PaddingValues(top = 132.dp, bottom = 104.dp),
+            contentPadding = PaddingValues(top = topInset + 108.dp, bottom = bottomInset + 100.dp),
             verticalArrangement = Arrangement.spacedBy(6.dp)
         ) {
             sections.forEach { section ->
@@ -1151,9 +1144,11 @@ private fun ContactsTab(
                 }
             }
         } else {
+            val topInset = WindowInsets.statusBars.asPaddingValues().calculateTopPadding()
+            val bottomInset = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
             LazyColumn(
                 state = listState,
-                contentPadding = PaddingValues(top = 168.dp, bottom = 100.dp),
+                contentPadding = PaddingValues(top = topInset + 116.dp, bottom = bottomInset + 100.dp),
                 verticalArrangement = Arrangement.spacedBy(6.dp)
             ) {
             if (query.isBlank() && favorites.isNotEmpty()) {

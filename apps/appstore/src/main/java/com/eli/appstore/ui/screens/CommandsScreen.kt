@@ -135,22 +135,40 @@ fun CommandsScreen(viewModel: MainViewModel) {
         }.sortedBy { it.label.lowercase() }
     }
 
+    val topInset = androidx.compose.foundation.layout.WindowInsets.statusBars
+        .asPaddingValues().calculateTopPadding()
+    val bottomInset = androidx.compose.foundation.layout.WindowInsets.navigationBars
+        .asPaddingValues().calculateBottomPadding()
+
     Scaffold(
-        containerColor = MaterialTheme.colorScheme.background
-    ) { innerPadding ->
+        containerColor = MaterialTheme.colorScheme.background,
+        contentWindowInsets = androidx.compose.foundation.layout.WindowInsets(0, 0, 0, 0)
+    ) { _ ->
         StuffGlassHost(
-            modifier = Modifier
-                .fillMaxSize()
-                .padding(innerPadding)
+            modifier = Modifier.fillMaxSize(),
+            overlay = {
+                Box(
+                    modifier = Modifier
+                        .align(Alignment.TopCenter)
+                        .fillMaxWidth()
+                        .statusBarsPadding()
+                        .padding(horizontal = 16.dp, vertical = 10.dp)
+                ) {
+                    StuffFloatingSearchBar(
+                        query = searchQuery,
+                        onQueryChange = { viewModel.onSearchQueryChange(it) },
+                        placeholder = "Search apps"
+                    )
+                }
+            }
         ) { sourceModifier ->
             LazyColumn(
                 modifier = sourceModifier
                     .fillMaxSize()
-                    .padding(horizontal = 16.dp)
+                    .padding(horizontal = 16.dp),
+                contentPadding = PaddingValues(top = topInset + 72.dp, bottom = bottomInset + 32.dp)
             ) {
                 item {
-                    Spacer(modifier = Modifier.height(92.dp))
-
                     Text(
                         text = "Commands",
                         style = MaterialTheme.typography.headlineLarge.copy(fontWeight = FontWeight.Bold),
@@ -423,22 +441,8 @@ fun CommandsScreen(viewModel: MainViewModel) {
                 }
 
                 item {
-                    Spacer(modifier = Modifier.height(32.dp))
+                    Spacer(modifier = Modifier.height(16.dp))
                 }
-            }
-
-            // Floating Search Bar Overlay
-            Box(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .statusBarsPadding()
-                    .padding(horizontal = 16.dp, vertical = 12.dp)
-            ) {
-                StuffFloatingSearchBar(
-                    query = searchQuery,
-                    onQueryChange = { viewModel.onSearchQueryChange(it) },
-                    placeholder = "Search apps"
-                )
             }
         }
     }

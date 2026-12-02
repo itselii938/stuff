@@ -53,6 +53,8 @@ fun ChatList(
     needsLocalModel: Boolean = false,
     onOpenSettings: () -> Unit = {},
     onRegenerate: () -> Unit = {},
+    topContentPadding: androidx.compose.ui.unit.Dp = 12.dp,
+    bottomContentPadding: androidx.compose.ui.unit.Dp = 12.dp,
 ) {
     val listState = rememberLazyListState()
     val scope = rememberCoroutineScope()
@@ -111,7 +113,12 @@ fun ChatList(
             LazyColumn(
                 state = listState,
                 modifier = Modifier.fillMaxSize(),
-                contentPadding = PaddingValues(horizontal = if (textingMode) 12.dp else 16.dp, vertical = 12.dp),
+                contentPadding = PaddingValues(
+                    start = if (textingMode) 12.dp else 16.dp,
+                    end = if (textingMode) 12.dp else 16.dp,
+                    top = topContentPadding,
+                    bottom = bottomContentPadding,
+                ),
                 verticalArrangement = Arrangement.spacedBy(if (textingMode) 4.dp else 16.dp),
             ) {
                 itemsIndexed(messages, key = { _, msg -> msg.id }) { index, message ->
@@ -171,24 +178,19 @@ fun ChatList(
                 exit = fadeOut(),
                 modifier = Modifier
                     .align(Alignment.BottomEnd)
-                    .padding(end = 16.dp, bottom = 12.dp),
+                    .padding(end = 16.dp, bottom = bottomContentPadding),
             ) {
-                SmallFloatingActionButton(
+                com.yilai.stuff.core.StuffGlassIconButton(
+                    icon = Icons.Default.KeyboardArrowDown,
+                    contentDescription = "Scroll to bottom",
+                    size = 42.dp,
                     onClick = {
                         scope.launch {
                             val total = listState.layoutInfo.totalItemsCount
                             if (total > 0) listState.animateScrollToItem(total - 1)
                         }
                     },
-                    shape = CircleShape,
-                    containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
-                    contentColor = MaterialTheme.colorScheme.onSurface,
-                ) {
-                    Icon(
-                        Icons.Default.KeyboardArrowDown,
-                        contentDescription = "Scroll to bottom",
-                    )
-                }
+                )
             }
         }
     }

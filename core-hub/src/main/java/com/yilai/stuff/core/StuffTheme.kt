@@ -250,6 +250,7 @@ public fun stuffSyncSystemBars(dark: Boolean) {
             isAppearanceLightStatusBars = !dark
             isAppearanceLightNavigationBars = !dark
         }
+        StuffEdgeFade.refresh(activity)
     }
 }
 

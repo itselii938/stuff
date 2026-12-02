@@ -72,27 +72,18 @@ open class MainActivity : ComponentActivity() {
                 dynamicColor = dynamicColor,
                 seedColor = seedColor
             ) {
-                Scaffold(
+                com.yilai.stuff.core.StuffGlassHost(
                     modifier = Modifier.fillMaxSize(),
-                    topBar = {
-                        TopAppBar(
-                            title = {
-                                Column {
-                                    Text("The Keyboard", fontWeight = FontWeight.Bold)
-                                    Text(
-                                        text = "English · 中文拼音 · 한국어 두벌식",
-                                        style = MaterialTheme.typography.labelSmall,
-                                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                                    )
-                                }
-                            }
+                    overlay = {
+                        com.yilai.stuff.core.StuffFloatingTopBar(
+                            title = "The Keyboard",
+                            subtitle = "English · 中文拼音 · 한국어 두벌식",
+                            modifier = Modifier.align(Alignment.TopCenter)
                         )
                     }
-                ) { innerPadding ->
+                ) { sourceModifier ->
                     MainSettingsScreen(
-                        modifier = Modifier
-                            .padding(innerPadding)
-                            .imePadding(),
+                        modifier = sourceModifier.imePadding(),
                         keyboardSettings = keyboardSettings,
                         focusTick = windowFocusTick.intValue,
                         isDark = isDark
@@ -162,7 +153,9 @@ private fun MainSettingsScreen(
         modifier = modifier
             .fillMaxSize()
             .verticalScroll(scrollState)
-            .padding(horizontal = 16.dp, vertical = 8.dp),
+            .statusBarsPadding()
+            .navigationBarsPadding()
+            .padding(start = 16.dp, end = 16.dp, top = 74.dp, bottom = 24.dp),
         verticalArrangement = Arrangement.spacedBy(14.dp)
     ) {
         // 1. Setup / Status Banner

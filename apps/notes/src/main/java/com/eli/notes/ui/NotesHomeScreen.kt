@@ -8,6 +8,10 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.asPaddingValues
+import androidx.compose.foundation.layout.navigationBars
+import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.statusBars
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
@@ -109,51 +113,28 @@ fun NotesHomeScreen(
     var folderDialogState by remember { mutableStateOf<FolderDialogState>(FolderDialogState.None) }
     var folderNameDraft by remember { mutableStateOf("") }
 
+    val topInset = androidx.compose.foundation.layout.WindowInsets.statusBars
+        .asPaddingValues().calculateTopPadding()
+    val bottomInset = androidx.compose.foundation.layout.WindowInsets.navigationBars
+        .asPaddingValues().calculateBottomPadding()
+    val notesListState = androidx.compose.foundation.lazy.rememberLazyListState()
+    val notesGridState = androidx.compose.foundation.lazy.grid.rememberLazyGridState()
+    val titleAlpha = remember(uiState.viewMode, notesListState, notesGridState) {
+        androidx.compose.runtime.derivedStateOf {
+            val (idx, offset) = if (uiState.viewMode == NotesViewMode.LIST) {
+                notesListState.firstVisibleItemIndex to notesListState.firstVisibleItemScrollOffset
+            } else {
+                notesGridState.firstVisibleItemIndex to notesGridState.firstVisibleItemScrollOffset
+            }
+            if (idx > 0) 0f else (1f - offset / 96f).coerceIn(0f, 1f)
+        }
+    }.value
+
     Scaffold(
         modifier = modifier.fillMaxSize(),
         snackbarHost = { SnackbarHost(hostState = snackbarHostState) },
-        topBar = {
-            TopAppBar(
-                title = { Text("Notes") },
-                actions = {
-                    IconButton(
-                        onClick = onToggleViewMode,
-                        modifier = Modifier.testTag("notes_view_toggle")
-                    ) {
-                        Icon(
-                            imageVector = if (uiState.viewMode == NotesViewMode.LIST) {
-                                Icons.Default.GridView
-                            } else {
-                                Icons.AutoMirrored.Filled.ViewList
-                            },
-                            contentDescription = if (uiState.viewMode == NotesViewMode.LIST) {
-                                "Switch to grid view"
-                            } else {
-                                "Switch to list view"
-                            }
-                        )
-                    }
-                    IconButton(
-                        onClick = { folderDialogState = FolderDialogState.Manage },
-                        modifier = Modifier.testTag("notes_manage_folders")
-                    ) {
-                        Icon(
-                            imageVector = Icons.Default.FolderOpen,
-                            contentDescription = "Manage folders"
-                        )
-                    }
-                }
-            )
-        },
-        floatingActionButton = {
-            FloatingActionButton(
-                onClick = onCreateNote,
-                modifier = Modifier.testTag("notes_create_fab")
-            ) {
-                Icon(imageVector = Icons.Default.Add, contentDescription = "New note")
-            }
-        }
-    ) { innerPadding ->
+        contentWindowInsets = androidx.compose.foundation.layout.WindowInsets(0, 0, 0, 0)
+    ) { _ ->
         androidx.activity.compose.BackHandler(
             enabled = folderDialogState != FolderDialogState.None || uiState.searchQuery.isNotEmpty()
         ) {
@@ -163,9 +144,116 @@ fun NotesHomeScreen(
             }
         }
         com.yilai.stuff.core.StuffGlassHost(
-            modifier = Modifier
-                .fillMaxSize()
-                .padding(innerPadding)
+            modifier = Modifier.fillMaxSize(),
+            overlay = {
+                Column(
+                    modifier = Modifier
+                        .align(Alignment.TopCenter)
+                        .fillMaxWidth(),
+                    verticalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    com.yilai.stuff.core.StuffFloatingTopBar(
+                        title = "Notes",
+                        titleAlpha = titleAlpha,
+                        actions = {
+                            com.yilai.stuff.core.StuffGlassIconButton(
+                                icon = if (uiState.viewMode == NotesViewMode.LIST) {
+                                    Icons.Default.GridView
+                                } else {
+                                    Icons.AutoMirrored.Filled.ViewList
+                                },
+                                contentDescription = if (uiState.viewMode == NotesViewMode.LIST) {
+                                    "Switch to grid view"
+                                } else {
+                                    "Switch to list view"
+                                },
+                                onClick = onToggleViewMode,
+                                modifier = Modifier.testTag("notes_view_toggle")
+                            )
+                            com.yilai.stuff.core.StuffGlassIconButton(
+                                icon = Icons.Default.FolderOpen,
+                                contentDescription = "Manage folders",
+                                onClick = { folderDialogState = FolderDialogState.Manage },
+                                modifier = Modifier.testTag("notes_manage_folders")
+                            )
+                        }
+                    )
+
+                    com.yilai.stuff.core.StuffFloatingSearchBar(
+                        query = uiState.searchQuery,
+                        onQueryChange = onSearchQueryChange,
+                        placeholder = "Search",
+                        modifier = Modifier
+                            .padding(horizontal = 16.dp)
+                            .testTag("notes_search_input")
+                    )
+
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 16.dp),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        com.yilai.stuff.core.StuffFloatingPillRow(
+                            modifier = Modifier.weight(1f, fill = false)
+                        ) {
+                            val allCount = uiState.folderCounts[FOLDER_ALL_ID] ?: 0
+                            com.yilai.stuff.core.StuffGlassSegmentTab(
+                                label = "$FOLDER_ALL_NAME ($allCount)",
+                                selected = uiState.folderFilter == FolderFilter.All,
+                                onClick = { onSelectFolder(FolderFilter.All) },
+                                modifier = Modifier.testTag("folder_chip_all")
+                            )
+                            val unfiledCount = uiState.folderCounts[FOLDER_UNFILED_ID] ?: 0
+                            com.yilai.stuff.core.StuffGlassSegmentTab(
+                                label = "$FOLDER_UNFILED_NAME ($unfiledCount)",
+                                selected = uiState.folderFilter == FolderFilter.Unfiled,
+                                onClick = { onSelectFolder(FolderFilter.Unfiled) },
+                                modifier = Modifier.testTag("folder_chip_unfiled")
+                            )
+                            uiState.folders.forEach { folder ->
+                                val count = uiState.folderCounts[folder.id] ?: 0
+                                val isSelected = uiState.folderFilter == FolderFilter.Custom(folder.id)
+                                com.yilai.stuff.core.StuffGlassSegmentTab(
+                                    label = "${folder.name} ($count)",
+                                    selected = isSelected,
+                                    onClick = { onSelectFolder(FolderFilter.Custom(folder.id)) },
+                                    modifier = Modifier
+                                        .testTag("folder_chip_${folder.id}")
+                                        .combinedClickable(
+                                            onClick = { onSelectFolder(FolderFilter.Custom(folder.id)) },
+                                            onLongClick = { folderDialogState = FolderDialogState.Manage }
+                                        )
+                                )
+                            }
+                        }
+                        com.yilai.stuff.core.StuffGlassIconButton(
+                            icon = Icons.Default.CreateNewFolder,
+                            contentDescription = "Add folder",
+                            size = 40.dp,
+                            iconSize = 18.dp,
+                            onClick = {
+                                onClearFolderError()
+                                folderNameDraft = ""
+                                folderDialogState = FolderDialogState.CreateOrRename(editingFolder = null)
+                            },
+                            modifier = Modifier.testTag("folder_add_chip")
+                        )
+                    }
+                }
+
+                com.yilai.stuff.core.StuffGlassFab(
+                    icon = Icons.Default.Add,
+                    contentDescription = "New note",
+                    onClick = onCreateNote,
+                    modifier = Modifier
+                        .align(Alignment.BottomEnd)
+                        .navigationBarsPadding()
+                        .padding(end = 20.dp, bottom = 20.dp)
+                        .testTag("notes_create_fab")
+                )
+            }
         ) { source ->
             if (uiState.visibleNotes.isEmpty()) {
                 EmptyNotesState(
@@ -174,18 +262,19 @@ fun NotesHomeScreen(
                     onSearchAllNotes = { onSelectFolder(FolderFilter.All) },
                     modifier = Modifier
                         .fillMaxSize()
-                        .padding(top = 114.dp)
+                        .padding(top = topInset + 168.dp)
                 )
             } else if (uiState.viewMode == NotesViewMode.LIST) {
                 LazyColumn(
+                    state = notesListState,
                     modifier = source
                         .fillMaxSize()
                         .testTag("notes_list"),
                     contentPadding = PaddingValues(
                         start = 16.dp,
                         end = 16.dp,
-                        top = 118.dp,
-                        bottom = 88.dp
+                        top = topInset + 174.dp,
+                        bottom = bottomInset + 96.dp
                     ),
                     verticalArrangement = Arrangement.spacedBy(10.dp)
                 ) {
@@ -206,14 +295,15 @@ fun NotesHomeScreen(
             } else {
                 LazyVerticalGrid(
                     columns = GridCells.Fixed(2),
+                    state = notesGridState,
                     modifier = source
                         .fillMaxSize()
                         .testTag("notes_grid"),
                     contentPadding = PaddingValues(
                         start = 16.dp,
                         end = 16.dp,
-                        top = 118.dp,
-                        bottom = 88.dp
+                        top = topInset + 174.dp,
+                        bottom = bottomInset + 96.dp
                     ),
                     verticalArrangement = Arrangement.spacedBy(10.dp),
                     horizontalArrangement = Arrangement.spacedBy(10.dp)
@@ -227,85 +317,6 @@ fun NotesHomeScreen(
                             onDelete = { onDeleteNote(item.note.id) }
                         )
                     }
-                }
-            }
-
-            Column(
-                modifier = Modifier
-                    .align(Alignment.TopCenter)
-                    .fillMaxWidth()
-                    .padding(top = 6.dp),
-                verticalArrangement = Arrangement.spacedBy(6.dp)
-            ) {
-                com.yilai.stuff.core.StuffFloatingSearchBar(
-                    query = uiState.searchQuery,
-                    onQueryChange = onSearchQueryChange,
-                    placeholder = "Search",
-                    modifier = Modifier
-                        .padding(horizontal = 16.dp)
-                        .testTag("notes_search_input")
-                )
-
-                com.yilai.stuff.core.StuffFloatingPillRow(
-                    modifier = Modifier.padding(horizontal = 16.dp)
-                ) {
-                    val allCount = uiState.folderCounts[FOLDER_ALL_ID] ?: 0
-                    FilterChip(
-                        selected = uiState.folderFilter == FolderFilter.All,
-                        onClick = { onSelectFolder(FolderFilter.All) },
-                        shape = CircleShape,
-                        label = { Text("$FOLDER_ALL_NAME ($allCount)", maxLines = 1, softWrap = false) },
-                        modifier = Modifier.height(34.dp).testTag("folder_chip_all")
-                    )
-                    val unfiledCount = uiState.folderCounts[FOLDER_UNFILED_ID] ?: 0
-                    FilterChip(
-                        selected = uiState.folderFilter == FolderFilter.Unfiled,
-                        onClick = { onSelectFolder(FolderFilter.Unfiled) },
-                        shape = CircleShape,
-                        label = { Text("$FOLDER_UNFILED_NAME ($unfiledCount)", maxLines = 1, softWrap = false) },
-                        modifier = Modifier.height(34.dp).testTag("folder_chip_unfiled")
-                    )
-                    uiState.folders.forEach { folder ->
-                        val count = uiState.folderCounts[folder.id] ?: 0
-                        val isSelected = uiState.folderFilter == FolderFilter.Custom(folder.id)
-                        FilterChip(
-                            selected = isSelected,
-                            onClick = { onSelectFolder(FolderFilter.Custom(folder.id)) },
-                            shape = CircleShape,
-                            label = { Text("${folder.name} ($count)", maxLines = 1, softWrap = false) },
-                            leadingIcon = {
-                                Icon(
-                                    imageVector = Icons.Default.Folder,
-                                    contentDescription = null,
-                                    modifier = Modifier.size(16.dp)
-                                )
-                            },
-                            modifier = Modifier
-                                .height(34.dp)
-                                .testTag("folder_chip_${folder.id}")
-                                .combinedClickable(
-                                    onClick = { onSelectFolder(FolderFilter.Custom(folder.id)) },
-                                    onLongClick = { folderDialogState = FolderDialogState.Manage }
-                                )
-                        )
-                    }
-                    AssistChip(
-                        onClick = {
-                            onClearFolderError()
-                            folderNameDraft = ""
-                            folderDialogState = FolderDialogState.CreateOrRename(editingFolder = null)
-                        },
-                        shape = CircleShape,
-                        label = { Text("+ Folder", maxLines = 1, softWrap = false) },
-                        leadingIcon = {
-                            Icon(
-                                imageVector = Icons.Default.CreateNewFolder,
-                                contentDescription = null,
-                                modifier = Modifier.size(16.dp)
-                            )
-                        },
-                        modifier = Modifier.height(34.dp).testTag("folder_add_chip")
-                    )
                 }
             }
         }

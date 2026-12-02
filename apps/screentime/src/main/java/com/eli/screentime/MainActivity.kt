@@ -13,6 +13,8 @@ import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.BarChart
@@ -205,12 +207,57 @@ private fun ScreenTimeRoot(vm: ScreenTimeViewModel = viewModel()) {
 
     Scaffold(
         snackbarHost = { SnackbarHost(snackbarHostState) },
-    ) { innerPadding ->
-        StuffGlassHost(modifier = Modifier.fillMaxSize().padding(innerPadding)) { sourceModifier ->
-            Box(modifier = Modifier.fillMaxSize()) {
-            Box(
-                modifier = sourceModifier.fillMaxSize()
-            ) {
+        contentWindowInsets = androidx.compose.foundation.layout.WindowInsets(0, 0, 0, 0)
+    ) { _ ->
+        StuffGlassHost(
+            modifier = Modifier.fillMaxSize(),
+            overlay = {
+                if (currentRoute in topRoutes) {
+                    val headerTitle = when (currentRoute) {
+                        TopTab.TODAY.route -> "Screen Time"
+                        TopTab.LIMITS.route -> "Limits & Focus"
+                        TopTab.HISTORY.route -> "History & Trends"
+                        TopTab.SETTINGS.route -> "Settings & Health"
+                        else -> "Screen Time"
+                    }
+                    val headerSubtitle = if (currentRoute == TopTab.TODAY.route && state.settings.dayStartHour > 0) {
+                        "Day resets at %02d:00".format(state.settings.dayStartHour)
+                    } else null
+                    com.yilai.stuff.core.StuffFloatingTopBar(
+                        title = headerTitle,
+                        subtitle = headerSubtitle,
+                        modifier = Modifier.align(Alignment.TopCenter),
+                        actions = {
+                            if (currentRoute == TopTab.TODAY.route) {
+                                com.yilai.stuff.core.StuffGlassIconButton(
+                                    icon = Icons.Default.Refresh,
+                                    contentDescription = "Refresh",
+                                    onClick = vm::refreshAll
+                                )
+                            }
+                        }
+                    )
+                    StuffFloatingNavBar(
+                        tabs = TopTab.entries.map { StuffNavTab(it.route, it.label, it.icon) },
+                        selectedId = currentRoute ?: TopTab.TODAY.route,
+                        onSelect = { route ->
+                            if (route != currentRoute) {
+                                navController.navigate(route) {
+                                    popUpTo(TopTab.TODAY.route) { saveState = true }
+                                    launchSingleTop = true
+                                    restoreState = true
+                                }
+                            }
+                        },
+                        modifier = Modifier
+                            .align(Alignment.BottomCenter)
+                            .navigationBarsPadding()
+                            .padding(horizontal = 20.dp, vertical = 12.dp)
+                    )
+                }
+            }
+        ) { sourceModifier ->
+            Box(modifier = sourceModifier.fillMaxSize()) {
             NavHost(
                 navController = navController,
                 startDestination = TopTab.TODAY.route
@@ -313,25 +360,6 @@ private fun ScreenTimeRoot(vm: ScreenTimeViewModel = viewModel()) {
                 }
             }
         }
-                if (currentRoute in topRoutes) {
-                    StuffFloatingNavBar(
-                        tabs = TopTab.entries.map { StuffNavTab(it.route, it.label, it.icon) },
-                        selectedId = currentRoute ?: TopTab.TODAY.route,
-                        onSelect = { route ->
-                            if (route != currentRoute) {
-                                navController.navigate(route) {
-                                    popUpTo(TopTab.TODAY.route) { saveState = true }
-                                    launchSingleTop = true
-                                    restoreState = true
-                                }
-                            }
-                        },
-                        modifier = Modifier
-                            .align(Alignment.BottomCenter)
-                            .padding(horizontal = 20.dp, vertical = 12.dp)
-                    )
-                }
-            }
         }
     }
 

@@ -64,95 +64,97 @@ fun RemoteScreen(viewModel: MainViewModel) {
             }
         }
 
-        Column(modifier = Modifier.fillMaxSize().padding(top = 50.dp, bottom = 100.dp)) {
-            TopAppBar(
-                title = { Text(if (currentPath.isEmpty()) "Remote Root" else currentPath, maxLines = 1) },
-                navigationIcon = {
-                    if (currentPath.isNotEmpty()) {
-                        IconButton(onClick = {
+        val topInset = androidx.compose.foundation.layout.WindowInsets.statusBars
+            .asPaddingValues().calculateTopPadding()
+        val bottomInset = androidx.compose.foundation.layout.WindowInsets.navigationBars
+            .asPaddingValues().calculateBottomPadding()
+
+        com.yilai.stuff.core.StuffGlassHost(
+            modifier = Modifier.fillMaxSize(),
+            overlay = {
+                com.yilai.stuff.core.StuffFloatingTopBar(
+                    title = if (currentPath.isEmpty()) "Remote Root" else currentPath,
+                    onBack = if (currentPath.isNotEmpty()) {
+                        {
                             val lastSlash = currentPath.lastIndexOf('/')
                             currentPath = if (lastSlash > 0) currentPath.substring(0, lastSlash) else ""
-                        }) {
-                            Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back")
+                        }
+                    } else null,
+                    modifier = Modifier.align(Alignment.TopCenter)
+                )
+            }
+        ) { sourceModifier ->
+            Box(modifier = sourceModifier.fillMaxSize()) {
+                if (peerIp == null) {
+                    Box(
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .verticalScroll(androidx.compose.foundation.rememberScrollState()),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Text("Not connected to a peer.", style = MaterialTheme.typography.bodyLarge)
+                    }
+                } else {
+                    if (loading) {
+                        LinearProgressIndicator(
+                            modifier = Modifier
+                                .align(Alignment.TopCenter)
+                                .fillMaxWidth()
+                                .padding(top = topInset + 64.dp)
+                        )
+                    }
+                    LazyColumn(
+                        modifier = Modifier.fillMaxSize(),
+                        contentPadding = androidx.compose.foundation.layout.PaddingValues(
+                            top = topInset + 68.dp,
+                            bottom = bottomInset + 104.dp
+                        )
+                    ) {
+                        items(files) { file ->
+                            ListItem(
+                                headlineContent = { Text(file.name) },
+                                supportingContent = {
+                                    val sdf = remember { SimpleDateFormat("d MMM yyyy, HH:mm", Locale.UK) }
+                                    val lastModified = sdf.format(Date(file.lastModified))
+                                    Text(if (file.isDirectory) "Folder • $lastModified" else "${formatFileSize(file.size)} • $lastModified")
+                                },
+                                leadingContent = {
+                                    Text(if (file.isDirectory) "📁" else "📄")
+                                },
+                                modifier = Modifier.clickable {
+                                    if (file.isDirectory) {
+                                        currentPath = if (currentPath.isEmpty()) file.name else "$currentPath/${file.name}"
+                                    } else {
+                                        viewModel.statusMessage = "Downloading ${file.name}..."
+                                        viewModel.isTransferring = true
+                                        viewModel.viewModelScope.launch {
+                                            val content = FileTransfer.downloadRemote(peerIp, if (currentPath.isEmpty()) file.name else "$currentPath/${file.name}") { transferred, total ->
+                                                viewModel.totalBytesTransferred = transferred
+                                                viewModel.totalBytesExpected = total
+                                                viewModel.uploadProgress = if (total > 0) transferred.toFloat() / total else 0f
+                                            }
+                                            if (content != null) {
+                                                withContext(Dispatchers.IO) {
+                                                    try {
+                                                        val downloadsDir = android.os.Environment.getExternalStoragePublicDirectory(android.os.Environment.DIRECTORY_DOWNLOADS)
+                                                        val savedFile = java.io.File(downloadsDir, file.name)
+                                                        savedFile.writeBytes(content)
+                                                    } catch (e: Exception) {
+                                                        e.printStackTrace()
+                                                    }
+                                                }
+                                                viewModel.statusMessage = "Downloaded ${file.name} to Downloads!"
+                                            } else {
+                                                viewModel.statusMessage = "Download failed."
+                                            }
+                                            viewModel.isTransferring = false
+                                        }
+                                    }
+                                }
+                            )
                         }
                     }
                 }
-            )
-
-            if (peerIp == null) {
-                Box(modifier = Modifier.fillMaxSize().verticalScroll(androidx.compose.foundation.rememberScrollState()), contentAlignment = Alignment.Center) {
-                    Text("Not connected to a peer.", style = MaterialTheme.typography.bodyLarge)
-                }
-                return@Column
-            }
-
-            if (loading) {
-                LinearProgressIndicator(modifier = Modifier.fillMaxWidth())
-            }
-
-            Box(modifier = Modifier.fillMaxSize()) {
-                LazyColumn(modifier = Modifier.fillMaxSize()) {
-                    items(files) { file ->
-                        ListItem(
-                            headlineContent = { Text(file.name) },
-                            supportingContent = {
-                                val sdf = remember { SimpleDateFormat("d MMM yyyy, HH:mm", Locale.UK) }
-                                val lastModified = sdf.format(Date(file.lastModified))
-                                Text(if (file.isDirectory) "Folder • $lastModified" else "${formatFileSize(file.size)} • $lastModified")
-                            },
-                            leadingContent = {
-                                Text(if (file.isDirectory) "📁" else "📄")
-                            },
-                            modifier = Modifier.clickable {
-                                if (file.isDirectory) {
-                                    currentPath = if (currentPath.isEmpty()) file.name else "$currentPath/${file.name}"
-                                } else {
-                                    viewModel.statusMessage = "Downloading ${file.name}..."
-                                    viewModel.isTransferring = true
-                                    viewModel.viewModelScope.launch {
-                                        val content = FileTransfer.downloadRemote(peerIp, if (currentPath.isEmpty()) file.name else "$currentPath/${file.name}") { transferred, total ->
-                                            viewModel.totalBytesTransferred = transferred
-                                            viewModel.totalBytesExpected = total
-                                            viewModel.uploadProgress = if (total > 0) transferred.toFloat() / total else 0f
-                                        }
-                                        if (content != null) {
-                                            withContext(Dispatchers.IO) {
-                                                try {
-                                                    val downloadsDir = android.os.Environment.getExternalStoragePublicDirectory(android.os.Environment.DIRECTORY_DOWNLOADS)
-                                                    val savedFile = java.io.File(downloadsDir, file.name)
-                                                    savedFile.writeBytes(content)
-                                                } catch (e: Exception) {
-                                                    e.printStackTrace()
-                                                }
-                                            }
-                                            viewModel.statusMessage = "Downloaded ${file.name} to Downloads!"
-                                        } else {
-                                            viewModel.statusMessage = "Download failed."
-                                        }
-                                        viewModel.isTransferring = false
-                                    }
-                                }
-                            }
-                        )
-                    }
-                }
-
-                val bgColor = MaterialTheme.colorScheme.background
-                Box(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .height(20.dp)
-                        .background(brush = Brush.verticalGradient(colors = listOf(bgColor, Color.Transparent)))
-                        .align(Alignment.TopCenter)
-                )
-
-                Box(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .height(20.dp)
-                        .background(brush = Brush.verticalGradient(colors = listOf(Color.Transparent, bgColor)))
-                        .align(Alignment.BottomCenter)
-                )
             }
         }
     }

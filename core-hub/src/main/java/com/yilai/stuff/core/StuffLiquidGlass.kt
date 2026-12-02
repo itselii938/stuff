@@ -1,7 +1,6 @@
 package com.yilai.stuff.core
 
-import android.content.Context
-import android.os.Build
+import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.CubicBezierEasing
 import androidx.compose.animation.core.Easing
 import androidx.compose.animation.core.TweenSpec
@@ -12,17 +11,20 @@ import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.interaction.MutableInteractionSource
-import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxScope
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.RowScope
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -30,9 +32,9 @@ import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.Search
-import androidx.compose.material3.ColorScheme
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.LocalMinimumInteractiveComponentSize
@@ -40,10 +42,6 @@ import androidx.compose.material3.LocalTextStyle
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
-import androidx.compose.material3.darkColorScheme
-import androidx.compose.material3.dynamicDarkColorScheme
-import androidx.compose.material3.dynamicLightColorScheme
-import androidx.compose.material3.lightColorScheme
 import androidx.compose.material3.ripple
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
@@ -52,30 +50,33 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.blur
+import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
-import androidx.compose.ui.draw.shadow
-import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.vector.ImageVector
-import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.unit.dp
-import dev.chrisbanes.haze.HazeState
+import androidx.compose.ui.unit.sp
 import dev.chrisbanes.haze.HazeInput
+import dev.chrisbanes.haze.HazeState
 import dev.chrisbanes.haze.hazeSource
 import dev.chrisbanes.haze.rememberHazeState
+import dev.chrisbanes.haze.glass.GlassOptics
 import dev.chrisbanes.haze.glass.GlassStyle
+import dev.chrisbanes.haze.glass.GlassTransformPivot
+import dev.chrisbanes.haze.glass.GlassTransformTarget
 import dev.chrisbanes.haze.glass.OpticalSizeValue
 import dev.chrisbanes.haze.glass.RefractionProfile
 import dev.chrisbanes.haze.glass.hazeGlass
-import dev.chrisbanes.haze.glass.material3.material3
 
 object StuffMotion {
     val EaseInOut: Easing = CubicBezierEasing(0.42f, 0f, 0.58f, 1.0f)
@@ -85,21 +86,32 @@ object StuffMotion {
 }
 
 /**
- * The backdrop source for real Liquid Glass. A screen marks its scrollable content with
- * [StuffGlassHost]; floating chrome inside that host reads this local and refracts the content
- * behind it. Null when a screen has not opted into glass, in which case chrome falls back to a
- * clean solid surface rather than a fake self-blur.
+ * Apple HIG Liquid Glass material variants:
+ * - [REGULAR]: Default for navigation bars, toolbars, search fields, floating controls, and chips.
+ * - [CLEAR]: Minimal diffusion for delicate controls floating directly over rich media (photos, maps).
+ */
+enum class StuffGlassVariant {
+    REGULAR,
+    CLEAR
+}
+
+/**
+ * The backdrop source for real Liquid Glass. A screen marks its full-bleed scrollable content with
+ * [StuffGlassHost]; floating chrome inside the [StuffGlassHost] `overlay` slot reads this local
+ * and refracts the content scrolling underneath.
  */
 val LocalStuffHazeState = androidx.compose.runtime.staticCompositionLocalOf<HazeState?> { null }
 
-
 /**
- * Wraps a screen so its content becomes the blur source for its floating glass chrome.
+ * Wraps a screen so its full-bleed scrollable content becomes the refraction backdrop for all
+ * floating Liquid Glass chrome.
  *
- * The content lambda receives the [Modifier] that marks the backdrop and must put it on the thing
- * that actually scrolls. Chrome goes in the [overlay] slot (or next to the content Box), never
- * inside the content lambda: Haze cannot blur a source it draws inside of, and that is exactly how
- * the Messages search bar silently lost its glass.
+ * Rules for true Apple Liquid Glass:
+ * 1. Never wrap [StuffGlassHost] in `Scaffold` `padding(innerPadding)` — let the scrollable list
+ *    fill the entire window and apply system-bar + header/footer clearance via `contentPadding` so
+ *    content scrolls seamlessly underneath every floating control.
+ * 2. Put all floating chrome (headers, search bars, chips, nav bars, FABs) in [overlay], never
+ *    inside the `sourceModifier` subtree.
  */
 @Composable
 fun StuffGlassHost(
@@ -117,16 +129,20 @@ fun StuffGlassHost(
 }
 
 /**
- * Floating Liquid Glass surface. When a backdrop source is present (via [hazeState] or
- * [LocalStuffHazeState]) it renders real refraction-driven glass that blurs the content behind it;
- * otherwise it degrades to a clean translucent solid. Glass lives only on floating chrome, never
- * on content cards (Apple HIG "deference").
+ * Floating Liquid Glass surface powered by Haze 2.1's AGSL refraction shader.
+ *
+ * All optical grading (`whitePoint`, `tint`, `specularIntensity`, `ambientResponse`, `edgeShadow`,
+ * chromatic dispersion, and curved-edge lensing detail) runs natively inside the shader — never via
+ * opaque Compose overlays or fake gradients that smother refraction.
  */
 @Composable
 fun StuffLiquidGlassSurface(
     modifier: Modifier = Modifier,
     shape: Shape = CircleShape,
     elevation: Dp = 8.dp,
+    variant: StuffGlassVariant = StuffGlassVariant.REGULAR,
+    tintColor: Color? = null,
+    interactionSource: MutableInteractionSource? = null,
     hazeState: HazeState? = LocalStuffHazeState.current,
     content: @Composable BoxScope.() -> Unit
 ) {
@@ -134,85 +150,127 @@ fun StuffLiquidGlassSurface(
     if (hazeState != null) {
         val hub by StuffHubPrefs.stateFlow.collectAsState()
         val dark = StuffThemeHelper.isDarkTheme()
-        // 0 = clear pane, 1 = solid pane. The stored value is 0.15..0.90 with 0.58 as the
-        // original "normal" look, so normalise it before using it as an interpolation factor.
+        // 0 = crystal clear pane, 1 = heavier frosted pane (stored range 0.15..0.90).
         val solid = ((hub.glassDarkness.coerceIn(0.15f, 0.90f) - 0.15f) / 0.75f).coerceIn(0f, 1f)
-        // A zero blur turns the pane into a clear window: rows scroll by sharp and unreadable
-        // behind it. Floating chrome always keeps enough diffusion to stay legible.
-        val blurSetting = hub.glassBlurDp.coerceIn(0f, 30f)
-        val blur = if (blurSetting < 12f) 16f else blurSetting
-        val themed = GlassStyle.regular.material3()
-        val style = remember(themed, glassShape, dark, solid, blur) {
-            themed.then {
+        val userBlur = hub.glassBlurDp.coerceIn(0f, 30f)
+        val effectiveBlur = when (variant) {
+            StuffGlassVariant.REGULAR -> userBlur
+            StuffGlassVariant.CLEAR -> (userBlur * 0.2f).coerceIn(1.25f, 4f)
+        }
+        val interactive = interactionSource != null
+        val style = remember(glassShape, dark, solid, effectiveBlur, variant, tintColor, interactive) {
+            val base = if (variant == StuffGlassVariant.CLEAR) GlassStyle.clear else GlassStyle.regular
+            base.then {
                 shape(glassShape)
-                optics {
-                    copy(
-                        // A wider, deeper edge makes the bend on text and rows readable instead
-                        // of the faint wobble the stock Regular optics gave us.
-                        refractionStrength = 0.86f,
-                        refractionHeightFraction = 0.22f,
-                        refractionDisplacement = 62.dp,
-                        refractionProfile = RefractionProfile.Edge(28.dp),
-                        blurRadius = OpticalSizeValue.Fixed(blur.dp),
-                        depth = OpticalSizeValue.Fixed(1f)
+                if (variant == StuffGlassVariant.CLEAR) {
+                    optics(
+                        GlassOptics.clear.copy(
+                            refractionStrength = 0.88f,
+                            refractionHeightFraction = 0.30f,
+                            refractionDisplacement = 56.dp,
+                            refractionProfile = RefractionProfile.Edge(26.dp),
+                            blurRadius = OpticalSizeValue.Fixed(effectiveBlur.dp),
+                            depth = OpticalSizeValue.Fixed(1f),
+                            refractionDetailIntensity = 0.76f
+                        )
                     )
-                }
-                if (dark) {
-                    // Keep the pane nearly clear and dim what sits behind it instead of painting
-                    // white inside. A white fill over a black canvas is what made these read as
-                    // solid grey islands rather than panes.
-                    backgroundColor(Color.White.copy(alpha = 0.03f + 0.05f * solid))
-                    tint(Color.White.copy(alpha = 0.05f * solid))
+                    chromaticAberrationStrength(0.04f)
+                    if (dark) {
+                        whitePoint(-0.14f - 0.14f * solid)
+                        contrast(0.10f)
+                        chromaMultiplier(1.12f)
+                        specularIntensity(0.48f)
+                        ambientResponse(0.24f)
+                        edgeShadow(Color.Black.copy(alpha = 0.28f))
+                        backgroundColor(Color.Black.copy(alpha = 0.08f + 0.14f * solid))
+                        tint(tintColor ?: Color.White.copy(alpha = 0.03f + 0.05f * solid))
+                    } else {
+                        whitePoint(0.14f + 0.18f * solid)
+                        contrast(0.06f)
+                        chromaMultiplier(1.15f)
+                        specularIntensity(0.56f)
+                        ambientResponse(0.36f)
+                        edgeShadow(Color.Black.copy(alpha = 0.10f))
+                        backgroundColor(Color.White.copy(alpha = 0.16f + 0.24f * solid))
+                        tint(tintColor ?: Color.White.copy(alpha = 0.08f + 0.14f * solid))
+                    }
                 } else {
-                    backgroundColor(Color.White.copy(alpha = 0.30f + 0.60f * solid))
-                    tint(Color.White.copy(alpha = 0.10f + 0.32f * solid))
-                    alpha(0.62f)
+                    optics(
+                        GlassOptics.regular.copy(
+                            refractionStrength = 0.86f,
+                            refractionHeightFraction = 0.22f,
+                            refractionDisplacement = 54.dp,
+                            refractionProfile = RefractionProfile.Edge(24.dp),
+                            blurRadius = OpticalSizeValue.Fixed(effectiveBlur.dp),
+                            depth = OpticalSizeValue.Fixed(1f),
+                            // Sharp edge-refraction detail keeps curved rims optically alive
+                            // even when interior blur is high.
+                            refractionDetailIntensity = 0.62f
+                        )
+                    )
+                    chromaticAberrationStrength(0.03f)
+                    if (dark) {
+                        // Negative whitePoint dims bright scrolling rows inside the shader before
+                        // Fresnel & specular highlights, keeping labels legible without an opaque
+                        // black slab painted over the glass.
+                        whitePoint(-(0.12f + 0.24f * solid))
+                        contrast(0.08f)
+                        chromaMultiplier(1.18f)
+                        specularIntensity(0.46f)
+                        ambientResponse(0.18f)
+                        edgeShadow(Color.Black.copy(alpha = 0.34f))
+                        backgroundColor(Color.Black.copy(alpha = 0.06f + 0.16f * solid))
+                        tint(tintColor ?: Color.White.copy(alpha = 0.04f + 0.08f * solid))
+                    } else {
+                        whitePoint(0.26f + 0.30f * solid)
+                        contrast(0.04f)
+                        chromaMultiplier(1.25f)
+                        specularIntensity(0.54f)
+                        ambientResponse(0.22f)
+                        edgeShadow(Color.Black.copy(alpha = 0.10f))
+                        backgroundColor(Color.White.copy(alpha = 0.24f + 0.36f * solid))
+                        tint(tintColor ?: Color.White.copy(alpha = 0.14f + 0.24f * solid))
+                    }
+                }
+                if (interactive) {
+                    pressed {
+                        lightingIntensity(0.85f)
+                        refractionMultiplier(1.22f)
+                        whitePointDelta(if (dark) 0.10f else -0.05f)
+                        scale(0.95f)
+                    }
                 }
             }
         }
-        val hairline = if (dark) Color.White.copy(alpha = 0.22f) else Color.Black.copy(alpha = 0.08f)
-        // Darker pixels behind the pane buy contrast for the white label without adding fill, so
-        // the glass can stay transparent and still stay readable over bright rows.
-        val underlay = if (dark) Color.Black.copy(alpha = 0.62f + 0.14f * solid) else Color.Transparent
+        // Razor-thin specular rim so floating glass retains crisp shape definition even over a
+        // completely empty OLED black canvas where there are no pixels behind it to refract.
+        val hairline = if (dark) Color.White.copy(alpha = 0.14f) else Color.White.copy(alpha = 0.50f)
         Box(
             modifier = modifier
-                .shadow(elevation, glassShape, clip = false)
-                .hazeGlass(input = HazeInput.Backdrop(hazeState), style = style)
+                .hazeGlass(
+                    input = HazeInput.Backdrop(hazeState),
+                    style = style,
+                    interactionSource = interactionSource,
+                    interactionTransformTarget = if (interactive) {
+                        GlassTransformTarget.MaterialAndContent
+                    } else {
+                        GlassTransformTarget.MaterialOnly
+                    },
+                    interactionTransformPivot = GlassTransformPivot.Center
+                )
                 .clip(glassShape)
         ) {
-            // Painted above the glass draw, not below it: the effect paints its own copy of the
-            // backdrop last, which would otherwise cover any tint we drew underneath.
-            if (underlay.alpha > 0f) {
-                Box(Modifier.matchParentSize().background(underlay, glassShape))
-            }
             content()
-            // A faint top sheen and bottom bounce. On a pure black backdrop there is nothing to
-            // refract, and without this the pane reads as a flat grey capsule instead of glass.
             Box(
                 Modifier
                     .matchParentSize()
-                    .background(
-                        Brush.verticalGradient(
-                            listOf(
-                                Color.White.copy(alpha = if (dark) 0.14f else 0.10f),
-                                Color.Transparent,
-                                Color.White.copy(alpha = if (dark) 0.03f else 0.045f)
-                            )
-                        ),
-                        glassShape
-                    )
-            )
-            // A hairline keeps floating chrome legible on flat backdrops where refraction has
-            // nothing to show, without turning the glass into a solid card.
-            androidx.compose.foundation.layout.Box(
-                Modifier
-                    .matchParentSize()
-                    .border(BorderStroke(0.8.dp, hairline), glassShape)
+                    .border(BorderStroke(0.5.dp, hairline), glassShape)
             )
         }
     } else {
         val dark = StuffThemeHelper.isDarkTheme()
-        val container = MaterialTheme.colorScheme.surfaceContainerHigh.copy(alpha = if (dark) 0.94f else 0.96f)
+        val container = tintColor
+            ?: MaterialTheme.colorScheme.surfaceContainerHigh.copy(alpha = if (dark) 0.90f else 0.94f)
         val border = if (dark) Color.White.copy(alpha = 0.10f) else Color.Black.copy(alpha = 0.07f)
         Surface(
             modifier = modifier,
@@ -220,10 +278,293 @@ fun StuffLiquidGlassSurface(
             color = container,
             tonalElevation = 0.dp,
             shadowElevation = elevation,
-            border = BorderStroke(0.8.dp, border)
+            border = BorderStroke(0.6.dp, border)
         ) {
             Box(modifier = Modifier.clip(shape)) { content() }
         }
+    }
+}
+
+/**
+ * Canonical 44dp circular Liquid Glass icon button (Back, Sort, Refresh, Overflow, Settings, etc.).
+ * Uses tactile glass press optics and consistent sizing across every mini-app.
+ */
+@Composable
+fun StuffGlassIconButton(
+    icon: ImageVector,
+    contentDescription: String?,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+    size: Dp = 44.dp,
+    iconSize: Dp = 20.dp,
+    tint: Color = MaterialTheme.colorScheme.onSurface,
+    variant: StuffGlassVariant = StuffGlassVariant.REGULAR,
+    tintColor: Color? = null,
+    enabled: Boolean = true,
+    hazeState: HazeState? = LocalStuffHazeState.current
+) {
+    val interactionSource = remember { MutableInteractionSource() }
+    StuffLiquidGlassSurface(
+        modifier = modifier
+            .size(size)
+            .alpha(if (enabled) 1f else 0.45f),
+        shape = CircleShape,
+        variant = variant,
+        tintColor = tintColor,
+        interactionSource = if (enabled) interactionSource else null,
+        hazeState = hazeState
+    ) {
+        Box(
+            modifier = Modifier
+                .matchParentSize()
+                .clip(CircleShape)
+                .clickable(
+                    enabled = enabled,
+                    role = Role.Button,
+                    interactionSource = interactionSource,
+                    indication = ripple(bounded = true),
+                    onClick = onClick
+                ),
+            contentAlignment = Alignment.Center
+        ) {
+            Icon(
+                imageVector = icon,
+                contentDescription = contentDescription,
+                tint = tint,
+                modifier = Modifier.size(iconSize)
+            )
+        }
+    }
+}
+
+/**
+ * Canonical floating Liquid Glass capsule chip/button (filter pills, action pills, status pills).
+ * Selected state uses a crisp accent tint + semibold label rather than relying on transparency alone.
+ */
+@Composable
+fun StuffGlassPillButton(
+    label: String,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+    selected: Boolean = false,
+    leadingIcon: ImageVector? = null,
+    variant: StuffGlassVariant = StuffGlassVariant.REGULAR,
+    hazeState: HazeState? = LocalStuffHazeState.current
+) {
+    val interactionSource = remember { MutableInteractionSource() }
+    val primary = MaterialTheme.colorScheme.primary
+    val selectedTint = if (selected) primary.copy(alpha = 0.24f) else null
+    val selectedFill by animateColorAsState(
+        targetValue = if (selected) primary.copy(alpha = 0.18f) else Color.Transparent,
+        animationSpec = StuffSprings.effect(),
+        label = "pill_bg"
+    )
+    val fgColor by animateColorAsState(
+        targetValue = if (selected) primary else MaterialTheme.colorScheme.onSurface,
+        animationSpec = StuffSprings.effect(),
+        label = "pill_fg"
+    )
+    StuffLiquidGlassSurface(
+        modifier = modifier.height(38.dp),
+        shape = CircleShape,
+        variant = variant,
+        tintColor = selectedTint,
+        interactionSource = interactionSource,
+        hazeState = hazeState
+    ) {
+        Row(
+            modifier = Modifier
+                .clip(CircleShape)
+                .background(selectedFill)
+                .clickable(
+                    role = Role.Button,
+                    interactionSource = interactionSource,
+                    indication = ripple(bounded = true),
+                    onClick = onClick
+                )
+                .padding(horizontal = 14.dp, vertical = 8.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(6.dp)
+        ) {
+            if (leadingIcon != null) {
+                Icon(
+                    imageVector = leadingIcon,
+                    contentDescription = null,
+                    tint = fgColor,
+                    modifier = Modifier.size(16.dp)
+                )
+            }
+            Text(
+                text = label,
+                style = MaterialTheme.typography.labelLarge,
+                fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium,
+                color = fgColor,
+                maxLines = 1,
+                softWrap = false
+            )
+        }
+    }
+}
+
+/**
+ * Canonical Liquid Glass Floating Action Button (replaces opaque Material FABs).
+ * Renders as a 56dp glass circle when [label] is null, or a glass capsule when [label] is provided.
+ */
+@Composable
+fun StuffGlassFab(
+    icon: ImageVector,
+    contentDescription: String?,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+    size: Dp = 56.dp,
+    label: String? = null,
+    hazeState: HazeState? = LocalStuffHazeState.current
+) {
+    val interactionSource = remember { MutableInteractionSource() }
+    val primary = MaterialTheme.colorScheme.primary
+    val dark = StuffThemeHelper.isDarkTheme()
+    val accentTint = primary.copy(alpha = if (dark) 0.26f else 0.18f)
+    val contentColor = if (dark) MaterialTheme.colorScheme.onSurface else primary
+    StuffLiquidGlassSurface(
+        modifier = if (label == null) modifier.size(size) else modifier.height(size),
+        shape = CircleShape,
+        elevation = 10.dp,
+        tintColor = accentTint,
+        interactionSource = interactionSource,
+        hazeState = hazeState
+    ) {
+        Row(
+            modifier = Modifier
+                .then(if (label == null) Modifier.matchParentSize() else Modifier.padding(horizontal = 20.dp))
+                .clip(CircleShape)
+                .clickable(
+                    role = Role.Button,
+                    interactionSource = interactionSource,
+                    indication = ripple(bounded = true),
+                    onClick = onClick
+                ),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.Center
+        ) {
+            Icon(
+                imageVector = icon,
+                contentDescription = contentDescription,
+                tint = contentColor,
+                modifier = Modifier.size(24.dp)
+            )
+            if (label != null) {
+                Spacer(Modifier.width(8.dp))
+                Text(
+                    text = label,
+                    style = MaterialTheme.typography.labelLarge,
+                    fontWeight = FontWeight.SemiBold,
+                    color = contentColor,
+                    maxLines = 1,
+                    softWrap = false
+                )
+            }
+        }
+    }
+}
+
+/**
+ * Canonical Apple-HIG floating header that sits in [StuffGlassHost]'s `overlay` slot above
+ * edge-to-edge scrolling content — never inside a solid `Scaffold.topBar` or opaque scrim.
+ *
+ * - Top-level screen ([onBack] == null): large bold title + trailing circular glass action buttons.
+ * - Sub-screen ([onBack] != null): floating glass back button + floating glass title pill +
+ *   trailing glass action buttons.
+ */
+@Composable
+fun StuffFloatingTopBar(
+    title: String,
+    modifier: Modifier = Modifier,
+    subtitle: String? = null,
+    titleAlpha: Float = 1f,
+    titleFontSize: TextUnit = 28.sp,
+    onBack: (() -> Unit)? = null,
+    hazeState: HazeState? = LocalStuffHazeState.current,
+    actions: @Composable RowScope.() -> Unit = {}
+) {
+    Row(
+        modifier = modifier
+            .fillMaxWidth()
+            .statusBarsPadding()
+            .padding(horizontal = 16.dp, vertical = 8.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(8.dp)
+    ) {
+        if (onBack != null) {
+            StuffGlassIconButton(
+                icon = Icons.AutoMirrored.Rounded.ArrowBack,
+                contentDescription = "Back",
+                onClick = onBack,
+                hazeState = hazeState
+            )
+            StuffLiquidGlassSurface(
+                modifier = Modifier
+                    .weight(1f, fill = false)
+                    .height(44.dp),
+                shape = CircleShape,
+                hazeState = hazeState
+            ) {
+                Column(
+                    modifier = Modifier
+                        .align(Alignment.CenterStart)
+                        .padding(horizontal = 16.dp),
+                    verticalArrangement = Arrangement.Center
+                ) {
+                    Text(
+                        text = title,
+                        style = MaterialTheme.typography.titleMedium,
+                        fontWeight = FontWeight.SemiBold,
+                        color = MaterialTheme.colorScheme.onSurface,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                    if (!subtitle.isNullOrBlank()) {
+                        Text(
+                            text = subtitle,
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                    }
+                }
+            }
+            Spacer(Modifier.weight(1f))
+        } else {
+            Column(
+                modifier = Modifier
+                    .weight(1f)
+                    .padding(start = 4.dp)
+                    .alpha(titleAlpha)
+            ) {
+                Text(
+                    text = title,
+                    fontSize = titleFontSize,
+                    fontWeight = FontWeight.Bold,
+                    color = MaterialTheme.colorScheme.onBackground,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+                if (!subtitle.isNullOrBlank()) {
+                    Text(
+                        text = subtitle,
+                        style = MaterialTheme.typography.labelMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                }
+            }
+        }
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            content = actions
+        )
     }
 }
 
@@ -235,24 +576,28 @@ fun StuffFloatingSearchBar(
     modifier: Modifier = Modifier,
     focusRequester: FocusRequester? = null,
     keyboardOptions: KeyboardOptions = KeyboardOptions.Default,
-    keyboardActions: KeyboardActions = KeyboardActions.Default
+    keyboardActions: KeyboardActions = KeyboardActions.Default,
+    trailingContent: (@Composable RowScope.() -> Unit)? = null,
+    hazeState: HazeState? = LocalStuffHazeState.current
 ) {
     StuffLiquidGlassSurface(
         modifier = modifier
             .fillMaxWidth()
-            .defaultMinSize(minHeight = 50.dp),
-        shape = CircleShape
+            .defaultMinSize(minHeight = 48.dp),
+        shape = CircleShape,
+        hazeState = hazeState
     ) {
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(horizontal = 14.dp, vertical = 12.dp),
+                .padding(horizontal = 14.dp, vertical = 11.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
             Icon(
                 imageVector = Icons.Rounded.Search,
                 contentDescription = null,
-                tint = MaterialTheme.colorScheme.onSurfaceVariant
+                tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.size(20.dp)
             )
             Box(
                 modifier = Modifier
@@ -294,9 +639,13 @@ fun StuffFloatingSearchBar(
                     Icon(
                         imageVector = Icons.Rounded.Close,
                         contentDescription = "Clear",
-                        tint = MaterialTheme.colorScheme.onSurfaceVariant
+                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.size(18.dp)
                     )
                 }
+            }
+            if (trailingContent != null) {
+                trailingContent()
             }
         }
     }
@@ -317,8 +666,9 @@ fun StuffFloatingNavBar(
     hazeState: HazeState? = LocalStuffHazeState.current,
     modifier: Modifier = Modifier
 ) {
+    // 56dp outer capsule with 5dp padding -> concentric inner pill (46dp) per Apple HIG.
     StuffLiquidGlassSurface(
-        modifier = modifier.height(58.dp),
+        modifier = modifier.height(56.dp),
         shape = CircleShape,
         elevation = 10.dp,
         hazeState = hazeState
@@ -327,16 +677,34 @@ fun StuffFloatingNavBar(
             modifier = Modifier
                 .align(Alignment.Center)
                 .horizontalScroll(rememberScrollState())
-                .padding(horizontal = 8.dp),
+                .padding(horizontal = 5.dp, vertical = 5.dp),
             verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(4.dp)
+            horizontalArrangement = Arrangement.spacedBy(2.dp)
         ) {
             tabs.forEach { tab ->
                 val selected = tab.id == selectedId
-                val pillBg = if (selected) MaterialTheme.colorScheme.primary.copy(alpha = 0.18f) else Color.Transparent
+                val pillBg by animateColorAsState(
+                    targetValue = if (selected) {
+                        MaterialTheme.colorScheme.primary.copy(alpha = 0.18f)
+                    } else {
+                        Color.Transparent
+                    },
+                    animationSpec = StuffSprings.effect(),
+                    label = "nav_pill_bg"
+                )
+                val fg by animateColorAsState(
+                    targetValue = if (selected) {
+                        MaterialTheme.colorScheme.primary
+                    } else {
+                        MaterialTheme.colorScheme.onSurfaceVariant
+                    },
+                    animationSpec = StuffSprings.effect(),
+                    label = "nav_pill_fg"
+                )
                 Box(
                     modifier = Modifier
                         .then(if (tab.testTag != null) Modifier.testTag(tab.testTag) else Modifier)
+                        .height(46.dp)
                         .clip(CircleShape)
                         .background(pillBg)
                         .clickable(
@@ -344,7 +712,7 @@ fun StuffFloatingNavBar(
                             indication = ripple(bounded = true),
                             onClick = { onSelect(tab.id) }
                         )
-                        .padding(horizontal = 16.dp, vertical = 10.dp),
+                        .padding(horizontal = 16.dp),
                     contentAlignment = Alignment.Center
                 ) {
                     Row(
@@ -354,13 +722,15 @@ fun StuffFloatingNavBar(
                         Icon(
                             imageVector = tab.icon,
                             contentDescription = tab.label,
-                            tint = if (selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant
+                            tint = fg,
+                            modifier = Modifier.size(20.dp)
                         )
                         if (selected) {
                             Text(
                                 text = tab.label,
                                 style = MaterialTheme.typography.labelMedium,
-                                color = MaterialTheme.colorScheme.primary,
+                                fontWeight = FontWeight.SemiBold,
+                                color = fg,
                                 maxLines = 1,
                                 softWrap = false
                             )
@@ -372,25 +742,84 @@ fun StuffFloatingNavBar(
     }
 }
 
+/**
+ * Unified Liquid Glass segmented pill container. Put [StuffGlassSegmentTab] items inside so the
+ * selected item renders as a concentric inner capsule with zero Material outline clutter.
+ */
 @Composable
 fun StuffFloatingPillRow(
     modifier: Modifier = Modifier,
+    hazeState: HazeState? = LocalStuffHazeState.current,
     content: @Composable RowScope.() -> Unit
 ) {
     StuffLiquidGlassSurface(
         modifier = modifier,
         shape = CircleShape,
-        elevation = 6.dp
+        elevation = 6.dp,
+        hazeState = hazeState
     ) {
         CompositionLocalProvider(LocalMinimumInteractiveComponentSize provides 0.dp) {
             Row(
                 modifier = Modifier
                     .horizontalScroll(rememberScrollState())
-                    .padding(horizontal = 6.dp, vertical = 5.dp),
+                    .padding(horizontal = 4.dp, vertical = 4.dp),
                 verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                horizontalArrangement = Arrangement.spacedBy(2.dp),
                 content = content
             )
         }
+    }
+}
+
+/**
+ * Concentric tab/filter pill meant to sit inside [StuffFloatingPillRow].
+ */
+@Composable
+fun StuffGlassSegmentTab(
+    label: String,
+    selected: Boolean,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    val bg by animateColorAsState(
+        targetValue = if (selected) {
+            MaterialTheme.colorScheme.primary.copy(alpha = 0.20f)
+        } else {
+            Color.Transparent
+        },
+        animationSpec = StuffSprings.effect(),
+        label = "seg_bg"
+    )
+    val fg by animateColorAsState(
+        targetValue = if (selected) {
+            MaterialTheme.colorScheme.primary
+        } else {
+            MaterialTheme.colorScheme.onSurfaceVariant
+        },
+        animationSpec = StuffSprings.effect(),
+        label = "seg_fg"
+    )
+    Box(
+        modifier = modifier
+            .height(32.dp)
+            .clip(CircleShape)
+            .background(bg)
+            .clickable(
+                role = Role.Tab,
+                interactionSource = remember { MutableInteractionSource() },
+                indication = ripple(bounded = true),
+                onClick = onClick
+            )
+            .padding(horizontal = 12.dp),
+        contentAlignment = Alignment.Center
+    ) {
+        Text(
+            text = label,
+            style = MaterialTheme.typography.labelMedium,
+            fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium,
+            color = fg,
+            maxLines = 1,
+            softWrap = false
+        )
     }
 }

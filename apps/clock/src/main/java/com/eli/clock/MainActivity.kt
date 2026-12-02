@@ -209,13 +209,36 @@ fun MainScreen(
     }
 
     Scaffold(
-        modifier = Modifier.nestedScroll(nestedScrollConnection)
-    ) { innerPadding ->
-        StuffGlassHost(modifier = Modifier.fillMaxSize().padding(innerPadding)) { sourceModifier ->
+        modifier = Modifier.nestedScroll(nestedScrollConnection),
+        contentWindowInsets = androidx.compose.foundation.layout.WindowInsets(0, 0, 0, 0)
+    ) { _ ->
+        StuffGlassHost(
+            modifier = Modifier.fillMaxSize(),
+            overlay = {
+                val currentDestination = navController.currentBackStackEntryAsState().value?.destination
+                StuffFloatingNavBar(
+                    tabs = items.map { StuffNavTab(it.route, it.title, it.icon) },
+                    selectedId = items.firstOrNull { screen ->
+                        currentDestination?.hierarchy?.any { it.route == screen.route } == true
+                    }?.route ?: items.first().route,
+                    onSelect = { route ->
+                        navController.navigate(route) {
+                            popUpTo(navController.graph.findStartDestination().id) { saveState = true }
+                            launchSingleTop = true
+                            restoreState = true
+                        }
+                    },
+                    modifier = Modifier
+                        .align(Alignment.BottomCenter)
+                        .navigationBarsPadding()
+                        .padding(horizontal = 16.dp, vertical = 12.dp)
+                )
+            }
+        ) { sourceModifier ->
             NavHost(
                 navController = navController,
                 startDestination = Screen.Alarm.route,
-                modifier = sourceModifier.fillMaxSize().padding(bottom = 86.dp),
+                modifier = sourceModifier.fillMaxSize(),
                 enterTransition = {
                     val initialIndex = items.indexOfFirst { it.route == initialState.destination.route }
                     val targetIndex = items.indexOfFirst { it.route == targetState.destination.route }
@@ -259,27 +282,6 @@ fun MainScreen(
                 composable(Screen.Stopwatch.route) { StopwatchScreen() }
                 composable(Screen.MoneyCounting.route) { MoneyCountingScreen(moneyViewModel) }
             }
-
-            val currentDestination = navController.currentBackStackEntryAsState().value?.destination
-            StuffFloatingNavBar(
-                tabs = items.map { StuffNavTab(it.route, it.title, it.icon) },
-                selectedId = items.firstOrNull { screen ->
-                    currentDestination?.hierarchy?.any { it.route == screen.route } == true
-                }?.route ?: items.first().route,
-                onSelect = { route ->
-                    navController.navigate(route) {
-                        popUpTo(navController.graph.findStartDestination().id) { saveState = true }
-                        launchSingleTop = true
-                        restoreState = true
-                    }
-                },
-                // Pure black OLED has nothing to refract, so a glass bar would vanish.
-                hazeState = if (isOledMode) null else com.yilai.stuff.core.LocalStuffHazeState.current,
-                modifier = Modifier
-                    .align(Alignment.BottomCenter)
-                    .navigationBarsPadding()
-                    .padding(horizontal = 12.dp, vertical = 18.dp)
-            )
         }
     }
 }

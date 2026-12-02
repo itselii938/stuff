@@ -11,6 +11,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
@@ -226,9 +227,10 @@ fun DetailControls(
 ) {
     Row(
         modifier = modifier
-            .padding(bottom = 32.dp)
+            .navigationBarsPadding()
+            .padding(bottom = 20.dp)
             .padding(horizontal = 16.dp),
-        horizontalArrangement = Arrangement.spacedBy(16.dp),
+        horizontalArrangement = Arrangement.spacedBy(14.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
         DetailControlButton(
@@ -269,19 +271,15 @@ fun DetailControlButton(
     onClick: () -> Unit,
     iconTint: Color = Color.White
 ) {
-    com.yilai.stuff.core.StuffLiquidGlassSurface(
-        modifier = Modifier.size(48.dp),
-        shape = CircleShape
-    ) {
-        IconButton(onClick = onClick, modifier = Modifier.size(48.dp)) {
-            Icon(
-                imageVector = icon,
-                contentDescription = contentDescription,
-                tint = iconTint,
-                modifier = Modifier.size(22.dp)
-            )
-        }
-    }
+    com.yilai.stuff.core.StuffGlassIconButton(
+        icon = icon,
+        contentDescription = contentDescription,
+        onClick = onClick,
+        size = 48.dp,
+        iconSize = 22.dp,
+        tint = iconTint,
+        variant = com.yilai.stuff.core.StuffGlassVariant.CLEAR
+    )
 }
 
 @Composable

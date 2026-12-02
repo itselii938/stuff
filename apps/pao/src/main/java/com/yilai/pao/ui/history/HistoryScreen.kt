@@ -156,6 +156,7 @@ fun HistoryScreen(
         } else {
             LazyColumn(
                 verticalArrangement = Arrangement.spacedBy(12.dp),
+                contentPadding = androidx.compose.foundation.layout.PaddingValues(bottom = 112.dp),
                 modifier = Modifier.fillMaxSize()
             ) {
                 items(runs, key = { it.id }) { run ->

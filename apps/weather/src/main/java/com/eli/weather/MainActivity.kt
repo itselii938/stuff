@@ -18,9 +18,13 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.asPaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBars
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.fillMaxHeight
@@ -63,6 +67,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
@@ -344,26 +349,33 @@ fun WeatherAppRoot() {
         }
     }
 
+    val topInset = WindowInsets.statusBars.asPaddingValues().calculateTopPadding()
+    val bottomInset = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
+    val weatherListState = androidx.compose.foundation.lazy.rememberLazyListState()
+    val weatherTitleAlpha = remember(weatherListState) {
+        androidx.compose.runtime.derivedStateOf {
+            if (weatherListState.firstVisibleItemIndex > 0) 0f
+            else (1f - weatherListState.firstVisibleItemScrollOffset / 96f).coerceIn(0f, 1f)
+        }
+    }.value
     Scaffold(
-    ) { innerPadding ->
+        contentWindowInsets = WindowInsets(0, 0, 0, 0)
+    ) { _ ->
         com.yilai.stuff.core.StuffGlassHost(
-            modifier = Modifier
-                .fillMaxSize()
-                .padding(innerPadding)
-                .padding(horizontal = 16.dp),
+            modifier = Modifier.fillMaxSize(),
             overlay = {
                 Column(
                     modifier = Modifier
                         .align(Alignment.TopCenter)
                         .fillMaxWidth()
                         .statusBarsPadding()
-                        .padding(top = 4.dp),
+                        .padding(horizontal = 16.dp, vertical = 6.dp),
                     verticalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .padding(start = 4.dp, end = 4.dp),
+                            .padding(start = 4.dp),
                         verticalAlignment = Alignment.CenterVertically
                     ) {
                         Text(
@@ -372,48 +384,38 @@ fun WeatherAppRoot() {
                             fontSize = 28.sp,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis,
-                            modifier = Modifier.weight(1f)
+                            modifier = Modifier
+                                .weight(1f)
+                                .graphicsLayer { alpha = weatherTitleAlpha }
                         )
-                        com.yilai.stuff.core.StuffLiquidGlassSurface(
-                            modifier = Modifier.size(44.dp),
-                            shape = CircleShape
-                        ) {
-                            IconButton(
-                                onClick = {
-                                    if (StuffLocationHelper.hasLocationPermission(context)) {
-                                        pollAndLoadLiveLocation()
-                                    } else {
-                                        locLauncher.launch(
-                                            arrayOf(
-                                                Manifest.permission.ACCESS_FINE_LOCATION,
-                                                Manifest.permission.ACCESS_COARSE_LOCATION
-                                            )
+                        com.yilai.stuff.core.StuffGlassIconButton(
+                            icon = Icons.Default.MyLocation,
+                            contentDescription = "Use Current Location",
+                            onClick = {
+                                if (StuffLocationHelper.hasLocationPermission(context)) {
+                                    pollAndLoadLiveLocation()
+                                } else {
+                                    locLauncher.launch(
+                                        arrayOf(
+                                            Manifest.permission.ACCESS_FINE_LOCATION,
+                                            Manifest.permission.ACCESS_COARSE_LOCATION
                                         )
-                                    }
-                                },
-                                modifier = Modifier.size(44.dp)
-                            ) {
-                                Icon(Icons.Default.MyLocation, contentDescription = "Use Current Location")
+                                    )
+                                }
                             }
-                        }
+                        )
                         Spacer(Modifier.width(8.dp))
-                        com.yilai.stuff.core.StuffLiquidGlassSurface(
-                            modifier = Modifier.size(44.dp),
-                            shape = CircleShape
-                        ) {
-                            IconButton(
-                                onClick = {
-                                    if (usingCurrentLocation && StuffLocationHelper.hasLocationPermission(context)) {
-                                        pollAndLoadLiveLocation()
-                                    } else if (selectedCity.isNotBlank()) {
-                                        loadCity(selectedCity, selectedLat, selectedLon, isLiveGps = false)
-                                    }
-                                },
-                                modifier = Modifier.size(44.dp)
-                            ) {
-                                Icon(Icons.Default.Refresh, contentDescription = "Refresh")
+                        com.yilai.stuff.core.StuffGlassIconButton(
+                            icon = Icons.Default.Refresh,
+                            contentDescription = "Refresh",
+                            onClick = {
+                                if (usingCurrentLocation && StuffLocationHelper.hasLocationPermission(context)) {
+                                    pollAndLoadLiveLocation()
+                                } else if (selectedCity.isNotBlank()) {
+                                    loadCity(selectedCity, selectedLat, selectedLon, isLiveGps = false)
+                                }
                             }
-                        }
+                        )
                     }
 
                     com.yilai.stuff.core.StuffFloatingSearchBar(
@@ -428,10 +430,16 @@ fun WeatherAppRoot() {
             }
         ) { glassSource ->
             LazyColumn(
+                state = weatherListState,
                 modifier = Modifier
                     .fillMaxSize()
                     .then(glassSource),
-                contentPadding = PaddingValues(top = 140.dp, bottom = 24.dp),
+                contentPadding = PaddingValues(
+                    start = 16.dp,
+                    end = 16.dp,
+                    top = topInset + 124.dp,
+                    bottom = bottomInset + 24.dp
+                ),
                 verticalArrangement = Arrangement.spacedBy(12.dp)
             ) {
 

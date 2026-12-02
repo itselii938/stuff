@@ -15,6 +15,9 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.asPaddingValues
+import androidx.compose.foundation.layout.navigationBars
+import androidx.compose.foundation.layout.statusBars
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
@@ -201,16 +204,25 @@ fun RecorderAppRoot() {
         }
     }
 
-    Scaffold(
-        topBar = {
-            TopAppBar(title = { Text("Voice Recorder", fontWeight = FontWeight.Bold) })
+    val topInset = androidx.compose.foundation.layout.WindowInsets.statusBars
+        .asPaddingValues().calculateTopPadding()
+    val bottomInset = androidx.compose.foundation.layout.WindowInsets.navigationBars
+        .asPaddingValues().calculateBottomPadding()
+
+    com.yilai.stuff.core.StuffGlassHost(
+        modifier = Modifier.fillMaxSize(),
+        overlay = {
+            com.yilai.stuff.core.StuffFloatingTopBar(
+                title = "Voice Recorder",
+                modifier = Modifier.align(Alignment.TopCenter)
+            )
         }
-    ) { innerPadding ->
+    ) { sourceModifier ->
         Column(
-            modifier = Modifier
+            modifier = sourceModifier
                 .fillMaxSize()
-                .padding(innerPadding)
-                .padding(16.dp)
+                .padding(horizontal = 16.dp)
+                .padding(top = topInset + 68.dp, bottom = bottomInset)
         ) {
             if (!hasMicPermission) {
                 Card(

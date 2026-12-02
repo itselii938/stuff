@@ -11,6 +11,10 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.asPaddingValues
+import androidx.compose.foundation.layout.navigationBars
+import androidx.compose.foundation.layout.statusBars
+import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -233,37 +237,79 @@ fun NoteEditorScreen(
         NotesRepository.folderDisplayName(editor.folderId, folders)
     }
 
+    val topInset = androidx.compose.foundation.layout.WindowInsets.statusBars
+        .asPaddingValues().calculateTopPadding()
+    val bottomInset = androidx.compose.foundation.layout.WindowInsets.navigationBars
+        .asPaddingValues().calculateBottomPadding()
+
     Scaffold(
         modifier = modifier.fillMaxSize(),
         snackbarHost = { SnackbarHost(hostState = snackbarHostState) },
-        topBar = {
-            TopAppBar(
-                navigationIcon = {
-                    IconButton(
+        contentWindowInsets = androidx.compose.foundation.layout.WindowInsets(0, 0, 0, 0),
+        bottomBar = {
+            if (editor.editorMode != EditorMode.PREVIEW) {
+                FormattingToolbar(
+                    onFormat = { action ->
+                        val result = MarkdownFormatter.apply(
+                            text = textFieldValue.text,
+                            selectionStart = textFieldValue.selection.start,
+                            selectionEnd = textFieldValue.selection.end,
+                            action = action
+                        )
+                        textFieldValue = TextFieldValue(
+                            text = result.text,
+                            selection = TextRange(result.selectionStart, result.selectionEnd)
+                        )
+                        onContentChange(result.text)
+                    }
+                )
+            }
+        }
+    ) { innerPadding ->
+        com.yilai.stuff.core.StuffGlassHost(
+            modifier = Modifier.fillMaxSize(),
+            overlay = {
+                Row(
+                    modifier = Modifier
+                        .align(Alignment.TopCenter)
+                        .fillMaxWidth()
+                        .statusBarsPadding()
+                        .padding(horizontal = 16.dp, vertical = 8.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    com.yilai.stuff.core.StuffGlassIconButton(
+                        icon = Icons.AutoMirrored.Filled.ArrowBack,
+                        contentDescription = "Back",
                         onClick = onBack,
                         modifier = Modifier.testTag("editor_back_button")
-                    ) {
-                        Icon(
-                            imageVector = Icons.AutoMirrored.Filled.ArrowBack,
-                            contentDescription = "Back"
-                        )
-                    }
-                },
-                title = {
+                    )
                     Box {
-                        TextButton(
-                            onClick = { showFolderMenu = true },
-                            modifier = Modifier.testTag("editor_folder_selector")
+                        com.yilai.stuff.core.StuffLiquidGlassSurface(
+                            modifier = Modifier.height(44.dp),
+                            shape = androidx.compose.foundation.shape.CircleShape
                         ) {
-                            Text(
-                                text = folderDisplayName,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis
-                            )
-                            Icon(
-                                imageVector = Icons.Default.ArrowDropDown,
-                                contentDescription = "Select folder"
-                            )
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                modifier = Modifier
+                                    .clip(androidx.compose.foundation.shape.CircleShape)
+                                    .clickable { showFolderMenu = true }
+                                    .padding(start = 14.dp, end = 8.dp)
+                                    .height(44.dp)
+                                    .testTag("editor_folder_selector")
+                            ) {
+                                Text(
+                                    text = folderDisplayName,
+                                    style = MaterialTheme.typography.labelLarge,
+                                    fontWeight = FontWeight.SemiBold,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                                Icon(
+                                    imageVector = Icons.Default.ArrowDropDown,
+                                    contentDescription = "Select folder"
+                                )
+                            }
                         }
                         DropdownMenu(
                             expanded = showFolderMenu,
@@ -289,33 +335,29 @@ fun NoteEditorScreen(
                             }
                         }
                     }
-                },
-                actions = {
-                    IconButton(
+                    Spacer(Modifier.weight(1f))
+                    com.yilai.stuff.core.StuffGlassIconButton(
+                        icon = if (editor.isPinned) {
+                            Icons.Default.PushPin
+                        } else {
+                            Icons.Outlined.PushPin
+                        },
+                        contentDescription = if (editor.isPinned) "Unpin note" else "Pin note",
+                        tint = if (editor.isPinned) {
+                            MaterialTheme.colorScheme.primary
+                        } else {
+                            MaterialTheme.colorScheme.onSurface
+                        },
                         onClick = onTogglePin,
                         modifier = Modifier.testTag("editor_pin_button")
-                    ) {
-                        Icon(
-                            imageVector = if (editor.isPinned) {
-                                Icons.Default.PushPin
-                            } else {
-                                Icons.Outlined.PushPin
-                            },
-                            contentDescription = if (editor.isPinned) "Unpin note" else "Pin note",
-                            tint = if (editor.isPinned) {
-                                MaterialTheme.colorScheme.primary
-                            } else {
-                                MaterialTheme.colorScheme.onSurfaceVariant
-                            }
-                        )
-                    }
+                    )
                     Box {
-                        IconButton(
+                        com.yilai.stuff.core.StuffGlassIconButton(
+                            icon = Icons.Default.MoreVert,
+                            contentDescription = "More options",
                             onClick = { showMoreMenu = true },
                             modifier = Modifier.testTag("editor_more_menu")
-                        ) {
-                            Icon(Icons.Default.MoreVert, contentDescription = "More options")
-                        }
+                        )
                         DropdownMenu(
                             expanded = showMoreMenu,
                             onDismissRequest = { showMoreMenu = false }
@@ -408,33 +450,16 @@ fun NoteEditorScreen(
                         }
                     }
                 }
-            )
-        },
-        bottomBar = {
-            if (editor.editorMode != EditorMode.PREVIEW) {
-                FormattingToolbar(
-                    onFormat = { action ->
-                        val result = MarkdownFormatter.apply(
-                            text = textFieldValue.text,
-                            selectionStart = textFieldValue.selection.start,
-                            selectionEnd = textFieldValue.selection.end,
-                            action = action
-                        )
-                        textFieldValue = TextFieldValue(
-                            text = result.text,
-                            selection = TextRange(result.selectionStart, result.selectionEnd)
-                        )
-                        onContentChange(result.text)
-                    }
-                )
             }
-        }
-    ) { innerPadding ->
-        Column(
-            modifier = Modifier
-                .fillMaxSize()
-                .padding(innerPadding)
-        ) {
+        ) { sourceModifier ->
+            Column(
+                modifier = sourceModifier
+                    .fillMaxSize()
+                    .padding(
+                        top = topInset + 64.dp,
+                        bottom = maxOf(innerPadding.calculateBottomPadding(), bottomInset)
+                    )
+            ) {
             if (editor.editorMode != EditorMode.PREVIEW) {
                 if (showFindReplace) {
                     FindReplaceBar(
@@ -492,6 +517,7 @@ fun NoteEditorScreen(
                         .fillMaxSize()
                         .weight(1f)
                 )
+            }
             }
         }
     }

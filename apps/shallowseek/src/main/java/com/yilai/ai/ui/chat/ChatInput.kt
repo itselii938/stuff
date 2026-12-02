@@ -389,59 +389,53 @@ fun ChatInput(
                 verticalAlignment = Alignment.Bottom,
                 horizontalArrangement = Arrangement.spacedBy(spacing, Alignment.CenterHorizontally),
             ) {
-                // Left attachment bubble: circular like the mic, always visible
-                IconButton(
+                // Left attachment bubble: floating Liquid Glass circle
+                com.yilai.stuff.core.StuffGlassIconButton(
+                    icon = Icons.Default.Add,
+                    contentDescription = "Attach",
                     onClick = { showAttachSheet = true },
+                    size = buttonSize,
+                    iconSize = 24.dp,
                     enabled = enabled,
-                    modifier = Modifier
-                        .size(buttonSize)
-                        .shadow(elevation = 2.dp, shape = CircleShape)
-                        .background(
-                            if (stagedAttachment != null) MaterialTheme.colorScheme.primaryContainer
-                            else MaterialTheme.colorScheme.surfaceContainerHigh,
-                            CircleShape,
-                        ),
+                    tint = if (stagedAttachment != null) MaterialTheme.colorScheme.primary
+                    else MaterialTheme.colorScheme.onSurfaceVariant,
+                    tintColor = if (stagedAttachment != null) MaterialTheme.colorScheme.primary.copy(alpha = 0.22f) else null,
+                )
+
+                com.yilai.stuff.core.StuffLiquidGlassSurface(
+                    modifier = Modifier.width(animatedInputWidth),
+                    shape = InputShape,
                 ) {
-                    Icon(
-                        imageVector = Icons.Default.Add,
-                        contentDescription = "Attach",
-                        tint = if (stagedAttachment != null) MaterialTheme.colorScheme.primary
-                        else MaterialTheme.colorScheme.onSurfaceVariant,
-                        modifier = Modifier.size(24.dp),
+                    TextField(
+                        value = text,
+                        onValueChange = onTextChange,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .onFocusChanged { isFocused = it.isFocused },
+                        enabled = enabled,
+                        placeholder = {
+                            Text(
+                                text = if (enabled) {
+                                    if (stagedAttachment != null) "Add a caption or send…" else "Message ShallowFind…"
+                                } else "Upstream server unavailable",
+                                style = MaterialTheme.typography.bodyMedium,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.7f),
+                            )
+                        },
+                        shape = InputShape,
+                        colors = TextFieldDefaults.colors(
+                            focusedIndicatorColor = Color.Transparent,
+                            unfocusedIndicatorColor = Color.Transparent,
+                            disabledIndicatorColor = Color.Transparent,
+                            focusedContainerColor = Color.Transparent,
+                            unfocusedContainerColor = Color.Transparent,
+                            disabledContainerColor = Color.Transparent,
+                            focusedTextColor = MaterialTheme.colorScheme.onSurface,
+                            unfocusedTextColor = MaterialTheme.colorScheme.onSurface,
+                        ),
+                        maxLines = 4,
                     )
                 }
-
-                TextField(
-                    value = text,
-                    onValueChange = onTextChange,
-                    modifier = Modifier
-                        .width(animatedInputWidth)
-                        .onFocusChanged { isFocused = it.isFocused }
-                        .shadow(elevation = 3.dp, shape = InputShape)
-                        .background(MaterialTheme.colorScheme.surfaceContainerHigh, InputShape),
-                    enabled = enabled,
-                    placeholder = {
-                        Text(
-                            text = if (enabled) {
-                                if (stagedAttachment != null) "Add a caption or send…" else "Message ShallowFind…"
-                            } else "Upstream server unavailable",
-                            style = MaterialTheme.typography.bodyMedium,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.7f),
-                        )
-                    },
-                    shape = InputShape,
-                    colors = TextFieldDefaults.colors(
-                        focusedIndicatorColor = Color.Transparent,
-                        unfocusedIndicatorColor = Color.Transparent,
-                        disabledIndicatorColor = Color.Transparent,
-                        focusedContainerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
-                        unfocusedContainerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
-                        disabledContainerColor = MaterialTheme.colorScheme.surfaceContainerLow,
-                        focusedTextColor = MaterialTheme.colorScheme.onSurface,
-                        unfocusedTextColor = MaterialTheme.colorScheme.onSurface,
-                    ),
-                    maxLines = 4,
-                )
 
                 AnimatedContent(
                     targetState = action,
@@ -452,7 +446,15 @@ fun ChatInput(
                     label = "composer-action",
                 ) { currentAction ->
                     when (currentAction) {
-                        ComposerAction.Mic -> IconButton(
+                        ComposerAction.Mic -> com.yilai.stuff.core.StuffGlassIconButton(
+                            icon = Icons.Default.Mic,
+                            contentDescription = "Dictate",
+                            size = buttonSize,
+                            iconSize = 22.dp,
+                            enabled = enabled,
+                            tint = if (listening) MaterialTheme.colorScheme.primary
+                            else MaterialTheme.colorScheme.onSurfaceVariant,
+                            tintColor = if (listening) MaterialTheme.colorScheme.primary.copy(alpha = 0.22f) else null,
                             onClick = {
                                 if (listening) {
                                     VoiceInput.stop()
@@ -469,55 +471,28 @@ fun ChatInput(
                                     }
                                 }
                             },
-                            enabled = enabled,
-                            modifier = Modifier
-                                .size(buttonSize)
-                                .shadow(elevation = 2.dp, shape = CircleShape)
-                                .background(
-                                    if (listening) MaterialTheme.colorScheme.primaryContainer
-                                    else MaterialTheme.colorScheme.surfaceContainerHigh,
-                                    CircleShape,
-                                ),
-                        ) {
-                            Icon(
-                                imageVector = Icons.Default.Mic,
-                                contentDescription = "Dictate",
-                                tint = if (listening) MaterialTheme.colorScheme.primary
-                                else MaterialTheme.colorScheme.onSurfaceVariant,
-                                modifier = Modifier.size(22.dp),
-                            )
-                        }
+                        )
 
-                        ComposerAction.Send -> IconButton(
+                        ComposerAction.Send -> com.yilai.stuff.core.StuffGlassIconButton(
+                            icon = Icons.AutoMirrored.Filled.Send,
+                            contentDescription = "Send",
+                            size = buttonSize,
+                            iconSize = 20.dp,
+                            enabled = enabled,
+                            tint = MaterialTheme.colorScheme.primary,
+                            tintColor = MaterialTheme.colorScheme.primary.copy(alpha = 0.24f),
                             onClick = onSend,
-                            enabled = enabled,
-                            modifier = Modifier
-                                .size(buttonSize)
-                                .shadow(elevation = 4.dp, shape = CircleShape)
-                                .background(MaterialTheme.colorScheme.primary, CircleShape),
-                        ) {
-                            Icon(
-                                imageVector = Icons.AutoMirrored.Filled.Send,
-                                contentDescription = "Send",
-                                tint = MaterialTheme.colorScheme.onPrimary,
-                                modifier = Modifier.size(20.dp),
-                            )
-                        }
+                        )
 
-                        ComposerAction.Stop -> IconButton(
+                        ComposerAction.Stop -> com.yilai.stuff.core.StuffGlassIconButton(
+                            icon = Icons.Default.Stop,
+                            contentDescription = "Stop",
+                            size = buttonSize,
+                            iconSize = 22.dp,
+                            tint = StatusErrorRed,
+                            tintColor = StatusErrorRed.copy(alpha = 0.24f),
                             onClick = onCancel,
-                            modifier = Modifier
-                                .size(buttonSize)
-                                .shadow(elevation = 4.dp, shape = CircleShape)
-                                .background(StatusErrorRed, CircleShape),
-                        ) {
-                            Icon(
-                                imageVector = Icons.Default.Stop,
-                                contentDescription = "Stop",
-                                tint = Color.White,
-                                modifier = Modifier.size(22.dp),
-                            )
-                        }
+                        )
                     }
                 }
             }

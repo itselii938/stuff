@@ -18,10 +18,8 @@ import androidx.core.view.WindowInsetsCompat
 /**
  * Soft scroll edge fade, applied to every window in the app.
  *
- * Drawing this once at the decor level is what makes "all the apps" behave the same without
- * touching twenty screens. It only covers the status bar and navigation bar zones, so app bars,
- * floating glass pills and sheets stay crisp; content scrolling underneath those edges fades
- * out instead of being cut off by a hard line.
+ * Drawing this once at the decor level feathers scrolling content cleanly into the status and
+ * navigation bars without blocking or dimming floating glass chrome underneath them.
  */
 class StuffEdgeFadeCallback : Application.ActivityLifecycleCallbacks {
 
@@ -30,7 +28,9 @@ class StuffEdgeFadeCallback : Application.ActivityLifecycleCallbacks {
     }
 
     override fun onActivityStarted(activity: Activity) = Unit
-    override fun onActivityResumed(activity: Activity) = Unit
+    override fun onActivityResumed(activity: Activity) {
+        StuffEdgeFade.refresh(activity)
+    }
     override fun onActivityPaused(activity: Activity) = Unit
     override fun onActivityStopped(activity: Activity) = Unit
     override fun onActivitySaveInstanceState(activity: Activity, outState: Bundle) = Unit
@@ -55,6 +55,11 @@ object StuffEdgeFade {
         )
     }
 
+    fun refresh(activity: Activity) {
+        val decor = activity.window?.decorView as? ViewGroup ?: return
+        (decor.findViewById<View>(VIEW_ID) as? FadeView)?.syncTheme()
+    }
+
     private class FadeView(context: Context) : View(context) {
 
         private val density = resources.displayMetrics.density
@@ -62,7 +67,7 @@ object StuffEdgeFade {
         private val bottomPaint = Paint(Paint.ANTI_ALIAS_FLAG)
         private var topHeightPx = 0f
         private var bottomHeightPx = 0f
-        private var tintColor = Color.BLACK
+        private var tintColor = DARK_BG
         private var dirty = true
 
         init {
@@ -81,28 +86,41 @@ object StuffEdgeFade {
             requestApplyInsets()
         }
 
+        fun syncTheme() {
+            val next = if (isDarkTheme()) DARK_BG else LIGHT_BG
+            if (next != tintColor) {
+                tintColor = next
+                dirty = true
+                invalidate()
+            }
+        }
+
         private fun applyInsets(insets: WindowInsetsCompat) {
             val statusBar = insets.getInsets(WindowInsetsCompat.Type.statusBars()).top
             val navigationBar = insets.getInsets(WindowInsetsCompat.Type.navigationBars()).bottom
-            // A short fade only. Anything taller starts eating the floating chrome that lives
-            // right under the status bar and turns dark controls into invisible ones.
-            topHeightPx = statusBar + 14f * density
-            bottomHeightPx = navigationBar + 16f * density
-            tintColor = if (isNightMode()) Color.BLACK else Color.rgb(250, 250, 251)
+            // Keep the fade strictly confined to the system-bar lip so floating glass controls
+            // just below the status bar stay crisp and bright.
+            topHeightPx = if (statusBar > 0) statusBar + 12f * density else 0f
+            bottomHeightPx = if (navigationBar > 0) navigationBar + 12f * density else 0f
+            tintColor = if (isDarkTheme()) DARK_BG else LIGHT_BG
             dirty = true
             invalidate()
         }
 
         private fun softTint(): Int = Color.argb(
-            120,
+            110,
             Color.red(tintColor),
             Color.green(tintColor),
             Color.blue(tintColor)
         )
 
-        private fun isNightMode(): Boolean =
-            (resources.configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK) ==
-                Configuration.UI_MODE_NIGHT_YES
+        private fun isDarkTheme(): Boolean = when (StuffHubPrefs.stateFlow.value.themeMode) {
+            StuffThemeMode.DARK -> true
+            StuffThemeMode.LIGHT -> false
+            StuffThemeMode.SYSTEM ->
+                (resources.configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK) ==
+                    Configuration.UI_MODE_NIGHT_YES
+        }
 
         override fun onSizeChanged(w: Int, h: Int, oldw: Int, oldh: Int) {
             super.onSizeChanged(w, h, oldw, oldh)
@@ -131,7 +149,7 @@ object StuffEdgeFade {
                 LinearGradient(
                     0f, 0f, 0f, topHeightPx,
                     intArrayOf(tintColor, softTint(), Color.TRANSPARENT),
-                    floatArrayOf(0f, 0.55f, 1f),
+                    floatArrayOf(0f, 0.58f, 1f),
                     Shader.TileMode.CLAMP
                 )
             } else {
@@ -148,6 +166,11 @@ object StuffEdgeFade {
             } else {
                 null
             }
+        }
+
+        companion object {
+            private val DARK_BG = Color.rgb(10, 10, 11)      // #0A0A0B
+            private val LIGHT_BG = Color.rgb(246, 247, 251)  // #F6F7FB
         }
     }
 }

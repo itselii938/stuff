@@ -11,6 +11,11 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.asPaddingValues
+import androidx.compose.foundation.layout.navigationBars
+import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.statusBars
+import androidx.compose.ui.unit.sp
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.aspectRatio
@@ -123,101 +128,136 @@ fun CalendarAppRoot() {
     val monthFmt = remember { DateTimeFormatter.ofPattern("MMMM yyyy", Locale.UK) }
     val dayHeaderFmt = remember { DateTimeFormatter.ofPattern("EEE, d MMM", Locale.UK) }
 
-    Scaffold(
-        topBar = {
-            TopAppBar(
-                title = { Text(currentMonth.format(monthFmt), fontWeight = FontWeight.Bold) },
-                actions = {
-                    IconButton(onClick = {
-                        currentMonth = YearMonth.now()
-                        selectedDate = LocalDate.now()
-                    }) {
-                        Icon(Icons.Default.Today, contentDescription = "Today")
-                    }
-                    IconButton(onClick = { currentMonth = currentMonth.minusMonths(1) }) {
-                        Icon(Icons.AutoMirrored.Filled.KeyboardArrowLeft, contentDescription = "Previous Month")
-                    }
-                    IconButton(onClick = { currentMonth = currentMonth.plusMonths(1) }) {
-                        Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, contentDescription = "Next Month")
-                    }
-                }
-            )
-        },
-        floatingActionButton = {
-            FloatingActionButton(onClick = { showAddDialog = true }) {
-                Icon(Icons.Default.Add, contentDescription = "Add Event")
-            }
+    val topInset = androidx.compose.foundation.layout.WindowInsets.statusBars
+        .asPaddingValues().calculateTopPadding()
+    val bottomInset = androidx.compose.foundation.layout.WindowInsets.navigationBars
+        .asPaddingValues().calculateBottomPadding()
+    val calendarListState = androidx.compose.foundation.lazy.rememberLazyListState()
+    val calendarTitleAlpha = remember(calendarListState) {
+        androidx.compose.runtime.derivedStateOf {
+            if (calendarListState.firstVisibleItemIndex > 0) 0f
+            else (1f - calendarListState.firstVisibleItemScrollOffset / 96f).coerceIn(0f, 1f)
         }
-    ) { innerPadding ->
-        Column(
-            modifier = Modifier
-                .fillMaxSize()
-                .padding(innerPadding)
-                .padding(horizontal = 12.dp)
-        ) {
-            Row(modifier = Modifier.fillMaxWidth().padding(vertical = 4.dp)) {
-                listOf("Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat").forEach { d ->
-                    Text(
-                        text = d,
-                        textAlign = TextAlign.Center,
-                        style = MaterialTheme.typography.labelSmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        modifier = Modifier.weight(1f)
+    }.value
+
+    com.yilai.stuff.core.StuffGlassHost(
+        modifier = Modifier.fillMaxSize(),
+        overlay = {
+            com.yilai.stuff.core.StuffFloatingTopBar(
+                title = currentMonth.format(monthFmt),
+                titleFontSize = 24.sp,
+                titleAlpha = calendarTitleAlpha,
+                modifier = Modifier.align(Alignment.TopCenter),
+                actions = {
+                    com.yilai.stuff.core.StuffGlassIconButton(
+                        icon = Icons.Default.Today,
+                        contentDescription = "Today",
+                        onClick = {
+                            currentMonth = YearMonth.now()
+                            selectedDate = LocalDate.now()
+                        }
+                    )
+                    com.yilai.stuff.core.StuffGlassIconButton(
+                        icon = Icons.AutoMirrored.Filled.KeyboardArrowLeft,
+                        contentDescription = "Previous Month",
+                        onClick = { currentMonth = currentMonth.minusMonths(1) }
+                    )
+                    com.yilai.stuff.core.StuffGlassIconButton(
+                        icon = Icons.AutoMirrored.Filled.KeyboardArrowRight,
+                        contentDescription = "Next Month",
+                        onClick = { currentMonth = currentMonth.plusMonths(1) }
                     )
                 }
-            }
+            )
+            com.yilai.stuff.core.StuffGlassFab(
+                icon = Icons.Default.Add,
+                contentDescription = "Add Event",
+                onClick = { showAddDialog = true },
+                modifier = Modifier
+                    .align(Alignment.BottomEnd)
+                    .navigationBarsPadding()
+                    .padding(end = 20.dp, bottom = 20.dp)
+            )
+        }
+    ) { sourceModifier ->
+        LazyColumn(
+            state = calendarListState,
+            modifier = sourceModifier
+                .fillMaxSize()
+                .padding(horizontal = 12.dp),
+            contentPadding = PaddingValues(
+                top = topInset + 68.dp,
+                bottom = bottomInset + 96.dp
+            ),
+            verticalArrangement = Arrangement.spacedBy(8.dp)
+        ) {
+            item(key = "calendar_grid") {
+                Column(modifier = Modifier.fillMaxWidth()) {
+                    Row(modifier = Modifier.fillMaxWidth().padding(vertical = 4.dp)) {
+                        listOf("Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat").forEach { d ->
+                            Text(
+                                text = d,
+                                textAlign = TextAlign.Center,
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                modifier = Modifier.weight(1f)
+                            )
+                        }
+                    }
 
-            monthDays.chunked(7).forEach { week ->
-                Row(modifier = Modifier.fillMaxWidth()) {
-                    week.forEach { day ->
-                        Box(
-                            modifier = Modifier
-                                .weight(1f)
-                                .aspectRatio(1.1f)
-                                .padding(2.dp)
-                                .clip(RoundedCornerShape(10.dp))
-                                .background(
-                                    when {
-                                        day == selectedDate -> MaterialTheme.colorScheme.primaryContainer
-                                        day == LocalDate.now() -> MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.5f)
-                                        else -> MaterialTheme.colorScheme.surface
-                                    }
-                                )
-                                .clickable(enabled = day != null) { if (day != null) selectedDate = day },
-                            contentAlignment = Alignment.Center
-                        ) {
-                            if (day != null) {
-                                Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                                    Text(
-                                        text = day.dayOfMonth.toString(),
-                                        fontWeight = if (day == selectedDate || day == LocalDate.now()) FontWeight.Bold else FontWeight.Normal,
-                                        color = if (day == selectedDate) MaterialTheme.colorScheme.onPrimaryContainer else MaterialTheme.colorScheme.onSurface
-                                    )
-                                    if (day in eventDates) {
-                                        Box(
-                                            modifier = Modifier
-                                                .size(5.dp)
-                                                .clip(CircleShape)
-                                                .background(MaterialTheme.colorScheme.primary)
+                    monthDays.chunked(7).forEach { week ->
+                        Row(modifier = Modifier.fillMaxWidth()) {
+                            week.forEach { day ->
+                                Box(
+                                    modifier = Modifier
+                                        .weight(1f)
+                                        .aspectRatio(1.1f)
+                                        .padding(2.dp)
+                                        .clip(RoundedCornerShape(10.dp))
+                                        .background(
+                                            when {
+                                                day == selectedDate -> MaterialTheme.colorScheme.primaryContainer
+                                                day == LocalDate.now() -> MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.5f)
+                                                else -> MaterialTheme.colorScheme.surface
+                                            }
                                         )
+                                        .clickable(enabled = day != null) { if (day != null) selectedDate = day },
+                                    contentAlignment = Alignment.Center
+                                ) {
+                                    if (day != null) {
+                                        Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                                            Text(
+                                                text = day.dayOfMonth.toString(),
+                                                fontWeight = if (day == selectedDate || day == LocalDate.now()) FontWeight.Bold else FontWeight.Normal,
+                                                color = if (day == selectedDate) MaterialTheme.colorScheme.onPrimaryContainer else MaterialTheme.colorScheme.onSurface
+                                            )
+                                            if (day in eventDates) {
+                                                Box(
+                                                    modifier = Modifier
+                                                        .size(5.dp)
+                                                        .clip(CircleShape)
+                                                        .background(MaterialTheme.colorScheme.primary)
+                                                )
+                                            }
+                                        }
                                     }
                                 }
                             }
                         }
                     }
+
+                    Spacer(Modifier.height(10.dp))
+                    Text(
+                        text = selectedDate.format(dayHeaderFmt),
+                        style = MaterialTheme.typography.titleMedium,
+                        fontWeight = FontWeight.Bold,
+                        modifier = Modifier.padding(horizontal = 4.dp, vertical = 4.dp)
+                    )
                 }
             }
 
-            Spacer(Modifier.height(10.dp))
-            Text(
-                text = selectedDate.format(dayHeaderFmt),
-                style = MaterialTheme.typography.titleMedium,
-                fontWeight = FontWeight.Bold,
-                modifier = Modifier.padding(horizontal = 4.dp, vertical = 4.dp)
-            )
-
             if (dayEvents.isEmpty()) {
-                Column(modifier = Modifier.weight(1f).fillMaxWidth()) {
+                item(key = "no_events") {
                     Text(
                         "No events",
                         style = MaterialTheme.typography.bodyMedium,
@@ -226,28 +266,23 @@ fun CalendarAppRoot() {
                     )
                 }
             } else {
-                LazyColumn(
-                    modifier = Modifier.weight(1f),
-                    contentPadding = PaddingValues(vertical = 6.dp),
-                    verticalArrangement = Arrangement.spacedBy(8.dp)
-                ) {
-                    items(dayEvents, key = { it.id }) { ev ->
-                        Surface(
-                            shape = RoundedCornerShape(14.dp),
-                            tonalElevation = 2.dp,
-                            modifier = Modifier.fillMaxWidth()
+                items(dayEvents, key = { it.id }) { ev ->
+                    Surface(
+                        shape = RoundedCornerShape(14.dp),
+                        tonalElevation = 2.dp,
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Row(
+                            modifier = Modifier.padding(12.dp),
+                            verticalAlignment = Alignment.CenterVertically
                         ) {
-                            Row(
-                                modifier = Modifier.padding(12.dp),
-                                verticalAlignment = Alignment.CenterVertically
-                            ) {
-                                Icon(Icons.Default.Event, contentDescription = null, tint = MaterialTheme.colorScheme.primary)
-                                Spacer(Modifier.width(12.dp))
-                                Column(modifier = Modifier.weight(1f)) {
-                                    Text(ev.title, fontWeight = FontWeight.SemiBold)
-                                    Text(
-                                        CalendarLogic.formatEventTimeRange(ev.startMillis, ev.endMillis),
-                                        style = MaterialTheme.typography.bodySmall,
+                            Icon(Icons.Default.Event, contentDescription = null, tint = MaterialTheme.colorScheme.primary)
+                            Spacer(Modifier.width(12.dp))
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text(ev.title, fontWeight = FontWeight.SemiBold)
+                                Text(
+                                    CalendarLogic.formatEventTimeRange(ev.startMillis, ev.endMillis),
+                                    style = MaterialTheme.typography.bodySmall,
                                         color = MaterialTheme.colorScheme.onSurfaceVariant
                                     )
                                     if (ev.notes.isNotBlank()) {
@@ -272,7 +307,6 @@ fun CalendarAppRoot() {
                 }
             }
         }
-    }
 
     if (showAddDialog) {
         var title by remember { mutableStateOf("") }

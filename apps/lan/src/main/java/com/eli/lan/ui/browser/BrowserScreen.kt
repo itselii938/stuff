@@ -76,57 +76,57 @@ fun BrowserScreen(
         }
     }
 
-    Scaffold(
+    com.yilai.stuff.core.StuffGlassHost(
         modifier = Modifier.fillMaxSize(),
-        topBar = {
+        overlay = {
             if (tabViewModel.isFindInPageActive.value) {
-                FindInPageBar(tabViewModel = tabViewModel)
-            }
-        },
-        bottomBar = {
-            if (currentTab == null || (currentTab!!.url != "lan://home" && currentTab!!.url.isNotBlank())) OmniboxBar(
-                tab = currentTab,
-                tabCount = tabViewModel.tabs.size,
-                searchEngine = currentSearchEngine,
-                tabViewModel = tabViewModel,
-                onNavigate = { url -> tabViewModel.loadUrl(url) },
-                onOpenTabSwitcher = openTabSwitcherWithCapture,
-                onOpenBookmarks = onOpenBookmarks,
-                onOpenHistory = onOpenHistory,
-                onOpenDownloads = onOpenDownloads,
-                onOpenSettings = onOpenSettings,
-                onSaveOffline = {
-                    val webView = currentTab?.let { tabViewModel.webViewPool.getWebView(it.id) }
-                    if (webView != null && currentTab != null) {
-                        tabViewModel.archiveManager.savePageArchive(webView, currentTab.title) { file ->
-                            if (file != null) {
-                                Toast.makeText(context, "Page saved offline", Toast.LENGTH_SHORT).show()
-                            } else {
-                                Toast.makeText(context, "Failed to save page", Toast.LENGTH_SHORT).show()
-                            }
-                        }
-                    }
-                },
-                onFindInPage = { tabViewModel.isFindInPageActive.value = true }
-            )
-        }
-    ) { innerPadding ->
-        Box(
-            modifier = Modifier
-                .fillMaxSize()
-                .padding(innerPadding)
-        ) {
-            if (currentTab == null || currentTab.url == "lan://home" || currentTab.url.isBlank()) {
-                IconButton(
+                Box(modifier = Modifier.align(Alignment.TopCenter).fillMaxWidth()) {
+                    FindInPageBar(tabViewModel = tabViewModel)
+                }
+            } else if (currentTab == null || currentTab.url == "lan://home" || currentTab.url.isBlank()) {
+                com.yilai.stuff.core.StuffGlassIconButton(
+                    icon = Icons.Default.Settings,
+                    contentDescription = "LAN settings",
                     onClick = onOpenSettings,
                     modifier = Modifier
                         .align(Alignment.TopEnd)
                         .statusBarsPadding()
-                        .padding(8.dp)
-                ) {
-                    Icon(Icons.Default.Settings, contentDescription = "LAN settings")
+                        .padding(top = 12.dp, end = 16.dp)
+                )
+            }
+
+            if (currentTab == null || (currentTab.url != "lan://home" && currentTab.url.isNotBlank())) {
+                Box(modifier = Modifier.align(Alignment.BottomCenter).fillMaxWidth()) {
+                    OmniboxBar(
+                        tab = currentTab,
+                        tabCount = tabViewModel.tabs.size,
+                        searchEngine = currentSearchEngine,
+                        tabViewModel = tabViewModel,
+                        onNavigate = { url -> tabViewModel.loadUrl(url) },
+                        onOpenTabSwitcher = openTabSwitcherWithCapture,
+                        onOpenBookmarks = onOpenBookmarks,
+                        onOpenHistory = onOpenHistory,
+                        onOpenDownloads = onOpenDownloads,
+                        onOpenSettings = onOpenSettings,
+                        onSaveOffline = {
+                            val webView = currentTab?.let { tabViewModel.webViewPool.getWebView(it.id) }
+                            if (webView != null && currentTab != null) {
+                                tabViewModel.archiveManager.savePageArchive(webView, currentTab.title) { file ->
+                                    if (file != null) {
+                                        Toast.makeText(context, "Page saved offline", Toast.LENGTH_SHORT).show()
+                                    } else {
+                                        Toast.makeText(context, "Failed to save page", Toast.LENGTH_SHORT).show()
+                                    }
+                                }
+                            }
+                        },
+                        onFindInPage = { tabViewModel.isFindInPageActive.value = true }
+                    )
                 }
             }
+        }
+    ) { sourceModifier ->
+        Box(modifier = sourceModifier.fillMaxSize()) {
             if (currentTab != null) {
                 if (currentTab.url == "lan://home" || currentTab.url.isBlank()) {
                     StartPage(

@@ -120,24 +120,12 @@ fun LocalFileScreen() {
                 goBack()
             }
 
-            Column(modifier = Modifier.fillMaxSize()) {
-                TopAppBar(
-                    title = {
-                        Text(
-                            text = currentDir.absolutePath.replace(root.absolutePath, "Internal Storage"),
-                            style = MaterialTheme.typography.titleMedium,
-                            maxLines = 1
-                        )
-                    },
-                    navigationIcon = {
-                        if (currentDir != root) {
-                            IconButton(onClick = { goBack() }) {
-                                Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back")
-                            }
-                        }
-                    }
-                )
+            val topInset = androidx.compose.foundation.layout.WindowInsets.statusBars
+                .asPaddingValues().calculateTopPadding()
+            val bottomInset = androidx.compose.foundation.layout.WindowInsets.navigationBars
+                .asPaddingValues().calculateBottomPadding()
 
+            Box(modifier = Modifier.fillMaxSize()) {
                 AnimatedContent(
                     targetState = currentDir,
                     transitionSpec = {
@@ -151,7 +139,6 @@ fun LocalFileScreen() {
                     },
                     label = "DirectoryTransition"
                 ) { targetDir ->
-                    val bgColor = MaterialTheme.colorScheme.background
                     val entries by produceState<List<Pair<File, String>>>(initialValue = emptyList(), key1 = targetDir) {
                         value = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
                             val raw = targetDir.listFiles()
@@ -168,59 +155,40 @@ fun LocalFileScreen() {
                             }
                         }
                     }
-                    Box(modifier = Modifier.fillMaxSize()) {
-                        if (entries.isEmpty()) {
-                            Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                                Text(
-                                    text = "Folder is empty",
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                    style = MaterialTheme.typography.bodyLarge
+                    if (entries.isEmpty()) {
+                        Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                            Text(
+                                text = "Folder is empty",
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                style = MaterialTheme.typography.bodyLarge
+                            )
+                        }
+                    } else {
+                        LazyColumn(
+                            modifier = Modifier.fillMaxSize(),
+                            contentPadding = PaddingValues(
+                                top = topInset + 68.dp,
+                                bottom = bottomInset + 104.dp
+                            )
+                        ) {
+                            items(entries, key = { it.first.absolutePath }) { (file, sizeLabel) ->
+                                FileListItem(
+                                    file = file,
+                                    sizeLabel = sizeLabel,
+                                    onClick = {
+                                        if (file.isDirectory) navigateTo(file) else openFile(file)
+                                    }
                                 )
-                            }
-                        } else {
-                            LazyColumn(
-                                modifier = Modifier.fillMaxSize(),
-                                contentPadding = PaddingValues(bottom = 100.dp)
-                            ) {
-                                items(entries, key = { it.first.absolutePath }) { (file, sizeLabel) ->
-                                    FileListItem(
-                                        file = file,
-                                        sizeLabel = sizeLabel,
-                                        onClick = {
-                                            if (file.isDirectory) navigateTo(file) else openFile(file)
-                                        }
-                                    )
-                                }
                             }
                         }
-
-                        // Top Fade
-                        Box(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .height(20.dp)
-                                .background(
-                                    brush = Brush.verticalGradient(
-                                        colors = listOf(bgColor, Color.Transparent)
-                                    )
-                                )
-                                .align(Alignment.TopCenter)
-                        )
-
-                        // Bottom Fade
-                        Box(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .height(20.dp)
-                                .background(
-                                    brush = Brush.verticalGradient(
-                                        colors = listOf(Color.Transparent, bgColor)
-                                    )
-                                )
-                                .align(Alignment.BottomCenter)
-                        )
                     }
                 }
+
+                com.yilai.stuff.core.StuffFloatingTopBar(
+                    title = currentDir.absolutePath.replace(root.absolutePath, "Internal Storage"),
+                    onBack = if (currentDir != root) { { goBack() } } else null,
+                    modifier = Modifier.align(Alignment.TopCenter)
+                )
             }
         }
     }

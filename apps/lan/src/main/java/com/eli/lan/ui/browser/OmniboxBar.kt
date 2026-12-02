@@ -127,11 +127,14 @@ fun OmniboxBar(
             }
         }
 
-        // Bottom Bar Surface with Gesture Swiping
-        Surface(
-            tonalElevation = 4.dp,
+        // Floating Liquid Glass Omnibox Bar with Gesture Swiping
+        com.yilai.stuff.core.StuffLiquidGlassSurface(
+            shape = androidx.compose.foundation.shape.RoundedCornerShape(28.dp),
+            elevation = 10.dp,
             modifier = Modifier
                 .fillMaxWidth()
+                .navigationBarsPadding()
+                .padding(horizontal = 12.dp, vertical = 10.dp)
                 .pointerInput(Unit) {
                     detectDragGestures(
                         onDragEnd = {
@@ -166,19 +169,16 @@ fun OmniboxBar(
                         progress = { tab.progress / 100f },
                         modifier = Modifier
                             .fillMaxWidth()
-                            .height(3.dp),
+                            .height(2.5.dp),
                         color = MaterialTheme.colorScheme.primary,
                         trackColor = Color.Transparent
                     )
-                } else {
-                    Spacer(modifier = Modifier.height(3.dp))
                 }
 
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .padding(horizontal = 8.dp, vertical = 6.dp)
-                        .navigationBarsPadding(),
+                        .padding(horizontal = 8.dp, vertical = 4.dp),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     // Security Padlock / Home Icon

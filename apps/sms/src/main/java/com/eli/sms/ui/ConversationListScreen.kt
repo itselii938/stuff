@@ -80,7 +80,17 @@ import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.rememberSwipeToDismissBoxState
 import com.yilai.stuff.core.StuffFloatingPillRow
 import com.yilai.stuff.core.StuffFloatingSearchBar
+import com.yilai.stuff.core.StuffGlassFab
 import com.yilai.stuff.core.StuffGlassHost
+import com.yilai.stuff.core.StuffGlassIconButton
+import com.yilai.stuff.core.StuffGlassPillButton
+import com.yilai.stuff.core.StuffLiquidGlassSurface
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.asPaddingValues
+import androidx.compose.foundation.layout.navigationBars
+import androidx.compose.foundation.layout.statusBars
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.derivedStateOf
@@ -178,244 +188,295 @@ fun ConversationListScreen(
         label = "fab_scale"
     )
 
+    val topInset = WindowInsets.statusBars.asPaddingValues().calculateTopPadding()
+    val bottomInset = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
+
     Scaffold(
         snackbarHost = { SnackbarHost(snackbarHostState) },
         containerColor = MaterialTheme.colorScheme.background,
-        topBar = {
-            if (inSelectionMode) {
-                TopAppBar(
-                    navigationIcon = {
-                        IconButton(onClick = { selectedThreadIds = emptySet() }) {
-                            Icon(Icons.Default.Close, contentDescription = "Cancel selection")
-                        }
-                    },
-                    title = { Text("${selectedThreadIds.size} selected", fontWeight = FontWeight.SemiBold) },
-                    actions = {
-                        IconButton(onClick = {
-                            performSmsHaptic(context, vibrations)
-                            selectedThreadIds.forEach { onTogglePin(it) }
-                            selectedThreadIds = emptySet()
-                        }) {
-                            Icon(Icons.Default.PushPin, contentDescription = "Pin or unpin")
-                        }
-                        if (state.activeFilter != ConversationFilter.BIN) {
-                            IconButton(onClick = {
-                                performSmsHaptic(context, vibrations)
-                                val nextArchive = state.activeFilter != ConversationFilter.ARCHIVED
-                                selectedThreadIds.forEach { onToggleArchive(it, nextArchive) }
-                                selectedThreadIds = emptySet()
-                            }) {
-                                Icon(
-                                    if (state.activeFilter == ConversationFilter.ARCHIVED) Icons.Default.Unarchive else Icons.Default.Archive,
-                                    contentDescription = "Archive or unarchive"
-                                )
-                            }
-                        }
-                        IconButton(onClick = {
-                            performSmsHaptic(context, vibrations)
-                            selectedThreadIds.forEach { onMarkRead(it, true) }
-                            selectedThreadIds = emptySet()
-                        }) {
-                            Icon(Icons.Default.MarkChatRead, contentDescription = "Mark read")
-                        }
-                        IconButton(onClick = {
-                            performSmsHaptic(context, vibrations, heavy = true)
-                            selectedThreadIds.forEach { onDeleteThread(it) }
-                            selectedThreadIds = emptySet()
-                        }) {
-                            Icon(Icons.Default.Delete, contentDescription = "Delete selected")
-                        }
-                    }
-                )
-            } else {
-                val bg = MaterialTheme.colorScheme.background
-                val heroPhoto = remember(state.conversations) {
-                    state.conversations.firstOrNull { !it.photoUri.isNullOrBlank() }?.photoUri
-                }
-                val titleFontSize = lerp(38.sp, 22.sp, scrollProgress)
-                val headerTopPad = lerp(10.dp, 2.dp, scrollProgress)
-
-                Box(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .background(bg)
-                ) {
-                    if (glassUi && heroPhoto != null && scrollProgress < 0.95f) {
-                        AsyncImage(
-                            model = heroPhoto,
-                            contentDescription = null,
-                            contentScale = ContentScale.Crop,
-                            modifier = Modifier
-                                .matchParentSize()
-                                .alpha((1f - scrollProgress) * 0.28f)
-                                .blur(16.dp)
-                        )
-                        Box(
-                            modifier = Modifier
-                                .matchParentSize()
-                                .background(
-                                    Brush.verticalGradient(
-                                        listOf(Color.Transparent, bg)
-                                    )
-                                )
-                        )
-                    }
+        contentWindowInsets = WindowInsets(0, 0, 0, 0)
+    ) { _ ->
+        StuffGlassHost(
+            modifier = Modifier.fillMaxSize(),
+            overlay = {
+                if (inSelectionMode) {
                     Row(
                         verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
                         modifier = Modifier
+                            .align(Alignment.TopCenter)
                             .fillMaxWidth()
                             .statusBarsPadding()
-                            .padding(start = 20.dp, end = 8.dp, top = headerTopPad, bottom = 6.dp)
+                            .padding(horizontal = 16.dp, vertical = 8.dp)
                     ) {
-                        Text(
-                            text = when (state.activeFilter) {
-                                ConversationFilter.ARCHIVED -> "Archived"
-                                ConversationFilter.BIN -> "Bin"
-                                else -> "Messages"
-                            },
-                            fontSize = titleFontSize,
-                            fontWeight = FontWeight.Bold,
-                            color = MaterialTheme.colorScheme.onBackground,
-                            modifier = Modifier.weight(1f)
+                        StuffGlassIconButton(
+                            icon = Icons.Default.Close,
+                            contentDescription = "Cancel selection",
+                            onClick = { selectedThreadIds = emptySet() }
                         )
-                        if (state.activeSubscriptions.size > 1) {
-                            Surface(
-                                shape = CircleShape,
-                                color = MaterialTheme.colorScheme.primary.copy(alpha = 0.16f),
-                                modifier = Modifier
-                                    .padding(end = 4.dp)
-                                    .testTag(SmsTestTags.MULTI_SIM_BADGE)
+                        StuffLiquidGlassSurface(
+                            modifier = Modifier.height(44.dp),
+                            shape = CircleShape
+                        ) {
+                            Box(
+                                modifier = Modifier.padding(horizontal = 16.dp),
+                                contentAlignment = Alignment.Center
                             ) {
-                                Row(
-                                    verticalAlignment = Alignment.CenterVertically,
-                                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp)
+                                Text(
+                                    "${selectedThreadIds.size} selected",
+                                    style = MaterialTheme.typography.titleSmall,
+                                    fontWeight = FontWeight.SemiBold
+                                )
+                            }
+                        }
+                        Spacer(Modifier.weight(1f))
+                        StuffGlassIconButton(
+                            icon = Icons.Default.PushPin,
+                            contentDescription = "Pin or unpin",
+                            onClick = {
+                                performSmsHaptic(context, vibrations)
+                                selectedThreadIds.forEach { onTogglePin(it) }
+                                selectedThreadIds = emptySet()
+                            }
+                        )
+                        if (state.activeFilter != ConversationFilter.BIN) {
+                            StuffGlassIconButton(
+                                icon = if (state.activeFilter == ConversationFilter.ARCHIVED) Icons.Default.Unarchive else Icons.Default.Archive,
+                                contentDescription = "Archive or unarchive",
+                                onClick = {
+                                    performSmsHaptic(context, vibrations)
+                                    val nextArchive = state.activeFilter != ConversationFilter.ARCHIVED
+                                    selectedThreadIds.forEach { onToggleArchive(it, nextArchive) }
+                                    selectedThreadIds = emptySet()
+                                }
+                            )
+                        }
+                        StuffGlassIconButton(
+                            icon = Icons.Default.MarkChatRead,
+                            contentDescription = "Mark read",
+                            onClick = {
+                                performSmsHaptic(context, vibrations)
+                                selectedThreadIds.forEach { onMarkRead(it, true) }
+                                selectedThreadIds = emptySet()
+                            }
+                        )
+                        StuffGlassIconButton(
+                            icon = Icons.Default.Delete,
+                            contentDescription = "Delete selected",
+                            onClick = {
+                                performSmsHaptic(context, vibrations, heavy = true)
+                                selectedThreadIds.forEach { onDeleteThread(it) }
+                                selectedThreadIds = emptySet()
+                            }
+                        )
+                    }
+                } else {
+                    val titleFontSize = lerp(34.sp, 22.sp, scrollProgress)
+                    val titleAlpha = (1f - scrollProgress).coerceIn(0f, 1f)
+                    Column(
+                        modifier = Modifier
+                            .align(Alignment.TopCenter)
+                            .fillMaxWidth()
+                            .statusBarsPadding()
+                            .padding(top = 6.dp),
+                        verticalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(start = 20.dp, end = 16.dp)
+                        ) {
+                            Text(
+                                text = when (state.activeFilter) {
+                                    ConversationFilter.ARCHIVED -> "Archived"
+                                    ConversationFilter.BIN -> "Bin"
+                                    else -> "Messages"
+                                },
+                                fontSize = titleFontSize,
+                                fontWeight = FontWeight.Bold,
+                                color = MaterialTheme.colorScheme.onBackground,
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .alpha(titleAlpha)
+                            )
+                            if (state.activeSubscriptions.size > 1) {
+                                StuffLiquidGlassSurface(
+                                    shape = CircleShape,
+                                    modifier = Modifier.testTag(SmsTestTags.MULTI_SIM_BADGE)
                                 ) {
-                                    Icon(
-                                        Icons.Default.SimCard,
-                                        contentDescription = null,
-                                        tint = MaterialTheme.colorScheme.primary,
-                                        modifier = Modifier.size(14.dp)
-                                    )
-                                    Spacer(Modifier.width(4.dp))
-                                    Text(
-                                        text = "${state.activeSubscriptions.size} SIMs",
-                                        style = MaterialTheme.typography.labelMedium,
-                                        color = MaterialTheme.colorScheme.primary,
-                                        fontWeight = FontWeight.SemiBold
-                                    )
+                                    Row(
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp)
+                                    ) {
+                                        Icon(
+                                            Icons.Default.SimCard,
+                                            contentDescription = null,
+                                            tint = MaterialTheme.colorScheme.primary,
+                                            modifier = Modifier.size(14.dp)
+                                        )
+                                        Spacer(Modifier.width(4.dp))
+                                        Text(
+                                            text = "${state.activeSubscriptions.size} SIMs",
+                                            style = MaterialTheme.typography.labelMedium,
+                                            color = MaterialTheme.colorScheme.primary,
+                                            fontWeight = FontWeight.SemiBold
+                                        )
+                                    }
                                 }
                             }
-                        }
-                        if (state.activeFilter == ConversationFilter.BIN && state.visibleConversations.isNotEmpty()) {
-                            IconButton(onClick = { emptyBinConfirm = true }) {
-                                Icon(Icons.Default.DeleteSweep, contentDescription = "Empty Bin")
+                            if (state.activeFilter == ConversationFilter.BIN && state.visibleConversations.isNotEmpty()) {
+                                StuffGlassIconButton(
+                                    icon = Icons.Default.DeleteSweep,
+                                    contentDescription = "Empty Bin",
+                                    onClick = { emptyBinConfirm = true }
+                                )
                             }
+                            StuffGlassIconButton(
+                                icon = Icons.Default.Settings,
+                                contentDescription = "Messages settings",
+                                onClick = {
+                                    performSmsHaptic(context, vibrations)
+                                    onOpenSettings()
+                                }
+                            )
                         }
-                        IconButton(onClick = {
-                            performSmsHaptic(context, vibrations)
-                            onOpenSettings()
-                        }) {
-                            Icon(Icons.Default.Settings, contentDescription = "Messages settings")
-                        }
-                    }
-                }
-            }
-        },
-        floatingActionButton = {
-            if (!inSelectionMode) {
-                FloatingActionButton(
-                    onClick = {
-                        performSmsHaptic(context, vibrations)
-                        onNewMessageClick()
-                    },
-                    containerColor = MaterialTheme.colorScheme.primary,
-                    contentColor = MaterialTheme.colorScheme.onPrimary,
-                    shape = CircleShape,
-                    interactionSource = fabInteraction,
-                    modifier = Modifier
-                        .size(62.dp)
-                        .graphicsLayer {
-                            scaleX = fabScale
-                            scaleY = fabScale
-                        }
-                        .testTag(SmsTestTags.FAB_NEW_MESSAGE)
-                ) {
-                    Icon(Icons.Default.Add, contentDescription = "New message", modifier = Modifier.size(30.dp))
-                }
-            }
-        }
-    ) { paddingValues ->
-        StuffGlassHost(
-            modifier = Modifier
-                .fillMaxSize()
-                .padding(paddingValues)
-        ) { sourceModifier ->
-        Column(modifier = Modifier.fillMaxSize()) {
-                if (!state.isDefaultSmsApp && !state.nonDefaultBannerDismissed) {
-                    NonDefaultSmsBanner(
-                        defaultSmsAttempted = state.defaultSmsAttempted,
-                        isRoleSmsAvailable = state.isRoleSmsAvailable,
-                        onRequestDefaultSms = onRequestDefaultSms,
-                        onDismiss = onDismissNonDefaultBanner
-                    )
-                }
 
-                if (state.isDefaultSmsApp &&
-                    (!state.hasReadContactsPermission || !state.hasPostNotificationsPermission) &&
-                    !state.optionalBannerDismissed
-                ) {
-                    OptionalPermissionsBanner(
-                        onAllow = onRequestOptionalPermissions,
-                        onDismiss = onDismissOptionalBanner
-                    )
-                }
+                        StuffFloatingSearchBar(
+                            query = state.searchQuery,
+                            onQueryChange = onSearchQueryChange,
+                            placeholder = "Search messages or contacts",
+                            modifier = Modifier.padding(horizontal = 16.dp)
+                        )
 
-                Box(modifier = Modifier.weight(1f).fillMaxWidth()) {
-                    androidx.compose.animation.AnimatedVisibility(visible = state.isLoading && state.conversations.isEmpty()) {
-                        LinearProgressIndicator(modifier = Modifier.fillMaxWidth())
-                    }
-
-                    if (state.visibleConversations.isEmpty()) {
-                        Box(
-                            contentAlignment = Alignment.Center,
+                        Row(
                             modifier = Modifier
-                                .fillMaxSize()
-                                .padding(top = 110.dp, start = 32.dp, end = 32.dp, bottom = 32.dp)
+                                .fillMaxWidth()
+                                .horizontalScroll(rememberScrollState())
+                                .padding(horizontal = 16.dp),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
                         ) {
-                            Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                                Icon(
-                                    imageVector = when (state.activeFilter) {
-                                        ConversationFilter.BIN -> Icons.Default.DeleteSweep
-                                        ConversationFilter.ARCHIVED -> Icons.Default.Archive
-                                        else -> Icons.Default.MarkChatUnread
-                                    },
-                                    contentDescription = null,
-                                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                                    modifier = Modifier.size(44.dp)
-                                )
-                                Spacer(Modifier.height(10.dp))
-                                Text(
-                                    text = when {
-                                        state.searchQuery.isNotBlank() -> "No matching conversations"
-                                        state.activeFilter == ConversationFilter.UNREAD -> "Nothing unread"
-                                        state.activeFilter == ConversationFilter.ARCHIVED -> "No archived conversations"
-                                        state.activeFilter == ConversationFilter.BIN -> "Bin is empty"
-                                        else -> "No messages"
-                                    },
-                                    style = MaterialTheme.typography.bodyLarge,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                            ConversationFilter.entries.forEach { filter ->
+                                val selected = state.activeFilter == filter
+                                val filterLabel = when (filter) {
+                                    ConversationFilter.ALL -> "All"
+                                    ConversationFilter.UNREAD -> "Unread"
+                                    ConversationFilter.ARCHIVED -> "Archived"
+                                    ConversationFilter.BIN -> "Bin"
+                                }
+                                val badge = when (filter) {
+                                    ConversationFilter.ALL -> null
+                                    ConversationFilter.UNREAD -> state.conversations.count {
+                                        it.unreadCount > 0 && !it.isArchived && !it.isBinned
+                                    }.takeIf { it > 0 }
+                                    ConversationFilter.ARCHIVED -> state.archivedCount.takeIf { it > 0 }
+                                    ConversationFilter.BIN -> state.binnedCount.takeIf { it > 0 }
+                                }
+                                StuffGlassPillButton(
+                                    label = if (badge != null) "$filterLabel ($badge)" else filterLabel,
+                                    selected = selected,
+                                    onClick = { onFilterSelected(filter) }
                                 )
                             }
                         }
-                    } else {
-                        LazyColumn(
-                            state = listState,
-                            contentPadding = PaddingValues(top = 122.dp, bottom = 104.dp),
-                            verticalArrangement = Arrangement.spacedBy(8.dp),
-                            modifier = sourceModifier
-                                .fillMaxSize()
-                                .testTag(SmsTestTags.CONVERSATION_LIST)
+                    }
+
+                    StuffGlassFab(
+                        icon = Icons.Default.Add,
+                        contentDescription = "New message",
+                        onClick = {
+                            performSmsHaptic(context, vibrations)
+                            onNewMessageClick()
+                        },
+                        size = 58.dp,
+                        modifier = Modifier
+                            .align(Alignment.BottomEnd)
+                            .navigationBarsPadding()
+                            .padding(end = 20.dp, bottom = 20.dp)
+                            .graphicsLayer {
+                                scaleX = fabScale
+                                scaleY = fabScale
+                            }
+                            .testTag(SmsTestTags.FAB_NEW_MESSAGE)
+                    )
+                }
+            }
+        ) { sourceModifier ->
+            Box(modifier = sourceModifier.fillMaxSize()) {
+                androidx.compose.animation.AnimatedVisibility(
+                    visible = state.isLoading && state.conversations.isEmpty(),
+                    modifier = Modifier
+                        .align(Alignment.TopCenter)
+                        .padding(top = topInset + 168.dp)
+                ) {
+                    LinearProgressIndicator(modifier = Modifier.fillMaxWidth())
+                }
+
+                if (state.visibleConversations.isEmpty()) {
+                    Box(
+                        contentAlignment = Alignment.Center,
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .padding(top = topInset + 168.dp, start = 32.dp, end = 32.dp, bottom = bottomInset + 32.dp)
+                    ) {
+                        Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                            Icon(
+                                imageVector = when (state.activeFilter) {
+                                    ConversationFilter.BIN -> Icons.Default.DeleteSweep
+                                    ConversationFilter.ARCHIVED -> Icons.Default.Archive
+                                    else -> Icons.Default.MarkChatUnread
+                                },
+                                contentDescription = null,
+                                tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                                modifier = Modifier.size(44.dp)
+                            )
+                            Spacer(Modifier.height(10.dp))
+                            Text(
+                                text = when {
+                                    state.searchQuery.isNotBlank() -> "No matching conversations"
+                                    state.activeFilter == ConversationFilter.UNREAD -> "Nothing unread"
+                                    state.activeFilter == ConversationFilter.ARCHIVED -> "No archived conversations"
+                                    state.activeFilter == ConversationFilter.BIN -> "Bin is empty"
+                                    else -> "No messages"
+                                },
+                                style = MaterialTheme.typography.bodyLarge,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
+                    }
+                } else {
+                    LazyColumn(
+                        state = listState,
+                        contentPadding = PaddingValues(top = topInset + 172.dp, bottom = bottomInset + 104.dp),
+                        verticalArrangement = Arrangement.spacedBy(8.dp),
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .testTag(SmsTestTags.CONVERSATION_LIST)
+                    ) {
+                        if (!state.isDefaultSmsApp && !state.nonDefaultBannerDismissed) {
+                            item(key = "banner_non_default") {
+                                NonDefaultSmsBanner(
+                                    defaultSmsAttempted = state.defaultSmsAttempted,
+                                    isRoleSmsAvailable = state.isRoleSmsAvailable,
+                                    onRequestDefaultSms = onRequestDefaultSms,
+                                    onDismiss = onDismissNonDefaultBanner
+                                )
+                            }
+                        }
+
+                        if (state.isDefaultSmsApp &&
+                            (!state.hasReadContactsPermission || !state.hasPostNotificationsPermission) &&
+                            !state.optionalBannerDismissed
                         ) {
+                            item(key = "banner_optional_perms") {
+                                OptionalPermissionsBanner(
+                                    onAllow = onRequestOptionalPermissions,
+                                    onDismiss = onDismissOptionalBanner
+                                )
+                            }
+                        }
+
                         items(
                             items = state.visibleConversations,
                             key = { it.threadId }
@@ -515,75 +576,7 @@ fun ConversationListScreen(
                             }
                         }
                     }
-                    }
-
-                    Column(
-                        modifier = Modifier
-                            .align(Alignment.TopCenter)
-                            .fillMaxWidth()
-                            .padding(top = 8.dp),
-                        verticalArrangement = Arrangement.spacedBy(8.dp)
-                    ) {
-                        StuffFloatingSearchBar(
-                            query = state.searchQuery,
-                            onQueryChange = onSearchQueryChange,
-                            placeholder = "Search messages or contacts",
-                            modifier = Modifier.padding(horizontal = 12.dp)
-                        )
-                        Row(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .padding(horizontal = 12.dp),
-                            horizontalArrangement = Arrangement.spacedBy(8.dp)
-                        ) {
-                            ConversationFilter.entries.forEach { filter ->
-                                val selected = state.activeFilter == filter
-                                val filterLabel = when (filter) {
-                                    ConversationFilter.ALL -> "All"
-                                    ConversationFilter.UNREAD -> "Unread"
-                                    ConversationFilter.ARCHIVED -> "Archived"
-                                    ConversationFilter.BIN -> "Bin"
-                                }
-                                val badge = when (filter) {
-                                    ConversationFilter.ALL -> null
-                                    ConversationFilter.UNREAD -> state.conversations.count {
-                                        it.unreadCount > 0 && !it.isArchived && !it.isBinned
-                                    }.takeIf { it > 0 }
-                                    ConversationFilter.ARCHIVED -> state.archivedCount.takeIf { it > 0 }
-                                    ConversationFilter.BIN -> state.binnedCount.takeIf { it > 0 }
-                                }
-                                FilterChip(
-                                    selected = selected,
-                                    onClick = { onFilterSelected(filter) },
-                                    shape = CircleShape,
-                                    modifier = Modifier.height(34.dp),
-                                    label = {
-                                        Text(
-                                            text = if (badge != null) "$filterLabel ($badge)" else filterLabel,
-                                            maxLines = 1,
-                                            softWrap = false
-                                        )
-                                    }
-                                )
-                            }
-                        }
-                    }
                 }
-            }
-
-            if (glassUi) {
-                Box(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .height(72.dp)
-                        .align(Alignment.BottomCenter)
-                        .navigationBarsPadding()
-                        .background(
-                            Brush.verticalGradient(
-                                listOf(Color.Transparent, MaterialTheme.colorScheme.background.copy(alpha = 0.88f))
-                            )
-                        )
-                )
             }
         }
     }

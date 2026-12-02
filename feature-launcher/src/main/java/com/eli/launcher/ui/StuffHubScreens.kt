@@ -21,6 +21,10 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.asPaddingValues
+import androidx.compose.foundation.layout.imePadding
+import androidx.compose.foundation.layout.navigationBars
+import androidx.compose.foundation.layout.statusBars
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
@@ -609,25 +613,44 @@ fun StuffHubSettingsScreen(
             }
         }
 
+        val topInset = androidx.compose.foundation.layout.WindowInsets.statusBars
+            .asPaddingValues().calculateTopPadding()
+        val bottomInset = androidx.compose.foundation.layout.WindowInsets.navigationBars
+            .asPaddingValues().calculateBottomPadding()
+
         Scaffold(
-            containerColor = MaterialTheme.colorScheme.surface
-        ) { padding ->
+            containerColor = MaterialTheme.colorScheme.surface,
+            contentWindowInsets = androidx.compose.foundation.layout.WindowInsets(0, 0, 0, 0)
+        ) { _ ->
             com.yilai.stuff.core.StuffGlassHost(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .padding(padding)
-                    .navigationBarsPadding()
+                modifier = Modifier.fillMaxSize(),
+                overlay = {
+                    StuffFloatingSearchBar(
+                        query = searchQuery,
+                        onQueryChange = { searchQuery = it },
+                        placeholder = "Search settings",
+                        modifier = Modifier
+                            .align(Alignment.BottomCenter)
+                            .navigationBarsPadding()
+                            .imePadding()
+                            .padding(horizontal = 20.dp, vertical = 14.dp)
+                    )
+                }
             ) { glassSource ->
-                Box(modifier = Modifier.fillMaxSize()) {
                 LazyColumn(
                     state = listState,
                     modifier = Modifier.fillMaxSize().then(glassSource),
-                    contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 110.dp),
+                    contentPadding = PaddingValues(
+                        start = 16.dp,
+                        end = 16.dp,
+                        top = topInset + 12.dp,
+                        bottom = bottomInset + 96.dp
+                    ),
                     verticalArrangement = Arrangement.spacedBy(10.dp)
                 ) {
                     item {
                         Column(
-                            modifier = Modifier.padding(start = 8.dp, top = 24.dp, bottom = 20.dp)
+                            modifier = Modifier.padding(start = 8.dp, top = 16.dp, bottom = 20.dp)
                         ) {
                             Text(
                                 if (channel == "beta") "Stuff Beta" else "Settings",
@@ -663,51 +686,54 @@ fun StuffHubSettingsScreen(
                         }
                     }
                 }
-
-                StuffFloatingSearchBar(
-                    query = searchQuery,
-                    onQueryChange = { searchQuery = it },
-                    placeholder = "Search settings",
-                    modifier = Modifier
-                        .align(Alignment.BottomCenter)
-                        .padding(horizontal = 20.dp, vertical = 16.dp)
-                )
-                }
             }
         }
         return
     }
 
-    Scaffold(
-        topBar = {
-            TopAppBar(
-                title = {
-                    Text(
-                        if (activeSection == SettingsSection.UPDATES && channel == "beta") "Beta update" else activeSection.title,
-                        fontWeight = FontWeight.SemiBold
+    val topInset = androidx.compose.foundation.layout.WindowInsets.statusBars
+        .asPaddingValues().calculateTopPadding()
+    val bottomInset = androidx.compose.foundation.layout.WindowInsets.navigationBars
+        .asPaddingValues().calculateBottomPadding()
+    val sectionPadding = PaddingValues(
+        start = 16.dp,
+        end = 16.dp,
+        top = topInset + 68.dp,
+        bottom = bottomInset + 24.dp
+    )
+
+    com.yilai.stuff.core.StuffGlassHost(
+        modifier = Modifier
+            .fillMaxSize()
+            .background(MaterialTheme.colorScheme.surface),
+        overlay = {
+            Column(
+                modifier = Modifier
+                    .align(Alignment.TopCenter)
+                    .fillMaxWidth(),
+                verticalArrangement = Arrangement.spacedBy(6.dp)
+            ) {
+                com.yilai.stuff.core.StuffFloatingTopBar(
+                    title = if (activeSection == SettingsSection.UPDATES && channel == "beta") "Beta update" else activeSection.title,
+                    onBack = { activeSectionName = SettingsSection.MAIN.name }
+                )
+                if (activeSection == SettingsSection.APPS_ISOLATION) {
+                    StuffFloatingSearchBar(
+                        query = appFilterQuery,
+                        onQueryChange = { appFilterQuery = it },
+                        placeholder = "Search mini-apps…",
+                        modifier = Modifier.padding(horizontal = 16.dp)
                     )
-                },
-                navigationIcon = {
-                    IconButton(onClick = {
-                        activeSectionName = SettingsSection.MAIN.name
-                    }) {
-                        Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back")
-                    }
                 }
-            )
+            }
         }
-    ) { padding ->
-        Column(
-            modifier = Modifier
-                .fillMaxSize()
-                .padding(padding)
-                .navigationBarsPadding()
-        ) {
+    ) { glassSource ->
+        Box(modifier = glassSource.fillMaxSize()) {
             when (activeSection) {
                     SettingsSection.APPEARANCE -> {
                         LazyColumn(
                             modifier = Modifier.fillMaxSize(),
-                            contentPadding = PaddingValues(16.dp),
+                            contentPadding = sectionPadding,
                             verticalArrangement = Arrangement.spacedBy(16.dp)
                         ) {
                             item {
@@ -885,7 +911,7 @@ fun StuffHubSettingsScreen(
                     SettingsSection.HOME_DOCK -> {
                         LazyColumn(
                             modifier = Modifier.fillMaxSize(),
-                            contentPadding = PaddingValues(16.dp),
+                            contentPadding = sectionPadding,
                             verticalArrangement = Arrangement.spacedBy(16.dp)
                         ) {
                             item {
@@ -1004,7 +1030,7 @@ fun StuffHubSettingsScreen(
                     SettingsSection.UPDATES -> {
                         LazyColumn(
                             modifier = Modifier.fillMaxSize(),
-                            contentPadding = PaddingValues(16.dp),
+                            contentPadding = sectionPadding,
                             verticalArrangement = Arrangement.spacedBy(16.dp)
                         ) {
                             item {
@@ -1209,30 +1235,16 @@ fun StuffHubSettingsScreen(
                                 q.isBlank() || app.name.contains(q, ignoreCase = true) || app.id.contains(q, ignoreCase = true)
                             }
                         }
-                        Column(Modifier.fillMaxSize()) {
-                            OutlinedTextField(
-                                value = appFilterQuery,
-                                onValueChange = { appFilterQuery = it },
-                                placeholder = { Text("Search mini-apps…") },
-                                leadingIcon = { Icon(Icons.Rounded.Search, contentDescription = null) },
-                                trailingIcon = {
-                                    if (appFilterQuery.isNotEmpty()) {
-                                        IconButton(onClick = { appFilterQuery = "" }) {
-                                            Icon(Icons.Rounded.Close, contentDescription = "Clear")
-                                        }
-                                    }
-                                },
-                                singleLine = true,
-                                shape = CircleShape,
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .padding(horizontal = 16.dp, vertical = 8.dp)
-                            )
-                            LazyColumn(
-                                modifier = Modifier.weight(1f).fillMaxWidth(),
-                                contentPadding = PaddingValues(horizontal = 16.dp, vertical = 8.dp),
-                                verticalArrangement = Arrangement.spacedBy(10.dp)
-                            ) {
+                        LazyColumn(
+                            modifier = Modifier.fillMaxSize(),
+                            contentPadding = PaddingValues(
+                                start = 16.dp,
+                                end = 16.dp,
+                                top = topInset + 124.dp,
+                                bottom = bottomInset + 24.dp
+                            ),
+                            verticalArrangement = Arrangement.spacedBy(10.dp)
+                        ) {
                                 item {
                                     Text(
                                         "Isolated mini-apps run in their own :iso_<app> process so native crashes or OOMs won't affect other windows.",
@@ -1272,7 +1284,6 @@ fun StuffHubSettingsScreen(
                                     }
                                 }
                             }
-                        }
                     }
 
                     SettingsSection.PERMISSIONS -> {
@@ -1292,7 +1303,7 @@ fun StuffHubSettingsScreen(
 
                         LazyColumn(
                             modifier = Modifier.fillMaxSize(),
-                            contentPadding = PaddingValues(16.dp),
+                            contentPadding = sectionPadding,
                             verticalArrangement = Arrangement.spacedBy(12.dp)
                         ) {
                             item {
@@ -1470,7 +1481,7 @@ fun StuffHubSettingsScreen(
                     SettingsSection.CLEANUP -> {
                         LazyColumn(
                             modifier = Modifier.fillMaxSize(),
-                            contentPadding = PaddingValues(16.dp),
+                            contentPadding = sectionPadding,
                             verticalArrangement = Arrangement.spacedBy(12.dp)
                         ) {
                             item { StuffStorageCard() }
@@ -1603,13 +1614,13 @@ fun StuffHubSettingsScreen(
                         var optedIn by remember {
                             mutableStateOf(StuffTelemetry.isOptedIn(context))
                         }
-                        PrivacyPolicyContent(isBetaBuild)
+                        PrivacyPolicyContent(isBetaBuild, contentPadding = sectionPadding)
                     }
 
                     SettingsSection.ABOUT -> {
                         LazyColumn(
                             modifier = Modifier.fillMaxSize(),
-                            contentPadding = PaddingValues(16.dp),
+                            contentPadding = sectionPadding,
                             verticalArrangement = Arrangement.spacedBy(12.dp)
                         ) {
                             item {
@@ -1670,7 +1681,7 @@ fun StuffHubSettingsScreen(
                     SettingsSection.DEVELOPER -> {
                         LazyColumn(
                             modifier = Modifier.fillMaxSize(),
-                            contentPadding = PaddingValues(16.dp),
+                            contentPadding = sectionPadding,
                             verticalArrangement = Arrangement.spacedBy(12.dp)
                         ) {
                             item {
@@ -1785,10 +1796,13 @@ fun StuffHubSettingsScreen(
 }
 
 @Composable
-private fun PrivacyPolicyContent(isBetaBuild: Boolean) {
+private fun PrivacyPolicyContent(
+    isBetaBuild: Boolean,
+    contentPadding: PaddingValues = PaddingValues(16.dp)
+) {
     LazyColumn(
         modifier = Modifier.fillMaxSize(),
-        contentPadding = PaddingValues(16.dp),
+        contentPadding = contentPadding,
         verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {
         if (isBetaBuild) {

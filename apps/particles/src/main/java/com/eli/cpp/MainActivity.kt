@@ -155,20 +155,19 @@ open class MainActivity : ComponentActivity(), SensorEventListener {
             )
 
             // UI Overlay
-            IconButton(
+            com.yilai.stuff.core.StuffGlassIconButton(
+                icon = Icons.Default.Menu,
+                contentDescription = "Settings",
                 onClick = { showSettings = true },
+                size = 48.dp,
+                iconSize = 24.dp,
+                tint = Color.White,
+                variant = com.yilai.stuff.core.StuffGlassVariant.CLEAR,
                 modifier = Modifier
                     .align(Alignment.TopEnd)
-                    .padding(top = 48.dp, end = 24.dp)
-                    .size(64.dp)
-            ) {
-                Icon(
-                    Icons.Default.Menu,
-                    contentDescription = "Settings",
-                    tint = Color.White,
-                    modifier = Modifier.size(32.dp)
-                )
-            }
+                    .statusBarsPadding()
+                    .padding(top = 12.dp, end = 16.dp)
+            )
 
             if (showSettings) {
                 SettingsDialog(
