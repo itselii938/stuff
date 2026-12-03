@@ -1,4 +1,0 @@
-<resources>
-    <string name="worker_app_name">Worker</string>
-    <string name="worker_accessibility_description">Lets the assistant read the screen, tap and type for you, and take a screenshot when you ask.</string>
-</resources>

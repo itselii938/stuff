@@ -17,7 +17,6 @@ class SettingsIsolatedActivity : com.eli.launcher.StuffSettingsActivity() {
 }
 
 class ShallowSeekIsolatedActivity : com.yilai.ai.MainActivity()
-class WorkerIsolatedActivity : com.yilai.ai.worker.MainActivity()
 class CalculatorIsolatedActivity : com.eli.calculator.MainActivity()
 class ClockIsolatedActivity : com.eli.clock.MainActivity()
 class FilesIsolatedActivity : com.eli.files.MainActivity()

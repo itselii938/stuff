@@ -98,7 +98,6 @@
 
         <!-- Isolated-process proxy Activities (user-toggleable per mini-app in Hub Settings) -->
         <activity android:name=".ShallowSeekIsolatedActivity" android:exported="false" android:process=":iso_shallowseek" android:taskAffinity="${applicationId}.task.shallowseek" android:label="@string/shallowseek_app_name" android:theme="@style/Theme.AI" />
-        <activity android:name=".WorkerIsolatedActivity" android:exported="false" android:process=":iso_worker" android:taskAffinity="${applicationId}.task.worker" android:label="@string/worker_app_name" android:theme="@style/Theme.Worker" />
         <activity android:name=".CalculatorIsolatedActivity" android:exported="false" android:process=":iso_calculator" android:taskAffinity="${applicationId}.task.calculator" android:label="@string/calculator_app_name" android:theme="@style/Theme.Calculator" />
         <activity android:name=".ClockIsolatedActivity" android:exported="false" android:process=":iso_clock" android:taskAffinity="${applicationId}.task.clock" android:label="@string/clock_app_name" android:theme="@style/Theme.Clock" />
         <activity android:name=".FilesIsolatedActivity" android:exported="false" android:process=":iso_files" android:taskAffinity="${applicationId}.task.files" android:label="@string/files_app_name" android:theme="@style/Theme.Files" />

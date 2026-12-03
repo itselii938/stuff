@@ -125,7 +125,6 @@ dependencies {
     implementation(project(":app-screentime"))
     implementation(project(":app-keyboard"))
     implementation(project(":app-appstore"))
-    implementation(project(":app-worker"))
     implementation(project(":app-sms"))
     implementation(project(":app-notes"))
     implementation(project(":app-lock"))

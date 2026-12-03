@@ -47,22 +47,7 @@ class StuffApplication : ScreenTimeApp(), Configuration.Provider {
                         StuffPermissionGroup.LOCATION,
                         StuffPermissionGroup.NEARBY_BLUETOOTH,
                         StuffPermissionGroup.CONTACTS_CALENDAR,
-                        StuffPermissionGroup.NOTIFICATIONS
-                    )
-                ),
-                MiniAppSpec(
-                    id = "worker",
-                    name = "Worker",
-                    defaultFolder = "AI",
-                    mainActivityClass = "com.yilai.ai.worker.MainActivity",
-                    isolatedActivityClass = "com.yilai.stuff.WorkerIsolatedActivity",
-                    iconRes = com.yilai.ai.worker.R.mipmap.ic_miniapp_worker,
-                    permissionGroups = listOf(
                         StuffPermissionGroup.NOTIFICATIONS,
-                        StuffPermissionGroup.LOCATION,
-                        StuffPermissionGroup.NEARBY_BLUETOOTH,
-                        StuffPermissionGroup.CAMERA,
-                        StuffPermissionGroup.CONTACTS_CALENDAR,
                         StuffPermissionGroup.PHONE_SMS
                     )
                 ),

@@ -95,7 +95,7 @@ class WorkerSettings(context: Context) {
         set(value) { prefs.edit().putBoolean(KEY_PEER_HOSTING_ENABLED, value).apply() }
 
     companion object {
-        const val DEFAULT_SERVER_URL = "https://ota-wogongzuo.cloud.run"
+        const val DEFAULT_SERVER_URL = "https://stuff-shallowfind-worker.elicampbell938.workers.dev"
         private const val KEY_API = "deepseek_key"
         private const val KEY_API_DIRTY_FOR_SERVER = "deepseek_key_dirty_for_server"
         private const val KEY_TOKEN = "account_token"

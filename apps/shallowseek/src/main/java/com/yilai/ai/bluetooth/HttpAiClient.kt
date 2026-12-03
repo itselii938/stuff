@@ -614,7 +614,7 @@ class HttpAiClient(
         this[key]?.jsonPrimitive?.contentOrNull?.toDoubleOrNull() ?: 0.0
 
     companion object {
-        const val DEFAULT_BASE_URL = "https://ota-wogongzuo.cloud.run"
+        const val DEFAULT_BASE_URL = "https://stuff-shallowfind-worker.elicampbell938.workers.dev"
         private const val DEFAULT_MODEL = "deepseek-flash"
         private const val TAG = "HttpAiClient"
     }

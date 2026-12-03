@@ -181,7 +181,7 @@ class WorkerDaemonService : Service() {
         val notif = Notification.Builder(this, CHANNEL_ID)
             .setContentTitle("Enable Nearby BLE Model Hosting")
             .setContentText("Tap to grant Bluetooth Advertise permission so your other devices can use this phone's models.")
-            .setSmallIcon(R.mipmap.ic_miniapp_worker)
+            .setSmallIcon(com.yilai.ai.R.mipmap.ic_miniapp_shallowseek)
             .setContentIntent(pi)
             .setAutoCancel(true)
             .build()
@@ -199,7 +199,7 @@ class WorkerDaemonService : Service() {
             Notification.Builder(this, CHANNEL_ID)
                 .setContentTitle("AI Worker")
                 .setContentText("Connected")
-                .setSmallIcon(R.mipmap.ic_miniapp_worker)
+                .setSmallIcon(com.yilai.ai.R.mipmap.ic_miniapp_shallowseek)
                 .setContentIntent(pendingIntent)
                 .setOngoing(true)
                 .build()
@@ -208,7 +208,7 @@ class WorkerDaemonService : Service() {
             Notification.Builder(this)
                 .setContentTitle("AI Worker")
                 .setContentText("Connected")
-                .setSmallIcon(R.mipmap.ic_miniapp_worker)
+                .setSmallIcon(com.yilai.ai.R.mipmap.ic_miniapp_shallowseek)
                 .setContentIntent(pendingIntent)
                 .setOngoing(true)
                 .build()
@@ -290,7 +290,7 @@ class WorkerDaemonService : Service() {
                 }
                 if (didLongPoll) {
                     pollBackoffMs = ERROR_BACKOFF_MIN_MS
-                    delay(150L)
+                    withTimeoutOrNull(15_000L) { wakeSignal.receive() }
                 } else {
                     val sleepMs = if (settings.accountToken.isNullOrBlank() || !isOnline()) {
                         pollBackoffMs = ERROR_BACKOFF_MIN_MS
@@ -383,8 +383,8 @@ class WorkerDaemonService : Service() {
     }
 
     private fun pollAndExecuteCommands(base: String, token: String): Boolean {
-        val url = "$base/ai/devices/poll?deviceId=${settings.deviceId}&wait=50"
-        val resp = getJson(url, token, readTimeoutMs = 60_000) ?: return false
+        val url = "$base/ai/devices/poll?deviceId=${settings.deviceId}&wait=0"
+        val resp = getJson(url, token, readTimeoutMs = 15_000) ?: return false
         val serverAlias = resp.optString("serverAlias", "").trim()
         if (serverAlias.isNotEmpty() && serverAlias != settings.deviceAlias) {
             settings.deviceAlias = serverAlias

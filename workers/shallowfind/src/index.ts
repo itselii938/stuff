@@ -1,0 +1,445 @@
+export interface Env {
+  SHALLOWFIND_KV: KVNamespace;
+  AI?: { run: (model: string, input: Record<string, unknown>) => Promise<ReadableStream | { response?: string }> };
+  DEEPSEEK_API_KEY?: string;
+  FIVE_HOUR_LIMIT?: string;
+  WEEK_LIMIT?: string;
+}
+
+interface UserRecord {
+  username: string;
+  saltHex: string;
+  hashHex: string;
+  createdAt: number;
+}
+
+interface DeviceRecord {
+  id: string;
+  name: string;
+  alias: string;
+  systemName: string;
+  platform: string;
+  online: boolean;
+  lastSeen: number;
+  capabilities: string[];
+  permissions?: { granted: string[]; missing: string[] };
+  appVersion?: string;
+}
+
+interface UsageEvent {
+  at: number; // epoch seconds
+  tokens: number;
+}
+
+interface StoredMessage {
+  id: string;
+  role: string;
+  content: string;
+  timestamp: number;
+}
+
+interface StoredChat {
+  id: string;
+  title: string;
+  updatedAt: number;
+  messages: StoredMessage[];
+}
+
+const FIVE_HOURS = 5 * 3600;
+const SEVEN_DAYS = 7 * 24 * 3600;
+
+const CORS = {
+  "Access-Control-Allow-Origin": "*",
+  "Access-Control-Allow-Methods": "GET, POST, DELETE, OPTIONS",
+  "Access-Control-Allow-Headers": "Content-Type, Authorization"
+};
+
+function jsonResp(data: unknown, status = 200): Response {
+  return Response.json(data, { status, headers: CORS });
+}
+
+function toHex(bytes: Uint8Array): string {
+  return Array.from(bytes, (b) => b.toString(16).padStart(2, "0")).join("");
+}
+
+function fromHex(hex: string): Uint8Array {
+  const out = new Uint8Array(hex.length / 2);
+  for (let i = 0; i < out.length; i++) {
+    out[i] = parseInt(hex.slice(i * 2, i * 2 + 2), 16);
+  }
+  return out;
+}
+
+async function hashPassword(password: string, saltHex: string): Promise<string> {
+  const enc = new TextEncoder();
+  const key = await crypto.subtle.importKey("raw", enc.encode(password), "PBKDF2", false, ["deriveBits"]);
+  const bits = await crypto.subtle.deriveBits(
+    { name: "PBKDF2", salt: fromHex(saltHex), iterations: 100_000, hash: "SHA-256" },
+    key,
+    256
+  );
+  return toHex(new Uint8Array(bits));
+}
+
+function getBearerToken(req: Request): string | null {
+  const h = req.headers.get("Authorization") ?? "";
+  return h.startsWith("Bearer ") ? h.slice(7).trim() : null;
+}
+
+async function authenticate(req: Request, env: Env): Promise<string | null> {
+  const token = getBearerToken(req);
+  if (!token) return null;
+  return await env.SHALLOWFIND_KV.get(`token:${token}`);
+}
+
+async function getUsageSnapshot(env: Env, username: string) {
+  const fiveHourLimit = parseInt(env.FIVE_HOUR_LIMIT ?? "256000", 10) || 256000;
+  const weekLimit = parseInt(env.WEEK_LIMIT ?? "2000000", 10) || 2000000;
+  const now = Math.floor(Date.now() / 1000);
+  const raw = ((await env.SHALLOWFIND_KV.get(`usage:${username}`, "json")) as UsageEvent[] | null) ?? [];
+  const rows = raw.filter((r) => r.at >= now - SEVEN_DAYS);
+  const five = rows.filter((r) => r.at >= now - FIVE_HOURS);
+  const fiveHourTokens = five.reduce((acc, r) => acc + r.tokens, 0);
+  const weekTokens = rows.reduce((acc, r) => acc + r.tokens, 0);
+  const oldestFive = five.length ? Math.min(...five.map((r) => r.at)) : 0;
+  const oldestWeek = rows.length ? Math.min(...rows.map((r) => r.at)) : 0;
+  return {
+    fiveHourTokens,
+    fiveHourLimit,
+    weekTokens,
+    weekLimit,
+    fiveHourResetIn: oldestFive ? Math.max(0, oldestFive + FIVE_HOURS - now) : 0,
+    weekResetIn: oldestWeek ? Math.max(0, oldestWeek + SEVEN_DAYS - now) : 0
+  };
+}
+
+async function recordUsage(env: Env, username: string, tokens: number) {
+  const now = Math.floor(Date.now() / 1000);
+  const raw = ((await env.SHALLOWFIND_KV.get(`usage:${username}`, "json")) as UsageEvent[] | null) ?? [];
+  const rows = raw.filter((r) => r.at >= now - SEVEN_DAYS);
+  rows.push({ at: now, tokens: Math.max(1, tokens) });
+  await env.SHALLOWFIND_KV.put(`usage:${username}`, JSON.stringify(rows));
+}
+
+export default {
+  async fetch(request: Request, env: Env): Promise<Response> {
+    const url = new URL(request.url);
+    const path = url.pathname;
+
+    if (request.method === "OPTIONS") {
+      return new Response(null, { status: 204, headers: CORS });
+    }
+
+    if (path === "/ai/health" && request.method === "GET") {
+      return jsonResp({ ok: true, runtime: "cloudflare-worker" });
+    }
+
+    if (path === "/ai/models" && request.method === "GET") {
+      const models = env.DEEPSEEK_API_KEY
+        ? ["deepseek-chat", "deepseek-reasoner", "@cf/meta/llama-3.1-8b-instruct"]
+        : ["@cf/meta/llama-3.1-8b-instruct", "@cf/qwen/qwen1.5-14b-chat-awq"];
+      return jsonResp({ models });
+    }
+
+    if ((path === "/ai/auth/register" || path === "/ai/auth/login") && request.method === "POST") {
+      const body = (await request.json().catch(() => ({}))) as {
+        username?: string;
+        password?: string;
+        device_id?: string;
+        device_name?: string;
+      };
+      const username = (body.username ?? "").trim().toLowerCase();
+      const password = body.password ?? "";
+      if (!username || password.length < 3) {
+        return jsonResp({ ok: false, error: "Username and password (3+ chars) required" }, 400);
+      }
+
+      const existing = (await env.SHALLOWFIND_KV.get(`user:${username}`, "json")) as UserRecord | null;
+      if (path === "/ai/auth/register") {
+        if (existing) return jsonResp({ ok: false, error: "Username already exists" }, 409);
+        const saltHex = toHex(crypto.getRandomValues(new Uint8Array(16)));
+        const hashHex = await hashPassword(password, saltHex);
+        const rec: UserRecord = { username, saltHex, hashHex, createdAt: Date.now() };
+        await env.SHALLOWFIND_KV.put(`user:${username}`, JSON.stringify(rec));
+      } else {
+        if (!existing) return jsonResp({ ok: false, error: "Invalid username or password" }, 401);
+        const candidate = await hashPassword(password, existing.saltHex);
+        if (candidate !== existing.hashHex) {
+          return jsonResp({ ok: false, error: "Invalid username or password" }, 401);
+        }
+      }
+
+      const token = toHex(crypto.getRandomValues(new Uint8Array(24)));
+      await env.SHALLOWFIND_KV.put(`token:${token}`, username, { expirationTtl: 60 * 60 * 24 * 90 });
+
+      if (body.device_id) {
+        const devices = ((await env.SHALLOWFIND_KV.get(`devices:${username}`, "json")) as DeviceRecord[] | null) ?? [];
+        const now = Math.floor(Date.now() / 1000);
+        const idx = devices.findIndex((d) => d.id === body.device_id);
+        const dev: DeviceRecord = {
+          id: body.device_id,
+          name: body.device_name ?? "Android Device",
+          alias: idx >= 0 ? devices[idx].alias : body.device_name ?? "Android Device",
+          systemName: body.device_name ?? "Android Device",
+          platform: "android",
+          online: true,
+          lastSeen: now,
+          capabilities: idx >= 0 ? devices[idx].capabilities : []
+        };
+        if (idx >= 0) devices[idx] = dev;
+        else devices.push(dev);
+        await env.SHALLOWFIND_KV.put(`devices:${username}`, JSON.stringify(devices));
+      }
+
+      return jsonResp({ ok: true, token, username });
+    }
+
+    if (path === "/ai/auth/logout" && request.method === "POST") {
+      const token = getBearerToken(request);
+      if (token) await env.SHALLOWFIND_KV.delete(`token:${token}`);
+      return jsonResp({ ok: true });
+    }
+
+    const username = await authenticate(request, env);
+    if (!username) {
+      return jsonResp({ error: "Unauthorized" }, 401);
+    }
+
+    if (path === "/ai/usage" && request.method === "GET") {
+      return jsonResp(await getUsageSnapshot(env, username));
+    }
+
+    if (path === "/ai/devices" && request.method === "GET") {
+      const now = Math.floor(Date.now() / 1000);
+      const devices = ((await env.SHALLOWFIND_KV.get(`devices:${username}`, "json")) as DeviceRecord[] | null) ?? [];
+      return jsonResp({
+        devices: devices.map((d) => ({ ...d, online: now - d.lastSeen < 120 }))
+      });
+    }
+
+    if (path === "/ai/devices/register" && request.method === "POST") {
+      const body = (await request.json().catch(() => ({}))) as Partial<DeviceRecord> & { device_id?: string; deviceId?: string };
+      const id = body.id ?? body.device_id ?? body.deviceId;
+      if (!id) return jsonResp({ ok: false, error: "Missing deviceId" }, 400);
+      const devices = ((await env.SHALLOWFIND_KV.get(`devices:${username}`, "json")) as DeviceRecord[] | null) ?? [];
+      const idx = devices.findIndex((d) => d.id === id);
+      const dev: DeviceRecord = {
+        id,
+        name: body.name ?? body.systemName ?? "Android Device",
+        alias: body.alias ?? (idx >= 0 ? devices[idx].alias : "Android Device"),
+        systemName: body.systemName ?? "Android Device",
+        platform: body.platform ?? "android",
+        online: true,
+        lastSeen: Math.floor(Date.now() / 1000),
+        capabilities: body.capabilities ?? [],
+        permissions: body.permissions,
+        appVersion: body.appVersion
+      };
+      if (idx >= 0) devices[idx] = dev;
+      else devices.push(dev);
+      await env.SHALLOWFIND_KV.put(`devices:${username}`, JSON.stringify(devices));
+      return jsonResp({ ok: true, device: dev });
+    }
+
+    if (path === "/ai/devices/rename" && request.method === "POST") {
+      const body = (await request.json().catch(() => ({}))) as { device_id?: string; alias?: string };
+      const devices = ((await env.SHALLOWFIND_KV.get(`devices:${username}`, "json")) as DeviceRecord[] | null) ?? [];
+      const dev = devices.find((d) => d.id === body.device_id);
+      if (!dev) return jsonResp({ ok: false }, 404);
+      dev.alias = (body.alias ?? "").trim() || dev.systemName;
+      await env.SHALLOWFIND_KV.put(`devices:${username}`, JSON.stringify(devices));
+      return jsonResp({ ok: true, device: dev });
+    }
+
+    if (path === "/ai/devices/signout" && request.method === "POST") {
+      const body = (await request.json().catch(() => ({}))) as { device_id?: string; deviceId?: string };
+      const targetId = body.device_id ?? body.deviceId;
+      const devices = ((await env.SHALLOWFIND_KV.get(`devices:${username}`, "json")) as DeviceRecord[] | null) ?? [];
+      const filtered = devices.filter((d) => d.id !== targetId);
+      await env.SHALLOWFIND_KV.put(`devices:${username}`, JSON.stringify(filtered));
+      return jsonResp({ ok: true });
+    }
+
+    if (path === "/ai/devices/poll" && request.method === "GET") {
+      const deviceId = url.searchParams.get("deviceId") ?? "";
+      const key = `cmdq:${username}:${deviceId}`;
+      const commands = ((await env.SHALLOWFIND_KV.get(key, "json")) as unknown[] | null) ?? [];
+      if (commands.length > 0) await env.SHALLOWFIND_KV.delete(key);
+      return jsonResp({ ok: true, commands });
+    }
+
+    if (path === "/ai/devices/command_result" && request.method === "POST") {
+      return jsonResp({ ok: true });
+    }
+
+    if (path === "/ai/chats" && request.method === "GET") {
+      const list = ((await env.SHALLOWFIND_KV.get(`chats:${username}`, "json")) as Array<{ id: string; title: string; updatedAt: number }> | null) ?? [];
+      return jsonResp({ chats: list });
+    }
+
+    if (path === "/ai/chats" && request.method === "POST") {
+      const body = (await request.json().catch(() => ({}))) as { title?: string };
+      const id = crypto.randomUUID();
+      const now = Math.floor(Date.now() / 1000);
+      const chat: StoredChat = { id, title: (body.title ?? "New Chat").trim() || "New Chat", updatedAt: now, messages: [] };
+      const list = ((await env.SHALLOWFIND_KV.get(`chats:${username}`, "json")) as Array<{ id: string; title: string; updatedAt: number }> | null) ?? [];
+      list.unshift({ id, title: chat.title, updatedAt: now });
+      await env.SHALLOWFIND_KV.put(`chat:${username}:${id}`, JSON.stringify(chat));
+      await env.SHALLOWFIND_KV.put(`chats:${username}`, JSON.stringify(list.slice(0, 100)));
+      return jsonResp({ chat: { id, title: chat.title, updatedAt: now } });
+    }
+
+    const chatMatch = path.match(/^\/ai\/chats\/([^/]+)$/);
+    if (chatMatch) {
+      const chatId = decodeURIComponent(chatMatch[1]);
+      if (request.method === "GET") {
+        const chat = (await env.SHALLOWFIND_KV.get(`chat:${username}:${chatId}`, "json")) as StoredChat | null;
+        if (!chat) return jsonResp({ error: "Not found" }, 404);
+        return jsonResp({ chat });
+      }
+      if (request.method === "DELETE") {
+        await env.SHALLOWFIND_KV.delete(`chat:${username}:${chatId}`);
+        const list = ((await env.SHALLOWFIND_KV.get(`chats:${username}`, "json")) as Array<{ id: string; title: string; updatedAt: number }> | null) ?? [];
+        await env.SHALLOWFIND_KV.put(`chats:${username}`, JSON.stringify(list.filter((c) => c.id !== chatId)));
+        return jsonResp({ ok: true });
+      }
+    }
+
+    if (path === "/ai/chat" && request.method === "POST") {
+      const snap = await getUsageSnapshot(env, username);
+      if (snap.fiveHourLimit > 0 && snap.fiveHourTokens >= snap.fiveHourLimit) {
+        return jsonResp({ error: `5-hour limit reached (${snap.fiveHourLimit.toLocaleString()} tokens)` }, 429);
+      }
+      if (snap.weekLimit > 0 && snap.weekTokens >= snap.weekLimit) {
+        return jsonResp({ error: `Weekly limit reached (${snap.weekLimit.toLocaleString()} tokens)` }, 429);
+      }
+
+      const body = (await request.json().catch(() => ({}))) as {
+        prompt?: string;
+        messages?: Array<{ role: string; content: string }>;
+        chat_id?: string;
+        system_prompt?: string;
+        model?: string;
+        api_key?: string;
+        temp_chat?: boolean;
+        temperature?: number;
+        max_tokens?: number;
+      };
+
+      const chatId = body.chat_id ?? "__temp__";
+      const msgs: Array<{ role: string; content: string }> = [];
+      if (body.system_prompt) msgs.push({ role: "system", content: body.system_prompt });
+      if (Array.isArray(body.messages) && body.messages.length > 0) {
+        for (const m of body.messages) msgs.push({ role: m.role, content: m.content });
+      } else if (body.prompt) {
+        msgs.push({ role: "user", content: body.prompt });
+      }
+
+      const deepseekKey = (body.api_key ?? "").trim() || (env.DEEPSEEK_API_KEY ?? "").trim();
+      const requestedModel = body.model ?? (deepseekKey ? "deepseek-chat" : "@cf/meta/llama-3.1-8b-instruct");
+      const useDeepSeek = Boolean(deepseekKey) && !requestedModel.startsWith("@cf/");
+
+      const { readable, writable } = new TransformStream();
+      const writer = writable.getWriter();
+      const enc = new TextEncoder();
+      const sendFrame = (obj: unknown) => writer.write(enc.encode(`data: ${JSON.stringify(obj)}\n\n`));
+
+      (async () => {
+        let fullReply = "";
+        try {
+          await sendFrame({ started: true });
+          if (useDeepSeek) {
+            const upstream = await fetch("https://api.deepseek.com/v1/chat/completions", {
+              method: "POST",
+              headers: {
+                Authorization: `Bearer ${deepseekKey}`,
+                "Content-Type": "application/json"
+              },
+              body: JSON.stringify({
+                model: requestedModel.startsWith("deepseek") ? requestedModel : "deepseek-chat",
+                messages: msgs,
+                stream: true,
+                temperature: body.temperature ?? 0.7,
+                max_tokens: body.max_tokens ?? 2048
+              })
+            });
+            if (!upstream.ok || !upstream.body) {
+              await sendFrame({ error: `DeepSeek error (HTTP ${upstream.status})` });
+            } else {
+              const reader = upstream.body.getReader();
+              const dec = new TextDecoder();
+              let buf = "";
+              while (true) {
+                const { done, value } = await reader.read();
+                if (done) break;
+                buf += dec.decode(value, { stream: true });
+                const lines = buf.split("\n");
+                buf = lines.pop() ?? "";
+                for (const line of lines) {
+                  if (!line.startsWith("data:")) continue;
+                  const payload = line.slice(5).trim();
+                  if (payload === "[DONE]") continue;
+                  try {
+                    const parsed = JSON.parse(payload);
+                    const delta = parsed?.choices?.[0]?.delta;
+                    if (delta?.reasoning_content) await sendFrame({ reasoning: delta.reasoning_content });
+                    if (delta?.content) {
+                      fullReply += delta.content;
+                      await sendFrame({ delta: delta.content });
+                    }
+                  } catch {
+                    // ignore partial JSON
+                  }
+                }
+              }
+            }
+          } else if (env.AI) {
+            const aiModel = requestedModel.startsWith("@cf/") ? requestedModel : "@cf/meta/llama-3.1-8b-instruct";
+            const out = await env.AI.run(aiModel, { messages: msgs, stream: false });
+            const text = typeof out === "object" && out && "response" in out ? String(out.response ?? "") : "";
+            fullReply = text;
+            if (text) await sendFrame({ delta: text });
+          } else {
+            await sendFrame({ error: "No AI backend configured on Cloudflare Worker." });
+          }
+
+          if (!body.temp_chat && chatId !== "__temp__" && fullReply) {
+            const existing = ((await env.SHALLOWFIND_KV.get(`chat:${username}:${chatId}`, "json")) as StoredChat | null) ?? {
+              id: chatId,
+              title: (body.prompt ?? "Chat").slice(0, 40),
+              updatedAt: Math.floor(Date.now() / 1000),
+              messages: []
+            };
+            const now = Math.floor(Date.now() / 1000);
+            if (body.prompt) {
+              existing.messages.push({ id: crypto.randomUUID(), role: "user", content: body.prompt, timestamp: now });
+            }
+            existing.messages.push({ id: crypto.randomUUID(), role: "assistant", content: fullReply, timestamp: now });
+            existing.updatedAt = now;
+            await env.SHALLOWFIND_KV.put(`chat:${username}:${chatId}`, JSON.stringify(existing));
+          }
+
+          const approxTokens = Math.ceil((JSON.stringify(msgs).length + fullReply.length) / 4);
+          await recordUsage(env, username, approxTokens);
+
+          await sendFrame({ done: true, chat_id: chatId });
+          await writer.write(enc.encode("data: [DONE]\n\n"));
+        } catch (err) {
+          await sendFrame({ error: err instanceof Error ? err.message : "Worker stream error" }).catch(() => {});
+        } finally {
+          await writer.close().catch(() => {});
+        }
+      })();
+
+      return new Response(readable, {
+        headers: {
+          ...CORS,
+          "Content-Type": "text/event-stream; charset=utf-8",
+          "Cache-Control": "no-cache"
+        }
+      });
+    }
+
+    return jsonResp({ error: "Not found" }, 404);
+  }
+};

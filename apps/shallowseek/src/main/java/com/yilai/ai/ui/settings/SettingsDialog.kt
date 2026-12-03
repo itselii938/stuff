@@ -921,36 +921,38 @@ fun SettingsDialog(
                     }
                 }
 
-                if (workerInstalled) {
-                    HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(12.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                            Text(
-                                "AI Worker permissions",
-                                style = MaterialTheme.typography.labelLarge,
-                                color = MaterialTheme.colorScheme.onSurface,
-                            )
-                            Text(
-                                "Manage always-on background & system controls",
-                                style = MaterialTheme.typography.labelSmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                maxLines = 2,
-                                overflow = TextOverflow.Ellipsis,
-                            )
-                        }
-                        OutlinedButton(
-                            onClick = { viewModel.openWorkerPermissions() },
-                            shape = RoundedCornerShape(10.dp),
-                            contentPadding = PaddingValues(horizontal = 14.dp, vertical = 6.dp),
-                            modifier = Modifier.defaultMinSize(minWidth = 1.dp, minHeight = 34.dp),
-                        ) {
-                            Text("Open", style = MaterialTheme.typography.labelMedium, maxLines = 1)
-                        }
+                var showWorkerDashboard by remember { mutableStateOf(false) }
+                HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(12.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                        Text(
+                            "Background Worker",
+                            style = MaterialTheme.typography.labelLarge,
+                            color = MaterialTheme.colorScheme.onSurface,
+                        )
+                        Text(
+                            "Manage isolated :worker services & permissions",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            maxLines = 2,
+                            overflow = TextOverflow.Ellipsis,
+                        )
                     }
+                    OutlinedButton(
+                        onClick = { showWorkerDashboard = true },
+                        shape = RoundedCornerShape(10.dp),
+                        contentPadding = PaddingValues(horizontal = 14.dp, vertical = 6.dp),
+                        modifier = Modifier.defaultMinSize(minWidth = 1.dp, minHeight = 34.dp),
+                    ) {
+                        Text("Open", style = MaterialTheme.typography.labelMedium, maxLines = 1)
+                    }
+                }
+                if (showWorkerDashboard) {
+                    WorkerDashboardDialog(onDismiss = { showWorkerDashboard = false })
                 }
 
                 HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
