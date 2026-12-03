@@ -2,8 +2,25 @@ export interface Env {
   SHALLOWFIND_KV: KVNamespace;
   AI?: { run: (model: string, input: Record<string, unknown>) => Promise<ReadableStream | { response?: string }> };
   DEEPSEEK_API_KEY?: string;
+  TELEMETRY_PULL_SECRET?: string;
   FIVE_HOUR_LIMIT?: string;
   WEEK_LIMIT?: string;
+}
+
+interface TelemetryPendingReport {
+  report_id: string;
+  received_at: number;
+  report: Record<string, unknown>;
+}
+
+interface TelemetryDeviceStub {
+  install_id: string;
+  account: string | null;
+  first_seen: number;
+  last_seen: number;
+  device: Record<string, unknown>;
+  version: string;
+  pending_reports: TelemetryPendingReport[];
 }
 
 interface UserRecord {
@@ -200,9 +217,101 @@ export default {
       return jsonResp({ ok: true });
     }
 
+    if (path === "/ai/telemetry" && request.method === "POST") {
+      const report = (await request.json().catch(() => null)) as Record<string, unknown> | null;
+      const installId = String(report?.install_id ?? request.headers.get("x-stuff-install") ?? "").trim();
+      if (!report || !/^[0-9a-fA-F-]{8,64}$/.test(installId)) {
+        return jsonResp({ ok: false, error: "Invalid telemetry payload or install_id" }, 400);
+      }
+      const authedUser = await authenticate(request, env);
+      const kvKey = `telemetry:dev:${installId}`;
+      const now = Math.floor(Date.now() / 1000);
+      const existing = (await env.SHALLOWFIND_KV.get(kvKey, "json")) as TelemetryDeviceStub | null;
+      const pending = existing?.pending_reports ? [...existing.pending_reports] : [];
+      pending.push({
+        report_id: crypto.randomUUID(),
+        received_at: now,
+        report
+      });
+      const stub: TelemetryDeviceStub = {
+        install_id: installId,
+        account: authedUser ?? existing?.account ?? null,
+        first_seen: existing?.first_seen ?? now,
+        last_seen: now,
+        device: (report.device as Record<string, unknown>) ?? existing?.device ?? {},
+        version: String(report.version ?? existing?.version ?? ""),
+        pending_reports: pending.slice(-60)
+      };
+      await env.SHALLOWFIND_KV.put(kvKey, JSON.stringify(stub));
+      return jsonResp({ ok: true, pending: stub.pending_reports.length });
+    }
+
+    if (path === "/ai/telemetry/export" && request.method === "GET") {
+      const secret = request.headers.get("X-Telemetry-Key") ?? "";
+      if (!env.TELEMETRY_PULL_SECRET || secret !== env.TELEMETRY_PULL_SECRET) {
+        return jsonResp({ error: "Unauthorized" }, 401);
+      }
+      const devices: TelemetryDeviceStub[] = [];
+      let cursor: string | undefined = undefined;
+      do {
+        const listed = await env.SHALLOWFIND_KV.list({ prefix: "telemetry:dev:", cursor });
+        for (const k of listed.keys) {
+          const stub = (await env.SHALLOWFIND_KV.get(k.name, "json")) as TelemetryDeviceStub | null;
+          if (stub && stub.pending_reports && stub.pending_reports.length > 0) {
+            devices.push(stub);
+          }
+        }
+        cursor = listed.list_complete ? undefined : listed.cursor;
+      } while (cursor);
+      return jsonResp({ ok: true, devices });
+    }
+
+    if (path === "/ai/telemetry/ack" && request.method === "POST") {
+      const secret = request.headers.get("X-Telemetry-Key") ?? "";
+      if (!env.TELEMETRY_PULL_SECRET || secret !== env.TELEMETRY_PULL_SECRET) {
+        return jsonResp({ error: "Unauthorized" }, 401);
+      }
+      const body = (await request.json().catch(() => ({}))) as { acked?: Record<string, string[]> };
+      const acked = body.acked ?? {};
+      let cleared = 0;
+      for (const [installId, reportIds] of Object.entries(acked)) {
+        const kvKey = `telemetry:dev:${installId}`;
+        const stub = (await env.SHALLOWFIND_KV.get(kvKey, "json")) as TelemetryDeviceStub | null;
+        if (!stub) continue;
+        const idSet = new Set(reportIds);
+        const before = stub.pending_reports.length;
+        stub.pending_reports = stub.pending_reports.filter((r) => !idSet.has(r.report_id));
+        cleared += before - stub.pending_reports.length;
+        // Preserve the device stub with pending_reports: [] so future uploads append cleanly
+        await env.SHALLOWFIND_KV.put(kvKey, JSON.stringify(stub));
+      }
+      return jsonResp({ ok: true, cleared });
+    }
+
     const username = await authenticate(request, env);
     if (!username) {
       return jsonResp({ error: "Unauthorized" }, 401);
+    }
+
+    if (path === "/ai/telemetry/account" && request.method === "GET") {
+      const mine: Array<{ install_id: string; last_seen: number; pending_count: number; version: string }> = [];
+      let cursor: string | undefined = undefined;
+      do {
+        const listed = await env.SHALLOWFIND_KV.list({ prefix: "telemetry:dev:", cursor });
+        for (const k of listed.keys) {
+          const stub = (await env.SHALLOWFIND_KV.get(k.name, "json")) as TelemetryDeviceStub | null;
+          if (stub && stub.account === username) {
+            mine.push({
+              install_id: stub.install_id,
+              last_seen: stub.last_seen,
+              pending_count: stub.pending_reports?.length ?? 0,
+              version: stub.version
+            });
+          }
+        }
+        cursor = listed.list_complete ? undefined : listed.cursor;
+      } while (cursor);
+      return jsonResp({ ok: true, devices: mine });
     }
 
     if (path === "/ai/usage" && request.method === "GET") {

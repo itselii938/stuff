@@ -1,9 +1,15 @@
 package com.eli.launcher.ui.components
 
+import android.content.Context
+import android.hardware.Sensor
+import android.hardware.SensorEvent
+import android.hardware.SensorEventListener
+import android.hardware.SensorManager
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.Stable
 import androidx.compose.runtime.getValue
@@ -15,6 +21,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.lerp
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalView
 import kotlin.math.PI
 import kotlin.math.cos
@@ -29,6 +36,8 @@ class ParticlesTouchState {
     @Volatile
     var active: Boolean = false
     @Volatile
+    var impulsePending: Boolean = false
+    @Volatile
     var x: Float = 0f
     @Volatile
     var y: Float = 0f
@@ -38,9 +47,12 @@ class ParticlesTouchState {
     var vy: Float = 0f
 
     fun update(newX: Float, newY: Float, isActive: Boolean) {
+        if (isActive && !active) {
+            impulsePending = true
+        }
         if (isActive && active) {
-            vx = ((newX - x) * 18f).coerceIn(-1200f, 1200f)
-            vy = ((newY - y) * 18f).coerceIn(-1200f, 1200f)
+            vx = ((newX - x) * 28f).coerceIn(-1800f, 1800f)
+            vy = ((newY - y) * 28f).coerceIn(-1800f, 1800f)
         } else {
             vx = 0f
             vy = 0f
@@ -74,7 +86,28 @@ fun HomeParticlesWallpaper(
     val primary = MaterialTheme.colorScheme.primary
     val secondary = MaterialTheme.colorScheme.secondary
     val tertiary = MaterialTheme.colorScheme.tertiary
+    val context = LocalContext.current
     val view = LocalView.current
+    val tiltState = remember { FloatArray(2) }
+
+    DisposableEffect(active) {
+        if (!active) return@DisposableEffect onDispose {}
+        val sm = context.getSystemService(Context.SENSOR_SERVICE) as? SensorManager
+        val sensor = sm?.getDefaultSensor(Sensor.TYPE_GRAVITY)
+            ?: sm?.getDefaultSensor(Sensor.TYPE_ACCELEROMETER)
+        if (sm == null || sensor == null) return@DisposableEffect onDispose {}
+        val listener = object : SensorEventListener {
+            override fun onSensorChanged(event: SensorEvent) {
+                val gx = (-event.values[0] / 9.81f).coerceIn(-1f, 1f)
+                val gy = (event.values[1] / 9.81f).coerceIn(-1f, 1f)
+                tiltState[0] = tiltState[0] * 0.8f + gx * 0.2f
+                tiltState[1] = tiltState[1] * 0.8f + gy * 0.2f
+            }
+            override fun onAccuracyChanged(sensor: Sensor?, accuracy: Int) {}
+        }
+        sm.registerListener(listener, sensor, SensorManager.SENSOR_DELAY_GAME)
+        onDispose { sm.unregisterListener(listener) }
+    }
 
     val particles = remember {
         val rng = Random(42)
@@ -111,23 +144,27 @@ fun HomeParticlesWallpaper(
                     val tx = touchState.x
                     val ty = touchState.y
                     val tActive = touchState.active
+                    val tapBurst = touchState.impulsePending
+                    if (tapBurst) touchState.impulsePending = false
                     val tvx = touchState.vx
                     val tvy = touchState.vy
+                    val tiltGx = tiltState[0] * 140f
+                    val tiltGy = tiltState[1] * 95f
                     val timeSec = now * 1e-9f
 
-                    val touchRadius = min(w, h) * 0.24f
+                    val touchRadius = min(w, h) * 0.28f
                     val touchRadiusSq = touchRadius * touchRadius
 
                     for (i in particles.indices) {
                         val p = particles[i]
-                        // Gentle ambient drift so the field feels alive even at rest
-                        val driftX = cos(timeSec * 0.45f + p.phase) * 14f
-                        val driftY = sin(timeSec * 0.38f + p.phase * 1.3f) * 14f
+                        // Gentle ambient drift + phone orientation gravity
+                        val driftX = cos(timeSec * 0.45f + p.phase) * 14f + tiltGx
+                        val driftY = sin(timeSec * 0.38f + p.phase * 1.3f) * 14f + tiltGy
                         p.vx += driftX * dt
                         p.vy += driftY * dt
 
-                        // Interactive touch/drag swirl + radial push on empty home areas
-                        if (tActive) {
+                        // Interactive tap burst + short/long swipe response
+                        if (tActive || tapBurst) {
                             val dx = p.x - tx
                             val dy = p.y - ty
                             val d2 = dx * dx + dy * dy
@@ -136,10 +173,16 @@ fun HomeParticlesWallpaper(
                                 val falloff = 1f - (dist / touchRadius)
                                 val nx = dx / dist
                                 val ny = dy / dist
-                                // Push outward + impart finger drag velocity
-                                val push = 1650f * falloff * falloff
-                                p.vx += (nx * push + tvx * falloff * 1.8f) * dt
-                                p.vy += (ny * push + tvy * falloff * 1.8f) * dt
+                                if (tapBurst) {
+                                    val burst = 360f * falloff
+                                    p.vx += nx * burst
+                                    p.vy += ny * burst
+                                }
+                                if (tActive) {
+                                    val push = 2600f * falloff * falloff
+                                    p.vx += (nx * push + tvx * falloff * 3.0f) * dt
+                                    p.vy += (ny * push + tvy * falloff * 3.0f) * dt
+                                }
                             }
                         }
 
@@ -150,8 +193,8 @@ fun HomeParticlesWallpaper(
 
                         // Clamp max velocity
                         val speedSq = p.vx * p.vx + p.vy * p.vy
-                        if (speedSq > 950f * 950f) {
-                            val inv = 950f / sqrt(speedSq)
+                        if (speedSq > 1300f * 1300f) {
+                            val inv = 1300f / sqrt(speedSq)
                             p.vx *= inv
                             p.vy *= inv
                         }
@@ -241,12 +284,6 @@ fun HomeParticlesWallpaper(
                 }
                 val speed = sqrt(p.vx * p.vx + p.vy * p.vy)
                 val boost = (speed / 500f).coerceIn(0f, 0.45f)
-                // Soft outer halo + crisp core
-                drawCircle(
-                    color = baseColor.copy(alpha = 0.16f + boost * 0.22f),
-                    radius = p.radius * 2.1f,
-                    center = Offset(p.x, p.y)
-                )
                 drawCircle(
                     color = baseColor.copy(alpha = (0.58f + boost * 0.35f).coerceAtMost(0.95f)),
                     radius = p.radius,

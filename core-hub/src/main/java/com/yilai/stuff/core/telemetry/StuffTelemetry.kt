@@ -56,6 +56,7 @@ object StuffTelemetry {
     private val keyPendingSince = stringPreferencesKey("${PREFS_PENDING_SINCE}_at")
     private val keyEggs = stringSetPreferencesKey(PREFS_EGGS)
     private val keyLastWeek = stringPreferencesKey(PREFS_LAST_UPLOAD_WEEK)
+    private val keyLastNight = stringPreferencesKey("last_upload_night")
     private val keyHighestVersion = stringPreferencesKey(PREFS_HIGHEST_VERSION_SEEN)
 
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
@@ -234,6 +235,8 @@ object StuffTelemetry {
         val now = System.currentTimeMillis()
         val since = now - 7L * 24 * 60 * 60 * 1000
         val events = TelemetryDatabase.get(context).dao().since(since)
+        val crashes = readCrashes(context)
+        if (events.isEmpty() && crashes.isEmpty()) return null
         val prefs = context.telemetryDataStore.data.first()
 
         val launches = events.filter { it.kind == "launch" }.groupBy { it.appId.orEmpty() }.mapValues { it.value.size }
@@ -337,18 +340,21 @@ object StuffTelemetry {
             return@withContext Result.failure(IllegalStateException("Beta channel only"))
         }
         runCatching {
-            val base = StuffOtaUpdater.normaliseBaseUrl(
-                StuffHubPrefs.refresh(context).otaBaseUrl,
-                StuffOtaUpdater.DEFAULT_PROXY_BASE
-            )
             val id = ensureInstallId(context)
+            val token = context.applicationContext
+                .getSharedPreferences("worker_settings", Context.MODE_PRIVATE)
+                .getString("account_token", null)
+                ?.trim()
+                ?.takeIf { it.isNotEmpty() }
             val body = report.toString()
-            val request = okhttp3.Request.Builder()
-                .url("$base/api/stuff/telemetry")
+            val reqBuilder = okhttp3.Request.Builder()
+                .url("https://stuff-shallowfind-worker.elicampbell938.workers.dev/ai/telemetry")
                 .header("x-stuff-install", id)
                 .post(body.toRequestBody("application/json".toMediaType()))
-                .build()
-            uploadClient.newCall(request).execute().use { res ->
+            if (token != null) {
+                reqBuilder.header("Authorization", "Bearer $token")
+            }
+            uploadClient.newCall(reqBuilder.build()).execute().use { res ->
                 android.util.Log.d("StuffTelemetry", "post -> ${res.code}")
                 if (!res.isSuccessful) {
                     val detail = res.body?.string()?.replace("\n", " ")?.take(240).orEmpty()
@@ -358,12 +364,24 @@ object StuffTelemetry {
         }.onFailure { android.util.Log.e("StuffTelemetry", "post failed", it) }
     }
 
-    fun markUploaded(context: Context, week: String, newestId: Long?) {
-        scope.launch {
+    suspend fun lastUploadNight(context: Context): String? =
+        runCatching { context.telemetryDataStore.data.first()[keyLastNight] }.getOrNull()
+
+    suspend fun markNightChecked(context: Context, nightKey: String) {
+        runCatching {
+            context.telemetryDataStore.edit { it[keyLastNight] = nightKey }
+        }
+    }
+
+    suspend fun markUploaded(context: Context, nightKey: String, newestId: Long?) {
+        withContext(Dispatchers.IO) {
             runCatching {
                 if (newestId != null) TelemetryDatabase.get(context).dao().deleteUpTo(newestId)
                 clearCrashes(context)
-                context.telemetryDataStore.edit { it[keyLastWeek] = week }
+                context.telemetryDataStore.edit {
+                    it[keyLastNight] = nightKey
+                    it[keyLastWeek] = weekKey()
+                }
             }
         }
     }
