@@ -350,7 +350,9 @@ fun MainLayout(
                                             if (dragStartX < screenWidthPx * 0.5f) 0 else 1
                                         )
                                     }
-                                    com.yilai.stuff.core.StuffOsShell.dragShadeBy(dragAmount / screenHeightPx)
+                                    com.yilai.stuff.core.StuffOsShell.dragShadeBy(
+                                        dragAmount * com.yilai.stuff.core.StuffOsShell.SHADE_DRAG_MULTIPLIER / screenHeightPx
+                                    )
                                     return@detectVerticalDragGestures
                                 }
                                 val minBound = if (gestureZone == 1) 0f else -screenHeightPx

@@ -192,6 +192,11 @@ class SettingsRepository(private val context: Context) {
             if (token == null) prefs.remove(PreferencesKeys.SESSION_TOKEN) else prefs[PreferencesKeys.SESSION_TOKEN] = token
             if (username == null) prefs.remove(PreferencesKeys.USERNAME) else prefs[PreferencesKeys.USERNAME] = username
         }
+        com.yilai.stuff.core.StuffHubPrefs.syncAiCredentials(
+            context = context,
+            baseUrl = "https://stuff-shallowfind-worker.elicampbell938.workers.dev",
+            token = token
+        )
     }
 
     suspend fun getSessionToken(): String? = sessionToken.first()

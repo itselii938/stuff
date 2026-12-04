@@ -100,7 +100,6 @@ fun SettingsDialog(
     val memoryOn by viewModel.memoryEnabled.collectAsStateWithLifecycle(initialValue = true)
     val textingMode by viewModel.textingMode.collectAsStateWithLifecycle(initialValue = false)
     val username by viewModel.username.collectAsStateWithLifecycle()
-    val usage by viewModel.usage.collectAsStateWithLifecycle()
     val transportPref by viewModel.transportPreference.collectAsStateWithLifecycle(initialValue = "http")
     val isLocalMode by viewModel.isLocalMode.collectAsStateWithLifecycle()
     val localEngineState by viewModel.localEngineState.collectAsStateWithLifecycle()
@@ -143,7 +142,6 @@ fun SettingsDialog(
     LaunchedEffect(savedUpdateUrl) { updateUrl = savedUpdateUrl ?: "" }
 
     LaunchedEffect(Unit) {
-        viewModel.fetchUsage()
         if (username != null) {
             viewModel.fetchAccountDevices()
             viewModel.refreshRemoteModelCatalog()
@@ -849,36 +847,6 @@ fun SettingsDialog(
                                 }
                             }
                         }
-                    }
-
-                    HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
-
-                    Text(
-                        "Usage limits",
-                        style = MaterialTheme.typography.labelLarge,
-                        color = MaterialTheme.colorScheme.onSurface,
-                    )
-
-                    val limits = usage
-                    if (limits == null) {
-                        Text(
-                            "Usage will sync when connected.",
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        )
-                    } else {
-                        UsageRow(
-                            label = "Hourly limit",
-                            used = limits.fiveHourTokens,
-                            limit = limits.fiveHourLimit,
-                            resetInSeconds = limits.fiveHourResetIn,
-                        )
-                        UsageRow(
-                            label = "Weekly limit",
-                            used = limits.weekTokens,
-                            limit = limits.weekLimit,
-                            resetInSeconds = limits.weekResetIn,
-                        )
                     }
                 }
 

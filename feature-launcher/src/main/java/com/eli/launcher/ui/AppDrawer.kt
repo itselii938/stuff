@@ -25,11 +25,13 @@ import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.ime
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBars
+import androidx.compose.foundation.layout.union
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.lazy.grid.GridCells
@@ -48,6 +50,7 @@ import androidx.compose.material.icons.rounded.AutoAwesome
 import androidx.compose.material.icons.rounded.Calculate
 import androidx.compose.material.icons.rounded.ContentCopy
 import androidx.compose.material.icons.rounded.Layers
+import androidx.compose.material.icons.rounded.Settings
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.ListItem
@@ -85,6 +88,7 @@ import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.input.ImeAction
@@ -124,6 +128,8 @@ fun AppDrawer(
     val searchQuery by viewModel.searchQuery.collectAsState()
     val fileResults by viewModel.fileResults.collectAsState()
     val noteMatches = rememberGlobalNoteMatches(LocalContext.current, searchQuery)
+    val settingsMatches = remember(searchQuery) { searchStuffSettings(searchQuery).take(4) }
+    val hubState by com.yilai.stuff.core.StuffHubPrefs.stateFlow.collectAsState()
     val settings by viewModel.settings.collectAsState()
     val pinnedApps by viewModel.pinnedApps.collectAsState()
     val dockApps by viewModel.dockApps.collectAsState()
@@ -184,14 +190,42 @@ fun AppDrawer(
         onAppClick(app.appId)
     }
 
+    fun openSettingsSection(sectionName: String) {
+        val intent = Intent(context, com.eli.launcher.StuffSettingsActivity::class.java).apply {
+            putExtra(com.eli.launcher.StuffSettingsActivity.EXTRA_INITIAL_SECTION, sectionName)
+            addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+        }
+        runCatching { context.startActivity(intent) }
+        onAppClick("settings")
+    }
+
     val topInset = WindowInsets.statusBars.asPaddingValues().calculateTopPadding()
     val bottomInset = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
+    val imeVisible = WindowInsets.ime.getBottom(LocalDensity.current) > 0
     var isBarFocused by remember { mutableStateOf(false) }
+    var wasImeVisible by remember { mutableStateOf(false) }
+    LaunchedEffect(imeVisible) {
+        if (wasImeVisible && !imeVisible && isBarFocused) {
+            focusManager.clearFocus()
+        }
+        wasImeVisible = imeVisible
+    }
     val searchBarWidthFraction by animateFloatAsState(
         targetValue = if (isBarFocused || searchQuery.isNotEmpty()) 1f else 0.56f,
         animationSpec = StuffSprings.spatial(),
         label = "drawerSearchWidth"
     )
+
+    val mathResult = remember(searchQuery) {
+        if (searchQuery.isBlank()) null else com.yilai.stuff.core.StuffSpotlightMath.evaluate(searchQuery)
+    }
+    val matchingHubItems = remember(searchQuery, isExpanded) {
+        if (searchQuery.isBlank()) emptyList()
+        else com.yilai.stuff.core.StuffSuperHubStore.readAll(context).filter {
+            it.title.contains(searchQuery, ignoreCase = true) ||
+                it.text.contains(searchQuery, ignoreCase = true)
+        }.take(3)
+    }
 
     StuffGlassHost(
         modifier = modifier
@@ -201,8 +235,7 @@ fun AppDrawer(
             Box(
                 modifier = Modifier
                     .fillMaxSize()
-                    .windowInsetsPadding(WindowInsets.navigationBars)
-                    .imePadding()
+                    .windowInsetsPadding(WindowInsets.navigationBars.union(WindowInsets.ime))
             ) {
                 Box(
                     modifier = Modifier
@@ -230,11 +263,50 @@ fun AppDrawer(
                         keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
                         keyboardActions = KeyboardActions(
                             onSearch = {
-                                val firstApp = filteredApps.firstOrNull()
-                                if (firstApp != null) {
-                                    launchOrOpenSettings(firstApp)
-                                } else if (searchQuery.isNotBlank()) {
-                                    launchWebSearch(context, searchQuery)
+                                if (searchQuery.isNotBlank()) {
+                                    var handled = false
+                                    for (sec in hubState.searchSectionOrder) {
+                                        if (handled) break
+                                        when (sec) {
+                                            "apps" -> filteredApps.firstOrNull()?.let {
+                                                launchOrOpenSettings(it)
+                                                handled = true
+                                            }
+                                            "superhub" -> matchingHubItems.firstOrNull()?.let {
+                                                com.yilai.stuff.core.StuffOsShell.openSuperHub()
+                                                handled = true
+                                            }
+                                            "files" -> fileResults.firstOrNull()?.let {
+                                                viewModel.openFileResult(context, it)
+                                                handled = true
+                                            }
+                                            "notes" -> noteMatches.firstOrNull()?.let {
+                                                com.yilai.stuff.core.StuffHandoffs.openMiniApp(context, "notes")
+                                                handled = true
+                                            }
+                                            "settings" -> settingsMatches.firstOrNull()?.let {
+                                                openSettingsSection(it.sectionName)
+                                                handled = true
+                                            }
+                                            "math" -> mathResult?.let { res ->
+                                                val cm = context.getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager
+                                                cm?.setPrimaryClip(ClipData.newPlainText("Calculation", res))
+                                                Toast.makeText(context, "Copied $res", Toast.LENGTH_SHORT).show()
+                                                handled = true
+                                            }
+                                            "ask_ai" -> {
+                                                com.yilai.stuff.core.launchShallowFindPrompt(context, searchQuery)
+                                                handled = true
+                                            }
+                                            "web" -> {
+                                                launchWebSearch(context, searchQuery)
+                                                handled = true
+                                            }
+                                        }
+                                    }
+                                    if (!handled) {
+                                        launchWebSearch(context, searchQuery)
+                                    }
                                 }
                             }
                         ),
@@ -250,288 +322,327 @@ fun AppDrawer(
         Box(
             modifier = Modifier
                 .fillMaxSize()
-                .imePadding()
+                .windowInsetsPadding(WindowInsets.ime)
                 .then(glassSource)
         ) {
             if (searchQuery.isNotBlank()) {
-                val mathResult = com.yilai.stuff.core.StuffSpotlightMath.evaluate(searchQuery)
-                val matchingHubItems = remember(searchQuery, isExpanded) {
-                    com.yilai.stuff.core.StuffSuperHubStore.readAll(context).filter {
-                        it.title.contains(searchQuery, ignoreCase = true) ||
-                            it.text.contains(searchQuery, ignoreCase = true)
-                    }.take(3)
-                }
                 LazyVerticalGrid(
                     columns = GridCells.Fixed(4),
-                    contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = topInset + 16.dp, bottom = bottomInset + 88.dp),
+                    contentPadding = PaddingValues(
+                        start = 16.dp,
+                        end = 16.dp,
+                        top = topInset + 16.dp,
+                        bottom = if (imeVisible) 84.dp else bottomInset + 84.dp
+                    ),
                     verticalArrangement = Arrangement.spacedBy(6.dp, Alignment.Bottom),
                     modifier = Modifier.fillMaxSize()
                 ) {
-                    if (mathResult != null) {
-                        item(span = { GridItemSpan(4) }) {
-                            StuffLiquidGlassSurface(
-                                modifier = Modifier
-                                    .padding(horizontal = 4.dp, vertical = 2.dp)
-                                    .fillMaxWidth()
-                                    .clickable {
-                                        val cm = context.getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager
-                                        cm?.setPrimaryClip(ClipData.newPlainText("Calculation", mathResult))
-                                        Toast.makeText(context, "Copied $mathResult", Toast.LENGTH_SHORT).show()
-                                    },
-                                shape = RoundedCornerShape(20.dp),
-                                variant = StuffGlassVariant.REGULAR
-                            ) {
-                                Row(
-                                    modifier = Modifier.padding(horizontal = 16.dp, vertical = 14.dp),
-                                    verticalAlignment = Alignment.CenterVertically,
-                                    horizontalArrangement = Arrangement.spacedBy(12.dp)
+                    hubState.searchSectionOrder.asReversed().forEach { sectionKey ->
+                        when (sectionKey) {
+                            "web" -> item(span = { GridItemSpan(4) }, key = "sec_web") {
+                                StuffLiquidGlassSurface(
+                                    modifier = Modifier
+                                        .padding(horizontal = 4.dp, vertical = 2.dp)
+                                        .fillMaxWidth()
+                                        .clickable { launchWebSearch(context, searchQuery) },
+                                    shape = RoundedCornerShape(20.dp),
+                                    variant = StuffGlassVariant.REGULAR
                                 ) {
-                                    Icon(
-                                        Icons.Rounded.Calculate,
-                                        contentDescription = null,
-                                        tint = MaterialTheme.colorScheme.primary,
-                                        modifier = Modifier.size(22.dp)
-                                    )
-                                    Column(modifier = Modifier.weight(1f)) {
+                                    Row(
+                                        modifier = Modifier.padding(horizontal = 16.dp, vertical = 13.dp),
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.spacedBy(12.dp)
+                                    ) {
+                                        Icon(
+                                            painter = painterResource(R.drawable.ic_language),
+                                            contentDescription = null,
+                                            tint = MaterialTheme.colorScheme.onSurface,
+                                            modifier = Modifier.size(20.dp)
+                                        )
                                         Text(
-                                            text = "= $mathResult",
-                                            style = MaterialTheme.typography.titleLarge,
+                                            text = "Search web for \"$searchQuery\"",
+                                            style = MaterialTheme.typography.bodyMedium,
                                             color = MaterialTheme.colorScheme.onSurface
                                         )
-                                        Text(
-                                            text = "Tap to copy result",
-                                            style = MaterialTheme.typography.labelSmall,
-                                            color = MaterialTheme.colorScheme.onSurfaceVariant
-                                        )
-                                    }
-                                    Icon(
-                                        Icons.Rounded.ContentCopy,
-                                        contentDescription = "Copy",
-                                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                                        modifier = Modifier.size(18.dp)
-                                    )
-                                }
-                            }
-                        }
-                    }
-
-                    if (filteredApps.isNotEmpty()) {
-                        item(span = { GridItemSpan(4) }) {
-                            Text(
-                                text = "Apps",
-                                style = MaterialTheme.typography.labelLarge,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)
-                            )
-                        }
-                    }
-
-                    items(
-                        items = filteredApps,
-                        key = { "search_${it.uniqueKey}" }
-                    ) { app ->
-                        Box(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .height(106.dp),
-                            contentAlignment = Alignment.TopCenter
-                        ) {
-                            AppIcon(
-                                app = app,
-                                iconShape = settings.iconShape,
-                                notificationCount = notificationCounts[app.packageName] ?: 0,
-                                instanceKey = "search_${app.uniqueKey}",
-                                dragPayload = DragPayload.HomeApp(app.appId),
-                                showPinToHomeOption = pinnedApps.none { it.appId == app.appId },
-                                onPinToHome = {
-                                    viewModel.pinApp(app.appId, IntOffset(0, 0))
-                                    onAppClick(app.packageName)
-                                },
-                                showPinToDockOption = dockApps.none { it.appId == app.appId },
-                                onPinToDock = { viewModel.pinToDock(app.appId) },
-                                onClick = { launchOrOpenSettings(app) }
-                            )
-                        }
-                    }
-
-                    if (fileResults.isNotEmpty()) {
-                        item(span = { GridItemSpan(4) }) {
-                            Text(
-                                text = "Files",
-                                style = MaterialTheme.typography.labelLarge,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)
-                            )
-                        }
-                        item(span = { GridItemSpan(4) }) {
-                            StuffLiquidGlassSurface(
-                                modifier = Modifier
-                                    .padding(horizontal = 4.dp)
-                                    .fillMaxWidth(),
-                                shape = RoundedCornerShape(20.dp),
-                                variant = StuffGlassVariant.REGULAR
-                            ) {
-                                Column {
-                                    fileResults.forEach { file ->
-                                        ListItem(
-                                            headlineContent = { Text(file.displayName, color = MaterialTheme.colorScheme.onSurface) },
-                                            leadingContent = {
-                                                Icon(
-                                                    painter = painterResource(R.drawable.ic_file),
-                                                    contentDescription = null,
-                                                    tint = MaterialTheme.colorScheme.onSurfaceVariant
-                                                )
-                                            },
-                                            colors = ListItemDefaults.colors(containerColor = Color.Transparent),
-                                            modifier = Modifier.clickable { viewModel.openFileResult(context, file) }
-                                        )
                                     }
                                 }
                             }
-                        }
-                    }
 
-                    if (noteMatches.isNotEmpty()) {
-                        item(span = { GridItemSpan(4) }) {
-                            Text(
-                                text = "Notes",
-                                style = MaterialTheme.typography.labelLarge,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)
-                            )
-                        }
-                        items(
-                            items = noteMatches,
-                            key = { "note_${it.first}" },
-                            span = { GridItemSpan(4) }
-                        ) { (_, title) ->
-                            ListItem(
-                                headlineContent = { Text(title, color = MaterialTheme.colorScheme.onSurface) },
-                                colors = ListItemDefaults.colors(containerColor = Color.Transparent),
-                                modifier = Modifier.clickable {
-                                    com.yilai.stuff.core.StuffHandoffs.openMiniApp(context, "notes")
-                                }
-                            )
-                        }
-                    }
-
-                    if (matchingHubItems.isNotEmpty()) {
-                        item(span = { GridItemSpan(4) }) {
-                            Text(
-                                text = "SuperHub",
-                                style = MaterialTheme.typography.labelLarge,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)
-                            )
-                        }
-                        items(
-                            items = matchingHubItems,
-                            key = { "drawer_hub_${it.id}" },
-                            span = { GridItemSpan(4) }
-                        ) { hubItem ->
-                            StuffLiquidGlassSurface(
-                                modifier = Modifier
-                                    .padding(horizontal = 4.dp)
-                                    .fillMaxWidth()
-                                    .clickable { com.yilai.stuff.core.StuffOsShell.openSuperHub() },
-                                shape = RoundedCornerShape(18.dp),
-                                variant = StuffGlassVariant.REGULAR
-                            ) {
-                                Row(
-                                    modifier = Modifier.padding(horizontal = 14.dp, vertical = 12.dp),
-                                    verticalAlignment = Alignment.CenterVertically,
-                                    horizontalArrangement = Arrangement.spacedBy(10.dp)
-                                ) {
-                                    Icon(
-                                        imageVector = Icons.Rounded.Layers,
-                                        contentDescription = null,
-                                        tint = MaterialTheme.colorScheme.primary,
-                                        modifier = Modifier.size(18.dp)
-                                    )
-                                    Text(
-                                        text = hubItem.title,
-                                        style = MaterialTheme.typography.bodyMedium,
-                                        color = MaterialTheme.colorScheme.onSurface,
-                                        modifier = Modifier.weight(1f)
-                                    )
-                                    Text(
-                                        text = hubItem.sourceAppId.uppercase(),
-                                        style = MaterialTheme.typography.labelSmall,
-                                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                                    )
-                                }
-                            }
-                        }
-                    }
-
-                    item(span = { GridItemSpan(4) }) {
-                        StuffLiquidGlassSurface(
-                            modifier = Modifier
-                                .padding(horizontal = 4.dp, vertical = 2.dp)
-                                .fillMaxWidth()
-                                .clickable { com.yilai.stuff.core.launchShallowFindPrompt(context, searchQuery) },
-                            shape = RoundedCornerShape(20.dp),
-                            variant = StuffGlassVariant.REGULAR
-                        ) {
-                            Row(
-                                modifier = Modifier.padding(horizontal = 16.dp, vertical = 14.dp),
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(12.dp)
-                            ) {
-                                Box(
+                            "ask_ai" -> item(span = { GridItemSpan(4) }, key = "sec_ask_ai") {
+                                StuffLiquidGlassSurface(
                                     modifier = Modifier
-                                        .size(34.dp)
-                                        .background(MaterialTheme.colorScheme.primary.copy(alpha = 0.22f), CircleShape),
-                                    contentAlignment = Alignment.Center
+                                        .padding(horizontal = 4.dp, vertical = 2.dp)
+                                        .fillMaxWidth()
+                                        .clickable { com.yilai.stuff.core.launchShallowFindPrompt(context, searchQuery) },
+                                    shape = RoundedCornerShape(20.dp),
+                                    variant = StuffGlassVariant.REGULAR
                                 ) {
-                                    Icon(
-                                        Icons.Rounded.AutoAwesome,
-                                        contentDescription = null,
-                                        tint = MaterialTheme.colorScheme.primary,
-                                        modifier = Modifier.size(18.dp)
+                                    Row(
+                                        modifier = Modifier.padding(horizontal = 16.dp, vertical = 14.dp),
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.spacedBy(12.dp)
+                                    ) {
+                                        Box(
+                                            modifier = Modifier
+                                                .size(34.dp)
+                                                .background(MaterialTheme.colorScheme.primary.copy(alpha = 0.22f), CircleShape),
+                                            contentAlignment = Alignment.Center
+                                        ) {
+                                            Icon(
+                                                Icons.Rounded.AutoAwesome,
+                                                contentDescription = null,
+                                                tint = MaterialTheme.colorScheme.primary,
+                                                modifier = Modifier.size(18.dp)
+                                            )
+                                        }
+                                        Column(modifier = Modifier.weight(1f)) {
+                                            Text(
+                                                text = "Ask ShallowFind",
+                                                style = MaterialTheme.typography.titleSmall,
+                                                color = MaterialTheme.colorScheme.onSurface
+                                            )
+                                            Text(
+                                                text = "\"$searchQuery\"",
+                                                style = MaterialTheme.typography.bodySmall,
+                                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                                            )
+                                        }
+                                    }
+                                }
+                            }
+
+                            "math" -> if (mathResult != null) {
+                                item(span = { GridItemSpan(4) }, key = "sec_math") {
+                                    StuffLiquidGlassSurface(
+                                        modifier = Modifier
+                                            .padding(horizontal = 4.dp, vertical = 2.dp)
+                                            .fillMaxWidth()
+                                            .clickable {
+                                                val cm = context.getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager
+                                                cm?.setPrimaryClip(ClipData.newPlainText("Calculation", mathResult))
+                                                Toast.makeText(context, "Copied $mathResult", Toast.LENGTH_SHORT).show()
+                                            },
+                                        shape = RoundedCornerShape(20.dp),
+                                        variant = StuffGlassVariant.REGULAR
+                                    ) {
+                                        Row(
+                                            modifier = Modifier.padding(horizontal = 16.dp, vertical = 14.dp),
+                                            verticalAlignment = Alignment.CenterVertically,
+                                            horizontalArrangement = Arrangement.spacedBy(12.dp)
+                                        ) {
+                                            Icon(
+                                                Icons.Rounded.Calculate,
+                                                contentDescription = null,
+                                                tint = MaterialTheme.colorScheme.primary,
+                                                modifier = Modifier.size(22.dp)
+                                            )
+                                            Column(modifier = Modifier.weight(1f)) {
+                                                Text(
+                                                    text = "= $mathResult",
+                                                    style = MaterialTheme.typography.titleLarge,
+                                                    color = MaterialTheme.colorScheme.onSurface
+                                                )
+                                                Text(
+                                                    text = "Tap to copy result",
+                                                    style = MaterialTheme.typography.labelSmall,
+                                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                                )
+                                            }
+                                            Icon(
+                                                Icons.Rounded.ContentCopy,
+                                                contentDescription = "Copy",
+                                                tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                                                modifier = Modifier.size(18.dp)
+                                            )
+                                        }
+                                    }
+                                }
+                            }
+
+                            "settings" -> if (settingsMatches.isNotEmpty()) {
+                                item(span = { GridItemSpan(4) }, key = "sec_settings_hdr") {
+                                    Text(
+                                        text = "Settings",
+                                        style = MaterialTheme.typography.labelLarge,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                        modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)
                                     )
                                 }
-                                Column(modifier = Modifier.weight(1f)) {
+                                item(span = { GridItemSpan(4) }, key = "sec_settings_card") {
+                                    StuffLiquidGlassSurface(
+                                        modifier = Modifier
+                                            .padding(horizontal = 4.dp)
+                                            .fillMaxWidth(),
+                                        shape = RoundedCornerShape(20.dp),
+                                        variant = StuffGlassVariant.REGULAR
+                                    ) {
+                                        Column {
+                                            settingsMatches.forEach { sMatch ->
+                                                ListItem(
+                                                    headlineContent = { Text(sMatch.title, color = MaterialTheme.colorScheme.onSurface) },
+                                                    supportingContent = { Text(sMatch.subtitle, color = MaterialTheme.colorScheme.onSurfaceVariant) },
+                                                    leadingContent = {
+                                                        Icon(
+                                                            Icons.Rounded.Settings,
+                                                            contentDescription = null,
+                                                            tint = MaterialTheme.colorScheme.primary
+                                                        )
+                                                    },
+                                                    colors = ListItemDefaults.colors(containerColor = Color.Transparent),
+                                                    modifier = Modifier.clickable { openSettingsSection(sMatch.sectionName) }
+                                                )
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+
+                            "notes" -> if (noteMatches.isNotEmpty()) {
+                                item(span = { GridItemSpan(4) }, key = "sec_notes_hdr") {
                                     Text(
-                                        text = "Ask ShallowFind",
-                                        style = MaterialTheme.typography.titleSmall,
-                                        color = MaterialTheme.colorScheme.onSurface
+                                        text = "Notes",
+                                        style = MaterialTheme.typography.labelLarge,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                        modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)
                                     )
-                                    Text(
-                                        text = "\"$searchQuery\"",
-                                        style = MaterialTheme.typography.bodySmall,
-                                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                                }
+                                items(
+                                    items = noteMatches,
+                                    key = { "note_${it.first}" },
+                                    span = { GridItemSpan(4) }
+                                ) { (_, title) ->
+                                    ListItem(
+                                        headlineContent = { Text(title, color = MaterialTheme.colorScheme.onSurface) },
+                                        colors = ListItemDefaults.colors(containerColor = Color.Transparent),
+                                        modifier = Modifier.clickable {
+                                            com.yilai.stuff.core.StuffHandoffs.openMiniApp(context, "notes")
+                                        }
                                     )
                                 }
                             }
-                        }
-                    }
 
-                    item(span = { GridItemSpan(4) }) {
-                        StuffLiquidGlassSurface(
-                            modifier = Modifier
-                                .padding(horizontal = 4.dp, vertical = 2.dp)
-                                .fillMaxWidth()
-                                .clickable { launchWebSearch(context, searchQuery) },
-                            shape = RoundedCornerShape(20.dp),
-                            variant = StuffGlassVariant.REGULAR
-                        ) {
-                            Row(
-                                modifier = Modifier.padding(horizontal = 16.dp, vertical = 13.dp),
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(12.dp)
-                            ) {
-                                Icon(
-                                    painter = painterResource(R.drawable.ic_language),
-                                    contentDescription = null,
-                                    tint = MaterialTheme.colorScheme.onSurface,
-                                    modifier = Modifier.size(20.dp)
-                                )
-                                Text(
-                                    text = "Search web for \"$searchQuery\"",
-                                    style = MaterialTheme.typography.bodyMedium,
-                                    color = MaterialTheme.colorScheme.onSurface
-                                )
+                            "files" -> if (fileResults.isNotEmpty()) {
+                                item(span = { GridItemSpan(4) }, key = "sec_files_hdr") {
+                                    Text(
+                                        text = "Files",
+                                        style = MaterialTheme.typography.labelLarge,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                        modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)
+                                    )
+                                }
+                                item(span = { GridItemSpan(4) }, key = "sec_files_card") {
+                                    StuffLiquidGlassSurface(
+                                        modifier = Modifier
+                                            .padding(horizontal = 4.dp)
+                                            .fillMaxWidth(),
+                                        shape = RoundedCornerShape(20.dp),
+                                        variant = StuffGlassVariant.REGULAR
+                                    ) {
+                                        Column {
+                                            fileResults.forEach { file ->
+                                                ListItem(
+                                                    headlineContent = { Text(file.displayName, color = MaterialTheme.colorScheme.onSurface) },
+                                                    leadingContent = {
+                                                        Icon(
+                                                            painter = painterResource(R.drawable.ic_file),
+                                                            contentDescription = null,
+                                                            tint = MaterialTheme.colorScheme.onSurfaceVariant
+                                                        )
+                                                    },
+                                                    colors = ListItemDefaults.colors(containerColor = Color.Transparent),
+                                                    modifier = Modifier.clickable { viewModel.openFileResult(context, file) }
+                                                )
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+
+                            "superhub" -> if (matchingHubItems.isNotEmpty()) {
+                                item(span = { GridItemSpan(4) }, key = "sec_hub_hdr") {
+                                    Text(
+                                        text = "SuperHub",
+                                        style = MaterialTheme.typography.labelLarge,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                        modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)
+                                    )
+                                }
+                                items(
+                                    items = matchingHubItems,
+                                    key = { "drawer_hub_${it.id}" },
+                                    span = { GridItemSpan(4) }
+                                ) { hubItem ->
+                                    StuffLiquidGlassSurface(
+                                        modifier = Modifier
+                                            .padding(horizontal = 4.dp)
+                                            .fillMaxWidth()
+                                            .clickable { com.yilai.stuff.core.StuffOsShell.openSuperHub() },
+                                        shape = RoundedCornerShape(18.dp),
+                                        variant = StuffGlassVariant.REGULAR
+                                    ) {
+                                        Row(
+                                            modifier = Modifier.padding(horizontal = 14.dp, vertical = 12.dp),
+                                            verticalAlignment = Alignment.CenterVertically,
+                                            horizontalArrangement = Arrangement.spacedBy(10.dp)
+                                        ) {
+                                            Icon(
+                                                imageVector = Icons.Rounded.Layers,
+                                                contentDescription = null,
+                                                tint = MaterialTheme.colorScheme.primary,
+                                                modifier = Modifier.size(18.dp)
+                                            )
+                                            Text(
+                                                text = hubItem.title,
+                                                style = MaterialTheme.typography.bodyMedium,
+                                                color = MaterialTheme.colorScheme.onSurface,
+                                                modifier = Modifier.weight(1f)
+                                            )
+                                            Text(
+                                                text = hubItem.sourceAppId.uppercase(),
+                                                style = MaterialTheme.typography.labelSmall,
+                                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                                            )
+                                        }
+                                    }
+                                }
+                            }
+
+                            "apps" -> if (filteredApps.isNotEmpty()) {
+                                item(span = { GridItemSpan(4) }, key = "sec_apps_hdr") {
+                                    Text(
+                                        text = "Apps",
+                                        style = MaterialTheme.typography.labelLarge,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                        modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)
+                                    )
+                                }
+                                items(
+                                    items = filteredApps,
+                                    key = { "search_${it.uniqueKey}" }
+                                ) { app ->
+                                    Box(
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .height(106.dp),
+                                        contentAlignment = Alignment.TopCenter
+                                    ) {
+                                        AppIcon(
+                                            app = app,
+                                            iconShape = settings.iconShape,
+                                            notificationCount = notificationCounts[app.packageName] ?: 0,
+                                            instanceKey = "search_${app.uniqueKey}",
+                                            dragPayload = DragPayload.HomeApp(app.appId),
+                                            showPinToHomeOption = pinnedApps.none { it.appId == app.appId },
+                                            onPinToHome = {
+                                                viewModel.pinApp(app.appId, IntOffset(0, 0))
+                                                onAppClick(app.packageName)
+                                            },
+                                            showPinToDockOption = dockApps.none { it.appId == app.appId },
+                                            onPinToDock = { viewModel.pinToDock(app.appId) },
+                                            onClick = { launchOrOpenSettings(app) }
+                                        )
+                                    }
+                                }
                             }
                         }
                     }

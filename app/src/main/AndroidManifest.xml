@@ -5,6 +5,7 @@
     <uses-permission android:name="android.permission.REQUEST_DELETE_PACKAGES" />
     <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
     <uses-permission android:name="android.permission.QUERY_ALL_PACKAGES" tools:ignore="QueryAllPackagesPermission" />
+    <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
 
     <application
         android:name=".StuffApplication"
@@ -25,7 +26,8 @@
             android:exported="true"
             android:launchMode="singleTask"
             android:taskAffinity="${applicationId}.task.hub"
-            android:theme="@style/Theme.Launcher">
+            android:theme="@style/Theme.Launcher"
+            android:windowSoftInputMode="adjustResize">
             <intent-filter>
                 <action android:name="android.intent.action.MAIN" />
                 <category android:name="android.intent.category.LAUNCHER" />

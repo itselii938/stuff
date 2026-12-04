@@ -325,14 +325,31 @@ class HttpAiClient(
         scope.launch {
             runCatching {
                 val root = json.parseToJsonElement(get("/ai/usage", token)).jsonObject
+                val fiveHourTokens = root["fiveHourTokens"]?.jsonPrimitive?.intOrNull ?: 0
+                val fiveHourLimit = root["fiveHourLimit"]?.jsonPrimitive?.intOrNull ?: 0
+                val weekTokens = root["weekTokens"]?.jsonPrimitive?.intOrNull ?: 0
+                val weekLimit = root["weekLimit"]?.jsonPrimitive?.intOrNull ?: 0
+                val fiveHourResetIn = root.double("fiveHourResetIn")
+                val weekResetIn = root.double("weekResetIn")
                 _usage.value = UsageLimits(
-                    fiveHourTokens = root["fiveHourTokens"]?.jsonPrimitive?.intOrNull ?: 0,
-                    fiveHourLimit = root["fiveHourLimit"]?.jsonPrimitive?.intOrNull ?: 0,
-                    weekTokens = root["weekTokens"]?.jsonPrimitive?.intOrNull ?: 0,
-                    weekLimit = root["weekLimit"]?.jsonPrimitive?.intOrNull ?: 0,
-                    fiveHourResetIn = root.double("fiveHourResetIn"),
-                    weekResetIn = root.double("weekResetIn"),
+                    fiveHourTokens = fiveHourTokens,
+                    fiveHourLimit = fiveHourLimit,
+                    weekTokens = weekTokens,
+                    weekLimit = weekLimit,
+                    fiveHourResetIn = fiveHourResetIn,
+                    weekResetIn = weekResetIn,
                 )
+                context?.let {
+                    com.yilai.stuff.core.StuffHubPrefs.updateAiQuotaSnapshot(
+                        context = it,
+                        fiveHourTokens = fiveHourTokens,
+                        fiveHourLimit = fiveHourLimit,
+                        fiveHourResetIn = fiveHourResetIn,
+                        weekTokens = weekTokens,
+                        weekLimit = weekLimit,
+                        weekResetIn = weekResetIn
+                    )
+                }
             }
         }
     }
@@ -442,14 +459,21 @@ class HttpAiClient(
                     _isGenerating.value = false
                     return@launch
                 }
+                var frameChars = 0
                 BufferedReader(connection.inputStream.reader(StandardCharsets.UTF_8)).use { reader ->
                     while (true) {
                         val line = reader.readLine() ?: break
                         if (!line.startsWith("data:")) continue
                         val payload = line.removePrefix("data:").trim()
                         if (payload == "[DONE]") break
+                        frameChars += payload.length
                         handleFrame(payload)
                     }
+                }
+                val estTokens = ((body.length + frameChars) / 8).coerceAtLeast(1)
+                this@HttpAiClient.context?.let {
+                    com.yilai.stuff.core.StuffHubPrefs.recordAiUsage(it, "shallowseek", estTokens)
+                    requestUsage(token)
                 }
                 // Allow the main-thread token collector to drain before ending generation
                 withContext(Dispatchers.Main) {

@@ -1,11 +1,15 @@
 package com.eli.launcher
 
+import android.content.Intent
 import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.viewModels
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.ViewModelProvider
 import com.eli.launcher.ui.StuffHubSettingsScreen
@@ -17,7 +21,10 @@ open class StuffSettingsActivity : ComponentActivity() {
 
     companion object {
         const val EXTRA_CHANNEL = "com.eli.launcher.EXTRA_CHANNEL"
+        const val EXTRA_INITIAL_SECTION = "com.eli.launcher.EXTRA_INITIAL_SECTION"
     }
+
+    private var initialSectionState by mutableStateOf<String?>(null)
 
     private val viewModel: LauncherViewModel by viewModels {
         object : ViewModelProvider.Factory {
@@ -33,6 +40,7 @@ open class StuffSettingsActivity : ComponentActivity() {
         enableEdgeToEdge()
         StuffHubPrefs.refresh(this)
         viewModel.loadApps()
+        initialSectionState = intent.getStringExtra(EXTRA_INITIAL_SECTION)
 
         setContent {
             BackHandler {
@@ -43,10 +51,17 @@ open class StuffSettingsActivity : ComponentActivity() {
                     viewModel = viewModel,
                     onBack = { moveTaskToBack(true) },
                     channel = intent.getStringExtra(EXTRA_CHANNEL)
-                        ?: if (packageName.endsWith(".beta")) "beta" else "fdroid"
+                        ?: if (packageName.endsWith(".beta")) "beta" else "fdroid",
+                    initialSection = initialSectionState
                 )
             }
         }
+    }
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        setIntent(intent)
+        initialSectionState = intent.getStringExtra(EXTRA_INITIAL_SECTION)
     }
 
     override fun onResume() {

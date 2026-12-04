@@ -14,6 +14,8 @@ import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.border
+import androidx.compose.foundation.gestures.detectDragGestures
+import androidx.compose.foundation.gestures.detectDragGesturesAfterLongPress
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -50,8 +52,11 @@ import androidx.compose.material.icons.filled.Security
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material.icons.filled.SystemUpdate
 import androidx.compose.material.icons.rounded.Apps
+import androidx.compose.material.icons.rounded.AutoAwesome
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.CleaningServices
+import androidx.compose.material.icons.rounded.Code
+import androidx.compose.material.icons.rounded.DragHandle
 import androidx.compose.material.icons.rounded.Home
 import androidx.compose.material.icons.rounded.Info
 import androidx.compose.material.icons.rounded.Palette
@@ -81,6 +86,9 @@ import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.zIndex
 import com.yilai.stuff.core.StuffFloatingSearchBar
 import com.yilai.stuff.core.StuffLiquidGlassSurface
 import com.yilai.stuff.core.StuffMotion
@@ -380,15 +388,100 @@ fun StuffOnboardingScreen(onComplete: () -> Unit) {
 private enum class SettingsSection(val title: String) {
     MAIN("Settings"),
     APPEARANCE("Appearance & wallpaper"),
-    HOME_DOCK("Home, dock & widgets"),
+    HOME_DOCK("Home & search"),
+    SEARCH_SETTINGS("Search settings"),
+    AI_FEATURES("AI features"),
     UPDATES("App update"),
     APPS_ISOLATION("Apps & process isolation"),
-    PERMISSIONS("Permissions & services"),
-    CLEANUP("Storage & mini apps"),
+    PERMISSIONS("Stuff permissions"),
+    CLEANUP("Storage"),
     PRIVACY("Privacy policy"),
     ABOUT("About Stuff"),
     DEVELOPER("Developer options"),
     SUPERHUB("SuperHub")
+}
+
+internal data class StuffSettingsSearchEntry(
+    val sectionName: String,
+    val title: String,
+    val subtitle: String,
+    val keywords: String
+)
+
+private val searchableSettingsCatalog = listOf(
+    StuffSettingsSearchEntry(
+        sectionName = SettingsSection.APPEARANCE.name,
+        title = "Appearance & wallpaper",
+        subtitle = "Theme, dark mode, wallpaper, icon shape, Liquid Glass",
+        keywords = "appearance theme mode system light dark material you dynamic colour wallpaper accent palette icon shape liquid glass blur"
+    ),
+    StuffSettingsSearchEntry(
+        sectionName = SettingsSection.SUPERHUB.name,
+        title = "SuperHub",
+        subtitle = "Edge tray toggle and left/right handle side",
+        keywords = "superhub edge tray staging handle left right side floating"
+    ),
+    StuffSettingsSearchEntry(
+        sectionName = SettingsSection.HOME_DOCK.name,
+        title = "Home & search",
+        subtitle = "Dock, home grid, widgets, search settings",
+        keywords = "home dock search widgets grid columns rows icon size"
+    ),
+    StuffSettingsSearchEntry(
+        sectionName = SettingsSection.SEARCH_SETTINGS.name,
+        title = "Search settings",
+        subtitle = "Rearrange app drawer search section order",
+        keywords = "search settings order arrange reorder apps files superhub"
+    ),
+    StuffSettingsSearchEntry(
+        sectionName = SettingsSection.AI_FEATURES.name,
+        title = "AI features",
+        subtitle = "Usage limits, top quota apps & per-app toggles",
+        keywords = "ai features shallowfind quota usage hourly weekly limit miniapp"
+    ),
+    StuffSettingsSearchEntry(
+        sectionName = SettingsSection.UPDATES.name,
+        title = "App update",
+        subtitle = "Check for OTA updates & changelog",
+        keywords = "updates beta ota download version changelog"
+    ),
+    StuffSettingsSearchEntry(
+        sectionName = SettingsSection.PERMISSIONS.name,
+        title = "Stuff permissions",
+        subtitle = "Broker, accessibility, keyboard, alerts",
+        keywords = "stuff permissions broker accessibility keyboard notifications"
+    ),
+    StuffSettingsSearchEntry(
+        sectionName = SettingsSection.CLEANUP.name,
+        title = "Storage",
+        subtitle = "App size and miniapp permissions",
+        keywords = "storage mini apps size cache permissions enable disable"
+    ),
+    StuffSettingsSearchEntry(
+        sectionName = SettingsSection.PRIVACY.name,
+        title = "Privacy policy",
+        subtitle = "What stays on your device and what leaves it",
+        keywords = "privacy policy data local telemetry"
+    ),
+    StuffSettingsSearchEntry(
+        sectionName = SettingsSection.ABOUT.name,
+        title = "About Stuff",
+        subtitle = "Version, build & developer unlock",
+        keywords = "about version build github"
+    )
+)
+
+internal fun searchStuffSettings(query: String): List<StuffSettingsSearchEntry> {
+    val q = query.trim()
+    if (q.isBlank()) return emptyList()
+    return searchableSettingsCatalog.filter { entry ->
+        entry.title.contains(q, ignoreCase = true) ||
+            entry.subtitle.contains(q, ignoreCase = true) ||
+            entry.keywords.contains(q, ignoreCase = true)
+    }.sortedWith(
+        compareBy<StuffSettingsSearchEntry> { !it.title.startsWith(q, ignoreCase = true) }
+            .thenBy { it.title.lowercase() }
+    )
 }
 
 /**
@@ -398,11 +491,13 @@ private enum class SettingsSection(val title: String) {
 private object SettingsDeepIndex {
     private val terms: Map<SettingsSection, String> = mapOf(
         SettingsSection.APPEARANCE to "theme mode system light dark material you dynamic colour wallpaper accent palette paper ink cobalt racing green burnt ember oxblood aged brass squircle circle icon shape liquid glass blur clear solid transparency translucent",
-        SettingsSection.HOME_DOCK to "dock home widgets grid columns rows icon size badges notification bottom widget toggle layout",
+        SettingsSection.HOME_DOCK to "dock home search widgets grid columns rows icon size badges notification bottom widget toggle layout",
+        SettingsSection.SEARCH_SETTINGS to "search settings order arrange reorder apps superhub files notes",
+        SettingsSection.AI_FEATURES to "ai features shallowfind quota usage hourly weekly limit miniapp per app",
         SettingsSection.UPDATES to "update version changelog download install preparing progress check for updates ota over the air new build",
         SettingsSection.APPS_ISOLATION to "isolation isolated process sandbox memory crash restart per app mini app isolate",
         SettingsSection.PERMISSIONS to "permission broker accessibility keyboard notifications camera microphone location contacts sms storage granted denied allow",
-        SettingsSection.CLEANUP to "storage cleanup cache clear legacy standalone duplicates remove uninstall free space",
+        SettingsSection.CLEANUP to "storage cleanup cache clear legacy standalone duplicates remove uninstall free space miniapp permissions",
         SettingsSection.PRIVACY to "privacy policy data telemetry local anonymous collection consent",
         SettingsSection.ABOUT to "about version build package github repository source mini apps developer options tap seven",
         SettingsSection.DEVELOPER to "developer options process isolation ota server url host wake log debug advanced",
@@ -431,7 +526,8 @@ private data class SettingsCategoryEntry(
 fun StuffHubSettingsScreen(
     viewModel: LauncherViewModel,
     onBack: () -> Unit,
-    channel: String = "fdroid"
+    channel: String = "fdroid",
+    initialSection: String? = null
 ) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
@@ -442,6 +538,12 @@ fun StuffHubSettingsScreen(
     val allMiniApps = remember { MiniAppRegistry.allApps }
 
     var activeSectionName by rememberSaveable { mutableStateOf(SettingsSection.MAIN.name) }
+    LaunchedEffect(initialSection) {
+        if (!initialSection.isNullOrBlank()) {
+            val parsed = runCatching { SettingsSection.valueOf(initialSection) }.getOrNull()
+            if (parsed != null) activeSectionName = parsed.name
+        }
+    }
     val activeSection = remember(activeSectionName, channel) {
         val parsed = runCatching { SettingsSection.valueOf(activeSectionName) }.getOrDefault(SettingsSection.MAIN)
         if (channel == "fdroid" && parsed == SettingsSection.UPDATES) SettingsSection.MAIN else parsed
@@ -510,10 +612,10 @@ fun StuffHubSettingsScreen(
     }
 
     BackHandler(enabled = activeSection != SettingsSection.MAIN) {
-        activeSectionName = if (activeSection == SettingsSection.SUPERHUB) {
-            SettingsSection.APPEARANCE.name
-        } else {
-            SettingsSection.MAIN.name
+        activeSectionName = when (activeSection) {
+            SettingsSection.SUPERHUB -> SettingsSection.APPEARANCE.name
+            SettingsSection.SEARCH_SETTINGS -> SettingsSection.HOME_DOCK.name
+            else -> SettingsSection.MAIN.name
         }
     }
 
@@ -551,11 +653,19 @@ fun StuffHubSettingsScreen(
             ),
             SettingsCategoryEntry(
                 section = SettingsSection.HOME_DOCK,
-                title = "Home, dock & widgets",
-                subtitle = "${if (launcherSettings.showDock) "Dock on (${dockApps.size}/5)" else "Dock hidden"} • $enabledWidgetsCount/4 bottom widgets",
+                title = "Home & search",
+                subtitle = "${if (launcherSettings.showDock) "Dock on (${dockApps.size}/5)" else "Dock hidden"} • $enabledWidgetsCount/4 widgets • Search",
                 icon = Icons.Rounded.Home,
                 badgeColor = Color(0xFF1E88E5),
-                keywords = "home dock bottom widgets weather music calendar notes refresh"
+                keywords = "home dock search widgets weather music calendar notes"
+            ),
+            SettingsCategoryEntry(
+                section = SettingsSection.AI_FEATURES,
+                title = "AI features",
+                subtitle = if (hubState.aiFeaturesEnabled) "Enabled • Hourly & weekly quota pool" else "Off across all mini-apps",
+                icon = Icons.Rounded.AutoAwesome,
+                badgeColor = Color(0xFF6366F1),
+                keywords = "ai features shallowfind quota usage hourly weekly limit miniapp"
             ),
             if (channel != "fdroid") SettingsCategoryEntry(
                 section = SettingsSection.UPDATES,
@@ -568,7 +678,7 @@ fun StuffHubSettingsScreen(
             ) else null,
             SettingsCategoryEntry(
                 section = SettingsSection.PERMISSIONS,
-                title = "Permissions & services",
+                title = "Stuff permissions",
                 subtitle = "Broker, accessibility, keyboard, alerts",
                 icon = Icons.Rounded.Shield,
                 badgeColor = Color(0xFFFB8C00),
@@ -576,8 +686,8 @@ fun StuffHubSettingsScreen(
             ),
             SettingsCategoryEntry(
                 section = SettingsSection.CLEANUP,
-                title = "Storage & mini apps",
-                subtitle = "App size, per-app permissions, enable or disable",
+                title = "Storage",
+                subtitle = "App size and miniapp permissions",
                 icon = Icons.Rounded.CleaningServices,
                 badgeColor = Color(0xFFE53935),
                 keywords = "storage data cache size permissions disable enable mini apps dormant cleanup legacy standalone apps uninstall duplicates"
@@ -688,7 +798,19 @@ fun StuffHubSettingsScreen(
                         }
                     } else {
                         items(visibleEntries) { entry ->
-                            SettingsEntryCard(entry = entry, onSelect = { activeSectionName = entry.section.name })
+                            SettingsEntryCard(
+                                entry = entry,
+                                onSelect = { activeSectionName = entry.section.name },
+                                trailingContent = if (entry.section == SettingsSection.AI_FEATURES) {
+                                    {
+                                        Spacer(Modifier.width(12.dp))
+                                        Switch(
+                                            checked = hubState.aiFeaturesEnabled,
+                                            onCheckedChange = { StuffHubPrefs.setAiFeaturesEnabled(context, it) }
+                                        )
+                                    }
+                                } else null
+                            )
                         }
                     }
                 }
@@ -722,10 +844,10 @@ fun StuffHubSettingsScreen(
                 com.yilai.stuff.core.StuffFloatingTopBar(
                     title = if (activeSection == SettingsSection.UPDATES && channel == "beta") "Beta update" else activeSection.title,
                     onBack = {
-                        activeSectionName = if (activeSection == SettingsSection.SUPERHUB) {
-                            SettingsSection.APPEARANCE.name
-                        } else {
-                            SettingsSection.MAIN.name
+                        activeSectionName = when (activeSection) {
+                            SettingsSection.SUPERHUB -> SettingsSection.APPEARANCE.name
+                            SettingsSection.SEARCH_SETTINGS -> SettingsSection.HOME_DOCK.name
+                            else -> SettingsSection.MAIN.name
                         }
                     }
                 )
@@ -1228,7 +1350,7 @@ fun StuffHubSettingsScreen(
                             }
 
                             item {
-                                SettingsSectionHeader("Dynamic Bottom Widgets")
+                                SettingsSectionHeader("Widgets")
                                 Spacer(Modifier.height(8.dp))
                                 Card(
                                     shape = RoundedCornerShape(20.dp),
@@ -1265,7 +1387,57 @@ fun StuffHubSettingsScreen(
                                     }
                                 }
                             }
+                            item {
+                                Spacer(Modifier.height(4.dp))
+                                SettingsSectionHeader("Search")
+                                Spacer(Modifier.height(8.dp))
+                                Card(
+                                    shape = RoundedCornerShape(20.dp),
+                                    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow),
+                                    modifier = Modifier.fillMaxWidth()
+                                ) {
+                                    Row(
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .clickable { activeSectionName = SettingsSection.SEARCH_SETTINGS.name }
+                                            .padding(16.dp),
+                                        verticalAlignment = Alignment.CenterVertically
+                                    ) {
+                                        Column(Modifier.weight(1f)) {
+                                            Text("Search settings", style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.Medium)
+                                            Text(
+                                                "Rearrange the order of sections in App Drawer search",
+                                                style = MaterialTheme.typography.bodySmall,
+                                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                                            )
+                                        }
+                                        Icon(
+                                            imageVector = Icons.AutoMirrored.Rounded.KeyboardArrowRight,
+                                            contentDescription = "Search settings",
+                                            tint = MaterialTheme.colorScheme.onSurfaceVariant
+                                        )
+                                    }
+                                }
+                            }
                         }
+                    }
+
+                    SettingsSection.SEARCH_SETTINGS -> {
+                        SearchSettingsSubmenu(
+                            order = hubState.searchSectionOrder,
+                            contentPadding = sectionPadding,
+                            onOrderChanged = { StuffHubPrefs.setSearchSectionOrder(context, it) }
+                        )
+                    }
+
+                    SettingsSection.AI_FEATURES -> {
+                        AiFeaturesSubmenu(
+                            hubState = hubState,
+                            allMiniApps = allMiniApps,
+                            contentPadding = sectionPadding,
+                            onToggleMaster = { StuffHubPrefs.setAiFeaturesEnabled(context, it) },
+                            onToggleApp = { appId, enabled -> StuffHubPrefs.setAiAppEnabled(context, appId, enabled) }
+                        )
                     }
 
                     SettingsSection.UPDATES -> {
@@ -1711,7 +1883,7 @@ fun StuffHubSettingsScreen(
 
                             item {
                                 Text(
-                                    "Permissions and enable switches for each mini app live in Storage & mini apps.",
+                                    "Permissions and enable switches for each mini app live in Storage.",
                                     style = MaterialTheme.typography.bodySmall,
                                     color = MaterialTheme.colorScheme.onSurfaceVariant
                                 )
@@ -2176,7 +2348,8 @@ private fun SettingsGroupHeader(title: String) {
 @Composable
 private fun SettingsEntryCard(
     entry: SettingsCategoryEntry,
-    onSelect: () -> Unit
+    onSelect: () -> Unit,
+    trailingContent: (@Composable () -> Unit)? = null
 ) {
     Surface(
         onClick = onSelect,
@@ -2211,7 +2384,339 @@ private fun SettingsEntryCard(
                     overflow = TextOverflow.Ellipsis
                 )
             }
+            if (trailingContent != null) {
+                trailingContent()
+            }
         }
+    }
+}
+
+private fun searchSectionTitle(key: String): String = when (key) {
+    "apps" -> "Apps"
+    "superhub" -> "SuperHub"
+    "files" -> "Files"
+    "notes" -> "Notes"
+    "settings" -> "Settings"
+    "math" -> "Calculator"
+    "ask_ai" -> "Ask ShallowFind"
+    "web" -> "Search web"
+    else -> key
+}
+
+@Composable
+private fun SearchSettingsSubmenu(
+    order: List<String>,
+    contentPadding: PaddingValues,
+    onOrderChanged: (List<String>) -> Unit
+) {
+    var localOrder by remember(order) { mutableStateOf(order) }
+    var draggingKey by remember { mutableStateOf<String?>(null) }
+    var dragOffsetY by remember { mutableStateOf(0f) }
+    val itemHeightPx = with(androidx.compose.ui.platform.LocalDensity.current) { 68.dp.toPx() }
+
+    LazyColumn(
+        modifier = Modifier.fillMaxSize(),
+        contentPadding = contentPadding,
+        verticalArrangement = Arrangement.spacedBy(8.dp)
+    ) {
+        item {
+            Row(
+                modifier = Modifier.fillMaxWidth().padding(bottom = 4.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.SpaceBetween
+            ) {
+                Text(
+                    "Hold and drag the handle on the right to reorder search results (top item appears closest to the search bar).",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.weight(1f)
+                )
+                TextButton(onClick = {
+                    val def = com.yilai.stuff.core.StuffHubState.DEFAULT_SEARCH_SECTION_ORDER
+                    localOrder = def
+                    onOrderChanged(def)
+                }) {
+                    Text("Reset")
+                }
+            }
+        }
+        items(localOrder.size, key = { localOrder[it] }) { index ->
+            val key = localOrder[index]
+            val isDragging = draggingKey == key
+            Surface(
+                shape = RoundedCornerShape(18.dp),
+                color = if (isDragging) MaterialTheme.colorScheme.surfaceContainerHigh else MaterialTheme.colorScheme.surfaceContainerLow,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .zIndex(if (isDragging) 1f else 0f)
+                    .graphicsLayer {
+                        translationY = if (isDragging) dragOffsetY else 0f
+                        shadowElevation = if (isDragging) 12f else 0f
+                    }
+            ) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 16.dp, vertical = 16.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.SpaceBetween
+                ) {
+                    Text(
+                        text = "${index + 1}. ${searchSectionTitle(key)}",
+                        style = MaterialTheme.typography.bodyMedium,
+                        fontWeight = FontWeight.Medium
+                    )
+                    Icon(
+                        imageVector = Icons.Rounded.DragHandle,
+                        contentDescription = "Drag to reorder",
+                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier
+                            .size(28.dp)
+                            .pointerInput(key) {
+                                detectDragGesturesAfterLongPress(
+                                    onDragStart = {
+                                        draggingKey = key
+                                        dragOffsetY = 0f
+                                    },
+                                    onDrag = { change, dragAmount ->
+                                        change.consume()
+                                        dragOffsetY += dragAmount.y
+                                        val curIdx = localOrder.indexOf(key)
+                                        if (curIdx >= 0) {
+                                            if (dragOffsetY > itemHeightPx * 0.6f && curIdx < localOrder.lastIndex) {
+                                                localOrder = localOrder.toMutableList().apply {
+                                                    add(curIdx + 1, removeAt(curIdx))
+                                                }
+                                                dragOffsetY -= itemHeightPx
+                                            } else if (dragOffsetY < -itemHeightPx * 0.6f && curIdx > 0) {
+                                                localOrder = localOrder.toMutableList().apply {
+                                                    add(curIdx - 1, removeAt(curIdx))
+                                                }
+                                                dragOffsetY += itemHeightPx
+                                            }
+                                        }
+                                    },
+                                    onDragEnd = {
+                                        draggingKey = null
+                                        dragOffsetY = 0f
+                                        onOrderChanged(localOrder)
+                                    },
+                                    onDragCancel = {
+                                        draggingKey = null
+                                        dragOffsetY = 0f
+                                    }
+                                )
+                            }
+                    )
+                }
+            }
+        }
+    }
+}
+
+private fun formatQuotaTokens(n: Int): String = when {
+    n >= 1_000_000 -> String.format("%.1fM", n / 1_000_000.0)
+    n >= 1_000 -> String.format("%.1fk", n / 1_000.0)
+    else -> n.toString()
+}
+
+private fun formatQuotaReset(seconds: Double): String {
+    if (seconds <= 0) return ""
+    val mins = (seconds / 60).toInt()
+    val hours = mins / 60
+    val days = hours / 24
+    return when {
+        days > 0 -> "${days}d ${hours % 24}h"
+        hours > 0 -> "${hours}h ${mins % 60}m"
+        else -> "${mins.coerceAtLeast(1)}m"
+    }
+}
+
+@Composable
+private fun AiFeaturesSubmenu(
+    hubState: com.yilai.stuff.core.StuffHubState,
+    allMiniApps: List<com.yilai.stuff.core.MiniAppSpec>,
+    contentPadding: PaddingValues,
+    onToggleMaster: (Boolean) -> Unit,
+    onToggleApp: (String, Boolean) -> Unit
+) {
+    val context = LocalContext.current
+    LaunchedEffect(Unit) {
+        com.yilai.stuff.core.StuffAiBroker.refreshUsage(context)
+    }
+
+    val topApps = remember(hubState.aiWeeklyUsageByApp, allMiniApps) {
+        hubState.aiWeeklyUsageByApp.entries
+            .filter { it.value > 0 }
+            .sortedByDescending { it.value }
+            .take(3)
+    }
+    val weeklyDenominator = hubState.aiWeekLimit.takeIf { it > 0 }
+        ?: hubState.aiWeeklyUsageByApp.values.sum().coerceAtLeast(1)
+
+    LazyColumn(
+        modifier = Modifier.fillMaxSize(),
+        contentPadding = contentPadding,
+        verticalArrangement = Arrangement.spacedBy(12.dp)
+    ) {
+        item {
+            Card(
+                shape = RoundedCornerShape(20.dp),
+                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow)
+            ) {
+                Row(
+                    modifier = Modifier.fillMaxWidth().padding(16.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.SpaceBetween
+                ) {
+                    Column(Modifier.weight(1f)) {
+                        Text("Enable AI features", style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.Medium)
+                        Text(
+                            "Shared ShallowFind backend for summaries, rewrites, and predictions",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
+                    Spacer(Modifier.width(12.dp))
+                    Switch(checked = hubState.aiFeaturesEnabled, onCheckedChange = onToggleMaster)
+                }
+            }
+        }
+
+        item {
+            Card(
+                shape = RoundedCornerShape(20.dp),
+                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow)
+            ) {
+                Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Text("Usage limits", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
+                    if (hubState.aiFiveHourLimit <= 0 && hubState.aiWeekLimit <= 0) {
+                        Text(
+                            "Sign in to ShallowFind to sync hourly and weekly quota limits.",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    } else {
+                        AiUsageBar(
+                            label = "Hourly limit",
+                            used = hubState.aiFiveHourTokens,
+                            limit = hubState.aiFiveHourLimit,
+                            resetInSeconds = hubState.aiFiveHourResetIn
+                        )
+                        AiUsageBar(
+                            label = "Weekly limit",
+                            used = hubState.aiWeekTokens,
+                            limit = hubState.aiWeekLimit,
+                            resetInSeconds = hubState.aiWeekResetIn
+                        )
+                    }
+                }
+            }
+        }
+
+        item {
+            Card(
+                shape = RoundedCornerShape(20.dp),
+                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow)
+            ) {
+                Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text("Top quota-heavy mini-apps (weekly)", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
+                    if (topApps.isEmpty()) {
+                        Text(
+                            "No AI usage recorded this week yet.",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    } else {
+                        topApps.forEachIndexed { idx, (appId, tokens) ->
+                            val label = allMiniApps.firstOrNull { it.id == appId }?.name ?: appId
+                            val pct = ((tokens.toFloat() / weeklyDenominator) * 100f).coerceIn(0f, 100f)
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.SpaceBetween
+                            ) {
+                                Text(
+                                    "${idx + 1}. $label",
+                                    style = MaterialTheme.typography.bodyMedium,
+                                    fontWeight = FontWeight.Medium
+                                )
+                                Text(
+                                    "${formatQuotaTokens(tokens)} (${String.format("%.1f", pct)}%)",
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+        }
+
+        item {
+            Card(
+                shape = RoundedCornerShape(20.dp),
+                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow)
+            ) {
+                Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text("Per-app AI access", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
+                    allMiniApps.forEachIndexed { idx, spec ->
+                        if (idx > 0) HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.4f))
+                        val enabled = spec.id !in hubState.aiDisabledAppIds
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.SpaceBetween
+                        ) {
+                            Column(Modifier.weight(1f)) {
+                                Text(spec.name, style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.Medium)
+                                val appTokens = hubState.aiWeeklyUsageByApp[spec.id] ?: 0
+                                if (appTokens > 0) {
+                                    Text(
+                                        "${formatQuotaTokens(appTokens)} tokens this week",
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                                    )
+                                }
+                            }
+                            Switch(
+                                checked = enabled,
+                                enabled = hubState.aiFeaturesEnabled,
+                                onCheckedChange = { onToggleApp(spec.id, it) }
+                            )
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun AiUsageBar(
+    label: String,
+    used: Int,
+    limit: Int,
+    resetInSeconds: Double
+) {
+    val pct = if (limit > 0) (used.toFloat() / limit.toFloat()).coerceIn(0f, 1f) else 0f
+    val reset = formatQuotaReset(resetInSeconds)
+    Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+        Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+            Text(label, style = MaterialTheme.typography.bodySmall, fontWeight = FontWeight.Medium)
+            Text(
+                buildString {
+                    append("${formatQuotaTokens(used)} / ${formatQuotaTokens(limit)}")
+                    if (reset.isNotEmpty()) append(" • resets $reset")
+                },
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+        }
+        LinearProgressIndicator(
+            progress = { pct },
+            modifier = Modifier.fillMaxWidth().height(6.dp).clip(RoundedCornerShape(3.dp))
+        )
     }
 }
 

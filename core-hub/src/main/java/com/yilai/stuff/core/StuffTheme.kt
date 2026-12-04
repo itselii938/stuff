@@ -314,9 +314,9 @@ fun StuffThemeRoot(content: @Composable () -> Unit) {
                     }
                 }
                 is ShadeCommand.EndDrag -> {
-                    val target = if (cmd.lastDeltaPx > 14f) 1f
-                    else if (cmd.lastDeltaPx < -14f) 0f
-                    else if (shadeProgress.value > 0.35f) 1f else 0f
+                    val target = if (cmd.lastDeltaPx > 10f) 1f
+                    else if (cmd.lastDeltaPx < -10f) 0f
+                    else if (shadeProgress.value > 0.30f) 1f else 0f
                     shadeAnimJob?.cancel()
                     shadeAnimJob = scope.launch {
                         shadeProgress.animateTo(target, shadeSpring)
@@ -369,7 +369,7 @@ fun StuffThemeRoot(content: @Composable () -> Unit) {
                             initialPage = shadeInitialPage,
                             notifications = notifications,
                             onDragDelta = { deltaPx ->
-                                StuffOsShell.dragShadeBy(deltaPx / screenHeightPx)
+                                StuffOsShell.dragShadeBy(deltaPx * StuffOsShell.SHADE_DRAG_MULTIPLIER / screenHeightPx)
                             },
                             onDragEnd = { lastDeltaPx ->
                                 StuffOsShell.endShadeDrag(lastDeltaPx)

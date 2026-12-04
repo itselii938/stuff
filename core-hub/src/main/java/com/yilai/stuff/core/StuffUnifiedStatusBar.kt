@@ -166,6 +166,7 @@ sealed class ShadeCommand {
 }
 
 object StuffOsShell {
+    const val SHADE_DRAG_MULTIPLIER = 2.35f
     val shadeCommands = MutableSharedFlow<ShadeCommand>(extraBufferCapacity = 64)
     val superHubRequests = MutableSharedFlow<Unit>(extraBufferCapacity = 4)
 
@@ -337,7 +338,7 @@ fun StuffUnifiedStatusBar(
                     onVerticalDrag = { change, dragAmount ->
                         change.consume()
                         lastDelta = dragAmount
-                        StuffOsShell.dragShadeBy(dragAmount / screenHeightPx)
+                        StuffOsShell.dragShadeBy(dragAmount * StuffOsShell.SHADE_DRAG_MULTIPLIER / screenHeightPx)
                     },
                     onDragEnd = {
                         StuffOsShell.endShadeDrag(lastDelta)
@@ -379,10 +380,10 @@ fun StuffUnifiedStatusBar(
                                 .clip(RoundedCornerShape(8.dp))
                                 .background(MaterialTheme.colorScheme.primary.copy(alpha = 0.18f))
                                 .border(0.8.dp, HarmonySpecularBorder, RoundedCornerShape(8.dp))
-                                .padding(horizontal = 5.dp, vertical = 1.dp)
+                                .padding(horizontal = 3.dp, vertical = 3.dp)
                         ) {
                             Text(
-                                text = if (notificationCount > 9) "9+" else notificationCount.toString(),
+                                text = if (notificationCount > 99) "99+" else notificationCount.toString(),
                                 fontSize = 10.sp,
                                 fontWeight = FontWeight.Bold,
                                 color = MaterialTheme.colorScheme.primary
@@ -761,6 +762,7 @@ private fun NotificationCenterPage(
     val hasAccess = remember { StuffNotificationStore.hasNotificationAccess(context) }
     val listState = rememberLazyListState()
     var lastUpDelta by remember { mutableFloatStateOf(0f) }
+    var gestureStartedAtBottom by remember { mutableStateOf(false) }
 
     val closeOnBottomConnection = remember(listState) {
         object : NestedScrollConnection {
@@ -769,7 +771,7 @@ private fun NotificationCenterPage(
                 available: Offset,
                 source: NestedScrollSource
             ): Offset {
-                if (available.y < 0f && !listState.canScrollForward) {
+                if (gestureStartedAtBottom && available.y < 0f && !listState.canScrollForward) {
                     lastUpDelta = available.y
                     onDragDelta(available.y)
                     return Offset(0f, available.y)
@@ -778,7 +780,7 @@ private fun NotificationCenterPage(
             }
 
             override suspend fun onPostFling(consumed: Velocity, available: Velocity): Velocity {
-                if (!listState.canScrollForward && (lastUpDelta < -2f || available.y < -180f)) {
+                if (gestureStartedAtBottom && !listState.canScrollForward && (lastUpDelta < -2f || available.y < -180f)) {
                     onDragEnd(if (available.y < -180f) -32f else lastUpDelta)
                     lastUpDelta = 0f
                 }
@@ -790,20 +792,35 @@ private fun NotificationCenterPage(
     Column(
         modifier = Modifier
             .fillMaxSize()
+            .pointerInput(notifications.isEmpty()) {
+                awaitPointerEventScope {
+                    while (true) {
+                        val event = awaitPointerEvent(androidx.compose.ui.input.pointer.PointerEventPass.Initial)
+                        if (event.type == androidx.compose.ui.input.pointer.PointerEventType.Press) {
+                            gestureStartedAtBottom = notifications.isEmpty() || !listState.canScrollForward
+                            lastUpDelta = 0f
+                        }
+                    }
+                }
+            }
             .nestedScroll(closeOnBottomConnection)
             .pointerInput(notifications.isEmpty()) {
                 var lastDelta = 0f
                 detectVerticalDragGestures(
                     onDragStart = { lastDelta = 0f },
                     onVerticalDrag = { change, dragAmount ->
-                        if (notifications.isEmpty() || (dragAmount < 0f && !listState.canScrollForward)) {
+                        if (gestureStartedAtBottom && (notifications.isEmpty() || (dragAmount < 0f && !listState.canScrollForward))) {
                             change.consume()
                             lastDelta = dragAmount
                             onDragDelta(dragAmount)
                         }
                     },
-                    onDragEnd = { onDragEnd(lastDelta) },
-                    onDragCancel = { onDragEnd(lastDelta) }
+                    onDragEnd = {
+                        if (gestureStartedAtBottom) onDragEnd(lastDelta)
+                    },
+                    onDragCancel = {
+                        if (gestureStartedAtBottom) onDragEnd(lastDelta)
+                    }
                 )
             }
             .padding(top = 40.dp, start = 16.dp, end = 16.dp, bottom = 14.dp),

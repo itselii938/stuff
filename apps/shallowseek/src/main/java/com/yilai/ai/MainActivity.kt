@@ -61,8 +61,10 @@ open class MainActivity : ComponentActivity() {
         }
 
         setContent {
-            AITheme {
-                MainApp(chatViewModel)
+            com.yilai.stuff.core.StuffThemeRoot {
+                AITheme {
+                    MainApp(chatViewModel)
+                }
             }
         }
     }

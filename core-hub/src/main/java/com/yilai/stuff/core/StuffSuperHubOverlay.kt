@@ -347,6 +347,11 @@ fun StuffSuperHubDrawer(
         Box(
             modifier = Modifier
                 .fillMaxSize()
+                .clickable(
+                    interactionSource = remember { MutableInteractionSource() },
+                    indication = null,
+                    onClick = onDismiss
+                )
                 .padding(start = if (onLeft) 10.dp else 0.dp, end = if (onLeft) 0.dp else 10.dp),
             contentAlignment = if (onLeft) Alignment.CenterStart else Alignment.CenterEnd
         ) {
@@ -355,6 +360,11 @@ fun StuffSuperHubDrawer(
                     .offset { IntOffset(windowOffset.x.roundToInt(), windowOffset.y.roundToInt()) }
                     .fillMaxWidth(0.64f)
                     .heightIn(min = 240.dp, max = 420.dp)
+                    .clickable(
+                        interactionSource = remember { MutableInteractionSource() },
+                        indication = null,
+                        onClick = {}
+                    )
                     .pointerInput(onLeft) {
                         detectDragGestures { change, dragAmount ->
                             change.consume()
@@ -553,97 +563,127 @@ private fun SuperHubItemCard(
         else -> Icons.Rounded.Description
     }
 
-    Column(
-        modifier = Modifier
-            .fillMaxWidth()
-            .clip(RoundedCornerShape(18.dp))
-            .background(Color.White.copy(alpha = 0.12f))
-            .border(1.dp, SuperHubBorder, RoundedCornerShape(18.dp))
-            .combinedClickable(
-                onClick = {},
-                onLongClick = {
-                    val clip = if (item.uriString != null) {
-                        ClipData.newUri(context.contentResolver, item.title, Uri.parse(item.uriString))
-                    } else {
-                        ClipData.newPlainText(item.title, item.text)
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .clip(RoundedCornerShape(18.dp))
+                .background(Color.White.copy(alpha = 0.12f))
+                .border(1.dp, SuperHubBorder, RoundedCornerShape(18.dp))
+                .combinedClickable(
+                    onClick = {},
+                    onLongClick = {
+                        val clip = if (item.uriString != null) {
+                            ClipData.newUri(context.contentResolver, item.title, Uri.parse(item.uriString))
+                        } else {
+                            ClipData.newPlainText(item.title, item.text)
+                        }
+                        runCatching {
+                            view.startDragAndDrop(
+                                clip,
+                                SuperHubItemDragShadowBuilder(thumb, item.title, density),
+                                null,
+                                View.DRAG_FLAG_GLOBAL or View.DRAG_FLAG_GLOBAL_URI_READ
+                            )
+                        }
                     }
-                    runCatching {
-                        view.startDragAndDrop(
-                            clip,
-                            SuperHubItemDragShadowBuilder(thumb, item.title, density),
-                            null,
-                            View.DRAG_FLAG_GLOBAL or View.DRAG_FLAG_GLOBAL_URI_READ
+                )
+                .padding(12.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp)
+        ) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(10.dp)
+            ) {
+                if (thumb != null) {
+                    Image(
+                        bitmap = thumb!!.asImageBitmap(),
+                        contentDescription = item.title,
+                        contentScale = ContentScale.Crop,
+                        modifier = Modifier
+                            .size(40.dp)
+                            .clip(RoundedCornerShape(10.dp))
+                    )
+                } else {
+                    Box(
+                        modifier = Modifier
+                            .size(34.dp)
+                            .clip(CircleShape)
+                            .background(MaterialTheme.colorScheme.primary.copy(alpha = 0.24f)),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Icon(icon, contentDescription = null, tint = Color.White, modifier = Modifier.size(17.dp))
+                    }
+                }
+                Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                    Text(
+                        text = item.title,
+                        style = MaterialTheme.typography.labelLarge,
+                        fontWeight = FontWeight.SemiBold,
+                        color = Color.White,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                    if (item.sourceAppId.isNotBlank()) {
+                        Text(
+                            text = item.sourceAppId.uppercase(),
+                            fontSize = 10.sp,
+                            color = Color.White.copy(alpha = 0.65f)
                         )
                     }
                 }
-            )
-            .padding(10.dp),
-        verticalArrangement = Arrangement.spacedBy(4.dp)
-    ) {
-        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            if (thumb != null) {
-                Image(
-                    bitmap = thumb!!.asImageBitmap(),
-                    contentDescription = item.title,
-                    contentScale = ContentScale.Crop,
-                    modifier = Modifier
-                        .size(40.dp)
-                        .clip(RoundedCornerShape(10.dp))
-                )
-            } else {
-                Box(
-                    modifier = Modifier
-                        .size(32.dp)
-                        .clip(CircleShape)
-                        .background(MaterialTheme.colorScheme.primary.copy(alpha = 0.24f)),
-                    contentAlignment = Alignment.Center
-                ) {
-                    Icon(icon, contentDescription = null, tint = Color.White, modifier = Modifier.size(16.dp))
-                }
             }
-            Column(modifier = Modifier.weight(1f)) {
+            if (item.text.isNotBlank() && item.text != item.title) {
                 Text(
-                    text = item.title,
-                    style = MaterialTheme.typography.labelLarge,
-                    fontWeight = FontWeight.SemiBold,
-                    color = Color.White,
-                    maxLines = 1,
+                    text = item.text,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = Color.White.copy(alpha = 0.80f),
+                    maxLines = 2,
                     overflow = TextOverflow.Ellipsis
                 )
-                if (item.sourceAppId.isNotBlank()) {
+            }
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Row(
+                    modifier = Modifier
+                        .clip(RoundedCornerShape(50.dp))
+                        .background(MaterialTheme.colorScheme.primary.copy(alpha = 0.24f))
+                        .border(0.8.dp, SuperHubBorder, RoundedCornerShape(50.dp))
+                        .clickable(onClick = onAskAi)
+                        .padding(horizontal = 10.dp, vertical = 5.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(5.dp)
+                ) {
+                    Icon(
+                        Icons.Rounded.AutoAwesome,
+                        contentDescription = "Ask ShallowFind",
+                        tint = MaterialTheme.colorScheme.primary,
+                        modifier = Modifier.size(13.dp)
+                    )
                     Text(
-                        text = item.sourceAppId.uppercase(),
-                        fontSize = 10.sp,
-                        color = Color.White.copy(alpha = 0.65f)
+                        text = "Ask AI",
+                        style = MaterialTheme.typography.labelSmall,
+                        fontWeight = FontWeight.SemiBold,
+                        color = Color.White
                     )
                 }
-            }
-            IconButton(onClick = onAskAi, modifier = Modifier.size(26.dp)) {
-                Icon(
-                    Icons.Rounded.AutoAwesome,
-                    contentDescription = "Ask ShallowFind",
-                    tint = MaterialTheme.colorScheme.primary,
-                    modifier = Modifier.size(15.dp)
-                )
-            }
-            IconButton(onClick = onCopy, modifier = Modifier.size(26.dp)) {
-                Icon(Icons.Rounded.ContentCopy, contentDescription = "Copy", tint = Color.White, modifier = Modifier.size(15.dp))
-            }
-            IconButton(onClick = onShare, modifier = Modifier.size(26.dp)) {
-                Icon(Icons.Rounded.Share, contentDescription = "Share", tint = Color.White, modifier = Modifier.size(15.dp))
-            }
-            IconButton(onClick = onRemove, modifier = Modifier.size(26.dp)) {
-                Icon(Icons.Rounded.DeleteOutline, contentDescription = "Remove", tint = Color.White, modifier = Modifier.size(15.dp))
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                ) {
+                    IconButton(onClick = onCopy, modifier = Modifier.size(28.dp)) {
+                        Icon(Icons.Rounded.ContentCopy, contentDescription = "Copy", tint = Color.White, modifier = Modifier.size(16.dp))
+                    }
+                    IconButton(onClick = onShare, modifier = Modifier.size(28.dp)) {
+                        Icon(Icons.Rounded.Share, contentDescription = "Share", tint = Color.White, modifier = Modifier.size(16.dp))
+                    }
+                    IconButton(onClick = onRemove, modifier = Modifier.size(28.dp)) {
+                        Icon(Icons.Rounded.DeleteOutline, contentDescription = "Remove", tint = Color.White, modifier = Modifier.size(16.dp))
+                    }
+                }
             }
         }
-        if (item.text.isNotBlank() && item.text != item.title) {
-            Text(
-                text = item.text,
-                style = MaterialTheme.typography.bodySmall,
-                color = Color.White.copy(alpha = 0.78f),
-                maxLines = 2,
-                overflow = TextOverflow.Ellipsis
-            )
-        }
-    }
 }

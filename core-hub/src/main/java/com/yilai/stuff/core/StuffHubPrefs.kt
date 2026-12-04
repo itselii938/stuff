@@ -44,8 +44,27 @@ data class StuffHubState(
     val unifiedStatusBarEnabled: Boolean = true,
     val superHubEnabled: Boolean = true,
     val superHubOnLeft: Boolean = false,
-    val otaBaseUrl: String = "https://ota-wogongzuo.cloud.run"
-)
+    val otaBaseUrl: String = "https://ota-wogongzuo.cloud.run",
+    val aiFeaturesEnabled: Boolean = true,
+    val aiDisabledAppIds: Set<String> = emptySet(),
+    val aiWeeklyUsageByApp: Map<String, Int> = emptyMap(),
+    val aiUsageWeekStartMs: Long = 0L,
+    val aiFiveHourTokens: Int = 0,
+    val aiFiveHourLimit: Int = 0,
+    val aiFiveHourResetIn: Double = 0.0,
+    val aiWeekTokens: Int = 0,
+    val aiWeekLimit: Int = 0,
+    val aiWeekResetIn: Double = 0.0,
+    val aiSessionToken: String = "",
+    val aiWorkerBaseUrl: String = "https://stuff-shallowfind-worker.elicampbell938.workers.dev",
+    val searchSectionOrder: List<String> = DEFAULT_SEARCH_SECTION_ORDER
+) {
+    companion object {
+        val DEFAULT_SEARCH_SECTION_ORDER = listOf(
+            "apps", "superhub", "files", "notes", "settings", "math", "ask_ai", "web"
+        )
+    }
+}
 
 /**
  * Main-process ContentProvider that acts as the single source of truth for Stuff Hub settings
@@ -163,6 +182,54 @@ class StuffHubProvider : ContentProvider() {
                     val onLeft = extras?.getBoolean(KEY_SUPERHUB_ON_LEFT, false) ?: false
                     current.copy(superHubOnLeft = onLeft)
                 }
+                METHOD_SET_AI_ENABLED -> {
+                    val enabled = extras?.getBoolean(KEY_BOOL, true) ?: true
+                    current.copy(aiFeaturesEnabled = enabled)
+                }
+                METHOD_SET_AI_APP_ENABLED -> {
+                    val appId = arg ?: return Bundle()
+                    val enabled = extras?.getBoolean(KEY_BOOL, true) ?: true
+                    val nextSet = current.aiDisabledAppIds.toMutableSet().apply {
+                        if (enabled) remove(appId) else add(appId)
+                    }
+                    current.copy(aiDisabledAppIds = nextSet)
+                }
+                METHOD_RECORD_AI_USAGE -> {
+                    val appId = arg?.takeIf { it.isNotBlank() } ?: "unknown"
+                    val tokens = (extras?.getInt(KEY_COUNT, 0) ?: 0).coerceAtLeast(1)
+                    val now = System.currentTimeMillis()
+                    val weekMs = 7L * 24L * 60L * 60L * 1000L
+                    val resetWeek = current.aiUsageWeekStartMs == 0L || (now - current.aiUsageWeekStartMs) > weekMs
+                    val baseMap = if (resetWeek) emptyMap() else current.aiWeeklyUsageByApp
+                    val nextMap = baseMap.toMutableMap().apply {
+                        put(appId, (get(appId) ?: 0) + tokens)
+                    }
+                    current.copy(
+                        aiWeeklyUsageByApp = nextMap,
+                        aiUsageWeekStartMs = if (resetWeek) now else current.aiUsageWeekStartMs
+                    )
+                }
+                METHOD_SET_AI_QUOTA -> {
+                    current.copy(
+                        aiFiveHourTokens = extras?.getInt(KEY_FIVE_HOUR_TOKENS, current.aiFiveHourTokens) ?: current.aiFiveHourTokens,
+                        aiFiveHourLimit = extras?.getInt(KEY_FIVE_HOUR_LIMIT, current.aiFiveHourLimit) ?: current.aiFiveHourLimit,
+                        aiFiveHourResetIn = extras?.getDouble(KEY_FIVE_HOUR_RESET, current.aiFiveHourResetIn) ?: current.aiFiveHourResetIn,
+                        aiWeekTokens = extras?.getInt(KEY_WEEK_TOKENS, current.aiWeekTokens) ?: current.aiWeekTokens,
+                        aiWeekLimit = extras?.getInt(KEY_WEEK_LIMIT, current.aiWeekLimit) ?: current.aiWeekLimit,
+                        aiWeekResetIn = extras?.getDouble(KEY_WEEK_RESET, current.aiWeekResetIn) ?: current.aiWeekResetIn
+                    )
+                }
+                METHOD_SYNC_AI_CREDS -> {
+                    val baseUrl = extras?.getString(KEY_AI_BASE_URL)?.takeIf { it.isNotBlank() } ?: current.aiWorkerBaseUrl
+                    val token = extras?.getString(KEY_AI_TOKEN) ?: ""
+                    current.copy(aiWorkerBaseUrl = baseUrl, aiSessionToken = token)
+                }
+                METHOD_SET_SEARCH_ORDER -> {
+                    val csv = extras?.getString(KEY_SEARCH_ORDER).orEmpty()
+                    val parsed = csv.split(",").map { it.trim() }.filter { it.isNotEmpty() }.distinct()
+                    val full = (parsed + StuffHubState.DEFAULT_SEARCH_SECTION_ORDER).distinct()
+                    current.copy(searchSectionOrder = full)
+                }
                 else -> current
             }
             writeToDisk(updated)
@@ -222,6 +289,21 @@ class StuffHubProvider : ContentProvider() {
         const val METHOD_SET_SUPERHUB = "set_superhub"
         const val METHOD_SET_SUPERHUB_SIDE = "set_superhub_side"
         const val KEY_SUPERHUB_ON_LEFT = "superhub_on_left"
+        const val METHOD_SET_AI_ENABLED = "set_ai_enabled"
+        const val METHOD_SET_AI_APP_ENABLED = "set_ai_app_enabled"
+        const val METHOD_RECORD_AI_USAGE = "record_ai_usage"
+        const val METHOD_SET_AI_QUOTA = "set_ai_quota"
+        const val METHOD_SYNC_AI_CREDS = "sync_ai_creds"
+        const val METHOD_SET_SEARCH_ORDER = "set_search_order"
+        const val KEY_FIVE_HOUR_TOKENS = "five_hour_tokens"
+        const val KEY_FIVE_HOUR_LIMIT = "five_hour_limit"
+        const val KEY_FIVE_HOUR_RESET = "five_hour_reset"
+        const val KEY_WEEK_TOKENS = "week_tokens"
+        const val KEY_WEEK_LIMIT = "week_limit"
+        const val KEY_WEEK_RESET = "week_reset"
+        const val KEY_AI_BASE_URL = "ai_base_url"
+        const val KEY_AI_TOKEN = "ai_token"
+        const val KEY_SEARCH_ORDER = "search_order"
         const val METHOD_SET_FOREGROUND_COUNT = "set_foreground_count"
         const val METHOD_IS_ANY_FOREGROUND = "is_any_foreground"
         const val KEY_JSON = "json"
@@ -264,6 +346,25 @@ class StuffHubProvider : ContentProvider() {
             root.put("superHubOnLeft", state.superHubOnLeft)
             root.put("vaultIsolationMigrated", state.vaultIsolationMigrated)
             root.put("otaBaseUrl", state.otaBaseUrl)
+            root.put("aiFeaturesEnabled", state.aiFeaturesEnabled)
+            val aiDisabledArr = JSONArray()
+            state.aiDisabledAppIds.forEach { aiDisabledArr.put(it) }
+            root.put("aiDisabledAppIds", aiDisabledArr)
+            val aiUsageObj = JSONObject()
+            state.aiWeeklyUsageByApp.forEach { (appId, tokens) -> aiUsageObj.put(appId, tokens) }
+            root.put("aiWeeklyUsageByApp", aiUsageObj)
+            root.put("aiUsageWeekStartMs", state.aiUsageWeekStartMs)
+            root.put("aiFiveHourTokens", state.aiFiveHourTokens)
+            root.put("aiFiveHourLimit", state.aiFiveHourLimit)
+            root.put("aiFiveHourResetIn", state.aiFiveHourResetIn)
+            root.put("aiWeekTokens", state.aiWeekTokens)
+            root.put("aiWeekLimit", state.aiWeekLimit)
+            root.put("aiWeekResetIn", state.aiWeekResetIn)
+            root.put("aiSessionToken", state.aiSessionToken)
+            root.put("aiWorkerBaseUrl", state.aiWorkerBaseUrl)
+            val searchOrderArr = JSONArray()
+            state.searchSectionOrder.forEach { searchOrderArr.put(it) }
+            root.put("searchSectionOrder", searchOrderArr)
             return root.toString()
         }
 
@@ -320,6 +421,33 @@ class StuffHubProvider : ContentProvider() {
             val accent = runCatching {
                 StuffAccent.valueOf(root.optString("accent", StuffAccent.PAPER_INK.name))
             }.getOrDefault(StuffAccent.PAPER_INK)
+            val aiDisabledArr = root.optJSONArray("aiDisabledAppIds")
+            val aiDisabledSet = buildSet {
+                if (aiDisabledArr != null) {
+                    for (i in 0 until aiDisabledArr.length()) {
+                        val s = aiDisabledArr.optString(i)
+                        if (s.isNotBlank()) add(s)
+                    }
+                }
+            }
+            val aiUsageObj = root.optJSONObject("aiWeeklyUsageByApp") ?: JSONObject()
+            val aiUsageMap = buildMap<String, Int> {
+                val keys = aiUsageObj.keys()
+                while (keys.hasNext()) {
+                    val k = keys.next()
+                    put(k, aiUsageObj.optInt(k, 0))
+                }
+            }
+            val searchOrderArr = root.optJSONArray("searchSectionOrder")
+            val parsedOrder = buildList {
+                if (searchOrderArr != null) {
+                    for (i in 0 until searchOrderArr.length()) {
+                        val s = searchOrderArr.optString(i)
+                        if (s.isNotBlank()) add(s)
+                    }
+                }
+            }
+            val fullOrder = (parsedOrder + StuffHubState.DEFAULT_SEARCH_SECTION_ORDER).distinct()
             return StuffHubState(
                 isolatedAppIds = isoSet,
                 vaultIsolationMigrated = root.optBoolean("vaultIsolationMigrated", false),
@@ -336,7 +464,20 @@ class StuffHubProvider : ContentProvider() {
                 unifiedStatusBarEnabled = root.optBoolean("unifiedStatusBarEnabled", true),
                 superHubEnabled = root.optBoolean("superHubEnabled", true),
                 superHubOnLeft = root.optBoolean("superHubOnLeft", false),
-                otaBaseUrl = root.optString("otaBaseUrl", "https://ota-wogongzuo.cloud.run")
+                otaBaseUrl = root.optString("otaBaseUrl", "https://ota-wogongzuo.cloud.run"),
+                aiFeaturesEnabled = root.optBoolean("aiFeaturesEnabled", true),
+                aiDisabledAppIds = aiDisabledSet,
+                aiWeeklyUsageByApp = aiUsageMap,
+                aiUsageWeekStartMs = root.optLong("aiUsageWeekStartMs", 0L),
+                aiFiveHourTokens = root.optInt("aiFiveHourTokens", 0),
+                aiFiveHourLimit = root.optInt("aiFiveHourLimit", 0),
+                aiFiveHourResetIn = root.optDouble("aiFiveHourResetIn", 0.0),
+                aiWeekTokens = root.optInt("aiWeekTokens", 0),
+                aiWeekLimit = root.optInt("aiWeekLimit", 0),
+                aiWeekResetIn = root.optDouble("aiWeekResetIn", 0.0),
+                aiSessionToken = root.optString("aiSessionToken", ""),
+                aiWorkerBaseUrl = root.optString("aiWorkerBaseUrl", "https://stuff-shallowfind-worker.elicampbell938.workers.dev"),
+                searchSectionOrder = fullOrder
             )
         }
     }
@@ -509,6 +650,89 @@ object StuffHubPrefs {
         val extras = Bundle().apply { putBoolean(StuffHubProvider.KEY_SUPERHUB_ON_LEFT, onLeft) }
         val bundle = runCatching {
             context.contentResolver.call(providerUri(context), StuffHubProvider.METHOD_SET_SUPERHUB_SIDE, null, extras)
+        }.getOrNull()
+        bundle?.getString(StuffHubProvider.KEY_JSON)?.let {
+            runCatching { StuffHubProvider.decodeState(it) }.getOrNull()?.let { s -> _state.value = s }
+        }
+    }
+
+    fun setAiFeaturesEnabled(context: Context, enabled: Boolean) {
+        val extras = Bundle().apply { putBoolean(StuffHubProvider.KEY_BOOL, enabled) }
+        val bundle = runCatching {
+            context.contentResolver.call(providerUri(context), StuffHubProvider.METHOD_SET_AI_ENABLED, null, extras)
+        }.getOrNull()
+        bundle?.getString(StuffHubProvider.KEY_JSON)?.let {
+            runCatching { StuffHubProvider.decodeState(it) }.getOrNull()?.let { s -> _state.value = s }
+        }
+    }
+
+    fun setAiAppEnabled(context: Context, appId: String, enabled: Boolean) {
+        val extras = Bundle().apply { putBoolean(StuffHubProvider.KEY_BOOL, enabled) }
+        val bundle = runCatching {
+            context.contentResolver.call(providerUri(context), StuffHubProvider.METHOD_SET_AI_APP_ENABLED, appId, extras)
+        }.getOrNull()
+        bundle?.getString(StuffHubProvider.KEY_JSON)?.let {
+            runCatching { StuffHubProvider.decodeState(it) }.getOrNull()?.let { s -> _state.value = s }
+        }
+    }
+
+    fun isAiAllowed(context: Context, appId: String): Boolean {
+        val s = refresh(context)
+        return s.aiFeaturesEnabled && appId !in s.aiDisabledAppIds
+    }
+
+    fun recordAiUsage(context: Context, appId: String, tokens: Int) {
+        val extras = Bundle().apply { putInt(StuffHubProvider.KEY_COUNT, tokens.coerceAtLeast(1)) }
+        val bundle = runCatching {
+            context.contentResolver.call(providerUri(context), StuffHubProvider.METHOD_RECORD_AI_USAGE, appId, extras)
+        }.getOrNull()
+        bundle?.getString(StuffHubProvider.KEY_JSON)?.let {
+            runCatching { StuffHubProvider.decodeState(it) }.getOrNull()?.let { s -> _state.value = s }
+        }
+    }
+
+    fun updateAiQuotaSnapshot(
+        context: Context,
+        fiveHourTokens: Int,
+        fiveHourLimit: Int,
+        fiveHourResetIn: Double,
+        weekTokens: Int,
+        weekLimit: Int,
+        weekResetIn: Double
+    ) {
+        val extras = Bundle().apply {
+            putInt(StuffHubProvider.KEY_FIVE_HOUR_TOKENS, fiveHourTokens)
+            putInt(StuffHubProvider.KEY_FIVE_HOUR_LIMIT, fiveHourLimit)
+            putDouble(StuffHubProvider.KEY_FIVE_HOUR_RESET, fiveHourResetIn)
+            putInt(StuffHubProvider.KEY_WEEK_TOKENS, weekTokens)
+            putInt(StuffHubProvider.KEY_WEEK_LIMIT, weekLimit)
+            putDouble(StuffHubProvider.KEY_WEEK_RESET, weekResetIn)
+        }
+        val bundle = runCatching {
+            context.contentResolver.call(providerUri(context), StuffHubProvider.METHOD_SET_AI_QUOTA, null, extras)
+        }.getOrNull()
+        bundle?.getString(StuffHubProvider.KEY_JSON)?.let {
+            runCatching { StuffHubProvider.decodeState(it) }.getOrNull()?.let { s -> _state.value = s }
+        }
+    }
+
+    fun syncAiCredentials(context: Context, baseUrl: String, token: String?) {
+        val extras = Bundle().apply {
+            putString(StuffHubProvider.KEY_AI_BASE_URL, baseUrl)
+            putString(StuffHubProvider.KEY_AI_TOKEN, token.orEmpty())
+        }
+        val bundle = runCatching {
+            context.contentResolver.call(providerUri(context), StuffHubProvider.METHOD_SYNC_AI_CREDS, null, extras)
+        }.getOrNull()
+        bundle?.getString(StuffHubProvider.KEY_JSON)?.let {
+            runCatching { StuffHubProvider.decodeState(it) }.getOrNull()?.let { s -> _state.value = s }
+        }
+    }
+
+    fun setSearchSectionOrder(context: Context, order: List<String>) {
+        val extras = Bundle().apply { putString(StuffHubProvider.KEY_SEARCH_ORDER, order.joinToString(",")) }
+        val bundle = runCatching {
+            context.contentResolver.call(providerUri(context), StuffHubProvider.METHOD_SET_SEARCH_ORDER, null, extras)
         }.getOrNull()
         bundle?.getString(StuffHubProvider.KEY_JSON)?.let {
             runCatching { StuffHubProvider.decodeState(it) }.getOrNull()?.let { s -> _state.value = s }
