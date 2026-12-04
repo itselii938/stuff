@@ -414,78 +414,37 @@ fun StuffSuperHubDrawer(
                     }
 
                     Row(
-                        modifier = Modifier.fillMaxWidth(),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clip(RoundedCornerShape(14.dp))
+                            .background(MaterialTheme.colorScheme.primary.copy(alpha = 0.24f))
+                            .border(1.dp, SuperHubBorder, RoundedCornerShape(14.dp))
+                            .clickable {
+                                val cm = context.getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager
+                                val clipText = cm?.primaryClip?.getItemAt(0)?.coerceToText(context)?.toString().orEmpty()
+                                if (clipText.isNotBlank()) {
+                                    StuffSuperHubStore.addText(context, clipText, sourceAppId = "clipboard")
+                                    Toast.makeText(context, "Staged clipboard text", Toast.LENGTH_SHORT).show()
+                                } else {
+                                    Toast.makeText(context, "Clipboard is empty", Toast.LENGTH_SHORT).show()
+                                }
+                            }
+                            .padding(horizontal = 12.dp, vertical = 8.dp),
+                        verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(8.dp)
                     ) {
-                        Row(
-                            modifier = Modifier
-                                .weight(1f)
-                                .clip(RoundedCornerShape(14.dp))
-                                .background(MaterialTheme.colorScheme.primary.copy(alpha = 0.24f))
-                                .border(1.dp, SuperHubBorder, RoundedCornerShape(14.dp))
-                                .clickable {
-                                    val cm = context.getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager
-                                    val clipText = cm?.primaryClip?.getItemAt(0)?.coerceToText(context)?.toString().orEmpty()
-                                    if (clipText.isNotBlank()) {
-                                        StuffSuperHubStore.addText(context, clipText, sourceAppId = "clipboard")
-                                        Toast.makeText(context, "Staged clipboard text", Toast.LENGTH_SHORT).show()
-                                    } else {
-                                        Toast.makeText(context, "Clipboard is empty", Toast.LENGTH_SHORT).show()
-                                    }
-                                }
-                                .padding(horizontal = 12.dp, vertical = 8.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(8.dp)
-                        ) {
-                            Icon(
-                                imageVector = Icons.Rounded.ContentPaste,
-                                contentDescription = null,
-                                tint = Color.White,
-                                modifier = Modifier.size(16.dp)
-                            )
-                            Text(
-                                text = "Stage Clipboard",
-                                style = MaterialTheme.typography.labelMedium,
-                                fontWeight = FontWeight.SemiBold,
-                                color = Color.White,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis
-                            )
-                        }
-                        if (items.isNotEmpty()) {
-                            Row(
-                                modifier = Modifier
-                                    .clip(RoundedCornerShape(14.dp))
-                                    .background(MaterialTheme.colorScheme.primary.copy(alpha = 0.34f))
-                                    .border(1.dp, SuperHubBorder, RoundedCornerShape(14.dp))
-                                    .clickable {
-                                        val (prompt, mediaItem) = buildSuperHubAiPrompt(items)
-                                        onDismiss()
-                                        launchShallowFindPrompt(
-                                            context = context,
-                                            prompt = prompt,
-                                            uriString = mediaItem?.uriString,
-                                            mimeType = mediaItem?.mimeType
-                                        )
-                                    }
-                                    .padding(horizontal = 12.dp, vertical = 8.dp),
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(6.dp)
-                            ) {
-                                Icon(
-                                    imageVector = Icons.Rounded.AutoAwesome,
-                                    contentDescription = null,
-                                    tint = Color.White,
-                                    modifier = Modifier.size(15.dp)
-                                )
-                                Text(
-                                    text = "Ask AI",
-                                    style = MaterialTheme.typography.labelMedium,
-                                    fontWeight = FontWeight.SemiBold,
-                                    color = Color.White
-                                )
-                            }
-                        }
+                        Icon(
+                            imageVector = Icons.Rounded.ContentPaste,
+                            contentDescription = null,
+                            tint = Color.White,
+                            modifier = Modifier.size(16.dp)
+                        )
+                        Text(
+                            text = "Stage Clipboard",
+                            style = MaterialTheme.typography.labelMedium,
+                            fontWeight = FontWeight.SemiBold,
+                            color = Color.White
+                        )
                     }
 
                     if (items.isEmpty()) {
@@ -540,6 +499,15 @@ fun StuffSuperHubDrawer(
                                             StuffShareSheet.shareText(context, item.text, item.title)
                                         }
                                     },
+                                    onAskAi = {
+                                        onDismiss()
+                                        launchShallowFindPrompt(
+                                            context = context,
+                                            prompt = item.text,
+                                            uriString = item.uriString,
+                                            mimeType = item.mimeType
+                                        )
+                                    },
                                     onRemove = { StuffSuperHubStore.remove(context, item.id) }
                                 )
                             }
@@ -557,6 +525,7 @@ private fun SuperHubItemCard(
     item: StuffSuperHubItem,
     onCopy: () -> Unit,
     onShare: () -> Unit,
+    onAskAi: () -> Unit,
     onRemove: () -> Unit
 ) {
     val context = LocalContext.current
@@ -648,6 +617,14 @@ private fun SuperHubItemCard(
                         color = Color.White.copy(alpha = 0.65f)
                     )
                 }
+            }
+            IconButton(onClick = onAskAi, modifier = Modifier.size(26.dp)) {
+                Icon(
+                    Icons.Rounded.AutoAwesome,
+                    contentDescription = "Ask ShallowFind",
+                    tint = MaterialTheme.colorScheme.primary,
+                    modifier = Modifier.size(15.dp)
+                )
             }
             IconButton(onClick = onCopy, modifier = Modifier.size(26.dp)) {
                 Icon(Icons.Rounded.ContentCopy, contentDescription = "Copy", tint = Color.White, modifier = Modifier.size(15.dp))

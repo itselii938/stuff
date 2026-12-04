@@ -90,7 +90,6 @@ import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material.icons.rounded.QrCodeScanner
 import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material.icons.rounded.ScreenRotation
-import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material.icons.rounded.Settings
 import androidx.compose.material.icons.rounded.SignalCellularAlt
 import androidx.compose.material.icons.rounded.SkipNext
@@ -169,7 +168,6 @@ sealed class ShadeCommand {
 object StuffOsShell {
     val shadeCommands = MutableSharedFlow<ShadeCommand>(extraBufferCapacity = 64)
     val superHubRequests = MutableSharedFlow<Unit>(extraBufferCapacity = 4)
-    val spotlightRequests = MutableSharedFlow<String>(extraBufferCapacity = 4)
 
     fun startShadeDrag(page: Int) {
         shadeCommands.tryEmit(ShadeCommand.StartDrag(page.coerceIn(0, 1)))
@@ -193,10 +191,6 @@ object StuffOsShell {
 
     fun openSuperHub() {
         superHubRequests.tryEmit(Unit)
-    }
-
-    fun openSpotlight(initialQuery: String = "") {
-        spotlightRequests.tryEmit(initialQuery)
     }
 }
 
@@ -1332,17 +1326,6 @@ private fun ControlCenterPage(
                 }
             }
 
-            StuffGlassIconButton(
-                icon = Icons.Rounded.Search,
-                contentDescription = "Spotlight & AI",
-                onClick = {
-                    onDismiss()
-                    StuffOsShell.openSpotlight()
-                },
-                tint = Color.White,
-                variant = StuffGlassVariant.REGULAR
-            )
-            Spacer(Modifier.width(8.dp))
             StuffGlassIconButton(
                 icon = if (isEditing) Icons.Rounded.Check else Icons.Rounded.Edit,
                 contentDescription = if (isEditing) "Done customizing" else "Customize quick panel",

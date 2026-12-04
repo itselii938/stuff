@@ -294,8 +294,7 @@ fun StuffThemeRoot(content: @Composable () -> Unit) {
     val shadeSpring = remember { spring<Float>(dampingRatio = 0.88f, stiffness = 400f) }
     var showLiveDeck by remember { mutableStateOf(false) }
     var showSuperHub by remember { mutableStateOf(false) }
-    var showSpotlight by remember { mutableStateOf(false) }
-    var spotlightInitialQuery by remember { mutableStateOf("") }
+    var shadeAnimJob by remember { mutableStateOf<kotlinx.coroutines.Job?>(null) }
     var superHubHandleOffsetY by remember { mutableFloatStateOf(0f) }
     var shadeInitialPage by remember { mutableIntStateOf(0) }
 
@@ -303,27 +302,40 @@ fun StuffThemeRoot(content: @Composable () -> Unit) {
         StuffOsShell.shadeCommands.collect { cmd ->
             when (cmd) {
                 is ShadeCommand.StartDrag -> {
+                    shadeAnimJob?.cancel()
                     showLiveDeck = false
                     showSuperHub = false
                     shadeInitialPage = cmd.page
                 }
                 is ShadeCommand.DragBy -> {
-                    shadeProgress.snapTo((shadeProgress.value + cmd.deltaFraction).coerceIn(0f, 1f))
+                    shadeAnimJob?.cancel()
+                    shadeAnimJob = scope.launch {
+                        shadeProgress.snapTo((shadeProgress.value + cmd.deltaFraction).coerceIn(0f, 1f))
+                    }
                 }
                 is ShadeCommand.EndDrag -> {
                     val target = if (cmd.lastDeltaPx > 14f) 1f
                     else if (cmd.lastDeltaPx < -14f) 0f
                     else if (shadeProgress.value > 0.35f) 1f else 0f
-                    shadeProgress.animateTo(target, shadeSpring)
+                    shadeAnimJob?.cancel()
+                    shadeAnimJob = scope.launch {
+                        shadeProgress.animateTo(target, shadeSpring)
+                    }
                 }
                 is ShadeCommand.Open -> {
                     showLiveDeck = false
                     showSuperHub = false
                     shadeInitialPage = cmd.page
-                    shadeProgress.animateTo(1f, shadeSpring)
+                    shadeAnimJob?.cancel()
+                    shadeAnimJob = scope.launch {
+                        shadeProgress.animateTo(1f, shadeSpring)
+                    }
                 }
                 ShadeCommand.Close -> {
-                    shadeProgress.animateTo(0f, shadeSpring)
+                    shadeAnimJob?.cancel()
+                    shadeAnimJob = scope.launch {
+                        shadeProgress.animateTo(0f, shadeSpring)
+                    }
                 }
             }
         }
@@ -331,18 +343,9 @@ fun StuffThemeRoot(content: @Composable () -> Unit) {
     LaunchedEffect(Unit) {
         StuffOsShell.superHubRequests.collect {
             showLiveDeck = false
-            showSpotlight = false
-            shadeProgress.snapTo(0f)
+            shadeAnimJob?.cancel()
+            shadeAnimJob = scope.launch { shadeProgress.snapTo(0f) }
             showSuperHub = true
-        }
-    }
-    LaunchedEffect(Unit) {
-        StuffOsShell.spotlightRequests.collect { initial ->
-            showLiveDeck = false
-            showSuperHub = false
-            shadeProgress.snapTo(0f)
-            spotlightInitialQuery = initial
-            showSpotlight = true
         }
     }
 
@@ -366,9 +369,7 @@ fun StuffThemeRoot(content: @Composable () -> Unit) {
                             initialPage = shadeInitialPage,
                             notifications = notifications,
                             onDragDelta = { deltaPx ->
-                                scope.launch {
-                                    shadeProgress.snapTo((shadeProgress.value + deltaPx / screenHeightPx).coerceIn(0f, 1f))
-                                }
+                                StuffOsShell.dragShadeBy(deltaPx / screenHeightPx)
                             },
                             onDragEnd = { lastDeltaPx ->
                                 StuffOsShell.endShadeDrag(lastDeltaPx)
@@ -400,12 +401,6 @@ fun StuffThemeRoot(content: @Composable () -> Unit) {
                     }
                     StuffBannerHost(
                         modifier = Modifier.align(androidx.compose.ui.Alignment.TopCenter)
-                    )
-                    StuffSpotlightOverlay(
-                        visible = showSpotlight,
-                        initialQuery = spotlightInitialQuery,
-                        superHubItems = superHubItems,
-                        onDismiss = { showSpotlight = false }
                     )
                 }
             ) { sourceModifier ->

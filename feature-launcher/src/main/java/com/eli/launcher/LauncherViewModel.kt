@@ -112,8 +112,14 @@ class LauncherViewModel(context: Context) : ViewModel() {
         _allApps,
         _searchQuery.debounce(100)
     ) { apps, query ->
-        if (query.isBlank()) apps
-        else apps.filter { it.label.contains(query, ignoreCase = true) }
+        val trimmed = query.trim()
+        if (trimmed.isBlank()) apps
+        else apps
+            .filter { it.label.contains(trimmed, ignoreCase = true) }
+            .sortedWith(
+                compareBy<AppInfo> { !it.label.startsWith(trimmed, ignoreCase = true) }
+                    .thenBy { it.label.lowercase() }
+            )
     }.stateIn(viewModelScope, SharingStarted.Lazily, emptyList())
 
     private var isAppsLoaded = false
@@ -599,7 +605,7 @@ class LauncherViewModel(context: Context) : ViewModel() {
                 val idIdx = cursor.getColumnIndexOrThrow(MediaStore.Files.FileColumns._ID)
                 val nameIdx = cursor.getColumnIndexOrThrow(MediaStore.Files.FileColumns.DISPLAY_NAME)
                 val mimeIdx = cursor.getColumnIndexOrThrow(MediaStore.Files.FileColumns.MIME_TYPE)
-                while (cursor.moveToNext() && results.size < 10) {
+                while (cursor.moveToNext() && results.size < 40) {
                     val name = cursor.getString(nameIdx) ?: continue
                     val id = cursor.getLong(idIdx)
                     val mime = cursor.getString(mimeIdx)
@@ -618,6 +624,11 @@ class LauncherViewModel(context: Context) : ViewModel() {
             Log.e(TAG, "Error searching files", e)
         }
         return results
+            .sortedWith(
+                compareBy<FileSearchResult> { !it.displayName.startsWith(query, ignoreCase = true) }
+                    .thenBy { it.displayName.lowercase() }
+            )
+            .take(10)
     }
 
     fun openFileResult(context: Context, file: FileSearchResult) {
