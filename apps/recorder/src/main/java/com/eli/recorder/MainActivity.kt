@@ -208,6 +208,25 @@ fun RecorderAppRoot() {
     }
 
     LaunchedEffect(isRecording, isPaused) {
+        if (isRecording) {
+            com.yilai.stuff.core.StuffLiveCapsuleStore.upsert(
+                context,
+                com.yilai.stuff.core.StuffLiveCapsule(
+                    id = "recorder",
+                    appId = "recorder",
+                    priority = 90,
+                    title = "Recording",
+                    subtitle = if (isPaused) "Paused" else "Voice memo",
+                    iconKey = "mic",
+                    accentArgb = 0xFFFF5A6E,
+                    chronometerBaseMs = if (!isPaused) System.currentTimeMillis() - elapsedMs else elapsedMs,
+                    chronometerCountDown = false,
+                    isRunning = !isPaused
+                )
+            )
+        } else {
+            com.yilai.stuff.core.StuffLiveCapsuleStore.remove(context, "recorder")
+        }
         while (isRecording && !isPaused) {
             delay(100L)
             elapsedMs += 100L
@@ -219,6 +238,7 @@ fun RecorderAppRoot() {
 
     DisposableEffect(Unit) {
         onDispose {
+            com.yilai.stuff.core.StuffLiveCapsuleStore.remove(context, "recorder")
             runCatching { recorder?.release() }
             stopPlayback()
         }

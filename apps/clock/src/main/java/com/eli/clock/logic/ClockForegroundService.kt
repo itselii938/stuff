@@ -46,6 +46,7 @@ class ClockForegroundService : Service() {
             }
             ACTION_STOPWATCH_STOP -> {
                 isStopwatchActive = false
+                com.yilai.stuff.core.StuffLiveCapsuleStore.remove(this, "clock_stopwatch")
                 val notificationManager = getSystemService(NotificationManager::class.java)
                 notificationManager.cancel(NOTIFICATION_ID_STOPWATCH)
                 checkStopSelf()
@@ -67,6 +68,7 @@ class ClockForegroundService : Service() {
             }
             ACTION_TIMER_STOP -> {
                 isTimerActive = false
+                com.yilai.stuff.core.StuffLiveCapsuleStore.remove(this, "clock_timer")
                 val notificationManager = getSystemService(NotificationManager::class.java)
                 notificationManager.cancel(NOTIFICATION_ID_TIMER)
                 checkStopSelf()
@@ -97,6 +99,73 @@ class ClockForegroundService : Service() {
             val tmNotif = buildTimerNotification(timerRemaining, isTimerRunning)
             promoteToForeground(NOTIFICATION_ID_TIMER, tmNotif)
             notificationManager.cancel(NOTIFICATION_ID_STOPWATCH)
+        }
+
+        if (isTimerActive) {
+            com.yilai.stuff.core.StuffLiveCapsuleStore.upsert(
+                this,
+                com.yilai.stuff.core.StuffLiveCapsule(
+                    id = "clock_timer",
+                    appId = "clock",
+                    priority = 85,
+                    title = "Timer",
+                    subtitle = if (isTimerRunning) "Counting down" else "Paused",
+                    iconKey = "timer",
+                    accentArgb = 0xFFF59E0B,
+                    chronometerBaseMs = if (isTimerRunning) System.currentTimeMillis() + timerRemaining else timerRemaining,
+                    chronometerCountDown = true,
+                    isRunning = isTimerRunning,
+                    actions = listOf(
+                        com.yilai.stuff.core.StuffCapsuleAction(
+                            id = "timer_toggle",
+                            label = if (isTimerRunning) "Pause" else "Resume",
+                            iconKey = if (isTimerRunning) "pause" else "play",
+                            serviceClass = ClockForegroundService::class.java.name,
+                            action = if (isTimerRunning) ACTION_TIMER_PAUSE else ACTION_TIMER_RESUME
+                        ),
+                        com.yilai.stuff.core.StuffCapsuleAction(
+                            id = "timer_cancel",
+                            label = "Cancel",
+                            iconKey = "stop",
+                            serviceClass = ClockForegroundService::class.java.name,
+                            action = ACTION_TIMER_CANCEL
+                        )
+                    )
+                )
+            )
+        }
+        if (isStopwatchActive) {
+            com.yilai.stuff.core.StuffLiveCapsuleStore.upsert(
+                this,
+                com.yilai.stuff.core.StuffLiveCapsule(
+                    id = "clock_stopwatch",
+                    appId = "clock",
+                    priority = 60,
+                    title = "Stopwatch",
+                    subtitle = if (isStopwatchRunning) "Running" else "Paused",
+                    iconKey = "stopwatch",
+                    accentArgb = 0xFF38BDF8,
+                    chronometerBaseMs = if (isStopwatchRunning) System.currentTimeMillis() - stopwatchElapsed else stopwatchElapsed,
+                    chronometerCountDown = false,
+                    isRunning = isStopwatchRunning,
+                    actions = listOf(
+                        com.yilai.stuff.core.StuffCapsuleAction(
+                            id = "sw_toggle",
+                            label = if (isStopwatchRunning) "Pause" else "Resume",
+                            iconKey = if (isStopwatchRunning) "pause" else "play",
+                            serviceClass = ClockForegroundService::class.java.name,
+                            action = if (isStopwatchRunning) ACTION_STOPWATCH_PAUSE else ACTION_STOPWATCH_RESUME
+                        ),
+                        com.yilai.stuff.core.StuffCapsuleAction(
+                            id = "sw_reset",
+                            label = "Reset",
+                            iconKey = "reset",
+                            serviceClass = ClockForegroundService::class.java.name,
+                            action = ACTION_STOPWATCH_RESET
+                        )
+                    )
+                )
+            )
         }
     }
 

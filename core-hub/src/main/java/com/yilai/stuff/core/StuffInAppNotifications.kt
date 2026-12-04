@@ -168,6 +168,14 @@ object StuffBanners {
         deepLinkData: String? = null,
         deepLinkExtras: Bundle? = null
     ) {
+        StuffNotificationStore.recordStuffNotification(
+            context = context,
+            appId = appId,
+            title = title,
+            body = body,
+            deepLinkAction = deepLinkAction,
+            deepLinkData = deepLinkData
+        )
         if (StuffForeground.isForeground) {
             show(appId, title, body, deepLinkAction, deepLinkData, deepLinkExtras)
         }
@@ -291,6 +299,14 @@ fun stuffPostBannerOrNotify(
     if (StuffForeground.isAnyStuffForeground(context)) {
         StuffBanners.postAcrossProcesses(context, appId, title, body, deepLinkAction, deepLinkData, deepLinkExtras)
     } else {
+        StuffNotificationStore.recordStuffNotification(
+            context = context,
+            appId = appId,
+            title = title,
+            body = body,
+            deepLinkAction = deepLinkAction,
+            deepLinkData = deepLinkData
+        )
         notify()
     }
 }

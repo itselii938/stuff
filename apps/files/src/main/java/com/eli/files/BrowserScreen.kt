@@ -132,7 +132,9 @@ fun RemoteScreen(viewModel: MainViewModel) {
                                                 viewModel.totalBytesTransferred = transferred
                                                 viewModel.totalBytesExpected = total
                                                 viewModel.uploadProgress = if (total > 0) transferred.toFloat() / total else 0f
+                                                viewModel.publishTransferCapsule(file.name, viewModel.uploadProgress, true)
                                             }
+                                            viewModel.publishTransferCapsule(file.name, 1f, false)
                                             if (content != null) {
                                                 withContext(Dispatchers.IO) {
                                                     try {

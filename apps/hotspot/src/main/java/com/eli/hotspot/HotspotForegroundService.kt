@@ -203,6 +203,33 @@ class HotspotForegroundService : Service() {
             }
             sendBroadcast(broadcast)
         }
+        if (running) {
+            val clients = getActiveClientCount()
+            com.yilai.stuff.core.StuffLiveCapsuleStore.upsert(
+                this,
+                com.yilai.stuff.core.StuffLiveCapsule(
+                    id = "hotspot",
+                    appId = "hotspot",
+                    priority = 30,
+                    title = "Hotspot",
+                    subtitle = "$clients connected",
+                    badgeText = "ON",
+                    iconKey = "hotspot",
+                    accentArgb = 0xFF2DD4BF,
+                    actions = listOf(
+                        com.yilai.stuff.core.StuffCapsuleAction(
+                            id = "hotspot_stop",
+                            label = "Stop",
+                            iconKey = "stop",
+                            serviceClass = HotspotForegroundService::class.java.name,
+                            action = ACTION_STOP
+                        )
+                    )
+                )
+            )
+        } else {
+            com.yilai.stuff.core.StuffLiveCapsuleStore.remove(this, "hotspot")
+        }
     }
 
     private fun createNotificationChannel() {

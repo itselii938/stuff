@@ -9,7 +9,14 @@ import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.toArgb
@@ -261,7 +268,9 @@ public fun stuffSyncSystemBars(dark: Boolean) {
 @Composable
 fun StuffThemeRoot(content: @Composable () -> Unit) {
     val scheme = rememberStuffColorScheme()
+    val hubState by StuffHubPrefs.stateFlow.collectAsState()
     val view = androidx.compose.ui.platform.LocalView.current
+    val context = androidx.compose.ui.platform.LocalContext.current
     if (!view.isInEditMode) {
         androidx.compose.runtime.SideEffect {
             val activity = view.context as? android.app.Activity ?: return@SideEffect
@@ -270,13 +279,59 @@ fun StuffThemeRoot(content: @Composable () -> Unit) {
             )
         }
     }
+    StuffSystemBarController(unifiedEnabled = hubState.unifiedStatusBarEnabled)
+
+    val capsules = if (hubState.unifiedStatusBarEnabled) rememberLiveCapsules(context) else emptyList()
+    val notifications = if (hubState.unifiedStatusBarEnabled) rememberStuffNotifications(context) else emptyList()
+    var showLiveDeck by remember { mutableStateOf(false) }
+    var showSplitShade by remember { mutableStateOf(false) }
+    var shadeInitialPage by remember { mutableIntStateOf(0) }
+
     androidx.compose.material3.MaterialTheme(colorScheme = scheme) {
         androidx.compose.material3.Surface(
             color = scheme.background,
             modifier = Modifier.fillMaxSize()
         ) {
-            androidx.compose.foundation.layout.Box(modifier = Modifier.fillMaxSize()) {
-                content()
+            Box(modifier = Modifier.fillMaxSize()) {
+                if (hubState.unifiedStatusBarEnabled) {
+                    Column(modifier = Modifier.fillMaxSize()) {
+                        StuffUnifiedStatusBar(
+                            capsules = capsules,
+                            notificationCount = notifications.size,
+                            onOpenLiveDeck = {
+                                showSplitShade = false
+                                showLiveDeck = !showLiveDeck
+                            },
+                            onOpenShade = { page ->
+                                showLiveDeck = false
+                                shadeInitialPage = page
+                                showSplitShade = true
+                            }
+                        )
+                        Box(
+                            modifier = Modifier
+                                .weight(1f)
+                                .fillMaxWidth()
+                        ) {
+                            content()
+                        }
+                    }
+                    StuffLiveDeckOverlay(
+                        visible = showLiveDeck,
+                        capsules = capsules,
+                        onDismiss = { showLiveDeck = false }
+                    )
+                    StuffSplitShadeOverlay(
+                        visible = showSplitShade,
+                        initialPage = shadeInitialPage,
+                        notifications = notifications,
+                        capsules = capsules,
+                        onOpenLiveDeck = { showLiveDeck = true },
+                        onDismiss = { showSplitShade = false }
+                    )
+                } else {
+                    content()
+                }
                 StuffBannerHost(
                     modifier = Modifier.align(androidx.compose.ui.Alignment.TopCenter)
                 )

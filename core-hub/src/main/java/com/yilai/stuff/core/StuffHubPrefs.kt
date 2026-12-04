@@ -41,6 +41,7 @@ data class StuffHubState(
     val glassBlurDp: Float = 20f,
     val onboardingDone: Boolean = false,
     val devOptionsUnlocked: Boolean = false,
+    val unifiedStatusBarEnabled: Boolean = true,
     val otaBaseUrl: String = "https://ota-wogongzuo.cloud.run"
 )
 
@@ -148,6 +149,10 @@ class StuffHubProvider : ContentProvider() {
                     val unlocked = extras?.getBoolean(KEY_BOOL, true) ?: true
                     current.copy(devOptionsUnlocked = unlocked)
                 }
+                METHOD_SET_UNIFIED_STATUS_BAR -> {
+                    val enabled = extras?.getBoolean(KEY_BOOL, true) ?: true
+                    current.copy(unifiedStatusBarEnabled = enabled)
+                }
                 else -> current
             }
             writeToDisk(updated)
@@ -203,6 +208,7 @@ class StuffHubProvider : ContentProvider() {
         const val METHOD_SET_PALETTE = "set_palette"
         const val METHOD_SET_ACCENT = "set_accent"
         const val METHOD_SET_DEV_OPTIONS = "set_dev_options"
+        const val METHOD_SET_UNIFIED_STATUS_BAR = "set_unified_status_bar"
         const val METHOD_SET_FOREGROUND_COUNT = "set_foreground_count"
         const val METHOD_IS_ANY_FOREGROUND = "is_any_foreground"
         const val KEY_JSON = "json"
@@ -240,6 +246,7 @@ class StuffHubProvider : ContentProvider() {
             root.put("glassBlurDp", state.glassBlurDp.toDouble())
             root.put("onboardingDone", state.onboardingDone)
             root.put("devOptionsUnlocked", state.devOptionsUnlocked)
+            root.put("unifiedStatusBarEnabled", state.unifiedStatusBarEnabled)
             root.put("vaultIsolationMigrated", state.vaultIsolationMigrated)
             root.put("otaBaseUrl", state.otaBaseUrl)
             return root.toString()
@@ -311,6 +318,7 @@ class StuffHubProvider : ContentProvider() {
                 glassBlurDp = root.optDouble("glassBlurDp", 20.0).toFloat().let { if (it == 14f) 20f else it }.coerceIn(0f, 30f),
                 onboardingDone = root.optBoolean("onboardingDone", false),
                 devOptionsUnlocked = root.optBoolean("devOptionsUnlocked", false),
+                unifiedStatusBarEnabled = root.optBoolean("unifiedStatusBarEnabled", true),
                 otaBaseUrl = root.optString("otaBaseUrl", "https://ota-wogongzuo.cloud.run")
             )
         }
@@ -454,6 +462,16 @@ object StuffHubPrefs {
         val extras = Bundle().apply { putBoolean(StuffHubProvider.KEY_BOOL, unlocked) }
         val bundle = runCatching {
             context.contentResolver.call(providerUri(context), StuffHubProvider.METHOD_SET_DEV_OPTIONS, null, extras)
+        }.getOrNull()
+        bundle?.getString(StuffHubProvider.KEY_JSON)?.let {
+            runCatching { StuffHubProvider.decodeState(it) }.getOrNull()?.let { s -> _state.value = s }
+        }
+    }
+
+    fun setUnifiedStatusBar(context: Context, enabled: Boolean) {
+        val extras = Bundle().apply { putBoolean(StuffHubProvider.KEY_BOOL, enabled) }
+        val bundle = runCatching {
+            context.contentResolver.call(providerUri(context), StuffHubProvider.METHOD_SET_UNIFIED_STATUS_BAR, null, extras)
         }.getOrNull()
         bundle?.getString(StuffHubProvider.KEY_JSON)?.let {
             runCatching { StuffHubProvider.decodeState(it) }.getOrNull()?.let { s -> _state.value = s }

@@ -82,6 +82,7 @@ class MusicPlaybackService : Service() {
             ACTION_PREV -> onActionPrev?.invoke()
             ACTION_STOP -> {
                 onActionStop?.invoke()
+                com.yilai.stuff.core.StuffLiveCapsuleStore.remove(this, "music")
                 foregroundStarted = false
                 stopForeground(STOP_FOREGROUND_REMOVE)
                 stopSelf()
@@ -200,6 +201,38 @@ class MusicPlaybackService : Service() {
                 getSystemService(NotificationManager::class.java)?.notify(NOTIFICATION_ID, notification)
             }
         }
+
+        com.yilai.stuff.core.StuffLiveCapsuleStore.upsert(
+            this,
+            com.yilai.stuff.core.StuffLiveCapsule(
+                id = "music",
+                appId = "music",
+                priority = 70,
+                title = title.ifBlank { "Music" },
+                subtitle = artist,
+                badgeText = if (isPlaying) "Playing" else "Paused",
+                iconKey = "music",
+                accentArgb = 0xFF34D399,
+                progress = if (durationMs > 0L) (positionMs.toFloat() / durationMs).coerceIn(0f, 1f) else null,
+                isRunning = isPlaying,
+                actions = listOf(
+                    com.yilai.stuff.core.StuffCapsuleAction(
+                        id = "play_pause",
+                        label = if (isPlaying) "Pause" else "Play",
+                        iconKey = if (isPlaying) "pause" else "play",
+                        serviceClass = MusicPlaybackService::class.java.name,
+                        action = ACTION_PLAY_PAUSE
+                    ),
+                    com.yilai.stuff.core.StuffCapsuleAction(
+                        id = "next",
+                        label = "Next",
+                        iconKey = "next",
+                        serviceClass = MusicPlaybackService::class.java.name,
+                        action = ACTION_NEXT
+                    )
+                )
+            )
+        )
     }
 
     private fun resolveArtwork(albumArtUri: String?, trackUri: String): Bitmap? {
@@ -239,6 +272,7 @@ class MusicPlaybackService : Service() {
     }
 
     override fun onDestroy() {
+        com.yilai.stuff.core.StuffLiveCapsuleStore.remove(this, "music")
         foregroundStarted = false
         mediaSession?.isActive = false
         mediaSession?.release()
