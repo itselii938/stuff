@@ -46,6 +46,7 @@ import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
@@ -519,8 +520,46 @@ fun RecorderAppRoot() {
     trimmingMemo?.let { target ->
         val startMs = (trimRange.start * trimDurationMs).toLong()
         val endMs = (trimRange.endInclusive * trimDurationMs).toLong()
+        var isPreviewPlaying by remember(target.path) { mutableStateOf(false) }
+        var previewPosMs by remember(target.path) { mutableLongStateOf(startMs) }
+        val previewPlayer = remember(target.path) { MediaPlayer() }
+
+        fun stopPreview() {
+            runCatching {
+                if (previewPlayer.isPlaying) previewPlayer.stop()
+                previewPlayer.reset()
+            }
+            isPreviewPlaying = false
+            previewPosMs = startMs
+        }
+
+        DisposableEffect(target.path) {
+            onDispose {
+                runCatching { previewPlayer.stop() }
+                runCatching { previewPlayer.release() }
+            }
+        }
+
+        LaunchedEffect(isPreviewPlaying, startMs, endMs) {
+            if (!isPreviewPlaying) return@LaunchedEffect
+            while (isPreviewPlaying) {
+                val pos = runCatching { previewPlayer.currentPosition.toLong() }.getOrDefault(endMs)
+                previewPosMs = pos.coerceIn(startMs, endMs)
+                if (pos >= endMs) {
+                    stopPreview()
+                    break
+                }
+                kotlinx.coroutines.delay(50L)
+            }
+        }
+
         AlertDialog(
-            onDismissRequest = { if (!isTrimming) trimmingMemo = null },
+            onDismissRequest = {
+                if (!isTrimming) {
+                    stopPreview()
+                    trimmingMemo = null
+                }
+            },
             title = { Text("Trim \"${target.name}\"") },
             text = {
                 Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -533,11 +572,56 @@ fun RecorderAppRoot() {
                         value = trimRange,
                         onValueChange = { r ->
                             if (r.endInclusive - r.start >= 0.02f) {
+                                if (isPreviewPlaying) stopPreview()
                                 trimRange = r
+                                previewPosMs = (r.start * trimDurationMs).toLong()
                             }
                         },
                         valueRange = 0f..1f
                     )
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(10.dp),
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        OutlinedButton(
+                            enabled = !isTrimming && endMs > startMs + 200L,
+                            onClick = {
+                                if (isPreviewPlaying) {
+                                    stopPreview()
+                                } else {
+                                    stopPlayback()
+                                    runCatching {
+                                        previewPlayer.reset()
+                                        previewPlayer.setDataSource(target.path)
+                                        previewPlayer.prepare()
+                                        previewPlayer.seekTo(startMs.toInt())
+                                        previewPlayer.setOnCompletionListener { stopPreview() }
+                                        previewPlayer.start()
+                                        previewPosMs = startMs
+                                        isPreviewPlaying = true
+                                    }.onFailure {
+                                        stopPreview()
+                                        Toast.makeText(context, "Unable to preview segment", Toast.LENGTH_SHORT).show()
+                                    }
+                                }
+                            }
+                        ) {
+                            Icon(
+                                imageVector = if (isPreviewPlaying) Icons.Default.Stop else Icons.Default.PlayArrow,
+                                contentDescription = null,
+                                modifier = Modifier.size(18.dp)
+                            )
+                            Spacer(Modifier.width(6.dp))
+                            Text(if (isPreviewPlaying) "Stop" else "Preview")
+                        }
+                        val segLen = (endMs - startMs).coerceAtLeast(1L).toFloat()
+                        val progress = ((previewPosMs - startMs) / segLen).coerceIn(0f, 1f)
+                        LinearProgressIndicator(
+                            progress = { if (isPreviewPlaying) progress else 0f },
+                            modifier = Modifier.weight(1f)
+                        )
+                    }
                     Text(
                         text = "Saves a lossless trimmed copy next to the original.",
                         style = MaterialTheme.typography.bodySmall,
@@ -549,6 +633,7 @@ fun RecorderAppRoot() {
                 TextButton(
                     enabled = !isTrimming && endMs > startMs + 200L,
                     onClick = {
+                        stopPreview()
                         isTrimming = true
                         scope.launch {
                             val src = File(target.path)
@@ -570,7 +655,13 @@ fun RecorderAppRoot() {
                 ) { Text(if (isTrimming) "Trimming…" else "Save Copy") }
             },
             dismissButton = {
-                TextButton(enabled = !isTrimming, onClick = { trimmingMemo = null }) { Text("Cancel") }
+                TextButton(
+                    enabled = !isTrimming,
+                    onClick = {
+                        stopPreview()
+                        trimmingMemo = null
+                    }
+                ) { Text("Cancel") }
             }
         )
     }

@@ -3,8 +3,11 @@ package com.eli.launcher.ui.components
 import android.app.Activity
 import android.app.NotificationManager
 import android.bluetooth.BluetoothManager
+import android.content.BroadcastReceiver
+import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
+import android.content.IntentFilter
 import android.hardware.Sensor
 import android.hardware.SensorEvent
 import android.hardware.SensorEventListener
@@ -201,6 +204,29 @@ fun QuickPanelOverlay(
             onDispose { runCatching { cameraManager?.unregisterTorchCallback(cb) } }
         }
 
+        // Hotspot state + cross-process broadcast listener
+        var hotspotOn by remember {
+            val f = java.io.File(context.applicationContext.filesDir, "stuff_hotspot_state.txt")
+            mutableStateOf(runCatching { f.exists() && f.readText().trim() == "1" }.getOrDefault(false))
+        }
+        DisposableEffect(context) {
+            val receiver = object : BroadcastReceiver() {
+                override fun onReceive(ctx: Context?, intent: Intent?) {
+                    if (intent?.action == "com.yilai.hotspot.STATE_CHANGED") {
+                        hotspotOn = intent.getBooleanExtra("running", false)
+                    }
+                }
+            }
+            runCatching {
+                context.registerReceiver(
+                    receiver,
+                    IntentFilter("com.yilai.hotspot.STATE_CHANGED"),
+                    Context.RECEIVER_NOT_EXPORTED
+                )
+            }
+            onDispose { runCatching { context.unregisterReceiver(receiver) } }
+        }
+
         // Compass & bubble level sensor (active ONLY while panel is open & compass is enabled)
         var azimuthDeg by remember { mutableFloatStateOf(0f) }
         var pitchDeg by remember { mutableFloatStateOf(0f) }
@@ -338,14 +364,28 @@ fun QuickPanelOverlay(
             "hotspot" to QuickTileSpec(
                 id = "hotspot",
                 label = "Hotspot",
-                subtitle = "Stuff share",
+                subtitle = if (hotspotOn) "Active" else "Off",
                 icon = Icons.Rounded.WifiTethering,
-                active = false,
+                active = hotspotOn,
                 onClick = {
+                    val intent = Intent("com.yilai.hotspot.TOGGLE").apply {
+                        component = ComponentName(context.packageName, "com.eli.hotspot.HotspotForegroundService")
+                    }
+                    runCatching {
+                        if (!hotspotOn) {
+                            androidx.core.content.ContextCompat.startForegroundService(context, intent)
+                        } else {
+                            context.startService(intent)
+                        }
+                        hotspotOn = !hotspotOn
+                    }.onFailure {
+                        Toast.makeText(context, "Unable to toggle Hotspot", Toast.LENGTH_SHORT).show()
+                    }
+                },
+                onLongClick = {
                     onDismiss()
                     StuffHandoffs.openMiniApp(context, "hotspot")
-                },
-                onLongClick = { openSettingsIntent(Settings.ACTION_WIRELESS_SETTINGS) }
+                }
             ),
             "torch" to QuickTileSpec(
                 id = "torch",

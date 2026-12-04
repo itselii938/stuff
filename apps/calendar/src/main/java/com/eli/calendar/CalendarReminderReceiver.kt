@@ -19,11 +19,15 @@ class CalendarReminderReceiver : BroadcastReceiver() {
         val eventId = intent.getStringExtra(EXTRA_EVENT_ID) ?: title
         val body = if (timeLabel.isNotBlank()) timeLabel else "Scheduled reminder"
 
+        val extras = android.os.Bundle().apply {
+            putString(EXTRA_EVENT_ID, eventId)
+        }
         com.yilai.stuff.core.stuffPostBannerOrNotify(
             context = context,
             appId = "calendar",
             title = title,
-            body = body
+            body = body,
+            deepLinkExtras = extras
         ) {
             val nm = context.getSystemService(NotificationManager::class.java) ?: return@stuffPostBannerOrNotify
             val channel = NotificationChannel(
@@ -39,11 +43,23 @@ class CalendarReminderReceiver : BroadcastReceiver() {
                 return@stuffPostBannerOrNotify
             }
 
+            val tapIntent = Intent(context, MainActivity::class.java).apply {
+                putExtra(EXTRA_EVENT_ID, eventId)
+                flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP or Intent.FLAG_ACTIVITY_CLEAR_TOP
+            }
+            val tapPi = android.app.PendingIntent.getActivity(
+                context,
+                eventId.hashCode(),
+                tapIntent,
+                android.app.PendingIntent.FLAG_IMMUTABLE or android.app.PendingIntent.FLAG_UPDATE_CURRENT
+            )
+
             val notification = NotificationCompat.Builder(context, CHANNEL_ID)
                 .setSmallIcon(android.R.drawable.ic_menu_my_calendar)
                 .setContentTitle(title)
                 .setContentText(body)
                 .setPriority(NotificationCompat.PRIORITY_HIGH)
+                .setContentIntent(tapPi)
                 .setAutoCancel(true)
                 .build()
 

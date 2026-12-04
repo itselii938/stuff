@@ -1,10 +1,14 @@
 package com.eli.phone
 
+import android.Manifest
 import android.content.Context
+import android.content.pm.PackageManager
 import android.graphics.Bitmap
 import android.graphics.Color as AndroidColor
+import android.provider.ContactsContract
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -12,16 +16,21 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
+import androidx.core.content.ContextCompat
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -97,14 +106,69 @@ fun generateQrBitmap(content: String, sizePx: Int = 512): Bitmap? {
     }.getOrNull()
 }
 
+private fun lookupContactExtras(context: Context, contact: PhoneContact): MyContactCard {
+    var email = ""
+    var company = ""
+    var notes = ""
+    if (ContextCompat.checkSelfPermission(context, Manifest.permission.READ_CONTACTS) == PackageManager.PERMISSION_GRANTED) {
+        val idStr = contact.id.toString()
+        runCatching {
+            context.contentResolver.query(
+                ContactsContract.CommonDataKinds.Email.CONTENT_URI,
+                arrayOf(ContactsContract.CommonDataKinds.Email.ADDRESS),
+                "${ContactsContract.CommonDataKinds.Email.CONTACT_ID} = ?",
+                arrayOf(idStr),
+                null
+            )?.use { c ->
+                if (c.moveToFirst()) email = c.getString(0).orEmpty()
+            }
+        }
+        runCatching {
+            context.contentResolver.query(
+                ContactsContract.Data.CONTENT_URI,
+                arrayOf(
+                    ContactsContract.CommonDataKinds.Organization.COMPANY,
+                    ContactsContract.CommonDataKinds.Note.NOTE,
+                    ContactsContract.Data.MIMETYPE
+                ),
+                "${ContactsContract.Data.CONTACT_ID} = ? AND (${ContactsContract.Data.MIMETYPE} = ? OR ${ContactsContract.Data.MIMETYPE} = ?)",
+                arrayOf(
+                    idStr,
+                    ContactsContract.CommonDataKinds.Organization.CONTENT_ITEM_TYPE,
+                    ContactsContract.CommonDataKinds.Note.CONTENT_ITEM_TYPE
+                ),
+                null
+            )?.use { c ->
+                while (c.moveToNext()) {
+                    val mime = c.getString(2).orEmpty()
+                    if (mime == ContactsContract.CommonDataKinds.Organization.CONTENT_ITEM_TYPE && company.isBlank()) {
+                        company = c.getString(0).orEmpty()
+                    } else if (mime == ContactsContract.CommonDataKinds.Note.CONTENT_ITEM_TYPE && notes.isBlank()) {
+                        notes = c.getString(1).orEmpty()
+                    }
+                }
+            }
+        }
+    }
+    return MyContactCard(
+        name = contact.displayName,
+        phone = contact.primaryNumber,
+        email = email,
+        company = company,
+        notes = notes
+    )
+}
+
 @Composable
 fun MyContactCardDialog(
     initialCard: MyContactCard,
+    contacts: List<PhoneContact> = emptyList(),
     onSaved: (MyContactCard) -> Unit,
     onDismiss: () -> Unit
 ) {
     val context = LocalContext.current
     var editing by remember { mutableStateOf(initialCard.name.isBlank() && initialCard.phone.isBlank()) }
+    var showContactPicker by remember { mutableStateOf(false) }
     var name by remember { mutableStateOf(initialCard.name) }
     var phone by remember { mutableStateOf(initialCard.phone) }
     var email by remember { mutableStateOf(initialCard.email) }
@@ -130,6 +194,14 @@ fun MyContactCardDialog(
                 horizontalAlignment = Alignment.CenterHorizontally
             ) {
                 if (editing) {
+                    if (contacts.isNotEmpty()) {
+                        OutlinedButton(
+                            onClick = { showContactPicker = true },
+                            modifier = Modifier.fillMaxWidth()
+                        ) {
+                            Text("Choose from Contacts")
+                        }
+                    }
                     OutlinedTextField(value = name, onValueChange = { name = it }, label = { Text("Full name") }, singleLine = true, modifier = Modifier.fillMaxWidth())
                     OutlinedTextField(value = phone, onValueChange = { phone = it }, label = { Text("Phone number") }, singleLine = true, modifier = Modifier.fillMaxWidth())
                     OutlinedTextField(value = email, onValueChange = { email = it }, label = { Text("Email") }, singleLine = true, modifier = Modifier.fillMaxWidth())
@@ -202,4 +274,54 @@ fun MyContactCardDialog(
             }
         }
     )
+
+    if (showContactPicker) {
+        var search by remember { mutableStateOf("") }
+        val matches = remember(contacts, search) { PhoneLogic.filterContacts(contacts, search) }
+        AlertDialog(
+            onDismissRequest = { showContactPicker = false },
+            title = { Text("Select Contact") },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    OutlinedTextField(
+                        value = search,
+                        onValueChange = { search = it },
+                        label = { Text("Search contacts") },
+                        singleLine = true,
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                    LazyColumn(modifier = Modifier.heightIn(max = 280.dp)) {
+                        items(matches, key = { it.id }) { contact ->
+                            Column(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .clickable {
+                                        val filled = lookupContactExtras(context, contact)
+                                        name = filled.name
+                                        phone = filled.phone
+                                        email = filled.email
+                                        company = filled.company
+                                        notes = filled.notes
+                                        showContactPicker = false
+                                    }
+                                    .padding(vertical = 10.dp, horizontal = 4.dp)
+                            ) {
+                                Text(contact.displayName, style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.Medium)
+                                if (contact.primaryNumber.isNotBlank()) {
+                                    Text(
+                                        contact.primaryNumber,
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                                    )
+                                }
+                            }
+                        }
+                    }
+                }
+            },
+            confirmButton = {
+                TextButton(onClick = { showContactPicker = false }) { Text("Close") }
+            }
+        )
+    }
 }

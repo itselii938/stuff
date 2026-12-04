@@ -14,7 +14,9 @@ import androidx.compose.foundation.lazy.grid.rememberLazyGridState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Favorite
 import androidx.compose.material.icons.filled.PlayArrow
+import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -22,7 +24,9 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -54,6 +58,11 @@ fun GalleryScreen(
 ) {
     val context = LocalContext.current
     val mediaItems by viewModel.mediaItems.collectAsState()
+    var showFavoritesOnly by remember { mutableStateOf(false) }
+    val favCount = remember(mediaItems) { mediaItems.count { it.isFavorite } }
+    val displayedItems = remember(mediaItems, showFavoritesOnly) {
+        if (showFavoritesOnly) mediaItems.filter { it.isFavorite } else mediaItems
+    }
     val gridState = rememberLazyGridState()
     val imageLoader = remember(context) { createVideoAwareImageLoader(context) }
 
@@ -72,10 +81,10 @@ fun GalleryScreen(
             .fillMaxSize()
             .background(MaterialTheme.colorScheme.background)
     ) {
-        if (mediaItems.isEmpty()) {
+        if (displayedItems.isEmpty()) {
             Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
                 Text(
-                    text = "Photos and videos will appear here.",
+                    text = if (showFavoritesOnly) "No favourited photos yet." else "Photos and videos will appear here.",
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     fontSize = 15.sp
                 )
@@ -90,17 +99,20 @@ fun GalleryScreen(
                 contentPadding = PaddingValues(
                     start = 16.dp,
                     end = 16.dp,
-                    top = topInset + 84.dp,
+                    top = topInset + 116.dp,
                     bottom = bottomInset + 24.dp
                 ),
                 horizontalArrangement = Arrangement.spacedBy(4.dp),
                 verticalArrangement = Arrangement.spacedBy(4.dp)
             ) {
-                itemsIndexed(mediaItems, key = { _, item -> item.id }) { index, item ->
+                itemsIndexed(displayedItems, key = { _, item -> item.id }) { _, item ->
                     MediaGridItem(
                         item = item,
                         imageLoader = imageLoader,
-                        onClick = { onMediaClick(index) }
+                        onClick = {
+                            val realIndex = mediaItems.indexOfFirst { it.id == item.id }.coerceAtLeast(0)
+                            onMediaClick(realIndex)
+                        }
                     )
                 }
             }
@@ -121,16 +133,39 @@ fun GalleryScreen(
                 maxLines = 1
             )
             if (scrollProgress < 0.6f) {
-                Text(
-                    when {
-                        mediaItems.isEmpty() -> "No photos yet"
-                        mediaItems.size == 1 -> "1 item"
-                        else -> "${mediaItems.size} items"
-                    },
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    maxLines = 1
-                )
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    Text(
+                        when {
+                            displayedItems.isEmpty() -> if (showFavoritesOnly) "No favourites" else "No photos yet"
+                            displayedItems.size == 1 -> "1 item"
+                            else -> "${displayedItems.size} items"
+                        },
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        maxLines = 1
+                    )
+                    FilterChip(
+                        selected = !showFavoritesOnly,
+                        onClick = { showFavoritesOnly = false },
+                        label = { Text("All") }
+                    )
+                    FilterChip(
+                        selected = showFavoritesOnly,
+                        onClick = { showFavoritesOnly = true },
+                        leadingIcon = {
+                            Icon(
+                                imageVector = Icons.Default.Favorite,
+                                contentDescription = null,
+                                tint = Color(0xFFFF5A6E),
+                                modifier = Modifier.size(14.dp)
+                            )
+                        },
+                        label = { Text(if (favCount > 0) "Favourites ($favCount)" else "Favourites") }
+                    )
+                }
             }
         }
     }
@@ -167,6 +202,23 @@ fun MediaGridItem(
             modifier = Modifier.fillMaxSize(),
             contentScale = ContentScale.Crop
         )
+
+        if (item.isFavorite) {
+            Box(
+                modifier = Modifier
+                    .align(Alignment.BottomStart)
+                    .padding(4.dp)
+                    .background(Color.Black.copy(alpha = 0.55f), CircleShape)
+                    .padding(4.dp)
+            ) {
+                Icon(
+                    imageVector = Icons.Default.Favorite,
+                    contentDescription = "Favourite",
+                    tint = Color(0xFFFF5A6E),
+                    modifier = Modifier.size(12.dp)
+                )
+            }
+        }
 
         if (isVideo) {
             Row(

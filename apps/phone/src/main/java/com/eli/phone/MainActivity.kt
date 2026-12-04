@@ -1305,6 +1305,7 @@ private fun ContactsTab(
     if (showMyCardDialog) {
         MyContactCardDialog(
             initialCard = myCard,
+            contacts = allContacts,
             onSaved = { myCard = it },
             onDismiss = { showMyCardDialog = false }
         )

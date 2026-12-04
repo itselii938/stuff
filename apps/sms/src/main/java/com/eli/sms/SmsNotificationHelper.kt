@@ -60,11 +60,18 @@ object SmsNotificationHelper {
         }
         val displayBody = if (settings.showNotificationPreview) messageBody else "New message"
         if (com.yilai.stuff.core.StuffForeground.isAnyStuffForeground(context)) {
+            val extras = android.os.Bundle().apply {
+                putLong(EXTRA_THREAD_ID, threadId)
+                putString(EXTRA_ADDRESS, senderAddress)
+            }
             com.yilai.stuff.core.StuffBanners.postAcrossProcesses(
                 context = context,
                 appId = "sms",
                 title = senderDisplayName.ifBlank { senderAddress },
-                body = displayBody
+                body = displayBody,
+                deepLinkAction = Intent.ACTION_VIEW,
+                deepLinkData = "stuff-sms://thread/$threadId",
+                deepLinkExtras = extras
             )
             return
         }

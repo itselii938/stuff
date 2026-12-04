@@ -46,6 +46,7 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -61,6 +62,7 @@ import com.yilai.stuff.core.StuffGlassHost
 import com.yilai.stuff.core.StuffGlassIconButton
 import com.yilai.stuff.core.StuffGlassPillButton
 import com.yilai.stuff.core.StuffThemeRoot
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import java.util.Locale
 
@@ -93,6 +95,8 @@ private fun TranslateScreen(repo: TranslateRepository) {
     var packs by remember { mutableStateOf(repo.listOfflinePacks()) }
     var history by remember { mutableStateOf(repo.loadHistory()) }
 
+    var lastHistoryEntry by remember { mutableStateOf("") }
+
     val tts = remember {
         var instance: TextToSpeech? = null
         instance = TextToSpeech(context) { _ -> }
@@ -100,22 +104,31 @@ private fun TranslateScreen(repo: TranslateRepository) {
     }
     DisposableEffect(Unit) { onDispose { tts.shutdown() } }
 
-    fun runTranslate() {
-        if (inputText.isBlank()) return
-        scope.launch {
-            loading = true
-            repo.translate(inputText, sourceLang.code, targetLang.code, offlineOnly)
-                .onSuccess { (text, engine) ->
-                    outputText = text
-                    engineLabel = engine
-                    repo.addHistory("${sourceLang.code}→${targetLang.code}: $inputText = $text")
+    LaunchedEffect(inputText, sourceLang, targetLang, offlineOnly) {
+        val query = inputText.trim()
+        if (query.isEmpty()) {
+            outputText = ""
+            engineLabel = ""
+            loading = false
+            return@LaunchedEffect
+        }
+        delay(300L)
+        loading = true
+        repo.translate(query, sourceLang.code, targetLang.code, offlineOnly)
+            .onSuccess { (text, engine) ->
+                outputText = text
+                engineLabel = engine
+                val entry = "${sourceLang.code}→${targetLang.code}: $query = $text"
+                if (text.isNotBlank() && entry != lastHistoryEntry) {
+                    lastHistoryEntry = entry
+                    repo.addHistory(entry)
                     history = repo.loadHistory()
                 }
-                .onFailure {
-                    Toast.makeText(context, it.message ?: "Translation failed", Toast.LENGTH_SHORT).show()
-                }
-            loading = false
-        }
+            }
+            .onFailure {
+                Toast.makeText(context, it.message ?: "Translation failed", Toast.LENGTH_SHORT).show()
+            }
+        loading = false
     }
 
     Surface(modifier = Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
@@ -179,13 +192,15 @@ private fun TranslateScreen(repo: TranslateRepository) {
                         Text(" Offline", style = MaterialTheme.typography.bodySmall)
                     }
                     if (loading) {
-                        CircularProgressIndicator(modifier = Modifier.size(28.dp), strokeWidth = 2.dp)
-                    } else {
-                        StuffGlassPillButton(
-                            label = "Translate",
-                            leadingIcon = Icons.Rounded.Translate,
-                            onClick = { runTranslate() }
-                        )
+                        CircularProgressIndicator(modifier = Modifier.size(22.dp), strokeWidth = 2.dp)
+                    } else if (inputText.isNotBlank()) {
+                        TextButton(onClick = {
+                            inputText = ""
+                            outputText = ""
+                            engineLabel = ""
+                        }) {
+                            Text("Clear")
+                        }
                     }
                 }
 

@@ -38,6 +38,15 @@ few days.
 - Optional polls and surveys, off by default, only if 1.6.0 ships publicly.
   Nothing collected beyond the answer itself, and the results page says so.
 
+## Section 2 — App-Specific Polish (After Section 1 Mini-OS Integration)
+
+- **Tower Defense:** Full gameplay/UI overhaul ("has become absolutely horrible").
+- **Camera:**
+  - Auto-rearrange UI elements for landscape/sideways orientation even while locked in portrait mode so nothing bunches up or overlaps.
+  - Unified auto-scan for PDFs and QR codes without switching modes.
+  - Replace solid UX surfaces with Liquid Glass across viewfinder and controls.
+- **System-wide Liquid Glass pass:** Replace remaining blank solid UX surfaces across mini-apps with `StuffLiquidGlass`.
+
 ## Terminal, the big version
 
 - Its own mini app window with a real prompt and real history.

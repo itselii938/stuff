@@ -29,7 +29,8 @@ enum class InternalPermissionDecision {
 }
 
 data class StuffHubState(
-    val isolatedAppIds: Set<String> = setOf("shallowseek", "particles"),
+    val isolatedAppIds: Set<String> = setOf("shallowseek", "particles", "passwords", "authenticator"),
+    val vaultIsolationMigrated: Boolean = false,
     val disabledAppIds: Set<String> = emptySet(),
     val permissionDecisions: Map<String, Map<String, InternalPermissionDecision>> = emptyMap(),
     val themeMode: StuffThemeMode = StuffThemeMode.SYSTEM,
@@ -159,12 +160,23 @@ class StuffHubProvider : ContentProvider() {
         val file = stateFile
         if (!file.exists()) {
             val defaults = StuffHubState(
-                isolatedAppIds = MiniAppRegistry.defaultIsolatedIds().ifEmpty { setOf("shallowseek", "particles") }
+                isolatedAppIds = MiniAppRegistry.defaultIsolatedIds()
+                    .ifEmpty { setOf("shallowseek", "particles", "passwords", "authenticator") },
+                vaultIsolationMigrated = true
             )
             writeToDisk(defaults)
             return defaults
         }
-        return runCatching { decodeState(file.readText()) }.getOrElse { StuffHubState() }
+        val decoded = runCatching { decodeState(file.readText()) }.getOrElse { StuffHubState() }
+        if (!decoded.vaultIsolationMigrated) {
+            val migrated = decoded.copy(
+                isolatedAppIds = decoded.isolatedAppIds + setOf("passwords", "authenticator"),
+                vaultIsolationMigrated = true
+            )
+            writeToDisk(migrated)
+            return migrated
+        }
+        return decoded
     }
 
     private fun writeToDisk(state: StuffHubState) {
@@ -228,6 +240,7 @@ class StuffHubProvider : ContentProvider() {
             root.put("glassBlurDp", state.glassBlurDp.toDouble())
             root.put("onboardingDone", state.onboardingDone)
             root.put("devOptionsUnlocked", state.devOptionsUnlocked)
+            root.put("vaultIsolationMigrated", state.vaultIsolationMigrated)
             root.put("otaBaseUrl", state.otaBaseUrl)
             return root.toString()
         }
@@ -245,6 +258,8 @@ class StuffHubProvider : ContentProvider() {
                 } else {
                     add("shallowseek")
                     add("particles")
+                    add("passwords")
+                    add("authenticator")
                 }
             }
             val disabledArr = root.optJSONArray("disabled")
@@ -285,6 +300,7 @@ class StuffHubProvider : ContentProvider() {
             }.getOrDefault(StuffAccent.PAPER_INK)
             return StuffHubState(
                 isolatedAppIds = isoSet,
+                vaultIsolationMigrated = root.optBoolean("vaultIsolationMigrated", false),
                 disabledAppIds = disabledSet,
                 permissionDecisions = permsMap,
                 themeMode = themeMode,

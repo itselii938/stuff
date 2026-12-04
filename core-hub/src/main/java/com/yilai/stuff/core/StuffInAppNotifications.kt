@@ -48,6 +48,9 @@ object StuffForeground {
     internal const val EXTRA_APP_ID = "app_id"
     internal const val EXTRA_TITLE = "title"
     internal const val EXTRA_BODY = "body"
+    internal const val EXTRA_DEEP_LINK_ACTION = "deep_link_action"
+    internal const val EXTRA_DEEP_LINK_DATA = "deep_link_data"
+    internal const val EXTRA_DEEP_LINK_EXTRAS = "deep_link_extras"
 
     private var started = 0
     private var attached = false
@@ -82,8 +85,11 @@ object StuffForeground {
                     val appId = intent.getStringExtra(EXTRA_APP_ID).orEmpty()
                     val title = intent.getStringExtra(EXTRA_TITLE).orEmpty()
                     val body = intent.getStringExtra(EXTRA_BODY).orEmpty()
+                    val dlAction = intent.getStringExtra(EXTRA_DEEP_LINK_ACTION)
+                    val dlData = intent.getStringExtra(EXTRA_DEEP_LINK_DATA)
+                    val dlExtras = intent.getBundleExtra(EXTRA_DEEP_LINK_EXTRAS)
                     if (title.isNotBlank() || body.isNotBlank()) {
-                        StuffBanners.show(appId, title, body)
+                        StuffBanners.show(appId, title, body, dlAction, dlData, dlExtras)
                     }
                 }
             }
@@ -131,7 +137,10 @@ data class StuffBanner(
     val id: Long,
     val appId: String,
     val title: String,
-    val body: String
+    val body: String,
+    val deepLinkAction: String? = null,
+    val deepLinkData: String? = null,
+    val deepLinkExtras: Bundle? = null
 )
 
 object StuffBanners {
@@ -139,19 +148,37 @@ object StuffBanners {
     private val _current = MutableStateFlow<StuffBanner?>(null)
     val current: StateFlow<StuffBanner?> = _current
 
-    fun show(appId: String, title: String, body: String) {
-        _current.value = StuffBanner(++seq, appId, title, body)
+    fun show(
+        appId: String,
+        title: String,
+        body: String,
+        deepLinkAction: String? = null,
+        deepLinkData: String? = null,
+        deepLinkExtras: Bundle? = null
+    ) {
+        _current.value = StuffBanner(++seq, appId, title, body, deepLinkAction, deepLinkData, deepLinkExtras)
     }
 
-    fun postAcrossProcesses(context: Context, appId: String, title: String, body: String) {
+    fun postAcrossProcesses(
+        context: Context,
+        appId: String,
+        title: String,
+        body: String,
+        deepLinkAction: String? = null,
+        deepLinkData: String? = null,
+        deepLinkExtras: Bundle? = null
+    ) {
         if (StuffForeground.isForeground) {
-            show(appId, title, body)
+            show(appId, title, body, deepLinkAction, deepLinkData, deepLinkExtras)
         }
         val intent = Intent(StuffForeground.ACTION_IN_APP_BANNER).apply {
             setPackage(context.packageName)
             putExtra(StuffForeground.EXTRA_APP_ID, appId)
             putExtra(StuffForeground.EXTRA_TITLE, title)
             putExtra(StuffForeground.EXTRA_BODY, body)
+            if (!deepLinkAction.isNullOrBlank()) putExtra(StuffForeground.EXTRA_DEEP_LINK_ACTION, deepLinkAction)
+            if (!deepLinkData.isNullOrBlank()) putExtra(StuffForeground.EXTRA_DEEP_LINK_DATA, deepLinkData)
+            if (deepLinkExtras != null) putExtra(StuffForeground.EXTRA_DEEP_LINK_EXTRAS, deepLinkExtras)
         }
         runCatching { context.sendBroadcast(intent) }
     }
@@ -183,6 +210,7 @@ fun StuffBannerHost(modifier: Modifier = Modifier) {
         modifier = modifier
     ) {
         val item = banner ?: return@AnimatedVisibility
+        val context = androidx.compose.ui.platform.LocalContext.current
         val appDisplayName = MiniAppRegistry.byId(item.appId)?.name
             ?: item.appId.replaceFirstChar { it.uppercase() }.ifBlank { "Stuff" }
         StuffLiquidGlassSurface(
@@ -190,7 +218,17 @@ fun StuffBannerHost(modifier: Modifier = Modifier) {
                 .statusBarsPadding()
                 .padding(horizontal = 14.dp, vertical = 8.dp)
                 .fillMaxWidth()
-                .clickable { StuffBanners.dismiss(item.id) },
+                .clickable {
+                    StuffBanners.dismiss(item.id)
+                    if (item.appId.isNotBlank()) {
+                        MiniAppWindowLauncher.launch(context, item.appId) {
+                            item.deepLinkAction?.takeIf { it.isNotBlank() }?.let { action = it }
+                            item.deepLinkData?.takeIf { it.isNotBlank() }?.let { data = android.net.Uri.parse(it) }
+                            item.deepLinkExtras?.let { putExtras(it) }
+                            addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP or Intent.FLAG_ACTIVITY_CLEAR_TOP)
+                        }
+                    }
+                },
             shape = RoundedCornerShape(24.dp),
             variant = StuffGlassVariant.REGULAR
         ) {
@@ -245,10 +283,13 @@ fun stuffPostBannerOrNotify(
     appId: String,
     title: String,
     body: String,
+    deepLinkAction: String? = null,
+    deepLinkData: String? = null,
+    deepLinkExtras: Bundle? = null,
     notify: () -> Unit
 ) {
     if (StuffForeground.isAnyStuffForeground(context)) {
-        StuffBanners.postAcrossProcesses(context, appId, title, body)
+        StuffBanners.postAcrossProcesses(context, appId, title, body, deepLinkAction, deepLinkData, deepLinkExtras)
     } else {
         notify()
     }
@@ -259,13 +300,16 @@ fun stuffPostBannerOrNotify(
     appId: String,
     title: String,
     body: String,
+    deepLinkAction: String? = null,
+    deepLinkData: String? = null,
+    deepLinkExtras: Bundle? = null,
     notify: () -> Unit
 ) {
     val ctx = StuffForeground.appContextOrNull()
     if (ctx != null) {
-        stuffPostBannerOrNotify(ctx, appId, title, body, notify)
+        stuffPostBannerOrNotify(ctx, appId, title, body, deepLinkAction, deepLinkData, deepLinkExtras, notify)
     } else if (StuffForeground.isForeground) {
-        StuffBanners.show(appId, title, body)
+        StuffBanners.show(appId, title, body, deepLinkAction, deepLinkData, deepLinkExtras)
     } else {
         notify()
     }

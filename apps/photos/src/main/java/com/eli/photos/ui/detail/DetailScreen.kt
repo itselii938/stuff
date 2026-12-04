@@ -6,8 +6,11 @@ import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.foundation.background
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
+import androidx.compose.foundation.gestures.calculatePan
+import androidx.compose.foundation.gestures.calculateZoom
 import androidx.compose.foundation.gestures.detectTapGestures
-import androidx.compose.foundation.gestures.detectTransformGestures
 import androidx.compose.foundation.gestures.detectVerticalDragGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -31,11 +34,14 @@ import androidx.compose.material.icons.filled.Favorite
 import androidx.compose.material.icons.filled.FavoriteBorder
 import androidx.compose.material.icons.filled.Info
 import androidx.compose.material.icons.filled.Share
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ListItem
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
@@ -92,6 +98,7 @@ fun DetailScreen(
     val metadata by viewModel.metadata.collectAsState()
     val sheetState = rememberModalBottomSheetState()
     var showSheet by remember { mutableStateOf(false) }
+    var pendingDeleteItem by remember { mutableStateOf<MediaItem?>(null) }
 
     LaunchedEffect(metadata) {
         showSheet = metadata != null
@@ -115,16 +122,23 @@ fun DetailScreen(
                                 offsetY = 0f
                             }
                         },
+                        onDragCancel = { offsetY = 0f },
                         onVerticalDrag = { change, dragAmount ->
-                            change.consume()
-                            offsetY = (offsetY + dragAmount).coerceAtLeast(0f)
+                            if (offsetY > 0f || dragAmount > 0f) {
+                                change.consume()
+                                offsetY = (offsetY + dragAmount).coerceAtLeast(0f)
+                            }
                         }
                     )
                 }
             }
             .graphicsLayer {
                 translationY = offsetY.coerceAtLeast(0f)
-                alpha = 1f - (offsetY / (threshold * 3)).coerceIn(0f, 1f)
+                val dismissProgress = (offsetY / (threshold * 3)).coerceIn(0f, 1f)
+                alpha = 1f - dismissProgress
+                val s = 1f - (dismissProgress * 0.12f)
+                scaleX = s
+                scaleY = s
             }
     ) {
         com.yilai.stuff.core.StuffGlassHost(
@@ -191,7 +205,7 @@ fun DetailScreen(
                                 }
                                 com.yilai.stuff.core.StuffShareSheet.shareIntent(context, sendIntent, "Share media")
                             },
-                            onDelete = { viewModel.onDeleteClicked(currentItem) }
+                            onDelete = { pendingDeleteItem = currentItem }
                         )
                     }
                 }
@@ -221,6 +235,29 @@ fun DetailScreen(
                 }
             }
         }
+    }
+
+    pendingDeleteItem?.let { itemToDelete ->
+        val isVideo = itemToDelete.mimeType.startsWith("video", ignoreCase = true)
+        AlertDialog(
+            onDismissRequest = { pendingDeleteItem = null },
+            title = { Text(if (isVideo) "Delete video?" else "Delete photo?") },
+            text = {
+                Text("\"${itemToDelete.displayName}\" will be moved to trash or permanently deleted.")
+            },
+            confirmButton = {
+                TextButton(
+                    onClick = {
+                        pendingDeleteItem = null
+                        viewModel.onDeleteClicked(itemToDelete)
+                    },
+                    colors = ButtonDefaults.textButtonColors(contentColor = MaterialTheme.colorScheme.error)
+                ) { Text("Delete") }
+            },
+            dismissButton = {
+                TextButton(onClick = { pendingDeleteItem = null }) { Text("Cancel") }
+            }
+        )
     }
 
     if (showSheet && metadata != null) {
@@ -356,20 +393,41 @@ fun ImageViewer(
                 )
             }
             .pointerInput(item.uri) {
-                detectTransformGestures { _, pan, zoom, _ ->
-                    val newScale = (scale * zoom).coerceIn(1f, 5f)
-                    if (newScale > 1.02f) {
-                        val maxX = (containerSize.width * (newScale - 1f)) / 2f
-                        val maxY = (containerSize.height * (newScale - 1f)) / 2f
-                        offset = Offset(
-                            x = (offset.x + pan.x).coerceIn(-maxX, maxX),
-                            y = (offset.y + pan.y).coerceIn(-maxY, maxY)
-                        )
-                    } else {
-                        offset = Offset.Zero
-                    }
-                    scale = newScale
-                    onScaleChange(newScale)
+                awaitEachGesture {
+                    awaitFirstDown(requireUnconsumed = false)
+                    do {
+                        val event = awaitPointerEvent()
+                        val pressedCount = event.changes.count { it.pressed }
+                        if (pressedCount >= 2) {
+                            val zoom = event.calculateZoom()
+                            val pan = event.calculatePan()
+                            val newScale = (scale * zoom).coerceIn(1f, 5f)
+                            if (newScale > 1.02f) {
+                                val maxX = (containerSize.width * (newScale - 1f)) / 2f
+                                val maxY = (containerSize.height * (newScale - 1f)) / 2f
+                                offset = Offset(
+                                    x = (offset.x + pan.x).coerceIn(-maxX, maxX),
+                                    y = (offset.y + pan.y).coerceIn(-maxY, maxY)
+                                )
+                            } else {
+                                offset = Offset.Zero
+                            }
+                            scale = newScale
+                            onScaleChange(newScale)
+                            event.changes.forEach { it.consume() }
+                        } else if (scale > 1.02f) {
+                            val pan = event.calculatePan()
+                            if (pan != Offset.Zero) {
+                                val maxX = (containerSize.width * (scale - 1f)) / 2f
+                                val maxY = (containerSize.height * (scale - 1f)) / 2f
+                                offset = Offset(
+                                    x = (offset.x + pan.x).coerceIn(-maxX, maxX),
+                                    y = (offset.y + pan.y).coerceIn(-maxY, maxY)
+                                )
+                                event.changes.forEach { it.consume() }
+                            }
+                        }
+                    } while (event.changes.any { it.pressed })
                 }
             },
         contentAlignment = Alignment.Center

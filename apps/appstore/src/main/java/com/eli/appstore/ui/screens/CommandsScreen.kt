@@ -656,16 +656,6 @@ private fun TerminalWindow(
     val background = Color(0xFF0B0F0D)
     val promptColor = Color(0xFF7BE3A4)
     val textColor = Color(0xFFDCE7E0)
-    val presets = remember {
-        listOf(
-            "install-python" to "install python",
-            "python3 -c \"import sys; print(sys.version)\"" to "python3",
-            "pm list packages -3" to "packages",
-            "logcat -d -s StuffOta:* | tail -40" to "ota log",
-            "ls -l /sdcard/Download" to "downloads",
-            "df -h /data" to "disk"
-        )
-    }
 
     LaunchedEffect(lines.size) {
         if (lines.isNotEmpty()) listState.animateScrollToItem(lines.lastIndex)
@@ -727,21 +717,6 @@ private fun TerminalWindow(
                         .fillMaxWidth()
                         .padding(horizontal = 16.dp, vertical = 10.dp)
                 ) {
-                    if (lines.isEmpty()) {
-                        item {
-                            Text(
-                                text = if (privileged) {
-                                    "Runs as shell. pm, settings and app data are reachable."
-                                } else {
-                                    "Runs as the app's own user. Grant Shizuku for pm and settings."
-                                },
-                                style = MaterialTheme.typography.bodySmall,
-                                color = textColor.copy(alpha = 0.55f),
-                                fontFamily = FontFamily.Monospace,
-                                lineHeight = 18.sp
-                            )
-                        }
-                    }
                     items(lines) { line ->
                         Text(
                             text = line,
@@ -752,26 +727,6 @@ private fun TerminalWindow(
                             lineHeight = 17.sp,
                             modifier = Modifier.padding(vertical = 1.dp)
                         )
-                    }
-                }
-
-                if (lines.isEmpty()) {
-                    Row(
-                        horizontalArrangement = Arrangement.spacedBy(6.dp),
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(horizontal = 16.dp)
-                    ) {
-                        presets.forEach { (command, label) ->
-                            AssistChip(
-                                onClick = { onInputChange(command) },
-                                enabled = !running,
-                                label = { Text(label, fontSize = 10.sp, maxLines = 1) },
-                                colors = AssistChipDefaults.assistChipColors(
-                                    labelColor = textColor.copy(alpha = 0.75f)
-                                )
-                            )
-                        }
                     }
                 }
 
