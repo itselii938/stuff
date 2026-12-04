@@ -28,6 +28,12 @@ enum class InternalPermissionDecision {
     UNSET, ALLOW, DENY
 }
 
+enum class StuffAutoUpdateMode(val label: String) {
+    OFF("Off"),
+    WIFI_ONLY("Wi-Fi only"),
+    ALWAYS("Always")
+}
+
 data class StuffHubState(
     val isolatedAppIds: Set<String> = setOf("shallowseek", "particles", "passwords", "authenticator"),
     val vaultIsolationMigrated: Boolean = false,
@@ -57,7 +63,10 @@ data class StuffHubState(
     val aiWeekResetIn: Double = 0.0,
     val aiSessionToken: String = "",
     val aiWorkerBaseUrl: String = "https://stuff-shallowfind-worker.elicampbell938.workers.dev",
-    val searchSectionOrder: List<String> = DEFAULT_SEARCH_SECTION_ORDER
+    val searchSectionOrder: List<String> = DEFAULT_SEARCH_SECTION_ORDER,
+    val autoUpdateMode: StuffAutoUpdateMode = StuffAutoUpdateMode.OFF,
+    val aiAccountUsername: String = "",
+    val accountDisplayName: String = ""
 ) {
     companion object {
         val DEFAULT_SEARCH_SECTION_ORDER = listOf(
@@ -230,6 +239,20 @@ class StuffHubProvider : ContentProvider() {
                     val full = (parsed + StuffHubState.DEFAULT_SEARCH_SECTION_ORDER).distinct()
                     current.copy(searchSectionOrder = full)
                 }
+                METHOD_SET_AUTO_UPDATE -> {
+                    val mode = runCatching {
+                        StuffAutoUpdateMode.valueOf(arg ?: current.autoUpdateMode.name)
+                    }.getOrDefault(current.autoUpdateMode)
+                    current.copy(autoUpdateMode = mode)
+                }
+                METHOD_SET_ACCOUNT_PROFILE -> {
+                    val hasUser = extras?.containsKey(KEY_ACCOUNT_USERNAME) == true
+                    val hasName = extras?.containsKey(KEY_ACCOUNT_DISPLAY_NAME) == true
+                    current.copy(
+                        aiAccountUsername = if (hasUser) extras?.getString(KEY_ACCOUNT_USERNAME).orEmpty() else current.aiAccountUsername,
+                        accountDisplayName = if (hasName) extras?.getString(KEY_ACCOUNT_DISPLAY_NAME).orEmpty() else current.accountDisplayName
+                    )
+                }
                 else -> current
             }
             writeToDisk(updated)
@@ -304,6 +327,10 @@ class StuffHubProvider : ContentProvider() {
         const val KEY_AI_BASE_URL = "ai_base_url"
         const val KEY_AI_TOKEN = "ai_token"
         const val KEY_SEARCH_ORDER = "search_order"
+        const val METHOD_SET_AUTO_UPDATE = "set_auto_update"
+        const val METHOD_SET_ACCOUNT_PROFILE = "set_account_profile"
+        const val KEY_ACCOUNT_USERNAME = "account_username"
+        const val KEY_ACCOUNT_DISPLAY_NAME = "account_display_name"
         const val METHOD_SET_FOREGROUND_COUNT = "set_foreground_count"
         const val METHOD_IS_ANY_FOREGROUND = "is_any_foreground"
         const val KEY_JSON = "json"
@@ -365,6 +392,9 @@ class StuffHubProvider : ContentProvider() {
             val searchOrderArr = JSONArray()
             state.searchSectionOrder.forEach { searchOrderArr.put(it) }
             root.put("searchSectionOrder", searchOrderArr)
+            root.put("autoUpdateMode", state.autoUpdateMode.name)
+            root.put("aiAccountUsername", state.aiAccountUsername)
+            root.put("accountDisplayName", state.accountDisplayName)
             return root.toString()
         }
 
@@ -448,6 +478,9 @@ class StuffHubProvider : ContentProvider() {
                 }
             }
             val fullOrder = (parsedOrder + StuffHubState.DEFAULT_SEARCH_SECTION_ORDER).distinct()
+            val autoUpdateMode = runCatching {
+                StuffAutoUpdateMode.valueOf(root.optString("autoUpdateMode", StuffAutoUpdateMode.OFF.name))
+            }.getOrDefault(StuffAutoUpdateMode.OFF)
             return StuffHubState(
                 isolatedAppIds = isoSet,
                 vaultIsolationMigrated = root.optBoolean("vaultIsolationMigrated", false),
@@ -477,7 +510,10 @@ class StuffHubProvider : ContentProvider() {
                 aiWeekResetIn = root.optDouble("aiWeekResetIn", 0.0),
                 aiSessionToken = root.optString("aiSessionToken", ""),
                 aiWorkerBaseUrl = root.optString("aiWorkerBaseUrl", "https://stuff-shallowfind-worker.elicampbell938.workers.dev"),
-                searchSectionOrder = fullOrder
+                searchSectionOrder = fullOrder,
+                autoUpdateMode = autoUpdateMode,
+                aiAccountUsername = root.optString("aiAccountUsername", ""),
+                accountDisplayName = root.optString("accountDisplayName", "")
             )
         }
     }
@@ -733,6 +769,28 @@ object StuffHubPrefs {
         val extras = Bundle().apply { putString(StuffHubProvider.KEY_SEARCH_ORDER, order.joinToString(",")) }
         val bundle = runCatching {
             context.contentResolver.call(providerUri(context), StuffHubProvider.METHOD_SET_SEARCH_ORDER, null, extras)
+        }.getOrNull()
+        bundle?.getString(StuffHubProvider.KEY_JSON)?.let {
+            runCatching { StuffHubProvider.decodeState(it) }.getOrNull()?.let { s -> _state.value = s }
+        }
+    }
+
+    fun setAutoUpdateMode(context: Context, mode: StuffAutoUpdateMode) {
+        val bundle = runCatching {
+            context.contentResolver.call(providerUri(context), StuffHubProvider.METHOD_SET_AUTO_UPDATE, mode.name, null)
+        }.getOrNull()
+        bundle?.getString(StuffHubProvider.KEY_JSON)?.let {
+            runCatching { StuffHubProvider.decodeState(it) }.getOrNull()?.let { s -> _state.value = s }
+        }
+    }
+
+    fun setAccountProfile(context: Context, username: String? = null, displayName: String? = null) {
+        val extras = Bundle().apply {
+            if (username != null) putString(StuffHubProvider.KEY_ACCOUNT_USERNAME, username)
+            if (displayName != null) putString(StuffHubProvider.KEY_ACCOUNT_DISPLAY_NAME, displayName)
+        }
+        val bundle = runCatching {
+            context.contentResolver.call(providerUri(context), StuffHubProvider.METHOD_SET_ACCOUNT_PROFILE, null, extras)
         }.getOrNull()
         bundle?.getString(StuffHubProvider.KEY_JSON)?.let {
             runCatching { StuffHubProvider.decodeState(it) }.getOrNull()?.let { s -> _state.value = s }

@@ -2,7 +2,7 @@ package com.eli.launcher
 
 import android.content.Intent
 import android.os.Bundle
-import androidx.activity.ComponentActivity
+import androidx.fragment.app.FragmentActivity
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
@@ -17,7 +17,7 @@ import com.eli.launcher.ui.theme.LauncherTheme
 import com.yilai.stuff.core.StuffHubPrefs
 import com.yilai.stuff.core.StuffThemeHelper
 
-open class StuffSettingsActivity : ComponentActivity() {
+open class StuffSettingsActivity : FragmentActivity() {
 
     companion object {
         const val EXTRA_CHANNEL = "com.eli.launcher.EXTRA_CHANNEL"

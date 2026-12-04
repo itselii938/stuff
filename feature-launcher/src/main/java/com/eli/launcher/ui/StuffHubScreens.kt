@@ -11,6 +11,7 @@ import android.widget.Toast
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.border
@@ -24,9 +25,12 @@ import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.asPaddingValues
+import androidx.compose.foundation.layout.ime
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.statusBars
+import androidx.compose.foundation.layout.union
+import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
@@ -60,6 +64,7 @@ import androidx.compose.material.icons.rounded.DragHandle
 import androidx.compose.material.icons.rounded.Home
 import androidx.compose.material.icons.rounded.Info
 import androidx.compose.material.icons.rounded.Palette
+import androidx.compose.material.icons.rounded.Person
 import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material.icons.rounded.Code
 import androidx.compose.material.icons.rounded.Lock
@@ -86,6 +91,7 @@ import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
+import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.zIndex
@@ -387,11 +393,12 @@ fun StuffOnboardingScreen(onComplete: () -> Unit) {
 
 private enum class SettingsSection(val title: String) {
     MAIN("Settings"),
+    ACCOUNT("Stuff account"),
     APPEARANCE("Appearance & wallpaper"),
     HOME_DOCK("Home & search"),
     SEARCH_SETTINGS("Search settings"),
     AI_FEATURES("AI features"),
-    UPDATES("App update"),
+    UPDATES("Software update"),
     APPS_ISOLATION("Apps & process isolation"),
     PERMISSIONS("Stuff permissions"),
     CLEANUP("Storage"),
@@ -409,6 +416,12 @@ internal data class StuffSettingsSearchEntry(
 )
 
 private val searchableSettingsCatalog = listOf(
+    StuffSettingsSearchEntry(
+        sectionName = SettingsSection.ACCOUNT.name,
+        title = "Stuff account",
+        subtitle = "Sign in, name, contact card, password & AI features",
+        keywords = "account sign in profile name contact card password biometrics ai features"
+    ),
     StuffSettingsSearchEntry(
         sectionName = SettingsSection.APPEARANCE.name,
         title = "Appearance & wallpaper",
@@ -441,9 +454,9 @@ private val searchableSettingsCatalog = listOf(
     ),
     StuffSettingsSearchEntry(
         sectionName = SettingsSection.UPDATES.name,
-        title = "App update",
-        subtitle = "Check for OTA updates & changelog",
-        keywords = "updates beta ota download version changelog"
+        title = "Software update",
+        subtitle = "Check for OTA updates, auto updates & changelog",
+        keywords = "software updates beta ota auto update download version changelog"
     ),
     StuffSettingsSearchEntry(
         sectionName = SettingsSection.PERMISSIONS.name,
@@ -615,6 +628,7 @@ fun StuffHubSettingsScreen(
         activeSectionName = when (activeSection) {
             SettingsSection.SUPERHUB -> SettingsSection.APPEARANCE.name
             SettingsSection.SEARCH_SETTINGS -> SettingsSection.HOME_DOCK.name
+            SettingsSection.AI_FEATURES -> SettingsSection.ACCOUNT.name
             else -> SettingsSection.MAIN.name
         }
     }
@@ -643,10 +657,17 @@ fun StuffHubSettingsScreen(
     ) {
         listOfNotNull(
             SettingsCategoryEntry(
+                section = SettingsSection.ACCOUNT,
+                title = "Stuff account",
+                subtitle = "",
+                icon = Icons.Rounded.Person,
+                badgeColor = Color(0xFF4F46E5),
+                keywords = "account sign in profile name contact card password biometrics ai features"
+            ),
+            SettingsCategoryEntry(
                 section = SettingsSection.APPEARANCE,
                 title = "Appearance & wallpaper",
-                subtitle = "$themeSummary mode • ${launcherSettings.iconShape.name.lowercase()} icons" +
-                    if (launcherSettings.wallpaperUri != null) " • Wallpaper set" else "",
+                subtitle = "",
                 icon = Icons.Rounded.Palette,
                 badgeColor = Color(0xFF00897B),
                 keywords = "theme dark light system dynamic colour color wallpaper icon shape squircle"
@@ -654,32 +675,15 @@ fun StuffHubSettingsScreen(
             SettingsCategoryEntry(
                 section = SettingsSection.HOME_DOCK,
                 title = "Home & search",
-                subtitle = "${if (launcherSettings.showDock) "Dock on (${dockApps.size}/5)" else "Dock hidden"} • $enabledWidgetsCount/4 widgets • Search",
+                subtitle = "",
                 icon = Icons.Rounded.Home,
                 badgeColor = Color(0xFF1E88E5),
                 keywords = "home dock search widgets weather music calendar notes"
             ),
             SettingsCategoryEntry(
-                section = SettingsSection.AI_FEATURES,
-                title = "AI features",
-                subtitle = if (hubState.aiFeaturesEnabled) "Enabled • Hourly & weekly quota pool" else "Off across all mini-apps",
-                icon = Icons.Rounded.AutoAwesome,
-                badgeColor = Color(0xFF6366F1),
-                keywords = "ai features shallowfind quota usage hourly weekly limit miniapp"
-            ),
-            if (channel != "fdroid") SettingsCategoryEntry(
-                section = SettingsSection.UPDATES,
-                title = if (channel == "beta") "Beta update" else "App update",
-                subtitle = availableRelease?.let { "Version ${it.versionName} ready to install" }
-                    ?: "Installed v$versionName",
-                icon = Icons.Rounded.SystemUpdate,
-                badgeColor = Color(0xFF43A047),
-                keywords = "updates ota download zip version server url release changelog"
-            ) else null,
-            SettingsCategoryEntry(
                 section = SettingsSection.PERMISSIONS,
                 title = "Stuff permissions",
-                subtitle = "Broker, accessibility, keyboard, alerts",
+                subtitle = "",
                 icon = Icons.Rounded.Shield,
                 badgeColor = Color(0xFFFB8C00),
                 keywords = "permissions broker accessibility usage keyboard notifications app info"
@@ -687,7 +691,7 @@ fun StuffHubSettingsScreen(
             SettingsCategoryEntry(
                 section = SettingsSection.CLEANUP,
                 title = "Storage",
-                subtitle = "App size and miniapp permissions",
+                subtitle = "",
                 icon = Icons.Rounded.CleaningServices,
                 badgeColor = Color(0xFFE53935),
                 keywords = "storage data cache size permissions disable enable mini apps dormant cleanup legacy standalone apps uninstall duplicates"
@@ -695,15 +699,23 @@ fun StuffHubSettingsScreen(
             SettingsCategoryEntry(
                 section = SettingsSection.PRIVACY,
                 title = "Privacy policy",
-                subtitle = "What stays on your device and what leaves it",
+                subtitle = "",
                 icon = Icons.Rounded.Lock,
                 badgeColor = Color(0xFF2E7D5B),
                 keywords = "privacy policy data local telemetry deepseek update model anonymous"
             ),
+            if (channel != "fdroid") SettingsCategoryEntry(
+                section = SettingsSection.UPDATES,
+                title = "Software update",
+                subtitle = "",
+                icon = Icons.Rounded.SystemUpdate,
+                badgeColor = Color(0xFF43A047),
+                keywords = "software updates ota auto update download zip version server url release changelog"
+            ) else null,
             SettingsCategoryEntry(
                 section = SettingsSection.ABOUT,
                 title = "About Stuff",
-                subtitle = "Stuff v$versionName (Build $versionCode)",
+                subtitle = "",
                 icon = Icons.Rounded.Info,
                 badgeColor = Color(0xFF546E7A),
                 keywords = "about version build github repository miniapps"
@@ -713,7 +725,7 @@ fun StuffHubSettingsScreen(
                 SettingsCategoryEntry(
                     section = SettingsSection.DEVELOPER,
                     title = "Developer options",
-                    subtitle = "Process isolation, update server, wake log",
+                    subtitle = "",
                     icon = Icons.Rounded.Code,
                     badgeColor = Color(0xFF37474F),
                     keywords = "developer options process isolation ota server url wake log debug advanced"
@@ -742,6 +754,23 @@ fun StuffHubSettingsScreen(
         val bottomInset = androidx.compose.foundation.layout.WindowInsets.navigationBars
             .asPaddingValues().calculateBottomPadding()
 
+        val imeVisible = androidx.compose.foundation.layout.WindowInsets.ime
+            .getBottom(androidx.compose.ui.platform.LocalDensity.current) > 0
+        val focusManager = androidx.compose.ui.platform.LocalFocusManager.current
+        var isSearchBarFocused by remember { mutableStateOf(false) }
+        var wasImeVisible by remember { mutableStateOf(false) }
+        LaunchedEffect(imeVisible) {
+            if (wasImeVisible && !imeVisible && isSearchBarFocused) {
+                focusManager.clearFocus()
+            }
+            wasImeVisible = imeVisible
+        }
+        val settingsSearchWidth by animateFloatAsState(
+            targetValue = if (isSearchBarFocused || searchQuery.isNotEmpty()) 1f else 0.56f,
+            animationSpec = com.yilai.stuff.core.StuffSprings.spatial(),
+            label = "settingsSearchWidth"
+        )
+
         Scaffold(
             containerColor = MaterialTheme.colorScheme.surface,
             contentWindowInsets = androidx.compose.foundation.layout.WindowInsets(0, 0, 0, 0)
@@ -749,16 +778,26 @@ fun StuffHubSettingsScreen(
             com.yilai.stuff.core.StuffGlassHost(
                 modifier = Modifier.fillMaxSize(),
                 overlay = {
-                    StuffFloatingSearchBar(
-                        query = searchQuery,
-                        onQueryChange = { searchQuery = it },
-                        placeholder = "Search settings",
+                    Box(
                         modifier = Modifier
-                            .align(Alignment.BottomCenter)
-                            .navigationBarsPadding()
-                            .imePadding()
-                            .padding(horizontal = 20.dp, vertical = 14.dp)
-                    )
+                            .fillMaxSize()
+                            .windowInsetsPadding(
+                                androidx.compose.foundation.layout.WindowInsets.navigationBars.union(
+                                    androidx.compose.foundation.layout.WindowInsets.ime
+                                )
+                            )
+                    ) {
+                        StuffFloatingSearchBar(
+                            query = searchQuery,
+                            onQueryChange = { searchQuery = it },
+                            placeholder = "Search settings",
+                            modifier = Modifier
+                                .align(Alignment.BottomCenter)
+                                .fillMaxWidth(settingsSearchWidth)
+                                .padding(horizontal = 20.dp, vertical = 14.dp)
+                                .onFocusChanged { isSearchBarFocused = it.isFocused }
+                        )
+                    }
                 }
             ) { glassSource ->
                 LazyColumn(
@@ -800,16 +839,7 @@ fun StuffHubSettingsScreen(
                         items(visibleEntries) { entry ->
                             SettingsEntryCard(
                                 entry = entry,
-                                onSelect = { activeSectionName = entry.section.name },
-                                trailingContent = if (entry.section == SettingsSection.AI_FEATURES) {
-                                    {
-                                        Spacer(Modifier.width(12.dp))
-                                        Switch(
-                                            checked = hubState.aiFeaturesEnabled,
-                                            onCheckedChange = { StuffHubPrefs.setAiFeaturesEnabled(context, it) }
-                                        )
-                                    }
-                                } else null
+                                onSelect = { activeSectionName = entry.section.name }
                             )
                         }
                     }
@@ -842,11 +872,12 @@ fun StuffHubSettingsScreen(
                 verticalArrangement = Arrangement.spacedBy(6.dp)
             ) {
                 com.yilai.stuff.core.StuffFloatingTopBar(
-                    title = if (activeSection == SettingsSection.UPDATES && channel == "beta") "Beta update" else activeSection.title,
+                    title = activeSection.title,
                     onBack = {
                         activeSectionName = when (activeSection) {
                             SettingsSection.SUPERHUB -> SettingsSection.APPEARANCE.name
                             SettingsSection.SEARCH_SETTINGS -> SettingsSection.HOME_DOCK.name
+                            SettingsSection.AI_FEATURES -> SettingsSection.ACCOUNT.name
                             else -> SettingsSection.MAIN.name
                         }
                     }
@@ -864,6 +895,15 @@ fun StuffHubSettingsScreen(
     ) { glassSource ->
         Box(modifier = glassSource.fillMaxSize()) {
             when (activeSection) {
+                    SettingsSection.ACCOUNT -> {
+                        StuffAccountSubmenu(
+                            hubState = hubState,
+                            contentPadding = sectionPadding,
+                            onOpenAiFeatures = { activeSectionName = SettingsSection.AI_FEATURES.name },
+                            onToggleAi = { StuffHubPrefs.setAiFeaturesEnabled(context, it) }
+                        )
+                    }
+
                     SettingsSection.APPEARANCE -> {
                         LazyColumn(
                             modifier = Modifier.fillMaxSize(),
@@ -1456,7 +1496,7 @@ fun StuffHubSettingsScreen(
                                             Icon(Icons.Rounded.SystemUpdate, contentDescription = null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(30.dp))
                                             Spacer(Modifier.width(12.dp))
                                             Column {
-                                                Text(if (channel == "beta") "Beta update" else "App update", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
+                                                Text("Software update", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
                                                 Text("Installed v$versionName", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                                             }
                                         }
@@ -1633,6 +1673,36 @@ fun StuffHubSettingsScreen(
                                                 contentPadding = PaddingValues(horizontal = 8.dp, vertical = 0.dp)
                                             ) {
                                                 Text("Privacy", style = MaterialTheme.typography.bodySmall)
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+                            item {
+                                Card(
+                                    shape = RoundedCornerShape(20.dp),
+                                    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow)
+                                ) {
+                                    Column(Modifier.padding(20.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                                        Text("Auto updates", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
+                                        Text(
+                                            "Checks daily at 11:59 PM local time",
+                                            style = MaterialTheme.typography.bodySmall,
+                                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                                        )
+                                        SingleChoiceSegmentedButtonRow(modifier = Modifier.fillMaxWidth()) {
+                                            com.yilai.stuff.core.StuffAutoUpdateMode.entries.forEachIndexed { idx, mode ->
+                                                SegmentedButton(
+                                                    selected = hubState.autoUpdateMode == mode,
+                                                    onClick = {
+                                                        StuffHubPrefs.setAutoUpdateMode(context, mode)
+                                                        com.yilai.stuff.core.StuffAutoUpdateScheduler.scheduleNextCheck(context)
+                                                    },
+                                                    shape = SegmentedButtonDefaults.itemShape(
+                                                        index = idx,
+                                                        count = com.yilai.stuff.core.StuffAutoUpdateMode.entries.size
+                                                    )
+                                                ) { Text(mode.label, maxLines = 1) }
                                             }
                                         }
                                     }
@@ -2376,13 +2446,15 @@ private fun SettingsEntryCard(
                     style = MaterialTheme.typography.bodyLarge,
                     fontWeight = FontWeight.Normal
                 )
-                Text(
-                    entry.subtitle,
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis
-                )
+                if (entry.subtitle.isNotBlank()) {
+                    Text(
+                        entry.subtitle,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                }
             }
             if (trailingContent != null) {
                 trailingContent()
@@ -2706,7 +2778,7 @@ private fun AiUsageBar(
             Text(label, style = MaterialTheme.typography.bodySmall, fontWeight = FontWeight.Medium)
             Text(
                 buildString {
-                    append("${formatQuotaTokens(used)} / ${formatQuotaTokens(limit)}")
+                    append(String.format("%.1f%%", pct * 100f))
                     if (reset.isNotEmpty()) append(" • resets $reset")
                 },
                 style = MaterialTheme.typography.bodySmall,
@@ -2716,6 +2788,292 @@ private fun AiUsageBar(
         LinearProgressIndicator(
             progress = { pct },
             modifier = Modifier.fillMaxWidth().height(6.dp).clip(RoundedCornerShape(3.dp))
+        )
+    }
+}
+
+@Composable
+private fun StuffAccountSubmenu(
+    hubState: com.yilai.stuff.core.StuffHubState,
+    contentPadding: PaddingValues,
+    onOpenAiFeatures: () -> Unit,
+    onToggleAi: (Boolean) -> Unit
+) {
+    val context = LocalContext.current
+    val scope = rememberCoroutineScope()
+
+    val cardPrefs = remember { context.getSharedPreferences("stuff_my_contact_card", android.content.Context.MODE_PRIVATE) }
+    var displayName by remember {
+        mutableStateOf(
+            hubState.accountDisplayName.ifBlank { cardPrefs.getString("name", "").orEmpty() }
+        )
+    }
+    var cardPhone by remember { mutableStateOf(cardPrefs.getString("phone", "").orEmpty()) }
+    var cardEmail by remember { mutableStateOf(cardPrefs.getString("email", "").orEmpty()) }
+    var cardCompany by remember { mutableStateOf(cardPrefs.getString("company", "").orEmpty()) }
+
+    var authUser by remember { mutableStateOf("") }
+    var authPass by remember { mutableStateOf("") }
+    var authBusy by remember { mutableStateOf(false) }
+    var authMsg by remember { mutableStateOf<String?>(null) }
+
+    var showChangePassword by remember { mutableStateOf(false) }
+    var currentPass by remember { mutableStateOf("") }
+    var newPass by remember { mutableStateOf("") }
+    var passBusy by remember { mutableStateOf(false) }
+    var passMsg by remember { mutableStateOf<String?>(null) }
+
+    val signedInUser = hubState.aiAccountUsername.trim()
+    val isSignedIn = signedInUser.isNotEmpty() && hubState.aiSessionToken.isNotBlank()
+
+    LazyColumn(
+        modifier = Modifier.fillMaxSize(),
+        contentPadding = contentPadding,
+        verticalArrangement = Arrangement.spacedBy(12.dp)
+    ) {
+        item {
+            Card(
+                shape = RoundedCornerShape(20.dp),
+                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow)
+            ) {
+                Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Text("Account", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
+                    if (isSignedIn) {
+                        Text(
+                            "Signed in as @$signedInUser",
+                            style = MaterialTheme.typography.bodyMedium,
+                            fontWeight = FontWeight.Medium
+                        )
+                        Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                            OutlinedButton(
+                                onClick = {
+                                    val act = context as? androidx.fragment.app.FragmentActivity
+                                    if (act != null) {
+                                        val promptInfo = androidx.biometric.BiometricPrompt.PromptInfo.Builder()
+                                            .setTitle("Verify identity")
+                                            .setSubtitle("Authenticate to change your password")
+                                            .setAllowedAuthenticators(
+                                                androidx.biometric.BiometricManager.Authenticators.BIOMETRIC_STRONG or
+                                                    androidx.biometric.BiometricManager.Authenticators.BIOMETRIC_WEAK or
+                                                    androidx.biometric.BiometricManager.Authenticators.DEVICE_CREDENTIAL
+                                            )
+                                            .build()
+                                        val prompt = androidx.biometric.BiometricPrompt(
+                                            act,
+                                            androidx.core.content.ContextCompat.getMainExecutor(act),
+                                            object : androidx.biometric.BiometricPrompt.AuthenticationCallback() {
+                                                override fun onAuthenticationSucceeded(result: androidx.biometric.BiometricPrompt.AuthenticationResult) {
+                                                    passMsg = null
+                                                    currentPass = ""
+                                                    newPass = ""
+                                                    showChangePassword = true
+                                                }
+                                            }
+                                        )
+                                        prompt.authenticate(promptInfo)
+                                    } else {
+                                        showChangePassword = true
+                                    }
+                                }
+                            ) { Text("Change password") }
+                            TextButton(onClick = {
+                                scope.launch { com.yilai.stuff.core.StuffAiBroker.signOut(context) }
+                            }) { Text("Sign out") }
+                        }
+                    } else {
+                        OutlinedTextField(
+                            value = authUser,
+                            onValueChange = { authUser = it },
+                            label = { Text("Username") },
+                            singleLine = true,
+                            modifier = Modifier.fillMaxWidth()
+                        )
+                        OutlinedTextField(
+                            value = authPass,
+                            onValueChange = { authPass = it },
+                            label = { Text("Password") },
+                            singleLine = true,
+                            visualTransformation = androidx.compose.ui.text.input.PasswordVisualTransformation(),
+                            modifier = Modifier.fillMaxWidth()
+                        )
+                        authMsg?.let { msg ->
+                            Text(msg, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error)
+                        }
+                        Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                            Button(
+                                onClick = {
+                                    authBusy = true
+                                    authMsg = null
+                                    scope.launch {
+                                        val res = com.yilai.stuff.core.StuffAiBroker.authenticate(context, authUser, authPass, isRegister = false)
+                                        authBusy = false
+                                        res.onFailure { authMsg = it.message ?: "Sign in failed" }
+                                    }
+                                },
+                                enabled = !authBusy && authUser.isNotBlank() && authPass.isNotBlank()
+                            ) { Text(if (authBusy) "Signing in…" else "Sign in") }
+                            OutlinedButton(
+                                onClick = {
+                                    authBusy = true
+                                    authMsg = null
+                                    scope.launch {
+                                        val res = com.yilai.stuff.core.StuffAiBroker.authenticate(context, authUser, authPass, isRegister = true)
+                                        authBusy = false
+                                        res.onFailure { authMsg = it.message ?: "Registration failed" }
+                                    }
+                                },
+                                enabled = !authBusy && authUser.isNotBlank() && authPass.isNotBlank()
+                            ) { Text("Create account") }
+                        }
+                    }
+                }
+            }
+        }
+
+        item {
+            Card(
+                shape = RoundedCornerShape(20.dp),
+                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow)
+            ) {
+                Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Text("Name & My Contact Card", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
+                    OutlinedTextField(
+                        value = displayName,
+                        onValueChange = { displayName = it },
+                        label = { Text("Name") },
+                        singleLine = true,
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                    OutlinedTextField(
+                        value = cardPhone,
+                        onValueChange = { cardPhone = it },
+                        label = { Text("Phone") },
+                        singleLine = true,
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                    OutlinedTextField(
+                        value = cardEmail,
+                        onValueChange = { cardEmail = it },
+                        label = { Text("Email") },
+                        singleLine = true,
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                    OutlinedTextField(
+                        value = cardCompany,
+                        onValueChange = { cardCompany = it },
+                        label = { Text("Company") },
+                        singleLine = true,
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                    Button(
+                        onClick = {
+                            cardPrefs.edit()
+                                .putString("name", displayName.trim())
+                                .putString("phone", cardPhone.trim())
+                                .putString("email", cardEmail.trim())
+                                .putString("company", cardCompany.trim())
+                                .apply()
+                            StuffHubPrefs.setAccountProfile(context, displayName = displayName.trim())
+                            Toast.makeText(context, "Saved profile & contact card", Toast.LENGTH_SHORT).show()
+                        }
+                    ) { Text("Save") }
+                }
+            }
+        }
+
+        item {
+            Card(
+                shape = RoundedCornerShape(20.dp),
+                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow)
+            ) {
+                Row(
+                    modifier = Modifier.fillMaxWidth().padding(16.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.SpaceBetween
+                ) {
+                    Row(
+                        modifier = Modifier
+                            .weight(1f)
+                            .clickable(onClick = onOpenAiFeatures)
+                            .padding(vertical = 4.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Column(Modifier.weight(1f)) {
+                            Text("AI features", style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.Medium)
+                            Text(
+                                if (hubState.aiFeaturesEnabled) "Enabled • Tap for limits & per-app toggles"
+                                else "Off • Tap for options",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
+                        Icon(
+                            imageVector = Icons.AutoMirrored.Rounded.KeyboardArrowRight,
+                            contentDescription = "AI features options",
+                            tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.size(20.dp)
+                        )
+                    }
+                    Spacer(Modifier.width(12.dp))
+                    Switch(
+                        checked = hubState.aiFeaturesEnabled,
+                        onCheckedChange = onToggleAi
+                    )
+                }
+            }
+        }
+    }
+
+    if (showChangePassword) {
+        androidx.compose.material3.AlertDialog(
+            onDismissRequest = { showChangePassword = false },
+            title = { Text("Change password") },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    OutlinedTextField(
+                        value = currentPass,
+                        onValueChange = { currentPass = it },
+                        label = { Text("Current password") },
+                        singleLine = true,
+                        visualTransformation = androidx.compose.ui.text.input.PasswordVisualTransformation(),
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                    OutlinedTextField(
+                        value = newPass,
+                        onValueChange = { newPass = it },
+                        label = { Text("New password") },
+                        singleLine = true,
+                        visualTransformation = androidx.compose.ui.text.input.PasswordVisualTransformation(),
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                    passMsg?.let { msg ->
+                        Text(msg, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error)
+                    }
+                }
+            },
+            confirmButton = {
+                Button(
+                    onClick = {
+                        passBusy = true
+                        passMsg = null
+                        scope.launch {
+                            val res = com.yilai.stuff.core.StuffAiBroker.changePassword(context, currentPass, newPass)
+                            passBusy = false
+                            res.fold(
+                                onSuccess = {
+                                    showChangePassword = false
+                                    Toast.makeText(context, "Password updated", Toast.LENGTH_SHORT).show()
+                                },
+                                onFailure = { passMsg = it.message ?: "Failed to update password" }
+                            )
+                        }
+                    },
+                    enabled = !passBusy && currentPass.isNotBlank() && newPass.isNotBlank()
+                ) { Text(if (passBusy) "Updating…" else "Update") }
+            },
+            dismissButton = {
+                TextButton(onClick = { showChangePassword = false }) { Text("Cancel") }
+            }
         )
     }
 }

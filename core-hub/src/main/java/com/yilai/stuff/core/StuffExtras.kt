@@ -241,6 +241,32 @@ object StuffOtaUpdater {
         return base.trimEnd('/') + trimmed
     }
 
+    suspend fun downloadOnly(
+        context: Context,
+        release: StuffOtaRelease
+    ): Result<File> = withContext(Dispatchers.IO) {
+        runCatching {
+            val updatesDir = File(context.cacheDir, "updates").apply { mkdirs() }
+            val apkFile = File(updatesDir, "stuff-${release.versionCode}.apk")
+            val markerFile = File(updatesDir, "stuff-${release.versionCode}.ready")
+
+            updatesDir.listFiles()?.forEach { old ->
+                if (old.name != apkFile.name && old.name != markerFile.name) {
+                    runCatching { old.delete() }
+                }
+            }
+            val cached = markerFile.isFile &&
+                markerFile.readText().trim() == release.fingerprint() &&
+                apkFile.isFile && apkFile.length() > 0L
+            if (!cached) {
+                markerFile.delete()
+                downloadArchive(release, updatesDir, apkFile, {}, { _, _ -> })
+                markerFile.writeText(release.fingerprint())
+            }
+            apkFile
+        }
+    }
+
     suspend fun downloadAndInstall(
         context: Context,
         release: StuffOtaRelease,

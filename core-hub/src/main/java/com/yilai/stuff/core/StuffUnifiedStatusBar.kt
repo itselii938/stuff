@@ -16,11 +16,20 @@ import android.hardware.camera2.CameraCharacteristics
 import android.hardware.camera2.CameraManager
 import android.media.AudioManager
 import android.net.ConnectivityManager
+import android.net.Network
 import android.net.NetworkCapabilities
+import android.net.NetworkRequest
 import android.net.Uri
+import android.net.wifi.WifiInfo
 import android.net.wifi.WifiManager
 import android.os.BatteryManager
+import android.os.Build
 import android.provider.Settings
+import android.telephony.SignalStrength
+import android.telephony.SubscriptionManager
+import android.telephony.TelephonyCallback
+import android.telephony.TelephonyDisplayInfo
+import android.telephony.TelephonyManager
 import android.widget.Toast
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedVisibility
@@ -123,6 +132,7 @@ import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
@@ -166,7 +176,7 @@ sealed class ShadeCommand {
 }
 
 object StuffOsShell {
-    const val SHADE_DRAG_MULTIPLIER = 2.35f
+    const val SHADE_DRAG_MULTIPLIER = 2.88f
     val shadeCommands = MutableSharedFlow<ShadeCommand>(extraBufferCapacity = 64)
     val superHubRequests = MutableSharedFlow<Unit>(extraBufferCapacity = 4)
 
@@ -282,23 +292,206 @@ fun StuffUnifiedStatusBar(
     var batteryPct by remember { mutableIntStateOf(100) }
     var batteryCharging by remember { mutableStateOf(false) }
     var wifiOn by remember { mutableStateOf(false) }
-    var cellularOn by remember { mutableStateOf(false) }
+    var wifiLevel by remember { mutableIntStateOf(4) }
+    var simLevels by remember { mutableStateOf<List<Int>>(emptyList()) }
+    var cellularBadge by remember { mutableStateOf("") }
     var barWidthPx by remember { mutableIntStateOf(1080) }
     var nowMs by remember { mutableLongStateOf(System.currentTimeMillis()) }
 
     val hasTickingCapsule = capsules.any { it.chronometerBaseMs != null && it.isRunning }
 
-    LaunchedEffect(Unit) {
-        while (true) {
+    // Event-driven clock & battery broadcasts (instant updates, zero polling battery cost)
+    DisposableEffect(context) {
+        fun updateClock() {
             timeLabel = SimpleDateFormat("HH:mm", Locale.getDefault()).format(Date())
-            val bm = context.getSystemService(Context.BATTERY_SERVICE) as? BatteryManager
-            batteryPct = bm?.getIntProperty(BatteryManager.BATTERY_PROPERTY_CAPACITY)?.coerceIn(0, 100) ?: 100
-            batteryCharging = bm?.isCharging == true
-            val cm = context.getSystemService(Context.CONNECTIVITY_SERVICE) as? ConnectivityManager
-            val caps = cm?.getNetworkCapabilities(cm.activeNetwork)
-            wifiOn = caps?.hasTransport(NetworkCapabilities.TRANSPORT_WIFI) == true
-            cellularOn = caps?.hasTransport(NetworkCapabilities.TRANSPORT_CELLULAR) == true
-            delay(15_000L)
+        }
+        fun updateBatteryFromIntent(intent: Intent?) {
+            if (intent == null) return
+            val level = intent.getIntExtra(BatteryManager.EXTRA_LEVEL, -1)
+            val scale = intent.getIntExtra(BatteryManager.EXTRA_SCALE, 100).coerceAtLeast(1)
+            if (level >= 0) {
+                batteryPct = ((level * 100f) / scale).toInt().coerceIn(0, 100)
+            }
+            val status = intent.getIntExtra(BatteryManager.EXTRA_STATUS, -1)
+            batteryCharging = status == BatteryManager.BATTERY_STATUS_CHARGING ||
+                status == BatteryManager.BATTERY_STATUS_FULL
+        }
+        updateClock()
+        updateBatteryFromIntent(context.registerReceiver(null, IntentFilter(Intent.ACTION_BATTERY_CHANGED)))
+
+        val receiver = object : BroadcastReceiver() {
+            override fun onReceive(ctx: Context?, intent: Intent?) {
+                when (intent?.action) {
+                    Intent.ACTION_TIME_TICK,
+                    Intent.ACTION_TIME_CHANGED,
+                    Intent.ACTION_TIMEZONE_CHANGED -> updateClock()
+                    Intent.ACTION_BATTERY_CHANGED -> updateBatteryFromIntent(intent)
+                }
+            }
+        }
+        val filter = IntentFilter().apply {
+            addAction(Intent.ACTION_TIME_TICK)
+            addAction(Intent.ACTION_TIME_CHANGED)
+            addAction(Intent.ACTION_TIMEZONE_CHANGED)
+            addAction(Intent.ACTION_BATTERY_CHANGED)
+        }
+        runCatching { context.registerReceiver(receiver, filter) }
+        onDispose { runCatching { context.unregisterReceiver(receiver) } }
+    }
+
+    // Event-driven Wi-Fi connectivity & RSSI signal level (0..4)
+    DisposableEffect(context) {
+        val cm = context.getSystemService(Context.CONNECTIVITY_SERVICE) as? ConnectivityManager
+        val wm = context.applicationContext.getSystemService(Context.WIFI_SERVICE) as? WifiManager
+
+        fun rssiToLevel(rssi: Int): Int {
+            return if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R && wm != null) {
+                runCatching {
+                    val max = wm.maxSignalLevel.coerceAtLeast(1)
+                    ((wm.calculateSignalLevel(rssi) * 4f) / max).toInt().coerceIn(0, 4)
+                }.getOrDefault(3)
+            } else {
+                when {
+                    rssi >= -55 -> 4
+                    rssi >= -67 -> 3
+                    rssi >= -78 -> 2
+                    rssi >= -88 -> 1
+                    else -> 0
+                }
+            }
+        }
+
+        fun refreshWifi(caps: NetworkCapabilities? = cm?.getNetworkCapabilities(cm.activeNetwork)) {
+            val connected = caps?.hasTransport(NetworkCapabilities.TRANSPORT_WIFI) == true
+            wifiOn = connected
+            if (connected) {
+                val rssiFromCaps = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+                    (caps?.transportInfo as? WifiInfo)?.rssi
+                } else null
+                val rssi = rssiFromCaps ?: runCatching {
+                    @Suppress("DEPRECATION")
+                    wm?.connectionInfo?.rssi
+                }.getOrNull() ?: -60
+                wifiLevel = if (rssi == Int.MIN_VALUE || rssi == -127) 3 else rssiToLevel(rssi)
+            }
+        }
+        refreshWifi()
+
+        val networkCallback = object : ConnectivityManager.NetworkCallback() {
+            override fun onAvailable(network: Network) {
+                refreshWifi(cm?.getNetworkCapabilities(network))
+            }
+            override fun onLost(network: Network) {
+                refreshWifi()
+            }
+            override fun onCapabilitiesChanged(network: Network, networkCapabilities: NetworkCapabilities) {
+                refreshWifi(networkCapabilities)
+            }
+        }
+        val request = NetworkRequest.Builder()
+            .addTransportType(NetworkCapabilities.TRANSPORT_WIFI)
+            .build()
+        runCatching { cm?.registerNetworkCallback(request, networkCallback) }
+
+        val rssiReceiver = object : BroadcastReceiver() {
+            override fun onReceive(ctx: Context?, intent: Intent?) {
+                refreshWifi()
+            }
+        }
+        runCatching {
+            context.registerReceiver(rssiReceiver, IntentFilter(WifiManager.RSSI_CHANGED_ACTION))
+        }
+        onDispose {
+            runCatching { cm?.unregisterNetworkCallback(networkCallback) }
+            runCatching { context.unregisterReceiver(rssiReceiver) }
+        }
+    }
+
+    // Event-driven Cellular per-SIM signal strength (single & dual SIM) + 5G/4G display badge
+    DisposableEffect(context) {
+        val tm = context.getSystemService(Context.TELEPHONY_SERVICE) as? TelephonyManager
+        val sm = context.getSystemService(Context.TELEPHONY_SUBSCRIPTION_SERVICE) as? SubscriptionManager
+        val activeSubs: List<Int> = runCatching {
+            sm?.activeSubscriptionInfoList?.map { it.subscriptionId }?.take(2).orEmpty()
+        }.getOrDefault(emptyList())
+        val defaultDataSubId = SubscriptionManager.getDefaultDataSubscriptionId()
+
+        val levelsByIndex = IntArray(activeSubs.size.coerceAtLeast(1)) { 0 }
+        val registeredCallbacks = mutableListOf<Pair<TelephonyManager, TelephonyCallback>>()
+
+        fun mapNetworkBadge(info: TelephonyDisplayInfo): String {
+            return when (info.overrideNetworkType) {
+                TelephonyDisplayInfo.OVERRIDE_NETWORK_TYPE_NR_ADVANCED -> "5G+"
+                TelephonyDisplayInfo.OVERRIDE_NETWORK_TYPE_NR_NSA,
+                TelephonyDisplayInfo.OVERRIDE_NETWORK_TYPE_NR_NSA_MMWAVE -> "5G"
+                TelephonyDisplayInfo.OVERRIDE_NETWORK_TYPE_LTE_CA,
+                TelephonyDisplayInfo.OVERRIDE_NETWORK_TYPE_LTE_ADVANCED_PRO -> "4G+"
+                else -> when (info.networkType) {
+                    TelephonyManager.NETWORK_TYPE_NR -> "5G"
+                    TelephonyManager.NETWORK_TYPE_LTE -> "4G"
+                    TelephonyManager.NETWORK_TYPE_HSPAP,
+                    TelephonyManager.NETWORK_TYPE_HSPA,
+                    TelephonyManager.NETWORK_TYPE_HSDPA,
+                    TelephonyManager.NETWORK_TYPE_HSUPA,
+                    TelephonyManager.NETWORK_TYPE_UMTS -> "3G"
+                    TelephonyManager.NETWORK_TYPE_EDGE,
+                    TelephonyManager.NETWORK_TYPE_GPRS -> "E"
+                    else -> ""
+                }
+            }
+        }
+
+        if (tm != null && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+            val targets: List<Pair<Int, TelephonyManager>> = if (activeSubs.isNotEmpty()) {
+                activeSubs.mapIndexed { idx, subId -> idx to tm.createForSubscriptionId(subId) }
+            } else {
+                listOf(0 to tm)
+            }
+            targets.forEach { (idx, subTm) ->
+                val isDataSub = activeSubs.isEmpty() ||
+                    activeSubs.getOrNull(idx) == defaultDataSubId ||
+                    (defaultDataSubId == SubscriptionManager.INVALID_SUBSCRIPTION_ID && idx == 0)
+                val initialLevel = runCatching { subTm.signalStrength?.level?.coerceIn(0, 4) }.getOrNull()
+                if (initialLevel != null) levelsByIndex[idx] = initialLevel
+
+                val cb = if (isDataSub) {
+                    object : TelephonyCallback(),
+                        TelephonyCallback.SignalStrengthsListener,
+                        TelephonyCallback.DisplayInfoListener {
+                        override fun onSignalStrengthsChanged(signalStrength: SignalStrength) {
+                            levelsByIndex[idx] = signalStrength.level.coerceIn(0, 4)
+                            simLevels = levelsByIndex.toList()
+                        }
+                        override fun onDisplayInfoChanged(telephonyDisplayInfo: TelephonyDisplayInfo) {
+                            cellularBadge = mapNetworkBadge(telephonyDisplayInfo)
+                        }
+                    }
+                } else {
+                    object : TelephonyCallback(), TelephonyCallback.SignalStrengthsListener {
+                        override fun onSignalStrengthsChanged(signalStrength: SignalStrength) {
+                            levelsByIndex[idx] = signalStrength.level.coerceIn(0, 4)
+                            simLevels = levelsByIndex.toList()
+                        }
+                    }
+                }
+                val ok = runCatching {
+                    subTm.registerTelephonyCallback(context.mainExecutor, cb)
+                    true
+                }.getOrDefault(false)
+                if (ok) {
+                    registeredCallbacks.add(subTm to cb)
+                }
+            }
+            if (activeSubs.isNotEmpty() || levelsByIndex.any { it > 0 }) {
+                simLevels = levelsByIndex.toList()
+            }
+        }
+        onDispose {
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+                registeredCallbacks.forEach { (subTm, cb) ->
+                    runCatching { subTm.unregisterTelephonyCallback(cb) }
+                }
+            }
         }
     }
 
@@ -380,7 +573,7 @@ fun StuffUnifiedStatusBar(
                                 .clip(RoundedCornerShape(8.dp))
                                 .background(MaterialTheme.colorScheme.primary.copy(alpha = 0.18f))
                                 .border(0.8.dp, HarmonySpecularBorder, RoundedCornerShape(8.dp))
-                                .padding(horizontal = 3.dp, vertical = 3.dp)
+                                .padding(horizontal = 7.dp, vertical = 0.5.dp)
                         ) {
                             Text(
                                 text = if (notificationCount > 99) "99+" else notificationCount.toString(),
@@ -423,7 +616,7 @@ fun StuffUnifiedStatusBar(
             // Center camera punch-hole clearance
             Spacer(Modifier.width(36.dp))
 
-            // Right: Connectivity + Battery (tap opens Control Center)
+            // Right: Connectivity (Wi-Fi signal, 5G/4G, single/dual SIM bars) + Pill Battery
             Row(
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(5.dp),
@@ -432,35 +625,155 @@ fun StuffUnifiedStatusBar(
                     .clickable { onOpenShade(1) }
                     .padding(horizontal = 4.dp, vertical = 2.dp)
             ) {
+                val fgColor = MaterialTheme.colorScheme.onSurface
                 if (wifiOn) {
-                    Icon(
-                        imageVector = Icons.Rounded.Wifi,
-                        contentDescription = "Wi-Fi",
-                        modifier = Modifier.size(14.dp),
-                        tint = MaterialTheme.colorScheme.onSurface
-                    )
-                } else if (cellularOn) {
-                    Icon(
-                        imageVector = Icons.Rounded.SignalCellularAlt,
-                        contentDescription = "Cellular",
-                        modifier = Modifier.size(14.dp),
-                        tint = MaterialTheme.colorScheme.onSurface
-                    )
+                    StatusBarWifiIcon(level = wifiLevel, color = fgColor)
+                } else if (cellularBadge.isNotEmpty()) {
+                    Box(
+                        modifier = Modifier
+                            .clip(RoundedCornerShape(3.5.dp))
+                            .background(fgColor)
+                            .padding(horizontal = 3.5.dp, vertical = 0.5.dp),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Text(
+                            text = cellularBadge,
+                            fontSize = 8.sp,
+                            lineHeight = 9.sp,
+                            fontWeight = FontWeight.ExtraBold,
+                            color = MaterialTheme.colorScheme.surface
+                        )
+                    }
                 }
-                Icon(
-                    imageVector = if (batteryCharging) Icons.Rounded.BatteryChargingFull else Icons.Rounded.BatteryStd,
-                    contentDescription = "Battery",
-                    modifier = Modifier.size(14.dp),
-                    tint = if (batteryCharging) Color(0xFF34D399) else MaterialTheme.colorScheme.onSurface
-                )
-                Text(
-                    text = "$batteryPct%",
-                    style = MaterialTheme.typography.labelMedium,
-                    fontWeight = FontWeight.Medium,
-                    color = MaterialTheme.colorScheme.onSurface
+                if (simLevels.isNotEmpty()) {
+                    StatusBarCellularIcon(simLevels = simLevels, color = fgColor)
+                }
+                StatusBarPillBattery(
+                    percent = batteryPct,
+                    charging = batteryCharging,
+                    fgColor = fgColor,
+                    surfaceColor = MaterialTheme.colorScheme.surface
                 )
             }
         }
+    }
+}
+
+@Composable
+private fun StatusBarWifiIcon(level: Int, color: Color) {
+    Canvas(modifier = Modifier.size(width = 15.dp, height = 13.dp)) {
+        val cx = size.width / 2f
+        val cy = size.height * 0.88f
+        val strokeW = size.width * 0.11f
+        val dimColor = color.copy(alpha = 0.28f)
+        // Dot (level >= 1)
+        drawCircle(
+            color = if (level >= 1) color else dimColor,
+            radius = strokeW * 0.72f,
+            center = Offset(cx, cy)
+        )
+        val radii = listOf(size.height * 0.34f, size.height * 0.58f, size.height * 0.82f)
+        radii.forEachIndexed { idx, r ->
+            val lit = level >= (idx + 2)
+            drawArc(
+                color = if (lit) color else dimColor,
+                startAngle = -135f,
+                sweepAngle = 90f,
+                useCenter = false,
+                topLeft = Offset(cx - r, cy - r),
+                size = androidx.compose.ui.geometry.Size(r * 2f, r * 2f),
+                style = Stroke(width = strokeW, cap = StrokeCap.Round)
+            )
+        }
+    }
+}
+
+@Composable
+private fun StatusBarCellularIcon(simLevels: List<Int>, color: Color) {
+    val dual = simLevels.size >= 2
+    val sim1 = simLevels.getOrElse(0) { 0 }
+    val sim2 = simLevels.getOrElse(1) { 0 }
+    val dimColor = color.copy(alpha = 0.28f)
+    Canvas(modifier = Modifier.size(width = 15.dp, height = 13.dp)) {
+        val barCount = 4
+        val gap = size.width * 0.12f
+        val barW = (size.width - gap * (barCount - 1)) / barCount
+        val corner = androidx.compose.ui.geometry.CornerRadius(barW / 2f, barW / 2f)
+        if (!dual) {
+            for (i in 0 until barCount) {
+                val frac = (i + 1) / barCount.toFloat()
+                val h = size.height * (0.28f + 0.72f * frac)
+                val x = i * (barW + gap)
+                val y = size.height - h
+                drawRoundRect(
+                    color = if (sim1 >= i + 1) color else dimColor,
+                    topLeft = Offset(x, y),
+                    size = androidx.compose.ui.geometry.Size(barW, h),
+                    cornerRadius = corner
+                )
+            }
+        } else {
+            // Dual-SIM stacked bars matching reference: taller ascending bars on top (SIM 1),
+            // compact lower bars directly underneath (SIM 2).
+            val lowerH = size.height * 0.22f
+            val rowGap = size.height * 0.10f
+            val upperBottom = size.height - lowerH - rowGap
+            for (i in 0 until barCount) {
+                val frac = (i + 1) / barCount.toFloat()
+                val h = upperBottom * (0.34f + 0.66f * frac)
+                val x = i * (barW + gap)
+                drawRoundRect(
+                    color = if (sim1 >= i + 1) color else dimColor,
+                    topLeft = Offset(x, upperBottom - h),
+                    size = androidx.compose.ui.geometry.Size(barW, h),
+                    cornerRadius = corner
+                )
+                drawRoundRect(
+                    color = if (sim2 >= i + 1) color else dimColor,
+                    topLeft = Offset(x, size.height - lowerH),
+                    size = androidx.compose.ui.geometry.Size(barW, lowerH),
+                    cornerRadius = corner
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun StatusBarPillBattery(
+    percent: Int,
+    charging: Boolean,
+    fgColor: Color,
+    surfaceColor: Color
+) {
+    val fillFraction = (percent / 100f).coerceIn(0f, 1f)
+    val fillColor = when {
+        charging -> Color(0xFF34D399)
+        percent <= 15 -> Color(0xFFF87171)
+        else -> fgColor
+    }
+    Box(
+        modifier = Modifier
+            .width(30.dp)
+            .height(15.dp)
+            .clip(RoundedCornerShape(50))
+            .background(fgColor.copy(alpha = 0.28f)),
+        contentAlignment = Alignment.Center
+    ) {
+        Box(
+            modifier = Modifier
+                .align(Alignment.CenterStart)
+                .fillMaxHeight()
+                .fillMaxWidth(fillFraction)
+                .background(fillColor)
+        )
+        Text(
+            text = percent.toString(),
+            fontSize = 9.5.sp,
+            lineHeight = 10.sp,
+            fontWeight = FontWeight.ExtraBold,
+            color = if (fillFraction >= 0.45f) surfaceColor else fgColor
+        )
     }
 }
 

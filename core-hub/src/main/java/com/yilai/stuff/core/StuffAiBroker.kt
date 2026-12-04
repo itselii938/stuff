@@ -181,4 +181,119 @@ object StuffAiBroker {
             connection?.disconnect()
         }
     }
+
+    suspend fun authenticate(
+        context: Context,
+        username: String,
+        password: String,
+        isRegister: Boolean
+    ): Result<String> = withContext(Dispatchers.IO) {
+        val state = StuffHubPrefs.refresh(context)
+        val baseUrl = state.aiWorkerBaseUrl.trimEnd('/')
+        val endpoint = if (isRegister) "/ai/auth/register" else "/ai/auth/login"
+        var connection: HttpURLConnection? = null
+        try {
+            val payload = JSONObject().apply {
+                put("username", username.trim())
+                put("password", password)
+            }.toString().toByteArray(StandardCharsets.UTF_8)
+            connection = (URL("$baseUrl$endpoint").openConnection() as HttpURLConnection).apply {
+                requestMethod = "POST"
+                connectTimeout = 15_000
+                readTimeout = 20_000
+                doOutput = true
+                setRequestProperty("Content-Type", "application/json")
+                setFixedLengthStreamingMode(payload.size)
+            }
+            connection.outputStream.use { it.write(payload) }
+            val code = connection.responseCode
+            val raw = runCatching {
+                (if (code in 200..299) connection.inputStream else connection.errorStream)
+                    ?.bufferedReader(StandardCharsets.UTF_8)?.readText()
+            }.getOrNull().orEmpty()
+            val obj = runCatching { JSONObject(raw) }.getOrNull()
+            val ok = code in 200..299 && (obj?.optBoolean("ok", true) == true)
+            val token = obj?.optString("token", "").orEmpty()
+            if (!ok || token.isBlank()) {
+                return@withContext Result.failure(
+                    IllegalStateException(obj?.optString("error")?.takeIf { it.isNotBlank() } ?: "Authentication failed")
+                )
+            }
+            val resolvedUser = obj?.optString("username")?.takeIf { it.isNotBlank() } ?: username.trim()
+            StuffHubPrefs.syncAiCredentials(context, baseUrl, token)
+            StuffHubPrefs.setAccountProfile(context, username = resolvedUser)
+            runCatching { refreshUsage(context) }
+            Result.success(resolvedUser)
+        } catch (t: Throwable) {
+            Result.failure(t)
+        } finally {
+            connection?.disconnect()
+        }
+    }
+
+    suspend fun signOut(context: Context) = withContext(Dispatchers.IO) {
+        val state = StuffHubPrefs.refresh(context)
+        val token = state.aiSessionToken.trim()
+        if (token.isNotEmpty()) {
+            runCatching {
+                val baseUrl = state.aiWorkerBaseUrl.trimEnd('/')
+                val conn = (URL("$baseUrl/ai/auth/logout").openConnection() as HttpURLConnection).apply {
+                    requestMethod = "POST"
+                    connectTimeout = 8_000
+                    readTimeout = 8_000
+                    doOutput = true
+                    setRequestProperty("Authorization", "Bearer $token")
+                    setRequestProperty("Content-Type", "application/json")
+                }
+                conn.outputStream.use { it.write("{}".toByteArray(StandardCharsets.UTF_8)) }
+                conn.responseCode
+                conn.disconnect()
+            }
+        }
+        StuffHubPrefs.syncAiCredentials(context, state.aiWorkerBaseUrl, "")
+        StuffHubPrefs.setAccountProfile(context, username = "")
+    }
+
+    suspend fun changePassword(
+        context: Context,
+        currentPassword: String,
+        newPassword: String
+    ): Result<Unit> = withContext(Dispatchers.IO) {
+        val state = StuffHubPrefs.refresh(context)
+        val token = state.aiSessionToken.trim()
+        if (token.isEmpty()) {
+            return@withContext Result.failure(IllegalStateException("Sign in first to change password."))
+        }
+        val baseUrl = state.aiWorkerBaseUrl.trimEnd('/')
+        var connection: HttpURLConnection? = null
+        try {
+            val payload = JSONObject().apply {
+                put("current_password", currentPassword)
+                put("new_password", newPassword)
+            }.toString().toByteArray(StandardCharsets.UTF_8)
+            connection = (URL("$baseUrl/ai/auth/change-password").openConnection() as HttpURLConnection).apply {
+                requestMethod = "POST"
+                connectTimeout = 15_000
+                readTimeout = 20_000
+                doOutput = true
+                setRequestProperty("Authorization", "Bearer $token")
+                setRequestProperty("Content-Type", "application/json")
+                setFixedLengthStreamingMode(payload.size)
+            }
+            connection.outputStream.use { it.write(payload) }
+            val code = connection.responseCode
+            if (code in 200..299) {
+                Result.success(Unit)
+            } else {
+                val err = runCatching { connection.errorStream?.bufferedReader()?.readText() }.getOrNull().orEmpty()
+                val msg = runCatching { JSONObject(err).optString("error") }.getOrNull()
+                    ?.takeIf { it.isNotBlank() } ?: "Could not change password (HTTP $code)"
+                Result.failure(IllegalStateException(msg))
+            }
+        } catch (t: Throwable) {
+            Result.failure(t)
+        } finally {
+            connection?.disconnect()
+        }
+    }
 }

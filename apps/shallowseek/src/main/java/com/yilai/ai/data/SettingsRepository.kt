@@ -197,6 +197,10 @@ class SettingsRepository(private val context: Context) {
             baseUrl = "https://stuff-shallowfind-worker.elicampbell938.workers.dev",
             token = token
         )
+        com.yilai.stuff.core.StuffHubPrefs.setAccountProfile(
+            context = context,
+            username = username.orEmpty()
+        )
     }
 
     suspend fun getSessionToken(): String? = sessionToken.first()
