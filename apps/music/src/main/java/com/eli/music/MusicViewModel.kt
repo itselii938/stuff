@@ -1,9 +1,11 @@
 package com.eli.music
 
 import android.app.Application
+import android.content.BroadcastReceiver
 import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
+import android.content.IntentFilter
 import android.content.ServiceConnection
 import android.media.AudioAttributes
 import android.media.AudioFocusRequest
@@ -153,8 +155,26 @@ class MusicViewModel(application: Application) : AndroidViewModel(application) {
         .setOnAudioFocusChangeListener(audioFocusListener)
         .build()
 
+    private val controlReceiver = object : BroadcastReceiver() {
+        override fun onReceive(context: Context?, intent: Intent?) {
+            when (intent?.getStringExtra(MusicPlaybackService.EXTRA_CONTROL_ACTION)) {
+                MusicPlaybackService.ACTION_PLAY_PAUSE -> togglePlayPause()
+                MusicPlaybackService.ACTION_NEXT -> skipNext()
+                MusicPlaybackService.ACTION_PREV -> skipPrevious()
+                MusicPlaybackService.ACTION_STOP -> stopPlayback()
+            }
+        }
+    }
+
     init {
         val app = getApplication<Application>()
+        runCatching {
+            app.registerReceiver(
+                controlReceiver,
+                IntentFilter(MusicPlaybackService.BROADCAST_CONTROL),
+                Context.RECEIVER_NOT_EXPORTED
+            )
+        }
         runCatching {
             val svcIntent = Intent(app, MusicPlaybackService::class.java)
             app.bindService(svcIntent, serviceConnection, Context.BIND_AUTO_CREATE)
@@ -709,6 +729,7 @@ class MusicViewModel(application: Application) : AndroidViewModel(application) {
         sleepTimerJob?.cancel()
         stopMediaPlayerOnly()
         audioManager?.abandonAudioFocusRequest(focusRequest)
+        runCatching { getApplication<Application>().unregisterReceiver(controlReceiver) }
         if (serviceBound) {
             runCatching { getApplication<Application>().unbindService(serviceConnection) }
             serviceBound = false

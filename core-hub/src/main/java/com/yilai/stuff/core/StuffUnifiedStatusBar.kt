@@ -1,12 +1,17 @@
 package com.yilai.stuff.core
 
 import android.app.Activity
+import android.app.NotificationManager
 import android.bluetooth.BluetoothManager
 import android.content.BroadcastReceiver
 import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
 import android.content.IntentFilter
+import android.hardware.Sensor
+import android.hardware.SensorEvent
+import android.hardware.SensorEventListener
+import android.hardware.SensorManager
 import android.hardware.camera2.CameraCharacteristics
 import android.hardware.camera2.CameraManager
 import android.media.AudioManager
@@ -24,11 +29,13 @@ import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.scaleIn
 import androidx.compose.animation.scaleOut
-import androidx.compose.animation.slideInVertically
-import androidx.compose.animation.slideOutVertically
+import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.combinedClickable
+import androidx.compose.foundation.gestures.detectDragGestures
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.gestures.detectVerticalDragGestures
 import androidx.compose.foundation.interaction.MutableInteractionSource
@@ -51,27 +58,39 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.foundation.pager.rememberPagerState
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.rounded.VolumeOff
 import androidx.compose.material.icons.automirrored.rounded.VolumeUp
+import androidx.compose.material.icons.rounded.ArrowDownward
+import androidx.compose.material.icons.rounded.ArrowUpward
 import androidx.compose.material.icons.rounded.BatteryChargingFull
 import androidx.compose.material.icons.rounded.BatteryStd
 import androidx.compose.material.icons.rounded.Bluetooth
 import androidx.compose.material.icons.rounded.BrightnessHigh
+import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.Close
+import androidx.compose.material.icons.rounded.DoNotDisturbOn
+import androidx.compose.material.icons.rounded.Edit
+import androidx.compose.material.icons.rounded.Explore
 import androidx.compose.material.icons.rounded.FlashlightOff
 import androidx.compose.material.icons.rounded.FlashlightOn
-import androidx.compose.material.icons.rounded.Home
 import androidx.compose.material.icons.rounded.HourglassTop
 import androidx.compose.material.icons.rounded.Mic
 import androidx.compose.material.icons.rounded.MusicNote
 import androidx.compose.material.icons.rounded.Notifications
 import androidx.compose.material.icons.rounded.Pause
 import androidx.compose.material.icons.rounded.PlayArrow
+import androidx.compose.material.icons.rounded.QrCodeScanner
 import androidx.compose.material.icons.rounded.Refresh
+import androidx.compose.material.icons.rounded.ScreenRotation
+import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material.icons.rounded.Settings
 import androidx.compose.material.icons.rounded.SignalCellularAlt
 import androidx.compose.material.icons.rounded.SkipNext
@@ -84,8 +103,7 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Slider
-import androidx.compose.material3.SliderDefaults
+import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -98,21 +116,28 @@ import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.shadow
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
+import androidx.compose.ui.input.nestedscroll.NestedScrollSource
+import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.IntOffset
+import androidx.compose.ui.unit.Velocity
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.core.content.ContextCompat
@@ -121,27 +146,69 @@ import androidx.core.view.WindowInsetsCompat
 import androidx.core.view.WindowInsetsControllerCompat
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableSharedFlow
-import kotlinx.coroutines.launch
 import java.io.File
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
+import kotlin.math.PI
+import kotlin.math.abs
+import kotlin.math.cos
 import kotlin.math.roundToInt
+import kotlin.math.sin
 
 private val HarmonySpecularBorder = Color(0x38FFFFFF)
 
+sealed class ShadeCommand {
+    data class StartDrag(val page: Int) : ShadeCommand()
+    data class DragBy(val deltaFraction: Float) : ShadeCommand()
+    data class EndDrag(val lastDeltaPx: Float) : ShadeCommand()
+    data class Open(val page: Int) : ShadeCommand()
+    data object Close : ShadeCommand()
+}
+
 object StuffOsShell {
-    val shadeRequests = MutableSharedFlow<Int>(extraBufferCapacity = 4)
+    val shadeCommands = MutableSharedFlow<ShadeCommand>(extraBufferCapacity = 64)
     val superHubRequests = MutableSharedFlow<Unit>(extraBufferCapacity = 4)
+    val spotlightRequests = MutableSharedFlow<String>(extraBufferCapacity = 4)
+
+    fun startShadeDrag(page: Int) {
+        shadeCommands.tryEmit(ShadeCommand.StartDrag(page.coerceIn(0, 1)))
+    }
+
+    fun dragShadeBy(deltaFraction: Float) {
+        shadeCommands.tryEmit(ShadeCommand.DragBy(deltaFraction))
+    }
+
+    fun endShadeDrag(lastDeltaPx: Float) {
+        shadeCommands.tryEmit(ShadeCommand.EndDrag(lastDeltaPx))
+    }
 
     fun openShade(initialPage: Int = 1) {
-        shadeRequests.tryEmit(initialPage.coerceIn(0, 1))
+        shadeCommands.tryEmit(ShadeCommand.Open(initialPage.coerceIn(0, 1)))
+    }
+
+    fun closeShade() {
+        shadeCommands.tryEmit(ShadeCommand.Close)
     }
 
     fun openSuperHub() {
         superHubRequests.tryEmit(Unit)
     }
+
+    fun openSpotlight(initialQuery: String = "") {
+        spotlightRequests.tryEmit(initialQuery)
+    }
 }
+
+private data class OsQuickTileSpec(
+    val id: String,
+    val label: String,
+    val subtitle: String,
+    val icon: ImageVector,
+    val active: Boolean,
+    val onClick: () -> Unit,
+    val onLongClick: () -> Unit = onClick
+)
 
 @Composable
 internal fun rememberLiveCapsules(context: Context): List<StuffLiveCapsule> {
@@ -249,8 +316,8 @@ fun StuffUnifiedStatusBar(
 
     val visibleCapsules = capsules.take(2)
     val overflowCount = (capsules.size - 2).coerceAtLeast(0)
-
     val barHeight = maxOf(cutoutTop, 32.dp)
+    val screenHeightPx = context.resources.displayMetrics.heightPixels.toFloat().coerceAtLeast(1f)
 
     Box(
         modifier = modifier
@@ -266,22 +333,23 @@ fun StuffUnifiedStatusBar(
             .height(barHeight)
             .onSizeChanged { barWidthPx = it.width.coerceAtLeast(1) }
             .pointerInput(barWidthPx) {
-                var dragX = 0f
-                var totalDy = 0f
-                var triggered = false
+                var lastDelta = 0f
                 detectVerticalDragGestures(
                     onDragStart = { offset ->
-                        dragX = offset.x
-                        totalDy = 0f
-                        triggered = false
+                        lastDelta = 0f
+                        val page = if (offset.x < barWidthPx * 0.5f) 0 else 1
+                        StuffOsShell.startShadeDrag(page)
                     },
-                    onVerticalDrag = { _, dragAmount ->
-                        totalDy += dragAmount
-                        if (!triggered && totalDy > 24f) {
-                            triggered = true
-                            val page = if (dragX < barWidthPx * 0.5f) 0 else 1
-                            onOpenShade(page)
-                        }
+                    onVerticalDrag = { change, dragAmount ->
+                        change.consume()
+                        lastDelta = dragAmount
+                        StuffOsShell.dragShadeBy(dragAmount / screenHeightPx)
+                    },
+                    onDragEnd = {
+                        StuffOsShell.endShadeDrag(lastDelta)
+                    },
+                    onDragCancel = {
+                        StuffOsShell.endShadeDrag(-20f)
                     }
                 )
             }
@@ -484,137 +552,141 @@ fun StuffLiveDeckOverlay(
                     indication = null,
                     onClick = onDismiss
                 )
-                .padding(top = 48.dp, start = 14.dp, end = 14.dp)
+                .padding(top = 42.dp, start = 14.dp, end = 14.dp)
         ) {
-            Column(
+            StuffLiquidGlassSurface(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .shadow(18.dp, RoundedCornerShape(26.dp))
-                    .clip(RoundedCornerShape(26.dp))
-                    .background(MaterialTheme.colorScheme.surfaceContainer.copy(alpha = 0.94f))
-                    .border(1.2.dp, HarmonySpecularBorder, RoundedCornerShape(26.dp))
                     .clickable(
                         interactionSource = remember { MutableInteractionSource() },
                         indication = null,
                         onClick = {}
-                    )
-                    .padding(16.dp),
-                verticalArrangement = Arrangement.spacedBy(12.dp)
+                    ),
+                shape = RoundedCornerShape(26.dp),
+                variant = StuffGlassVariant.REGULAR
             ) {
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.SpaceBetween
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(16.dp),
+                    verticalArrangement = Arrangement.spacedBy(12.dp)
                 ) {
-                    Text(
-                        text = "Live Activities",
-                        style = MaterialTheme.typography.titleSmall,
-                        fontWeight = FontWeight.Bold
-                    )
-                    IconButton(onClick = onDismiss, modifier = Modifier.size(28.dp)) {
-                        Icon(Icons.Rounded.Close, contentDescription = "Close", modifier = Modifier.size(18.dp))
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.SpaceBetween
+                    ) {
+                        Text(
+                            text = "Live Activities",
+                            style = MaterialTheme.typography.titleSmall,
+                            fontWeight = FontWeight.Bold,
+                            color = Color.White
+                        )
+                        IconButton(onClick = onDismiss, modifier = Modifier.size(28.dp)) {
+                            Icon(Icons.Rounded.Close, contentDescription = "Close", tint = Color.White, modifier = Modifier.size(18.dp))
+                        }
                     }
-                }
 
-                if (capsules.isEmpty()) {
-                    Text(
-                        text = "No active tasks right now.",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        modifier = Modifier.padding(vertical = 8.dp)
-                    )
-                } else {
-                    capsules.forEach { capsule ->
-                        val accent = Color(capsule.accentArgb)
-                        val timerText = formatCapsuleTimer(capsule, nowMs)
-                        Column(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .clip(RoundedCornerShape(20.dp))
-                                .background(
-                                    Brush.horizontalGradient(
-                                        listOf(
-                                            accent.copy(alpha = 0.16f),
-                                            MaterialTheme.colorScheme.surfaceContainerHigh.copy(alpha = 0.92f)
-                                        )
-                                    )
-                                )
-                                .border(1.dp, HarmonySpecularBorder, RoundedCornerShape(20.dp))
-                                .clickable {
-                                    onDismiss()
-                                    if (capsule.appId.isNotBlank()) {
-                                        MiniAppWindowLauncher.launch(context, capsule.appId)
-                                    }
-                                }
-                                .padding(14.dp),
-                            verticalArrangement = Arrangement.spacedBy(8.dp)
-                        ) {
-                            Row(
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(10.dp)
+                    if (capsules.isEmpty()) {
+                        Text(
+                            text = "No active tasks right now.",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = Color.White.copy(alpha = 0.72f),
+                            modifier = Modifier.padding(vertical = 8.dp)
+                        )
+                    } else {
+                        capsules.forEach { capsule ->
+                            val accent = Color(capsule.accentArgb)
+                            val timerText = formatCapsuleTimer(capsule, nowMs)
+                            StuffLiquidGlassSurface(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .clickable {
+                                        onDismiss()
+                                        if (capsule.appId.isNotBlank()) {
+                                            MiniAppWindowLauncher.launch(context, capsule.appId)
+                                        }
+                                    },
+                                shape = RoundedCornerShape(20.dp),
+                                variant = StuffGlassVariant.REGULAR
                             ) {
-                                Box(
-                                    modifier = Modifier
-                                        .size(36.dp)
-                                        .clip(CircleShape)
-                                        .background(accent.copy(alpha = 0.22f)),
-                                    contentAlignment = Alignment.Center
-                                ) {
-                                    Icon(
-                                        imageVector = capsuleIcon(capsule.iconKey),
-                                        contentDescription = null,
-                                        tint = accent,
-                                        modifier = Modifier.size(20.dp)
-                                    )
-                                }
-                                Column(modifier = Modifier.weight(1f)) {
-                                    Text(
-                                        text = capsule.title,
-                                        style = MaterialTheme.typography.titleSmall,
-                                        fontWeight = FontWeight.SemiBold,
-                                        maxLines = 1,
-                                        overflow = TextOverflow.Ellipsis
-                                    )
-                                    val sub = listOfNotNull(
-                                        capsule.subtitle.takeIf { it.isNotBlank() },
-                                        timerText
-                                    ).joinToString(" • ")
-                                    if (sub.isNotBlank()) {
-                                        Text(
-                                            text = sub,
-                                            style = MaterialTheme.typography.bodySmall,
-                                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                            maxLines = 1,
-                                            overflow = TextOverflow.Ellipsis
-                                        )
-                                    }
-                                }
-                                capsule.actions.forEach { action ->
-                                    IconButton(
-                                        onClick = { StuffLiveCapsuleStore.invokeAction(context, action) },
-                                        modifier = Modifier
-                                            .size(34.dp)
-                                            .clip(CircleShape)
-                                            .background(MaterialTheme.colorScheme.surface.copy(alpha = 0.65f))
-                                    ) {
-                                        Icon(
-                                            imageVector = capsuleActionIcon(action.iconKey),
-                                            contentDescription = action.label,
-                                            modifier = Modifier.size(18.dp)
-                                        )
-                                    }
-                                }
-                            }
-                            capsule.progress?.let { p ->
-                                LinearProgressIndicator(
-                                    progress = { p.coerceIn(0f, 1f) },
-                                    color = accent,
-                                    trackColor = accent.copy(alpha = 0.18f),
+                                Column(
                                     modifier = Modifier
                                         .fillMaxWidth()
-                                        .height(4.dp)
-                                        .clip(RoundedCornerShape(2.dp))
-                                )
+                                        .background(accent.copy(alpha = 0.14f))
+                                        .padding(14.dp),
+                                    verticalArrangement = Arrangement.spacedBy(8.dp)
+                                ) {
+                                    Row(
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.spacedBy(10.dp)
+                                    ) {
+                                        Box(
+                                            modifier = Modifier
+                                                .size(36.dp)
+                                                .clip(CircleShape)
+                                                .background(accent.copy(alpha = 0.24f)),
+                                            contentAlignment = Alignment.Center
+                                        ) {
+                                            Icon(
+                                                imageVector = capsuleIcon(capsule.iconKey),
+                                                contentDescription = null,
+                                                tint = accent,
+                                                modifier = Modifier.size(20.dp)
+                                            )
+                                        }
+                                        Column(modifier = Modifier.weight(1f)) {
+                                            Text(
+                                                text = capsule.title,
+                                                style = MaterialTheme.typography.titleSmall,
+                                                fontWeight = FontWeight.SemiBold,
+                                                color = Color.White,
+                                                maxLines = 1,
+                                                overflow = TextOverflow.Ellipsis
+                                            )
+                                            val sub = listOfNotNull(
+                                                capsule.subtitle.takeIf { it.isNotBlank() },
+                                                timerText
+                                            ).joinToString(" • ")
+                                            if (sub.isNotBlank()) {
+                                                Text(
+                                                    text = sub,
+                                                    style = MaterialTheme.typography.bodySmall,
+                                                    color = Color.White.copy(alpha = 0.75f),
+                                                    maxLines = 1,
+                                                    overflow = TextOverflow.Ellipsis
+                                                )
+                                            }
+                                        }
+                                        capsule.actions.forEach { action ->
+                                            IconButton(
+                                                onClick = { StuffLiveCapsuleStore.invokeAction(context, action) },
+                                                modifier = Modifier
+                                                    .size(34.dp)
+                                                    .clip(CircleShape)
+                                                    .background(Color.White.copy(alpha = 0.16f))
+                                            ) {
+                                                Icon(
+                                                    imageVector = capsuleActionIcon(action.iconKey),
+                                                    contentDescription = action.label,
+                                                    tint = Color.White,
+                                                    modifier = Modifier.size(18.dp)
+                                                )
+                                            }
+                                        }
+                                    }
+                                    capsule.progress?.let { p ->
+                                        LinearProgressIndicator(
+                                            progress = { p.coerceIn(0f, 1f) },
+                                            color = accent,
+                                            trackColor = Color.White.copy(alpha = 0.18f),
+                                            modifier = Modifier
+                                                .fillMaxWidth()
+                                                .height(4.dp)
+                                                .clip(RoundedCornerShape(2.dp))
+                                        )
+                                    }
+                                }
                             }
                         }
                     }
@@ -626,155 +698,121 @@ fun StuffLiveDeckOverlay(
 
 @Composable
 fun StuffSplitShadeOverlay(
-    visible: Boolean,
+    revealProgress: Float,
     initialPage: Int,
     notifications: List<StuffNotificationItem>,
-    capsules: List<StuffLiveCapsule>,
-    onOpenLiveDeck: () -> Unit,
+    onDragDelta: (Float) -> Unit,
+    onDragEnd: (Float) -> Unit,
     onDismiss: () -> Unit
 ) {
+    if (revealProgress <= 0.005f) return
+
     val context = LocalContext.current
-    val scope = rememberCoroutineScope()
     val pagerState = rememberPagerState(initialPage = initialPage.coerceIn(0, 1)) { 2 }
+    var screenHeightPx by remember { mutableFloatStateOf(2400f) }
 
-    BackHandler(enabled = visible) { onDismiss() }
+    BackHandler(enabled = revealProgress > 0.25f) { onDismiss() }
 
-    LaunchedEffect(visible, initialPage) {
-        if (visible) {
+    LaunchedEffect(initialPage, revealProgress > 0.01f) {
+        if (revealProgress <= 0.08f) {
             pagerState.scrollToPage(initialPage.coerceIn(0, 1))
         }
     }
 
-    AnimatedVisibility(
-        visible = visible,
-        enter = fadeIn(spring(stiffness = 400f)) + slideInVertically(
-            animationSpec = spring(dampingRatio = 0.88f, stiffness = 400f)
-        ) { -it / 4 },
-        exit = fadeOut(spring(stiffness = 450f)) + slideOutVertically { -it / 4 }
+    val scrimAlpha = (revealProgress * 0.64f).coerceIn(0f, 0.64f)
+
+    Box(
+        modifier = Modifier
+            .fillMaxSize()
+            .onSizeChanged { screenHeightPx = it.height.toFloat().coerceAtLeast(1f) }
+            .background(Color.Black.copy(alpha = scrimAlpha))
+            .navigationBarsPadding()
     ) {
-        Box(
+        HorizontalPager(
+            state = pagerState,
             modifier = Modifier
                 .fillMaxSize()
-                .background(MaterialTheme.colorScheme.background.copy(alpha = 0.88f))
-                .pointerInput(Unit) {
-                    detectTapGestures(onTap = { onDismiss() })
+                .graphicsLayer {
+                    translationY = -(1f - revealProgress) * (screenHeightPx * 0.18f)
+                    alpha = (revealProgress * 1.15f).coerceIn(0f, 1f)
                 }
-                .navigationBarsPadding()
-        ) {
-            Column(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .padding(top = 44.dp, bottom = 14.dp)
-            ) {
-                // Page indicator tabs (Notifications | Control Center)
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(horizontal = 20.dp, vertical = 6.dp),
-                    horizontalArrangement = Arrangement.Center,
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    ShadeTabPill(
-                        label = "Notifications",
-                        selected = pagerState.currentPage == 0,
-                        onClick = { scope.launch { pagerState.animateScrollToPage(0) } }
-                    )
-                    Spacer(Modifier.width(8.dp))
-                    ShadeTabPill(
-                        label = "Control Center",
-                        selected = pagerState.currentPage == 1,
-                        onClick = { scope.launch { pagerState.animateScrollToPage(1) } }
-                    )
-                }
-
-                HorizontalPager(
-                    state = pagerState,
-                    modifier = Modifier
-                        .weight(1f)
-                        .fillMaxWidth()
-                ) { page ->
-                    if (page == 0) {
-                        NotificationCenterPage(
-                            notifications = notifications,
-                            onDismiss = onDismiss
-                        )
-                    } else {
-                        MiniOsControlCenterPage(
-                            capsules = capsules,
-                            onOpenLiveDeck = {
-                                onDismiss()
-                                onOpenLiveDeck()
-                            },
-                            onDismiss = onDismiss
-                        )
-                    }
-                }
-
-                // Bottom swipe-up dismiss handle
-                Box(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .pointerInput(Unit) {
-                            var dy = 0f
-                            detectVerticalDragGestures(
-                                onDragStart = { dy = 0f },
-                                onVerticalDrag = { _, dragAmount ->
-                                    dy += dragAmount
-                                    if (dy < -36f) onDismiss()
-                                }
-                            )
-                        }
-                        .clickable { onDismiss() }
-                        .padding(vertical = 8.dp),
-                    contentAlignment = Alignment.Center
-                ) {
-                    Box(
-                        modifier = Modifier
-                            .width(42.dp)
-                            .height(4.dp)
-                            .clip(RoundedCornerShape(2.dp))
-                            .background(MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.45f))
-                    )
-                }
+        ) { page ->
+            if (page == 0) {
+                NotificationCenterPage(
+                    notifications = notifications,
+                    onDragDelta = onDragDelta,
+                    onDragEnd = onDragEnd,
+                    onDismiss = onDismiss
+                )
+            } else {
+                ControlCenterPage(
+                    isVisible = revealProgress > 0.35f && pagerState.currentPage == 1,
+                    onDragDelta = onDragDelta,
+                    onDragEnd = onDragEnd,
+                    onDismiss = onDismiss
+                )
             }
         }
     }
 }
 
 @Composable
-private fun ShadeTabPill(label: String, selected: Boolean, onClick: () -> Unit) {
-    Box(
-        modifier = Modifier
-            .clip(RoundedCornerShape(50))
-            .background(
-                if (selected) MaterialTheme.colorScheme.primary.copy(alpha = 0.16f)
-                else MaterialTheme.colorScheme.surfaceContainerHigh.copy(alpha = 0.6f)
-            )
-            .border(1.dp, HarmonySpecularBorder, RoundedCornerShape(50))
-            .clickable(onClick = onClick)
-            .padding(horizontal = 14.dp, vertical = 6.dp)
-    ) {
-        Text(
-            text = label,
-            style = MaterialTheme.typography.labelLarge,
-            fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
-            color = if (selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant
-        )
-    }
-}
-
-@Composable
 private fun NotificationCenterPage(
     notifications: List<StuffNotificationItem>,
+    onDragDelta: (Float) -> Unit,
+    onDragEnd: (Float) -> Unit,
     onDismiss: () -> Unit
 ) {
     val context = LocalContext.current
     val hasAccess = remember { StuffNotificationStore.hasNotificationAccess(context) }
+    val listState = rememberLazyListState()
+    var lastUpDelta by remember { mutableFloatStateOf(0f) }
+
+    val closeOnBottomConnection = remember(listState) {
+        object : NestedScrollConnection {
+            override fun onPostScroll(
+                consumed: Offset,
+                available: Offset,
+                source: NestedScrollSource
+            ): Offset {
+                if (available.y < 0f && !listState.canScrollForward) {
+                    lastUpDelta = available.y
+                    onDragDelta(available.y)
+                    return Offset(0f, available.y)
+                }
+                return Offset.Zero
+            }
+
+            override suspend fun onPostFling(consumed: Velocity, available: Velocity): Velocity {
+                if (!listState.canScrollForward && (lastUpDelta < -2f || available.y < -180f)) {
+                    onDragEnd(if (available.y < -180f) -32f else lastUpDelta)
+                    lastUpDelta = 0f
+                }
+                return super.onPostFling(consumed, available)
+            }
+        }
+    }
 
     Column(
         modifier = Modifier
             .fillMaxSize()
-            .padding(horizontal = 16.dp),
+            .nestedScroll(closeOnBottomConnection)
+            .pointerInput(notifications.isEmpty()) {
+                var lastDelta = 0f
+                detectVerticalDragGestures(
+                    onDragStart = { lastDelta = 0f },
+                    onVerticalDrag = { change, dragAmount ->
+                        if (notifications.isEmpty() || (dragAmount < 0f && !listState.canScrollForward)) {
+                            change.consume()
+                            lastDelta = dragAmount
+                            onDragDelta(dragAmount)
+                        }
+                    },
+                    onDragEnd = { onDragEnd(lastDelta) },
+                    onDragCancel = { onDragEnd(lastDelta) }
+                )
+            }
+            .padding(top = 40.dp, start = 16.dp, end = 16.dp, bottom = 14.dp),
         verticalArrangement = Arrangement.spacedBy(10.dp)
     ) {
         Row(
@@ -784,18 +822,19 @@ private fun NotificationCenterPage(
         ) {
             Text(
                 text = "Notifications",
-                style = MaterialTheme.typography.titleMedium,
-                fontWeight = FontWeight.Bold
+                style = MaterialTheme.typography.titleLarge,
+                fontWeight = FontWeight.Bold,
+                color = Color.White
             )
-            Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
+            Row(horizontalArrangement = Arrangement.spacedBy(4.dp), verticalAlignment = Alignment.CenterVertically) {
                 if (!hasAccess) {
                     TextButton(onClick = { StuffNotificationStore.openNotificationAccessSettings(context) }) {
-                        Text("Enable all apps", fontSize = 12.sp)
+                        Text("Allow all apps", fontSize = 12.sp, color = Color.White.copy(alpha = 0.85f))
                     }
                 }
                 if (notifications.isNotEmpty()) {
                     TextButton(onClick = { StuffNotificationStore.clearAll(context) }) {
-                        Text("Clear all", fontSize = 12.sp)
+                        Text("Clear all", fontSize = 12.sp, color = Color.White.copy(alpha = 0.85f))
                     }
                 }
             }
@@ -808,34 +847,32 @@ private fun NotificationCenterPage(
                     .weight(1f),
                 contentAlignment = Alignment.Center
             ) {
-                Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     Icon(
                         imageVector = Icons.Rounded.Notifications,
                         contentDescription = null,
-                        tint = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.5f),
-                        modifier = Modifier.size(32.dp)
+                        tint = Color.White.copy(alpha = 0.45f),
+                        modifier = Modifier.size(34.dp)
                     )
                     Text(
                         text = "No notifications",
                         style = MaterialTheme.typography.bodyMedium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                        color = Color.White.copy(alpha = 0.72f)
                     )
                 }
             }
         } else {
             LazyColumn(
+                state = listState,
                 modifier = Modifier
                     .fillMaxWidth()
                     .weight(1f),
                 verticalArrangement = Arrangement.spacedBy(10.dp)
             ) {
                 items(notifications, key = { it.id }) { item ->
-                    Column(
+                    StuffLiquidGlassSurface(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .clip(RoundedCornerShape(22.dp))
-                            .background(MaterialTheme.colorScheme.surfaceContainerHigh.copy(alpha = 0.85f))
-                            .border(1.dp, HarmonySpecularBorder, RoundedCornerShape(22.dp))
                             .clickable {
                                 onDismiss()
                                 if (!item.isExternal && item.appId.isNotBlank()) {
@@ -851,50 +888,59 @@ private fun NotificationCenterPage(
                                             ?.let { context.startActivity(it) }
                                     }
                                 }
-                            }
-                            .padding(14.dp)
+                            },
+                        shape = RoundedCornerShape(22.dp),
+                        variant = StuffGlassVariant.REGULAR
                     ) {
-                        Row(
-                            verticalAlignment = Alignment.CenterVertically,
-                            modifier = Modifier.fillMaxWidth()
+                        Column(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(14.dp)
                         ) {
-                            Text(
-                                text = item.appName.uppercase(),
-                                style = MaterialTheme.typography.labelSmall,
-                                fontWeight = FontWeight.Bold,
-                                color = MaterialTheme.colorScheme.primary
-                            )
-                            Spacer(Modifier.weight(1f))
-                            Text(
-                                text = SimpleDateFormat("HH:mm", Locale.getDefault()).format(Date(item.timestampMs)),
-                                style = MaterialTheme.typography.labelSmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant
-                            )
-                            IconButton(
-                                onClick = { StuffNotificationStore.dismiss(context, item) },
-                                modifier = Modifier.size(22.dp)
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                modifier = Modifier.fillMaxWidth()
                             ) {
-                                Icon(Icons.Rounded.Close, contentDescription = "Dismiss", modifier = Modifier.size(14.dp))
+                                Text(
+                                    text = item.appName.uppercase(),
+                                    style = MaterialTheme.typography.labelSmall,
+                                    fontWeight = FontWeight.Bold,
+                                    color = MaterialTheme.colorScheme.primary
+                                )
+                                Spacer(Modifier.weight(1f))
+                                Text(
+                                    text = SimpleDateFormat("HH:mm", Locale.getDefault()).format(Date(item.timestampMs)),
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = Color.White.copy(alpha = 0.72f)
+                                )
+                                Spacer(Modifier.width(6.dp))
+                                IconButton(
+                                    onClick = { StuffNotificationStore.dismiss(context, item) },
+                                    modifier = Modifier.size(22.dp)
+                                ) {
+                                    Icon(Icons.Rounded.Close, contentDescription = "Dismiss", tint = Color.White.copy(alpha = 0.8f), modifier = Modifier.size(14.dp))
+                                }
                             }
-                        }
-                        if (item.title.isNotBlank()) {
-                            Text(
-                                text = item.title,
-                                style = MaterialTheme.typography.titleSmall,
-                                fontWeight = FontWeight.SemiBold,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis
-                            )
-                        }
-                        if (item.body.isNotBlank()) {
-                            Text(
-                                text = item.body,
-                                style = MaterialTheme.typography.bodySmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                maxLines = 2,
-                                overflow = TextOverflow.Ellipsis,
-                                modifier = Modifier.padding(top = 2.dp)
-                            )
+                            if (item.title.isNotBlank()) {
+                                Text(
+                                    text = item.title,
+                                    style = MaterialTheme.typography.titleSmall,
+                                    fontWeight = FontWeight.SemiBold,
+                                    color = Color.White,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                            }
+                            if (item.body.isNotBlank()) {
+                                Text(
+                                    text = item.body,
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = Color.White.copy(alpha = 0.8f),
+                                    maxLines = 3,
+                                    overflow = TextOverflow.Ellipsis,
+                                    modifier = Modifier.padding(top = 2.dp)
+                                )
+                            }
                         }
                     }
                 }
@@ -904,34 +950,39 @@ private fun NotificationCenterPage(
 }
 
 @Composable
-private fun MiniOsControlCenterPage(
-    capsules: List<StuffLiveCapsule>,
-    onOpenLiveDeck: () -> Unit,
+private fun ControlCenterPage(
+    isVisible: Boolean,
+    onDragDelta: (Float) -> Unit,
+    onDragEnd: (Float) -> Unit,
     onDismiss: () -> Unit
 ) {
     val context = LocalContext.current
+    var config by remember { mutableStateOf(StuffQuickPanelConfig.load(context)) }
+    var liveCards by remember { mutableStateOf(StuffLiveCardStore.read(context)) }
+    var isEditing by remember { mutableStateOf(false) }
+
+    var timeLabel by remember { mutableStateOf(SimpleDateFormat("HH:mm", Locale.getDefault()).format(Date())) }
+    var dateLabel by remember { mutableStateOf(SimpleDateFormat("EEE, d MMM", Locale.getDefault()).format(Date())) }
+    var batteryPct by remember { mutableIntStateOf(100) }
+    var batteryCharging by remember { mutableStateOf(false) }
+    var wifiOn by remember { mutableStateOf(false) }
+    var mobileDataOn by remember { mutableStateOf(false) }
+    var btOn by remember { mutableStateOf(false) }
+    var torchOn by remember { mutableStateOf(false) }
+    var autoRotateOn by remember { mutableStateOf(false) }
+    var dndOn by remember { mutableStateOf(false) }
+
     val audioManager = remember { context.getSystemService(Context.AUDIO_SERVICE) as AudioManager }
     val maxVol = remember { audioManager.getStreamMaxVolume(AudioManager.STREAM_MUSIC).coerceAtLeast(1) }
-    var volumeFrac by remember { mutableFloatStateOf(audioManager.getStreamVolume(AudioManager.STREAM_MUSIC).toFloat() / maxVol) }
+    var volumeFrac by remember {
+        mutableFloatStateOf(audioManager.getStreamVolume(AudioManager.STREAM_MUSIC).toFloat() / maxVol)
+    }
     var brightnessFrac by remember {
         val cur = runCatching {
             Settings.System.getInt(context.contentResolver, Settings.System.SCREEN_BRIGHTNESS)
         }.getOrDefault(128)
         mutableFloatStateOf((cur / 255f).coerceIn(0.05f, 1f))
     }
-    var wifiOn by remember {
-        val wm = context.applicationContext.getSystemService(Context.WIFI_SERVICE) as? WifiManager
-        mutableStateOf(runCatching { wm?.isWifiEnabled == true }.getOrDefault(false))
-    }
-    var btOn by remember {
-        val btm = context.getSystemService(Context.BLUETOOTH_SERVICE) as? BluetoothManager
-        mutableStateOf(runCatching { btm?.adapter?.isEnabled == true }.getOrDefault(false))
-    }
-    var hotspotOn by remember {
-        val f = File(context.applicationContext.filesDir, "stuff_hotspot_state.txt")
-        mutableStateOf(runCatching { f.exists() && f.readText().trim() == "1" }.getOrDefault(false))
-    }
-    var torchOn by remember { mutableStateOf(false) }
 
     val cameraManager = remember { context.getSystemService(Context.CAMERA_SERVICE) as? CameraManager }
     val backTorchCameraId = remember(cameraManager) {
@@ -954,188 +1005,355 @@ private fun MiniOsControlCenterPage(
         onDispose { runCatching { cameraManager?.unregisterTorchCallback(cb) } }
     }
 
+    var hotspotOn by remember {
+        val f = File(context.applicationContext.filesDir, "stuff_hotspot_state.txt")
+        mutableStateOf(runCatching { f.exists() && f.readText().trim() == "1" }.getOrDefault(false))
+    }
+    DisposableEffect(context) {
+        val receiver = object : BroadcastReceiver() {
+            override fun onReceive(ctx: Context?, intent: Intent?) {
+                if (intent?.action == "com.yilai.hotspot.STATE_CHANGED") {
+                    hotspotOn = intent.getBooleanExtra("running", false)
+                }
+            }
+        }
+        runCatching {
+            context.registerReceiver(
+                receiver,
+                IntentFilter("com.yilai.hotspot.STATE_CHANGED"),
+                Context.RECEIVER_NOT_EXPORTED
+            )
+        }
+        onDispose { runCatching { context.unregisterReceiver(receiver) } }
+    }
+
+    var azimuthDeg by remember { mutableFloatStateOf(0f) }
+    var pitchDeg by remember { mutableFloatStateOf(0f) }
+    var rollDeg by remember { mutableFloatStateOf(0f) }
+
+    DisposableEffect(isVisible, config.showCompassLevel, isEditing) {
+        if (!isVisible || !config.showCompassLevel || isEditing) {
+            onDispose { }
+        } else {
+            val sm = context.getSystemService(Context.SENSOR_SERVICE) as? SensorManager
+            val rotSensor = sm?.getDefaultSensor(Sensor.TYPE_ROTATION_VECTOR)
+            val listener = object : SensorEventListener {
+                private val rotMatrix = FloatArray(9)
+                private val orientation = FloatArray(3)
+                override fun onSensorChanged(event: SensorEvent) {
+                    SensorManager.getRotationMatrixFromVector(rotMatrix, event.values)
+                    SensorManager.getOrientation(rotMatrix, orientation)
+                    azimuthDeg = ((Math.toDegrees(orientation[0].toDouble()) + 360.0) % 360.0).toFloat()
+                    pitchDeg = Math.toDegrees(orientation[1].toDouble()).toFloat()
+                    rollDeg = Math.toDegrees(orientation[2].toDouble()).toFloat()
+                }
+                override fun onAccuracyChanged(sensor: Sensor?, accuracy: Int) = Unit
+            }
+            if (rotSensor != null) {
+                sm.registerListener(listener, rotSensor, SensorManager.SENSOR_DELAY_UI)
+            }
+            onDispose { sm?.unregisterListener(listener) }
+        }
+    }
+
+    LaunchedEffect(isVisible) {
+        while (isVisible) {
+            val now = Date()
+            timeLabel = SimpleDateFormat("HH:mm", Locale.getDefault()).format(now)
+            dateLabel = SimpleDateFormat("EEE, d MMM", Locale.getDefault()).format(now)
+            val bm = context.getSystemService(Context.BATTERY_SERVICE) as? BatteryManager
+            batteryPct = bm?.getIntProperty(BatteryManager.BATTERY_PROPERTY_CAPACITY)?.coerceIn(0, 100) ?: 100
+            batteryCharging = bm?.isCharging == true
+            val wm = context.applicationContext.getSystemService(Context.WIFI_SERVICE) as? WifiManager
+            wifiOn = runCatching { wm?.isWifiEnabled == true }.getOrDefault(false)
+            val cm = context.getSystemService(Context.CONNECTIVITY_SERVICE) as? ConnectivityManager
+            val caps = cm?.getNetworkCapabilities(cm.activeNetwork)
+            mobileDataOn = caps?.hasTransport(NetworkCapabilities.TRANSPORT_CELLULAR) == true
+            val btm = context.getSystemService(Context.BLUETOOTH_SERVICE) as? BluetoothManager
+            btOn = runCatching { btm?.adapter?.isEnabled == true }.getOrDefault(false)
+            autoRotateOn = runCatching {
+                Settings.System.getInt(context.contentResolver, Settings.System.ACCELEROMETER_ROTATION, 0) == 1
+            }.getOrDefault(false)
+            val nm = context.getSystemService(Context.NOTIFICATION_SERVICE) as? NotificationManager
+            dndOn = runCatching {
+                nm != null && nm.currentInterruptionFilter != NotificationManager.INTERRUPTION_FILTER_ALL
+            }.getOrDefault(false)
+            volumeFrac = audioManager.getStreamVolume(AudioManager.STREAM_MUSIC).toFloat() / maxVol
+            liveCards = StuffLiveCardStore.read(context)
+            delay(2_000L)
+        }
+    }
+
+    fun setBrightness(fraction: Float) {
+        val f = fraction.coerceIn(0.05f, 1f)
+        brightnessFrac = f
+        val act = context as? Activity
+        act?.window?.attributes = act.window.attributes.apply { screenBrightness = f }
+        if (Settings.System.canWrite(context)) {
+            runCatching {
+                Settings.System.putInt(context.contentResolver, Settings.System.SCREEN_BRIGHTNESS_MODE, Settings.System.SCREEN_BRIGHTNESS_MODE_MANUAL)
+                Settings.System.putInt(context.contentResolver, Settings.System.SCREEN_BRIGHTNESS, (f * 255f).roundToInt().coerceIn(10, 255))
+            }
+        }
+    }
+
+    fun setVolume(fraction: Float) {
+        val f = fraction.coerceIn(0f, 1f)
+        volumeFrac = f
+        val target = (f * maxVol).roundToInt().coerceIn(0, maxVol)
+        runCatching { audioManager.setStreamVolume(AudioManager.STREAM_MUSIC, target, 0) }
+    }
+
+    fun openSettingsIntent(action: String) {
+        runCatching {
+            context.startActivity(Intent(action).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+            onDismiss()
+        }
+    }
+
+    val allTileSpecs = mapOf(
+        "wifi" to OsQuickTileSpec(
+            id = "wifi",
+            label = "Wi-Fi",
+            subtitle = if (wifiOn) "On" else "Off",
+            icon = Icons.Rounded.Wifi,
+            active = wifiOn,
+            onClick = { openSettingsIntent(Settings.Panel.ACTION_INTERNET_CONNECTIVITY) },
+            onLongClick = { openSettingsIntent(Settings.ACTION_WIFI_SETTINGS) }
+        ),
+        "mobile_data" to OsQuickTileSpec(
+            id = "mobile_data",
+            label = "Mobile Data",
+            subtitle = if (mobileDataOn) "Active" else "Standby",
+            icon = Icons.Rounded.SignalCellularAlt,
+            active = mobileDataOn,
+            onClick = { openSettingsIntent(Settings.Panel.ACTION_INTERNET_CONNECTIVITY) },
+            onLongClick = { openSettingsIntent(Settings.ACTION_DATA_ROAMING_SETTINGS) }
+        ),
+        "bluetooth" to OsQuickTileSpec(
+            id = "bluetooth",
+            label = "Bluetooth",
+            subtitle = if (btOn) "On" else "Off",
+            icon = Icons.Rounded.Bluetooth,
+            active = btOn,
+            onClick = { openSettingsIntent(Settings.ACTION_BLUETOOTH_SETTINGS) },
+            onLongClick = { openSettingsIntent(Settings.ACTION_BLUETOOTH_SETTINGS) }
+        ),
+        "hotspot" to OsQuickTileSpec(
+            id = "hotspot",
+            label = "Hotspot",
+            subtitle = if (hotspotOn) "Active" else "Off",
+            icon = Icons.Rounded.WifiTethering,
+            active = hotspotOn,
+            onClick = {
+                val intent = Intent("com.yilai.hotspot.TOGGLE").apply {
+                    component = ComponentName(context.packageName, "com.eli.hotspot.HotspotForegroundService")
+                }
+                runCatching {
+                    if (!hotspotOn) ContextCompat.startForegroundService(context, intent)
+                    else context.startService(intent)
+                    hotspotOn = !hotspotOn
+                }.onFailure {
+                    Toast.makeText(context, "Unable to toggle Hotspot", Toast.LENGTH_SHORT).show()
+                }
+            },
+            onLongClick = {
+                onDismiss()
+                StuffHandoffs.openMiniApp(context, "hotspot")
+            }
+        ),
+        "torch" to OsQuickTileSpec(
+            id = "torch",
+            label = "Torch",
+            subtitle = if (torchOn) "On" else "Off",
+            icon = if (torchOn) Icons.Rounded.FlashlightOn else Icons.Rounded.FlashlightOff,
+            active = torchOn,
+            onClick = {
+                val camId = backTorchCameraId
+                if (camId != null && cameraManager != null) {
+                    runCatching {
+                        cameraManager.setTorchMode(camId, !torchOn)
+                        torchOn = !torchOn
+                    }.onFailure {
+                        Toast.makeText(context, "Flashlight unavailable", Toast.LENGTH_SHORT).show()
+                    }
+                } else {
+                    Toast.makeText(context, "No flashlight on this device", Toast.LENGTH_SHORT).show()
+                }
+            }
+        ),
+        "qr_scanner" to OsQuickTileSpec(
+            id = "qr_scanner",
+            label = "QR Scanner",
+            subtitle = "Scan code",
+            icon = Icons.Rounded.QrCodeScanner,
+            active = false,
+            onClick = {
+                onDismiss()
+                runCatching {
+                    val intent = Intent().apply {
+                        setClassName(context.packageName, "com.eli.camera.MainActivity")
+                        putExtra("stuff_start_mode", "qr")
+                        addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                    }
+                    context.startActivity(intent)
+                }.onFailure {
+                    StuffHandoffs.openMiniApp(context, "camera")
+                }
+            }
+        ),
+        "auto_rotate" to OsQuickTileSpec(
+            id = "auto_rotate",
+            label = "Auto-Rotate",
+            subtitle = if (autoRotateOn) "On" else "Locked",
+            icon = Icons.Rounded.ScreenRotation,
+            active = autoRotateOn,
+            onClick = {
+                if (Settings.System.canWrite(context)) {
+                    val next = if (autoRotateOn) 0 else 1
+                    Settings.System.putInt(context.contentResolver, Settings.System.ACCELEROMETER_ROTATION, next)
+                    autoRotateOn = next == 1
+                } else {
+                    runCatching {
+                        context.startActivity(
+                            Intent(
+                                Settings.ACTION_MANAGE_WRITE_SETTINGS,
+                                Uri.parse("package:${context.packageName}")
+                            ).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                        )
+                    }
+                }
+            }
+        ),
+        "dnd" to OsQuickTileSpec(
+            id = "dnd",
+            label = "Do Not Disturb",
+            subtitle = if (dndOn) "On" else "Off",
+            icon = Icons.Rounded.DoNotDisturbOn,
+            active = dndOn,
+            onClick = {
+                val nm = context.getSystemService(Context.NOTIFICATION_SERVICE) as? NotificationManager
+                if (nm != null && nm.isNotificationPolicyAccessGranted) {
+                    val nextFilter = if (dndOn) NotificationManager.INTERRUPTION_FILTER_ALL else NotificationManager.INTERRUPTION_FILTER_PRIORITY
+                    nm.setInterruptionFilter(nextFilter)
+                    dndOn = !dndOn
+                } else {
+                    openSettingsIntent(Settings.ACTION_NOTIFICATION_POLICY_ACCESS_SETTINGS)
+                }
+            },
+            onLongClick = { openSettingsIntent(Settings.ACTION_NOTIFICATION_POLICY_ACCESS_SETTINGS) }
+        )
+    )
+
+    val activeTiles = config.enabledTiles.mapNotNull { allTileSpecs[it] }
+    val scrollState = rememberScrollState()
+    var lastUpDelta by remember { mutableFloatStateOf(0f) }
+
+    val swipeCloseConnection = remember(scrollState) {
+        object : NestedScrollConnection {
+            override fun onPostScroll(consumed: Offset, available: Offset, source: NestedScrollSource): Offset {
+                if (available.y < 0f && scrollState.value >= scrollState.maxValue) {
+                    lastUpDelta = available.y
+                    onDragDelta(available.y)
+                    return Offset(0f, available.y)
+                }
+                return Offset.Zero
+            }
+
+            override suspend fun onPostFling(consumed: Velocity, available: Velocity): Velocity {
+                if (scrollState.value >= scrollState.maxValue && (lastUpDelta < -2f || available.y < -180f)) {
+                    onDragEnd(if (available.y < -180f) -32f else lastUpDelta)
+                    lastUpDelta = 0f
+                }
+                return super.onPostFling(consumed, available)
+            }
+        }
+    }
+
     Column(
         modifier = Modifier
             .fillMaxSize()
-            .padding(horizontal = 16.dp),
+            .nestedScroll(swipeCloseConnection)
+            .pointerInput(Unit) {
+                var lastDelta = 0f
+                detectVerticalDragGestures(
+                    onDragStart = { lastDelta = 0f },
+                    onVerticalDrag = { change, dragAmount ->
+                        if (dragAmount < 0f && scrollState.value >= scrollState.maxValue) {
+                            change.consume()
+                            lastDelta = dragAmount
+                            onDragDelta(dragAmount)
+                        }
+                    },
+                    onDragEnd = { onDragEnd(lastDelta) },
+                    onDragCancel = { onDragEnd(lastDelta) }
+                )
+            }
+            .verticalScroll(scrollState)
+            .padding(top = 40.dp, start = 16.dp, end = 16.dp, bottom = 14.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {
-        // 2x2 Connectivity & Quick Toggles Card
+        // Header: Time, Date, Battery + small Edit & Settings buttons at top-right
         Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(10.dp)
-        ) {
-            ControlTile(
-                icon = Icons.Rounded.Wifi,
-                label = "Wi-Fi",
-                active = wifiOn,
-                modifier = Modifier.weight(1f),
-                onClick = {
-                    runCatching {
-                        context.startActivity(Intent(Settings.Panel.ACTION_INTERNET_CONNECTIVITY).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
-                        onDismiss()
-                    }
-                }
-            )
-            ControlTile(
-                icon = Icons.Rounded.Bluetooth,
-                label = "Bluetooth",
-                active = btOn,
-                modifier = Modifier.weight(1f),
-                onClick = {
-                    runCatching {
-                        context.startActivity(Intent(Settings.ACTION_BLUETOOTH_SETTINGS).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
-                        onDismiss()
-                    }
-                }
-            )
-        }
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(10.dp)
-        ) {
-            ControlTile(
-                icon = Icons.Rounded.WifiTethering,
-                label = if (hotspotOn) "Hotspot On" else "Hotspot",
-                active = hotspotOn,
-                modifier = Modifier.weight(1f),
-                onClick = {
-                    val intent = Intent("com.yilai.hotspot.TOGGLE").apply {
-                        component = ComponentName(context.packageName, "com.eli.hotspot.HotspotForegroundService")
-                    }
-                    runCatching {
-                        if (!hotspotOn) ContextCompat.startForegroundService(context, intent)
-                        else context.startService(intent)
-                        hotspotOn = !hotspotOn
-                    }
-                }
-            )
-            ControlTile(
-                icon = if (torchOn) Icons.Rounded.FlashlightOn else Icons.Rounded.FlashlightOff,
-                label = if (torchOn) "Torch On" else "Torch",
-                active = torchOn,
-                modifier = Modifier.weight(1f),
-                onClick = {
-                    val camId = backTorchCameraId
-                    if (camId != null && cameraManager != null) {
-                        runCatching {
-                            cameraManager.setTorchMode(camId, !torchOn)
-                            torchOn = !torchOn
-                        }.onFailure {
-                            Toast.makeText(context, "Flashlight unavailable", Toast.LENGTH_SHORT).show()
-                        }
-                    }
-                }
-            )
-        }
-
-        // Sliders Card
-        Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .clip(RoundedCornerShape(24.dp))
-                .background(MaterialTheme.colorScheme.surfaceContainerHigh.copy(alpha = 0.85f))
-                .border(1.dp, HarmonySpecularBorder, RoundedCornerShape(24.dp))
-                .padding(horizontal = 16.dp, vertical = 10.dp),
-            verticalArrangement = Arrangement.spacedBy(4.dp)
+                .padding(horizontal = 4.dp),
+            verticalAlignment = Alignment.CenterVertically
         ) {
-            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                Icon(Icons.Rounded.BrightnessHigh, contentDescription = "Brightness", modifier = Modifier.size(18.dp))
-                Slider(
-                    value = brightnessFrac,
-                    onValueChange = { f ->
-                        brightnessFrac = f
-                        val act = context as? Activity
-                        act?.window?.attributes = act.window.attributes.apply { screenBrightness = f }
-                        if (Settings.System.canWrite(context)) {
-                            runCatching {
-                                Settings.System.putInt(context.contentResolver, Settings.System.SCREEN_BRIGHTNESS_MODE, Settings.System.SCREEN_BRIGHTNESS_MODE_MANUAL)
-                                Settings.System.putInt(context.contentResolver, Settings.System.SCREEN_BRIGHTNESS, (f * 255f).roundToInt().coerceIn(10, 255))
-                            }
-                        }
-                    },
-                    colors = SliderDefaults.colors(thumbColor = MaterialTheme.colorScheme.primary),
-                    modifier = Modifier.weight(1f)
-                )
-            }
-            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                Icon(Icons.AutoMirrored.Rounded.VolumeUp, contentDescription = "Volume", modifier = Modifier.size(18.dp))
-                Slider(
-                    value = volumeFrac,
-                    onValueChange = { f ->
-                        volumeFrac = f
-                        val target = (f * maxVol).roundToInt().coerceIn(0, maxVol)
-                        runCatching { audioManager.setStreamVolume(AudioManager.STREAM_MUSIC, target, 0) }
-                    },
-                    colors = SliderDefaults.colors(thumbColor = MaterialTheme.colorScheme.primary),
-                    modifier = Modifier.weight(1f)
-                )
-            }
-        }
-
-        if (capsules.isNotEmpty()) {
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .clip(RoundedCornerShape(22.dp))
-                    .background(MaterialTheme.colorScheme.surfaceContainerHigh.copy(alpha = 0.85f))
-                    .border(1.dp, HarmonySpecularBorder, RoundedCornerShape(22.dp))
-                    .clickable(onClick = onOpenLiveDeck)
-                    .padding(horizontal = 16.dp, vertical = 12.dp),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.SpaceBetween
-            ) {
+            Column(modifier = Modifier.weight(1f)) {
                 Text(
-                    text = "${capsules.size} Live ${if (capsules.size == 1) "Activity" else "Activities"}",
-                    style = MaterialTheme.typography.titleSmall,
-                    fontWeight = FontWeight.SemiBold
+                    text = timeLabel,
+                    fontSize = 30.sp,
+                    fontWeight = FontWeight.SemiBold,
+                    color = Color.White
                 )
-                Text(
-                    text = "Open Deck →",
-                    style = MaterialTheme.typography.labelMedium,
-                    color = MaterialTheme.colorScheme.primary
-                )
-            }
-        }
-
-        Spacer(Modifier.weight(1f))
-
-        // Quick footer: Home + SuperHub + Hub Settings
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(8.dp)
-        ) {
-            ControlTile(
-                icon = Icons.Rounded.Home,
-                label = "Home",
-                active = false,
-                modifier = Modifier.weight(1f),
-                onClick = {
-                    onDismiss()
-                    runCatching {
-                        val intent = Intent().apply {
-                            component = ComponentName(context.packageName, "com.yilai.stuff.StuffLauncherActivity")
-                            addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP)
-                        }
-                        context.startActivity(intent)
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
+                    Text(
+                        text = dateLabel,
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = Color.White.copy(alpha = 0.78f)
+                    )
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Icon(
+                            imageVector = if (batteryCharging) Icons.Rounded.BatteryChargingFull else Icons.Rounded.BatteryStd,
+                            contentDescription = null,
+                            tint = if (batteryCharging) Color(0xFF4ADE80) else Color.White.copy(alpha = 0.85f),
+                            modifier = Modifier.size(16.dp)
+                        )
+                        Text(
+                            text = "$batteryPct%",
+                            style = MaterialTheme.typography.labelMedium,
+                            color = Color.White.copy(alpha = 0.85f)
+                        )
                     }
                 }
-            )
-            ControlTile(
-                icon = Icons.Rounded.SwapVert,
-                label = "SuperHub",
-                active = false,
-                modifier = Modifier.weight(1f),
+            }
+
+            StuffGlassIconButton(
+                icon = Icons.Rounded.Search,
+                contentDescription = "Spotlight & AI",
                 onClick = {
                     onDismiss()
-                    StuffOsShell.openSuperHub()
-                }
+                    StuffOsShell.openSpotlight()
+                },
+                tint = Color.White,
+                variant = StuffGlassVariant.REGULAR
             )
-            ControlTile(
+            Spacer(Modifier.width(8.dp))
+            StuffGlassIconButton(
+                icon = if (isEditing) Icons.Rounded.Check else Icons.Rounded.Edit,
+                contentDescription = if (isEditing) "Done customizing" else "Customize quick panel",
+                onClick = { isEditing = !isEditing },
+                tint = if (isEditing) MaterialTheme.colorScheme.primary else Color.White,
+                variant = StuffGlassVariant.REGULAR
+            )
+            Spacer(Modifier.width(8.dp))
+            StuffGlassIconButton(
                 icon = Icons.Rounded.Settings,
-                label = "Settings",
-                active = false,
-                modifier = Modifier.weight(1f),
+                contentDescription = "Stuff Settings",
                 onClick = {
                     onDismiss()
                     runCatching {
@@ -1145,48 +1363,563 @@ private fun MiniOsControlCenterPage(
                         }
                         context.startActivity(intent)
                     }
+                },
+                tint = Color.White,
+                variant = StuffGlassVariant.REGULAR
+            )
+        }
+
+        if (isEditing) {
+            OsQuickPanelCustomizer(
+                config = config,
+                tileLabels = allTileSpecs.mapValues { it.value.label },
+                onUpdateConfig = { updated ->
+                    config = updated
+                    StuffQuickPanelConfig.save(context, updated)
                 }
             )
+        } else {
+            val hasSliders = config.showBrightnessSlider || config.showVolumeSlider
+            if (hasSliders && config.sliderStyle == StuffQuickSliderStyle.VERTICAL) {
+                val topTiles = activeTiles.take(4)
+                val restTiles = activeTiles.drop(4)
+
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
+                    Column(
+                        modifier = Modifier.weight(1.35f),
+                        verticalArrangement = Arrangement.spacedBy(10.dp)
+                    ) {
+                        topTiles.chunked(2).forEach { row ->
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.spacedBy(10.dp)
+                            ) {
+                                row.forEach { tile ->
+                                    OsQuickPanelTile(
+                                        spec = tile,
+                                        compact = true,
+                                        modifier = Modifier
+                                            .weight(1f)
+                                            .height(82.dp)
+                                    )
+                                }
+                                if (row.size == 1) Spacer(Modifier.weight(1f))
+                            }
+                        }
+                    }
+
+                    Row(
+                        modifier = Modifier
+                            .weight(0.85f)
+                            .height(174.dp),
+                        horizontalArrangement = Arrangement.spacedBy(10.dp)
+                    ) {
+                        if (config.showBrightnessSlider) {
+                            OsVerticalGlassSlider(
+                                value = brightnessFrac,
+                                onValueChange = ::setBrightness,
+                                icon = Icons.Rounded.BrightnessHigh,
+                                label = "Bright",
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .fillMaxHeight()
+                            )
+                        }
+                        if (config.showVolumeSlider) {
+                            OsVerticalGlassSlider(
+                                value = volumeFrac,
+                                onValueChange = ::setVolume,
+                                icon = if (volumeFrac <= 0.01f) Icons.AutoMirrored.Rounded.VolumeOff else Icons.AutoMirrored.Rounded.VolumeUp,
+                                label = "Vol",
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .fillMaxHeight()
+                            )
+                        }
+                    }
+                }
+
+                restTiles.chunked(2).forEach { row ->
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(10.dp)
+                    ) {
+                        row.forEach { tile ->
+                            OsQuickPanelTile(
+                                spec = tile,
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .height(74.dp)
+                            )
+                        }
+                        if (row.size == 1) Spacer(Modifier.weight(1f))
+                    }
+                }
+            } else {
+                activeTiles.chunked(2).forEach { row ->
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(10.dp)
+                    ) {
+                        row.forEach { tile ->
+                            OsQuickPanelTile(
+                                spec = tile,
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .height(76.dp)
+                            )
+                        }
+                        if (row.size == 1) Spacer(Modifier.weight(1f))
+                    }
+                }
+                if (config.showBrightnessSlider) {
+                    OsHorizontalGlassSlider(
+                        value = brightnessFrac,
+                        onValueChange = ::setBrightness,
+                        icon = Icons.Rounded.BrightnessHigh,
+                        label = "Brightness"
+                    )
+                }
+                if (config.showVolumeSlider) {
+                    OsHorizontalGlassSlider(
+                        value = volumeFrac,
+                        onValueChange = ::setVolume,
+                        icon = if (volumeFrac <= 0.01f) Icons.AutoMirrored.Rounded.VolumeOff else Icons.AutoMirrored.Rounded.VolumeUp,
+                        label = "Volume"
+                    )
+                }
+            }
+
+            if (config.showCompassLevel) {
+                OsCompassLevelGlassCard(
+                    azimuthDeg = azimuthDeg,
+                    pitchDeg = pitchDeg,
+                    rollDeg = rollDeg
+                )
+            }
+
+            if (config.showNowPlaying && !liveCards.musicTitle.isNullOrBlank()) {
+                StuffLiquidGlassSurface(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clickable {
+                            onDismiss()
+                            StuffHandoffs.openMiniApp(context, "music")
+                        },
+                    shape = RoundedCornerShape(24.dp),
+                    variant = StuffGlassVariant.REGULAR
+                ) {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 16.dp, vertical = 12.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(
+                                text = liveCards.musicTitle.orEmpty(),
+                                style = MaterialTheme.typography.titleSmall,
+                                fontWeight = FontWeight.SemiBold,
+                                color = Color.White,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                            Text(
+                                text = liveCards.musicSubtitle ?: "Now Playing",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = Color.White.copy(alpha = 0.7f),
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                        }
+                        IconButton(onClick = {
+                            runCatching {
+                                context.startService(
+                                    Intent("com.eli.music.ACTION_PLAY_PAUSE")
+                                        .setClassName(context.packageName, "com.eli.music.MusicPlaybackService")
+                                )
+                            }
+                        }) {
+                            Icon(
+                                imageVector = if (liveCards.musicPlaying) Icons.Rounded.Pause else Icons.Rounded.PlayArrow,
+                                contentDescription = "Play or pause",
+                                tint = Color.White
+                            )
+                        }
+                        IconButton(onClick = {
+                            runCatching {
+                                context.startService(
+                                    Intent("com.eli.music.ACTION_NEXT")
+                                        .setClassName(context.packageName, "com.eli.music.MusicPlaybackService")
+                                )
+                            }
+                        }) {
+                            Icon(
+                                imageVector = Icons.Rounded.SkipNext,
+                                contentDescription = "Next track",
+                                tint = Color.White
+                            )
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+@OptIn(ExperimentalFoundationApi::class)
+@Composable
+private fun OsQuickPanelTile(
+    spec: OsQuickTileSpec,
+    modifier: Modifier = Modifier,
+    compact: Boolean = false
+) {
+    val accent = MaterialTheme.colorScheme.primary
+    StuffLiquidGlassSurface(
+        modifier = modifier
+            .clip(RoundedCornerShape(22.dp))
+            .combinedClickable(
+                onClick = spec.onClick,
+                onLongClick = spec.onLongClick
+            ),
+        shape = RoundedCornerShape(22.dp),
+        variant = StuffGlassVariant.REGULAR
+    ) {
+        Box(
+            modifier = Modifier
+                .fillMaxSize()
+                .background(if (spec.active) accent.copy(alpha = 0.34f) else Color.Transparent)
+                .padding(horizontal = if (compact) 8.dp else 12.dp, vertical = 10.dp)
+        ) {
+            if (compact) {
+                Column(
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.Center,
+                    modifier = Modifier.align(Alignment.Center)
+                ) {
+                    Box(
+                        modifier = Modifier
+                            .size(34.dp)
+                            .clip(CircleShape)
+                            .background(if (spec.active) accent else Color.White.copy(alpha = 0.14f)),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Icon(
+                            imageVector = spec.icon,
+                            contentDescription = spec.label,
+                            tint = if (spec.active) MaterialTheme.colorScheme.onPrimary else Color.White,
+                            modifier = Modifier.size(19.dp)
+                        )
+                    }
+                    Spacer(Modifier.height(6.dp))
+                    Text(
+                        text = spec.label,
+                        style = MaterialTheme.typography.labelMedium,
+                        fontWeight = FontWeight.SemiBold,
+                        color = Color.White,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                }
+            } else {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(10.dp),
+                    modifier = Modifier.align(Alignment.CenterStart)
+                ) {
+                    Box(
+                        modifier = Modifier
+                            .size(36.dp)
+                            .clip(CircleShape)
+                            .background(if (spec.active) accent else Color.White.copy(alpha = 0.14f)),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Icon(
+                            imageVector = spec.icon,
+                            contentDescription = spec.label,
+                            tint = if (spec.active) MaterialTheme.colorScheme.onPrimary else Color.White,
+                            modifier = Modifier.size(20.dp)
+                        )
+                    }
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text(
+                            text = spec.label,
+                            style = MaterialTheme.typography.labelLarge,
+                            fontWeight = FontWeight.SemiBold,
+                            color = Color.White,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                        Text(
+                            text = spec.subtitle,
+                            style = MaterialTheme.typography.labelSmall,
+                            color = Color.White.copy(alpha = 0.72f),
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                    }
+                }
+            }
         }
     }
 }
 
 @Composable
-private fun ControlTile(
+private fun OsVerticalGlassSlider(
+    value: Float,
+    onValueChange: (Float) -> Unit,
     icon: ImageVector,
     label: String,
-    active: Boolean,
-    modifier: Modifier = Modifier,
-    onClick: () -> Unit
+    modifier: Modifier = Modifier
 ) {
-    Row(
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(10.dp),
-        modifier = modifier
-            .height(56.dp)
-            .clip(RoundedCornerShape(24.dp))
-            .background(
-                if (active) MaterialTheme.colorScheme.primary.copy(alpha = 0.22f)
-                else MaterialTheme.colorScheme.surfaceContainerHigh.copy(alpha = 0.85f)
-            )
-            .border(1.dp, HarmonySpecularBorder, RoundedCornerShape(24.dp))
-            .clickable(onClick = onClick)
-            .padding(horizontal = 14.dp)
+    val accent = MaterialTheme.colorScheme.primary
+    StuffLiquidGlassSurface(
+        modifier = modifier,
+        shape = RoundedCornerShape(24.dp),
+        variant = StuffGlassVariant.REGULAR
     ) {
-        Icon(
-            imageVector = icon,
-            contentDescription = label,
-            tint = if (active) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface,
-            modifier = Modifier.size(20.dp)
-        )
-        Text(
-            text = label,
-            style = MaterialTheme.typography.labelLarge,
-            fontWeight = FontWeight.SemiBold,
-            color = MaterialTheme.colorScheme.onSurface,
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis
-        )
+        Box(
+            modifier = Modifier
+                .fillMaxSize()
+                .pointerInput(Unit) {
+                    detectTapGestures { offset ->
+                        onValueChange(1f - (offset.y / size.height.toFloat()).coerceIn(0f, 1f))
+                    }
+                }
+                .pointerInput(Unit) {
+                    detectDragGestures { change, _ ->
+                        change.consume()
+                        onValueChange(1f - (change.position.y / size.height.toFloat()).coerceIn(0f, 1f))
+                    }
+                }
+        ) {
+            Box(
+                modifier = Modifier
+                    .align(Alignment.BottomCenter)
+                    .fillMaxWidth()
+                    .fillMaxHeight(value.coerceIn(0.06f, 1f))
+                    .background(accent.copy(alpha = 0.78f))
+            )
+            Column(
+                modifier = Modifier
+                    .align(Alignment.BottomCenter)
+                    .padding(bottom = 12.dp),
+                horizontalAlignment = Alignment.CenterHorizontally
+            ) {
+                Icon(icon, contentDescription = label, tint = Color.White, modifier = Modifier.size(20.dp))
+                Text(
+                    text = "${(value * 100).roundToInt()}%",
+                    fontSize = 10.sp,
+                    fontWeight = FontWeight.SemiBold,
+                    color = Color.White.copy(alpha = 0.9f)
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun OsHorizontalGlassSlider(
+    value: Float,
+    onValueChange: (Float) -> Unit,
+    icon: ImageVector,
+    label: String
+) {
+    val accent = MaterialTheme.colorScheme.primary
+    StuffLiquidGlassSurface(
+        modifier = Modifier
+            .fillMaxWidth()
+            .height(52.dp),
+        shape = RoundedCornerShape(24.dp),
+        variant = StuffGlassVariant.REGULAR
+    ) {
+        Box(
+            modifier = Modifier
+                .fillMaxSize()
+                .pointerInput(Unit) {
+                    detectTapGestures { offset ->
+                        onValueChange((offset.x / size.width.toFloat()).coerceIn(0f, 1f))
+                    }
+                }
+                .pointerInput(Unit) {
+                    detectDragGestures { change, _ ->
+                        change.consume()
+                        onValueChange((change.position.x / size.width.toFloat()).coerceIn(0f, 1f))
+                    }
+                }
+        ) {
+            Box(
+                modifier = Modifier
+                    .align(Alignment.CenterStart)
+                    .fillMaxHeight()
+                    .fillMaxWidth(value.coerceIn(0.06f, 1f))
+                    .background(accent.copy(alpha = 0.72f))
+            )
+            Row(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .padding(horizontal = 16.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(10.dp)
+            ) {
+                Icon(icon, contentDescription = label, tint = Color.White, modifier = Modifier.size(20.dp))
+                Text(label, style = MaterialTheme.typography.labelLarge, color = Color.White, modifier = Modifier.weight(1f))
+                Text("${(value * 100).roundToInt()}%", style = MaterialTheme.typography.labelMedium, color = Color.White.copy(alpha = 0.9f))
+            }
+        }
+    }
+}
+
+@Composable
+private fun OsCompassLevelGlassCard(
+    azimuthDeg: Float,
+    pitchDeg: Float,
+    rollDeg: Float
+) {
+    val isLevel = abs(pitchDeg) < 1.5f && abs(rollDeg) < 1.5f
+    val cardinal = when (((azimuthDeg + 22.5f) % 360f).toInt() / 45) {
+        0 -> "N"; 1 -> "NE"; 2 -> "E"; 3 -> "SE"; 4 -> "S"; 5 -> "SW"; 6 -> "W"; else -> "NW"
+    }
+    val accent = if (isLevel) Color(0xFF4ADE80) else MaterialTheme.colorScheme.primary
+
+    StuffLiquidGlassSurface(
+        modifier = Modifier.fillMaxWidth(),
+        shape = RoundedCornerShape(24.dp),
+        variant = StuffGlassVariant.REGULAR
+    ) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 16.dp, vertical = 12.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(14.dp)
+        ) {
+            Canvas(modifier = Modifier.size(48.dp)) {
+                val r = size.minDimension / 2f - 2f
+                val c = Offset(size.width / 2f, size.height / 2f)
+                drawCircle(Color.White.copy(alpha = 0.25f), radius = r, center = c, style = Stroke(2f))
+                val rad = (-azimuthDeg - 90f) * (PI / 180.0)
+                val tip = Offset(c.x + cos(rad).toFloat() * (r - 4f), c.y + sin(rad).toFloat() * (r - 4f))
+                drawLine(Color(0xFFF87171), c, tip, strokeWidth = 4f)
+                drawCircle(Color.White, radius = 3.5f, center = c)
+            }
+            Column(modifier = Modifier.weight(1f)) {
+                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    Icon(Icons.Rounded.Explore, contentDescription = null, tint = Color.White, modifier = Modifier.size(16.dp))
+                    Text("${azimuthDeg.roundToInt()}° $cardinal", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold, color = Color.White)
+                }
+                Text(
+                    text = if (isLevel) "Level (0°)" else "Pitch ${pitchDeg.roundToInt()}° • Roll ${rollDeg.roundToInt()}°",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = if (isLevel) Color(0xFF4ADE80) else Color.White.copy(alpha = 0.72f)
+                )
+            }
+            Canvas(modifier = Modifier.size(48.dp)) {
+                val r = size.minDimension / 2f - 2f
+                val c = Offset(size.width / 2f, size.height / 2f)
+                drawCircle(Color.White.copy(alpha = 0.25f), radius = r, center = c, style = Stroke(2f))
+                drawCircle(accent.copy(alpha = 0.5f), radius = r * 0.32f, center = c, style = Stroke(2f))
+                val nx = (rollDeg / 35f).coerceIn(-1f, 1f)
+                val ny = (pitchDeg / 35f).coerceIn(-1f, 1f)
+                drawCircle(accent, radius = 6.5f, center = Offset(c.x + nx * (r - 7f), c.y + ny * (r - 7f)))
+            }
+        }
+    }
+}
+
+@Composable
+private fun OsQuickPanelCustomizer(
+    config: StuffQuickPanelConfig,
+    tileLabels: Map<String, String>,
+    onUpdateConfig: (StuffQuickPanelConfig) -> Unit
+) {
+    StuffLiquidGlassSurface(
+        modifier = Modifier.fillMaxWidth(),
+        shape = RoundedCornerShape(24.dp),
+        variant = StuffGlassVariant.REGULAR
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(16.dp),
+            verticalArrangement = Arrangement.spacedBy(10.dp)
+        ) {
+            Text("Customize Quick Panel", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold, color = Color.White)
+            Row(modifier = Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                Text("Vertical sliders", color = Color.White, modifier = Modifier.weight(1f))
+                Switch(
+                    checked = config.sliderStyle == StuffQuickSliderStyle.VERTICAL,
+                    onCheckedChange = { vertical ->
+                        onUpdateConfig(config.copy(sliderStyle = if (vertical) StuffQuickSliderStyle.VERTICAL else StuffQuickSliderStyle.HORIZONTAL))
+                    }
+                )
+            }
+            Row(modifier = Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                Text("Brightness slider", color = Color.White, modifier = Modifier.weight(1f))
+                Switch(checked = config.showBrightnessSlider, onCheckedChange = { onUpdateConfig(config.copy(showBrightnessSlider = it)) })
+            }
+            Row(modifier = Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                Text("Volume slider", color = Color.White, modifier = Modifier.weight(1f))
+                Switch(checked = config.showVolumeSlider, onCheckedChange = { onUpdateConfig(config.copy(showVolumeSlider = it)) })
+            }
+            Row(modifier = Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                Text("Compass & bubble level", color = Color.White, modifier = Modifier.weight(1f))
+                Switch(checked = config.showCompassLevel, onCheckedChange = { onUpdateConfig(config.copy(showCompassLevel = it)) })
+            }
+            Row(modifier = Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                Text("Now Playing bar", color = Color.White, modifier = Modifier.weight(1f))
+                Switch(checked = config.showNowPlaying, onCheckedChange = { onUpdateConfig(config.copy(showNowPlaying = it)) })
+            }
+            Text("Tiles & Order", style = MaterialTheme.typography.labelLarge, color = Color.White.copy(alpha = 0.8f), modifier = Modifier.padding(top = 4.dp))
+            val orderedAll = config.enabledTiles + StuffQuickPanelConfig.ALL_TILES.filter { it !in config.enabledTiles }
+            orderedAll.forEach { tileId ->
+                val enabled = tileId in config.enabledTiles
+                val idx = config.enabledTiles.indexOf(tileId)
+                Row(modifier = Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                    Text(tileLabels[tileId] ?: tileId, color = if (enabled) Color.White else Color.White.copy(alpha = 0.5f), modifier = Modifier.weight(1f))
+                    if (enabled) {
+                        IconButton(
+                            onClick = {
+                                if (idx > 0) {
+                                    val next = config.enabledTiles.toMutableList()
+                                    val item = next.removeAt(idx)
+                                    next.add(idx - 1, item)
+                                    onUpdateConfig(config.copy(enabledTiles = next))
+                                }
+                            },
+                            enabled = idx > 0,
+                            modifier = Modifier.size(32.dp)
+                        ) {
+                            Icon(Icons.Rounded.ArrowUpward, contentDescription = "Move up", tint = Color.White, modifier = Modifier.size(16.dp))
+                        }
+                        IconButton(
+                            onClick = {
+                                if (idx in 0 until config.enabledTiles.lastIndex) {
+                                    val next = config.enabledTiles.toMutableList()
+                                    val item = next.removeAt(idx)
+                                    next.add(idx + 1, item)
+                                    onUpdateConfig(config.copy(enabledTiles = next))
+                                }
+                            },
+                            enabled = idx in 0 until config.enabledTiles.lastIndex,
+                            modifier = Modifier.size(32.dp)
+                        ) {
+                            Icon(Icons.Rounded.ArrowDownward, contentDescription = "Move down", tint = Color.White, modifier = Modifier.size(16.dp))
+                        }
+                    }
+                    Switch(
+                        checked = enabled,
+                        onCheckedChange = { on ->
+                            val next = if (on) config.enabledTiles + tileId else config.enabledTiles.filterNot { it == tileId }
+                            onUpdateConfig(config.copy(enabledTiles = next))
+                        }
+                    )
+                }
+            }
+        }
     }
 }
 

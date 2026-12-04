@@ -142,12 +142,49 @@ class StuffShareActivity : ComponentActivity() {
                                 runCatching { startActivity(lanIntent) }
                                     .onFailure { StuffHandoffs.openMiniApp(this, "lan") }
                             }
+                            "shallowseek" -> {
+                                com.yilai.stuff.core.MiniAppWindowLauncher.launch(this, "shallowseek") {
+                                    action = Intent.ACTION_SEND
+                                    type = mime
+                                    if (sharedText.isNotBlank()) putExtra(Intent.EXTRA_TEXT, sharedText)
+                                    if (sharedSubject.isNotBlank()) putExtra(Intent.EXTRA_SUBJECT, sharedSubject)
+                                    if (sharedUri != null) {
+                                        putExtra(Intent.EXTRA_STREAM, sharedUri)
+                                        clipData = ClipData.newRawUri("shared", sharedUri)
+                                        addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                                    }
+                                    addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP or Intent.FLAG_ACTIVITY_CLEAR_TOP)
+                                }
+                            }
+                            "photos" -> {
+                                com.yilai.stuff.core.MiniAppWindowLauncher.launch(this, "photos") {
+                                    action = Intent.ACTION_SEND
+                                    type = mime
+                                    if (sharedUri != null) {
+                                        putExtra(Intent.EXTRA_STREAM, sharedUri)
+                                        clipData = ClipData.newRawUri("shared", sharedUri)
+                                        addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                                    }
+                                    addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP or Intent.FLAG_ACTIVITY_CLEAR_TOP)
+                                }
+                            }
                             else -> {
                                 if (sharedText.isNotBlank()) {
                                     val cm = getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
                                     cm.setPrimaryClip(ClipData.newPlainText("Shared", sharedText))
                                 }
-                                StuffHandoffs.openMiniApp(this, appId)
+                                com.yilai.stuff.core.MiniAppWindowLauncher.launch(this, appId) {
+                                    action = Intent.ACTION_SEND
+                                    type = mime
+                                    if (sharedText.isNotBlank()) putExtra(Intent.EXTRA_TEXT, sharedText)
+                                    if (sharedSubject.isNotBlank()) putExtra(Intent.EXTRA_SUBJECT, sharedSubject)
+                                    if (sharedUri != null) {
+                                        putExtra(Intent.EXTRA_STREAM, sharedUri)
+                                        clipData = ClipData.newRawUri("shared", sharedUri)
+                                        addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                                    }
+                                    addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP)
+                                }
                             }
                         }
                         finish()

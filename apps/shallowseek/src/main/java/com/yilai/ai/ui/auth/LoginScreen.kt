@@ -26,7 +26,6 @@ import androidx.compose.material.icons.automirrored.filled.Login
 import androidx.compose.material.icons.filled.ErrorOutline
 import androidx.compose.material.icons.filled.Memory
 import androidx.compose.material.icons.filled.PersonAdd
-import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material.icons.filled.Visibility
 import androidx.compose.material.icons.filled.VisibilityOff
 import androidx.compose.material3.Button
@@ -54,27 +53,20 @@ import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import com.yilai.ai.bluetooth.LMStudioBleClient
 import com.yilai.ai.ui.AuthState
 import com.yilai.ai.ui.ChatViewModel
 import com.yilai.ai.ui.components.BrandMark
-import com.yilai.ai.ui.components.ConnectionStatusBanner
-import com.yilai.ai.ui.settings.SettingsDialog
 
 @Composable
 fun LoginScreen(viewModel: ChatViewModel) {
-    val connectionState by viewModel.connectionState.collectAsStateWithLifecycle()
     val authState by viewModel.authState.collectAsStateWithLifecycle()
     val authError by viewModel.authError.collectAsStateWithLifecycle()
-    val deviceName by viewModel.connectedDeviceName.collectAsStateWithLifecycle()
 
     var username by remember { mutableStateOf("") }
     var password by remember { mutableStateOf("") }
     var showPassword by remember { mutableStateOf(false) }
-    var showSettings by remember { mutableStateOf(false) }
     val focusManager = LocalFocusManager.current
 
-    val isReady = connectionState == LMStudioBleClient.ConnectionStatus.READY
     val busy = authState == AuthState.SIGNING_IN
 
     Box(
@@ -84,19 +76,6 @@ fun LoginScreen(viewModel: ChatViewModel) {
             .systemBarsPadding()
             .imePadding(),
     ) {
-        IconButton(
-            onClick = { showSettings = true },
-            modifier = Modifier
-                .align(Alignment.TopEnd)
-                .padding(12.dp),
-        ) {
-            Icon(
-                imageVector = Icons.Default.Settings,
-                contentDescription = "Settings",
-                tint = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
-        }
-
         Column(
             modifier = Modifier
                 .align(Alignment.Center)
@@ -122,14 +101,6 @@ fun LoginScreen(viewModel: ChatViewModel) {
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
             }
-
-            ConnectionStatusBanner(
-                state = connectionState,
-                deviceName = deviceName,
-                onToggle = {
-                    if (isReady) viewModel.disconnect() else viewModel.connect()
-                },
-            )
 
             OutlinedTextField(
                 value = username,
@@ -167,7 +138,7 @@ fun LoginScreen(viewModel: ChatViewModel) {
                 keyboardActions = KeyboardActions(
                     onDone = {
                         focusManager.clearFocus()
-                        if (isReady && !busy) {
+                        if (!busy) {
                             viewModel.authenticate(username, password, isRegister = false)
                         }
                     },
@@ -210,7 +181,7 @@ fun LoginScreen(viewModel: ChatViewModel) {
                         focusManager.clearFocus()
                         viewModel.authenticate(username, password, isRegister = false)
                     },
-                    enabled = isReady && !busy,
+                    enabled = !busy,
                     shape = RoundedCornerShape(14.dp),
                     contentPadding = PaddingValues(vertical = 13.dp),
                     modifier = Modifier.fillMaxWidth(),
@@ -233,7 +204,7 @@ fun LoginScreen(viewModel: ChatViewModel) {
                         focusManager.clearFocus()
                         viewModel.authenticate(username, password, isRegister = true)
                     },
-                    enabled = isReady && !busy,
+                    enabled = !busy,
                     shape = RoundedCornerShape(14.dp),
                     contentPadding = PaddingValues(vertical = 13.dp),
                     modifier = Modifier.fillMaxWidth(),
@@ -280,12 +251,5 @@ fun LoginScreen(viewModel: ChatViewModel) {
             }
             Spacer(Modifier.height(8.dp))
         }
-    }
-
-    if (showSettings) {
-        SettingsDialog(
-            onDismiss = { showSettings = false },
-            viewModel = viewModel,
-        )
     }
 }

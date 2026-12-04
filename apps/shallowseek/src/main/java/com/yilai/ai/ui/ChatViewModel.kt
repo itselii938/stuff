@@ -4,6 +4,7 @@ import android.app.Application
 import android.content.Context
 import android.net.ConnectivityManager
 import android.net.Uri
+import com.yilai.ai.data.ImageTransport
 import android.os.Bundle
 import androidx.compose.runtime.mutableStateListOf
 import androidx.lifecycle.AndroidViewModel
@@ -93,6 +94,66 @@ class ChatViewModel(application: Application) : AndroidViewModel(application) {
 
     private val bleClient = LMStudioBleClient(application)
     private val settingsRepo = SettingsRepository(application)
+
+    private val _pendingSharedText = MutableStateFlow<String?>(null)
+    val pendingSharedText: StateFlow<String?> = _pendingSharedText.asStateFlow()
+
+    private val _pendingSharedAttachment = MutableStateFlow<AttachmentItem?>(null)
+    val pendingSharedAttachment: StateFlow<AttachmentItem?> = _pendingSharedAttachment.asStateFlow()
+
+    fun stageSharedText(text: String) {
+        if (text.isNotBlank()) {
+            _pendingSharedText.value = text
+            getApplication<Application>()
+                .getSharedPreferences("shallowseek_pending_share", Context.MODE_PRIVATE)
+                .edit()
+                .putString("text", text)
+                .apply()
+        }
+    }
+
+    fun stageSharedUri(context: Context, uri: Uri, mimeType: String?) {
+        val resolvedMime = mimeType ?: context.contentResolver.getType(uri) ?: "*/*"
+        getApplication<Application>()
+            .getSharedPreferences("shallowseek_pending_share", Context.MODE_PRIVATE)
+            .edit()
+            .putString("uri", uri.toString())
+            .putString("mime", resolvedMime)
+            .apply()
+        viewModelScope.launch(Dispatchers.IO) {
+            if (resolvedMime.startsWith("image/")) {
+                val captured = ImageTransport.fromUri(context, uri, "shared")
+                if (captured != null) {
+                    _pendingSharedAttachment.value = AttachmentItem(
+                        uri = uri,
+                        name = uri.lastPathSegment ?: "Shared Photo",
+                        isImage = true,
+                        image = captured
+                    )
+                }
+            } else {
+                val snippet = runCatching {
+                    context.contentResolver.openInputStream(uri)?.bufferedReader()?.use { it.readText() }
+                }.getOrNull()?.take(4000)
+                _pendingSharedAttachment.value = AttachmentItem(
+                    uri = uri,
+                    name = uri.lastPathSegment ?: "Shared File",
+                    isImage = false,
+                    textSnippet = snippet
+                )
+            }
+        }
+    }
+
+    fun consumeSharedContent() {
+        _pendingSharedText.value = null
+        _pendingSharedAttachment.value = null
+        getApplication<Application>()
+            .getSharedPreferences("shallowseek_pending_share", Context.MODE_PRIVATE)
+            .edit()
+            .clear()
+            .apply()
+    }
     private val httpClient = HttpAiClient(
         deviceId = settingsRepo.getOrCreateDeviceId(),
         deviceName = settingsRepo.getDeviceName(),
@@ -424,15 +485,21 @@ class ChatViewModel(application: Application) : AndroidViewModel(application) {
 
     init {
         httpClient.setDeviceIdentity(settingsRepo.getOrCreateDeviceId(), settingsRepo.getDeviceName())
-        // Reactively bind whichever transport ("ble", "http", or "local") is selected in Settings,
-        // without blocking startup or requiring an Activity process kill.
+        val pendingPrefs = getApplication<Application>()
+            .getSharedPreferences("shallowseek_pending_share", Context.MODE_PRIVATE)
+        pendingPrefs.getString("text", null)?.takeIf { it.isNotBlank() }?.let {
+            _pendingSharedText.value = it
+        }
+        pendingPrefs.getString("uri", null)?.takeIf { it.isNotBlank() }?.let { uriStr ->
+            stageSharedUri(getApplication(), Uri.parse(uriStr), pendingPrefs.getString("mime", null))
+        }
+        // Reactively bind whichever transport ("http" or "local") is selected in Settings.
         viewModelScope.launch {
             var initialized = false
             settingsRepo.transport.distinctUntilChanged().collect { pref ->
                 val next: AiTransport = when (pref) {
-                    "http" -> httpClient
                     "local" -> localClient
-                    else -> bleClient
+                    else -> httpClient
                 }
                 val previous = activeTransportFlow.value
                 val crossingCloudLocal = (previous === localClient) != (next === localClient)
@@ -893,9 +960,7 @@ class ChatViewModel(application: Application) : AndroidViewModel(application) {
             return
         }
         if (connectionState.value != LMStudioBleClient.ConnectionStatus.READY) {
-            _authError.value = "Not connected."
             ensureConnected()
-            return
         }
         viewModelScope.launch {
             _authState.value = AuthState.SIGNING_IN

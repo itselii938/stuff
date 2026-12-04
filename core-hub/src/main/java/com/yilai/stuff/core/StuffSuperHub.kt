@@ -21,7 +21,69 @@ data class StuffSuperHubItem(
 object StuffSuperHubStore {
     const val ACTION_SUPERHUB_CHANGED = "com.yilai.stuff.action.SUPERHUB_CHANGED"
     private const val FILE_NAME = "stuff_superhub.json"
+    private const val HOLD_FILE_NAME = "stuff_active_hold.json"
+    private const val HOLD_TTL_MS = 15_000L
     private const val MAX_ITEMS = 25
+
+    @Synchronized
+    fun beginHold(
+        context: Context,
+        text: String = "",
+        uriString: String? = null,
+        mimeType: String = "text/plain",
+        title: String = "",
+        sourceAppId: String = ""
+    ) {
+        val appCtx = context.applicationContext
+        runCatching {
+            val file = File(appCtx.filesDir, HOLD_FILE_NAME)
+            file.parentFile?.mkdirs()
+            val obj = JSONObject().apply {
+                put("text", text)
+                if (!uriString.isNullOrBlank()) put("uriString", uriString)
+                put("mimeType", mimeType)
+                put("title", title)
+                put("sourceAppId", sourceAppId)
+                put("createdAtMs", System.currentTimeMillis())
+            }
+            file.writeText(obj.toString())
+        }
+    }
+
+    @Synchronized
+    fun clearHold(context: Context) {
+        runCatching {
+            File(context.applicationContext.filesDir, HOLD_FILE_NAME).delete()
+        }
+    }
+
+    @Synchronized
+    fun commitHoldToSuperHub(context: Context): Boolean {
+        val appCtx = context.applicationContext
+        val file = File(appCtx.filesDir, HOLD_FILE_NAME)
+        if (!file.exists()) return false
+        val obj = runCatching { JSONObject(file.readText()) }.getOrNull() ?: run {
+            file.delete()
+            return false
+        }
+        file.delete()
+        val created = obj.optLong("createdAtMs", 0L)
+        if (System.currentTimeMillis() - created > HOLD_TTL_MS) return false
+        val uriString = obj.optString("uriString").takeIf { it.isNotBlank() }
+        val text = obj.optString("text")
+        val mime = obj.optString("mimeType", "text/plain")
+        val title = obj.optString("title")
+        val sourceAppId = obj.optString("sourceAppId")
+        return if (uriString != null) {
+            addUri(appCtx, uriString, mime, title, sourceAppId)
+            true
+        } else if (text.isNotBlank()) {
+            addText(appCtx, text, title, sourceAppId)
+            true
+        } else {
+            false
+        }
+    }
 
     @Synchronized
     fun readAll(context: Context): List<StuffSuperHubItem> {

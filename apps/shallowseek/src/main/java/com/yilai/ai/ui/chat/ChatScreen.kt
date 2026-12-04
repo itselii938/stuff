@@ -7,6 +7,10 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.draganddrop.dragAndDropTarget
+import androidx.compose.ui.draganddrop.DragAndDropEvent
+import androidx.compose.ui.draganddrop.DragAndDropTarget
+import androidx.compose.ui.draganddrop.toAndroidDragEvent
 import androidx.compose.foundation.layout.asPaddingValues
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.navigationBars
@@ -117,7 +121,7 @@ fun ChatScreen(
     val selectedRemoteOption by viewModel.selectedRemoteModelOption.collectAsStateWithLifecycle()
     val workerLinked by viewModel.workerLinkedSameAccount.collectAsStateWithLifecycle()
     val authState by viewModel.authState.collectAsStateWithLifecycle()
-    val transportPref by viewModel.transportPreference.collectAsStateWithLifecycle(initialValue = "ble")
+    val transportPref by viewModel.transportPreference.collectAsStateWithLifecycle(initialValue = "http")
 
     val appContext = LocalContext.current
     val focusManager = LocalFocusManager.current
@@ -207,6 +211,20 @@ fun ChatScreen(
     var inputText by remember { mutableStateOf("") }
     var stagedAttachment by remember { mutableStateOf<AttachmentItem?>(null) }
 
+    val pendingSharedText by viewModel.pendingSharedText.collectAsStateWithLifecycle()
+    val pendingSharedAttachment by viewModel.pendingSharedAttachment.collectAsStateWithLifecycle()
+    LaunchedEffect(pendingSharedText, pendingSharedAttachment) {
+        if (pendingSharedText != null || pendingSharedAttachment != null) {
+            pendingSharedText?.let { shared ->
+                inputText = if (inputText.isBlank()) shared else "$inputText\n$shared"
+            }
+            pendingSharedAttachment?.let { att ->
+                stagedAttachment = att
+            }
+            viewModel.consumeSharedContent()
+        }
+    }
+
     val activeChatTitle = remember(currentChatId, chatSummaries, isTempChat, textingMode) {
         when {
             isTempChat -> "Temp Chat"
@@ -221,10 +239,37 @@ fun ChatScreen(
     val bottomInset = androidx.compose.foundation.layout.WindowInsets.navigationBars
         .asPaddingValues().calculateBottomPadding()
 
+    val dropTarget = remember(viewModel, appContext) {
+        object : DragAndDropTarget {
+            override fun onDrop(event: DragAndDropEvent): Boolean {
+                val clip = event.toAndroidDragEvent().clipData ?: return false
+                val mime = clip.description?.let { if (it.mimeTypeCount > 0) it.getMimeType(0) else null }
+                var handled = false
+                for (i in 0 until clip.itemCount) {
+                    val item = clip.getItemAt(i) ?: continue
+                    val uri = item.uri
+                    val text = item.text?.toString()
+                    if (uri != null) {
+                        viewModel.stageSharedUri(appContext, uri, appContext.contentResolver.getType(uri) ?: mime)
+                        handled = true
+                    } else if (!text.isNullOrBlank()) {
+                        viewModel.stageSharedText(text)
+                        handled = true
+                    }
+                }
+                return handled
+            }
+        }
+    }
+
     com.yilai.stuff.core.StuffGlassHost(
         modifier = modifier
             .fillMaxSize()
             .background(MaterialTheme.colorScheme.background)
+            .dragAndDropTarget(
+                shouldStartDragAndDrop = { true },
+                target = dropTarget
+            )
             .clickable(
                 interactionSource = remember { MutableInteractionSource() },
                 indication = null,

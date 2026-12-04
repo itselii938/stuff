@@ -6,7 +6,16 @@ import android.content.ClipboardManager
 import android.content.Context
 import android.content.Intent
 import android.content.IntentFilter
+import android.graphics.Bitmap
+import android.graphics.BitmapFactory
+import android.graphics.Canvas
+import android.graphics.Paint
+import android.graphics.Path
+import android.graphics.Point
+import android.graphics.Rect
+import android.graphics.RectF
 import android.net.Uri
+import android.view.View
 import android.widget.Toast
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedVisibility
@@ -15,9 +24,14 @@ import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.slideInHorizontally
 import androidx.compose.animation.slideOutHorizontally
+import androidx.compose.foundation.ExperimentalFoundationApi
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.combinedClickable
+import androidx.compose.foundation.draganddrop.dragAndDropTarget
+import androidx.compose.foundation.gestures.detectDragGestures
 import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.foundation.gestures.detectVerticalDragGestures
 import androidx.compose.foundation.interaction.MutableInteractionSource
@@ -26,26 +40,26 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.AutoAwesome
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.ContentCopy
 import androidx.compose.material.icons.rounded.ContentPaste
 import androidx.compose.material.icons.rounded.DeleteOutline
 import androidx.compose.material.icons.rounded.Description
+import androidx.compose.material.icons.rounded.DragIndicator
 import androidx.compose.material.icons.rounded.Folder
 import androidx.compose.material.icons.rounded.Image
 import androidx.compose.material.icons.rounded.Layers
@@ -57,24 +71,77 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draganddrop.DragAndDropEvent
+import androidx.compose.ui.draganddrop.DragAndDropTarget
+import androidx.compose.ui.draganddrop.toAndroidDragEvent
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.shadow
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
+import kotlin.math.min
 import kotlin.math.roundToInt
+
+private class SuperHubItemDragShadowBuilder(
+    private val bitmap: Bitmap?,
+    private val title: String,
+    private val density: Float
+) : View.DragShadowBuilder() {
+    private val widthPx = if (bitmap != null) (76f * density).toInt() else (160f * density).toInt()
+    private val heightPx = if (bitmap != null) (76f * density).toInt() else (44f * density).toInt()
+
+    override fun onProvideShadowMetrics(outShadowSize: Point, outShadowTouchPoint: Point) {
+        outShadowSize.set(widthPx, heightPx)
+        outShadowTouchPoint.set(widthPx / 2, heightPx / 2)
+    }
+
+    override fun onDrawShadow(canvas: Canvas) {
+        val radius = 14f * density
+        val rect = RectF(0f, 0f, widthPx.toFloat(), heightPx.toFloat())
+        val clipPath = Path().apply { addRoundRect(rect, radius, radius, Path.Direction.CW) }
+        val saveCount = canvas.save()
+        canvas.clipPath(clipPath)
+        if (bitmap != null && !bitmap.isRecycled) {
+            val side = min(bitmap.width, bitmap.height)
+            val left = (bitmap.width - side) / 2
+            val top = (bitmap.height - side) / 2
+            canvas.drawBitmap(
+                bitmap,
+                Rect(left, top, left + side, top + side),
+                Rect(0, 0, widthPx, heightPx),
+                Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG)
+            )
+        } else {
+            canvas.drawRoundRect(rect, radius, radius, Paint(Paint.ANTI_ALIAS_FLAG).apply { color = 0xE61F2229.toInt() })
+            val textPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                color = 0xFFFFFFFF.toInt()
+                textSize = 13f * density
+            }
+            val label = title.take(18)
+            canvas.drawText(label, 14f * density, heightPx * 0.62f, textPaint)
+        }
+        canvas.restoreToCount(saveCount)
+    }
+}
 
 private val SuperHubBorder = Color(0x38FFFFFF)
 
@@ -101,235 +168,381 @@ internal fun rememberSuperHubItems(context: Context): List<StuffSuperHubItem> {
     return items
 }
 
+private fun ingestDroppedEvent(context: Context, event: DragAndDropEvent): Boolean {
+    val clipData = event.toAndroidDragEvent().clipData ?: return false
+    var staged = false
+    val mime = clipData.description?.let { desc ->
+        if (desc.mimeTypeCount > 0) desc.getMimeType(0) else null
+    }
+    for (i in 0 until clipData.itemCount) {
+        val item = clipData.getItemAt(i) ?: continue
+        val uri = item.uri
+        val text = item.text?.toString()
+        if (uri != null) {
+            val resolvedMime = context.contentResolver.getType(uri) ?: mime ?: "*/*"
+            StuffSuperHubStore.addUri(
+                context = context,
+                uriString = uri.toString(),
+                mimeType = resolvedMime,
+                title = uri.lastPathSegment.orEmpty(),
+                sourceAppId = "drag"
+            )
+            staged = true
+        } else if (!text.isNullOrBlank()) {
+            StuffSuperHubStore.addText(context, text, sourceAppId = "drag")
+            staged = true
+        }
+    }
+    if (staged) {
+        StuffSuperHubStore.clearHold(context)
+        Toast.makeText(context, "Staged in SuperHub", Toast.LENGTH_SHORT).show()
+    }
+    return staged
+}
+
+@OptIn(ExperimentalFoundationApi::class)
 @Composable
 fun StuffSuperHubEdgeTab(
     itemCount: Int,
+    onLeft: Boolean = false,
+    offsetY: Float = 0f,
+    onOffsetYChange: (Float) -> Unit = {},
     onOpen: () -> Unit,
     modifier: Modifier = Modifier
 ) {
-    var offsetY by remember { mutableFloatStateOf(0f) }
+    val context = LocalContext.current
 
+    val edgeDropTarget = remember(context, onOpen) {
+        object : DragAndDropTarget {
+            override fun onEntered(event: DragAndDropEvent) {
+                onOpen()
+            }
+            override fun onMoved(event: DragAndDropEvent) {
+                onOpen()
+            }
+            override fun onDrop(event: DragAndDropEvent): Boolean = ingestDroppedEvent(context, event)
+        }
+    }
+
+    val pillShape = if (onLeft) {
+        RoundedCornerShape(topEnd = 10.dp, bottomEnd = 10.dp)
+    } else {
+        RoundedCornerShape(topStart = 10.dp, bottomStart = 10.dp)
+    }
+
+    // Compact 10dp visible handle inside a 32dp touch/drag target
     Box(
         modifier = modifier
             .offset { IntOffset(0, offsetY.roundToInt()) }
-            .width(22.dp)
-            .height(68.dp)
-            .shadow(8.dp, RoundedCornerShape(topStart = 16.dp, bottomStart = 16.dp))
-            .clip(RoundedCornerShape(topStart = 16.dp, bottomStart = 16.dp))
-            .background(MaterialTheme.colorScheme.surfaceContainerHigh.copy(alpha = 0.86f))
-            .border(1.dp, SuperHubBorder, RoundedCornerShape(topStart = 16.dp, bottomStart = 16.dp))
-            .pointerInput(Unit) {
-                detectVerticalDragGestures { _, dragAmount ->
-                    offsetY = (offsetY + dragAmount).coerceIn(-360f, 360f)
-                }
+            .width(32.dp)
+            .height(72.dp)
+            .dragAndDropTarget(shouldStartDragAndDrop = { true }, target = edgeDropTarget)
+            .pointerInput(offsetY) {
+                var currentY = offsetY
+                detectVerticalDragGestures(
+                    onDragStart = { currentY = offsetY },
+                    onVerticalDrag = { _, dragAmount ->
+                        currentY = (currentY + dragAmount).coerceIn(-420f, 420f)
+                        onOffsetYChange(currentY)
+                    }
+                )
             }
-            .pointerInput(Unit) {
+            .pointerInput(onLeft) {
                 var dx = 0f
                 var triggered = false
                 detectHorizontalDragGestures(
                     onDragStart = { dx = 0f; triggered = false },
                     onHorizontalDrag = { _, dragAmount ->
                         dx += dragAmount
-                        if (!triggered && dx < -18f) {
+                        val crossed = if (onLeft) dx > 14f else dx < -14f
+                        if (!triggered && crossed) {
                             triggered = true
+                            if (StuffSuperHubStore.commitHoldToSuperHub(context)) {
+                                Toast.makeText(context, "Staged in SuperHub", Toast.LENGTH_SHORT).show()
+                            }
                             onOpen()
                         }
                     }
                 )
             }
-            .clickable(onClick = onOpen),
-        contentAlignment = Alignment.Center
+            .clickable(
+                interactionSource = remember { MutableInteractionSource() },
+                indication = null
+            ) {
+                if (StuffSuperHubStore.commitHoldToSuperHub(context)) {
+                    Toast.makeText(context, "Staged in SuperHub", Toast.LENGTH_SHORT).show()
+                }
+                onOpen()
+            },
+        contentAlignment = if (onLeft) Alignment.CenterStart else Alignment.CenterEnd
     ) {
-        Column(
-            horizontalAlignment = Alignment.CenterHorizontally,
-            verticalArrangement = Arrangement.spacedBy(4.dp)
+        Box(
+            modifier = Modifier
+                .width(10.dp)
+                .height(52.dp)
+                .shadow(6.dp, pillShape)
+                .clip(pillShape)
+                .background(MaterialTheme.colorScheme.surfaceContainerHigh.copy(alpha = 0.84f))
+                .border(0.8.dp, SuperHubBorder, pillShape),
+            contentAlignment = Alignment.Center
         ) {
-            Box(
-                modifier = Modifier
-                    .width(3.dp)
-                    .height(22.dp)
-                    .clip(RoundedCornerShape(2.dp))
-                    .background(MaterialTheme.colorScheme.primary.copy(alpha = 0.85f))
-            )
-            if (itemCount > 0) {
-                Text(
-                    text = if (itemCount > 9) "9+" else itemCount.toString(),
-                    fontSize = 9.sp,
-                    fontWeight = FontWeight.Bold,
-                    color = MaterialTheme.colorScheme.primary
+            Column(
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.spacedBy(4.dp)
+            ) {
+                Box(
+                    modifier = Modifier
+                        .width(2.5.dp)
+                        .height(22.dp)
+                        .clip(RoundedCornerShape(2.dp))
+                        .background(MaterialTheme.colorScheme.primary.copy(alpha = 0.9f))
                 )
+                if (itemCount > 0) {
+                    Box(
+                        modifier = Modifier
+                            .size(4.dp)
+                            .clip(CircleShape)
+                            .background(MaterialTheme.colorScheme.primary)
+                    )
+                }
             }
         }
     }
 }
 
+@OptIn(ExperimentalFoundationApi::class)
 @Composable
 fun StuffSuperHubDrawer(
     visible: Boolean,
     items: List<StuffSuperHubItem>,
+    onLeft: Boolean = false,
+    anchorOffsetY: Float = 0f,
     onDismiss: () -> Unit
 ) {
     val context = LocalContext.current
+    var windowOffset by remember { mutableStateOf(Offset(0f, anchorOffsetY)) }
+
+    LaunchedEffect(visible) {
+        if (visible) {
+            windowOffset = Offset(0f, anchorOffsetY)
+        }
+    }
 
     BackHandler(enabled = visible) { onDismiss() }
+
+    val drawerDropTarget = remember(context) {
+        object : DragAndDropTarget {
+            override fun onDrop(event: DragAndDropEvent): Boolean = ingestDroppedEvent(context, event)
+        }
+    }
 
     AnimatedVisibility(
         visible = visible,
         enter = fadeIn(spring(stiffness = 400f)) + slideInHorizontally(
             animationSpec = spring(dampingRatio = 0.88f, stiffness = 400f)
-        ) { it },
-        exit = fadeOut(spring(stiffness = 450f)) + slideOutHorizontally { it }
+        ) { if (onLeft) -it else it },
+        exit = fadeOut(spring(stiffness = 450f)) + slideOutHorizontally { if (onLeft) -it else it }
     ) {
+        // Non-blocking wrapper so multi-point touches / drags with the underlying app keep working
         Box(
             modifier = Modifier
                 .fillMaxSize()
-                .background(Color.Black.copy(alpha = 0.42f))
-                .clickable(
-                    interactionSource = remember { MutableInteractionSource() },
-                    indication = null,
-                    onClick = onDismiss
-                ),
-            contentAlignment = Alignment.CenterEnd
+                .padding(start = if (onLeft) 10.dp else 0.dp, end = if (onLeft) 0.dp else 10.dp),
+            contentAlignment = if (onLeft) Alignment.CenterStart else Alignment.CenterEnd
         ) {
-            Column(
+            StuffLiquidGlassSurface(
                 modifier = Modifier
-                    .fillMaxWidth(0.84f)
-                    .fillMaxHeight()
-                    .shadow(20.dp, RoundedCornerShape(topStart = 28.dp, bottomStart = 28.dp))
-                    .clip(RoundedCornerShape(topStart = 28.dp, bottomStart = 28.dp))
-                    .background(MaterialTheme.colorScheme.surfaceContainer.copy(alpha = 0.95f))
-                    .border(1.2.dp, SuperHubBorder, RoundedCornerShape(topStart = 28.dp, bottomStart = 28.dp))
-                    .clickable(
-                        interactionSource = remember { MutableInteractionSource() },
-                        indication = null,
-                        onClick = {}
-                    )
-                    .statusBarsPadding()
-                    .navigationBarsPadding()
-                    .padding(16.dp),
-                verticalArrangement = Arrangement.spacedBy(12.dp)
-            ) {
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Icon(
-                        imageVector = Icons.Rounded.Layers,
-                        contentDescription = null,
-                        tint = MaterialTheme.colorScheme.primary,
-                        modifier = Modifier.size(20.dp)
-                    )
-                    Spacer(Modifier.width(8.dp))
-                    Text(
-                        text = "SuperHub",
-                        style = MaterialTheme.typography.titleMedium,
-                        fontWeight = FontWeight.Bold,
-                        modifier = Modifier.weight(1f)
-                    )
-                    if (items.isNotEmpty()) {
-                        TextButton(onClick = { StuffSuperHubStore.clear(context) }) {
-                            Text("Clear", fontSize = 12.sp)
+                    .offset { IntOffset(windowOffset.x.roundToInt(), windowOffset.y.roundToInt()) }
+                    .fillMaxWidth(0.64f)
+                    .heightIn(min = 240.dp, max = 420.dp)
+                    .pointerInput(onLeft) {
+                        detectDragGestures { change, dragAmount ->
+                            change.consume()
+                            windowOffset = Offset(
+                                if (onLeft) {
+                                    (windowOffset.x + dragAmount.x).coerceIn(-120f, 450f)
+                                } else {
+                                    (windowOffset.x + dragAmount.x).coerceIn(-450f, 120f)
+                                },
+                                (windowOffset.y + dragAmount.y).coerceIn(-800f, 800f)
+                            )
                         }
                     }
-                    IconButton(onClick = onDismiss, modifier = Modifier.size(30.dp)) {
-                        Icon(Icons.Rounded.Close, contentDescription = "Close", modifier = Modifier.size(18.dp))
-                    }
-                }
-
-                // Quick-stage from clipboard button
-                Row(
+                    .dragAndDropTarget(shouldStartDragAndDrop = { true }, target = drawerDropTarget),
+                shape = RoundedCornerShape(26.dp),
+                variant = StuffGlassVariant.REGULAR
+            ) {
+                Column(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .clip(RoundedCornerShape(16.dp))
-                        .background(MaterialTheme.colorScheme.primary.copy(alpha = 0.14f))
-                        .border(1.dp, SuperHubBorder, RoundedCornerShape(16.dp))
-                        .clickable {
-                            val cm = context.getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager
-                            val clipText = cm?.primaryClip?.getItemAt(0)?.coerceToText(context)?.toString().orEmpty()
-                            if (clipText.isNotBlank()) {
-                                StuffSuperHubStore.addText(context, clipText, sourceAppId = "clipboard")
-                                Toast.makeText(context, "Staged clipboard text", Toast.LENGTH_SHORT).show()
-                            } else {
-                                Toast.makeText(context, "Clipboard is empty", Toast.LENGTH_SHORT).show()
+                        .padding(14.dp),
+                    verticalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Icon(
+                            imageVector = Icons.Rounded.DragIndicator,
+                            contentDescription = "Move SuperHub",
+                            tint = Color.White.copy(alpha = 0.55f),
+                            modifier = Modifier.size(16.dp)
+                        )
+                        Spacer(Modifier.width(4.dp))
+                        Icon(
+                            imageVector = Icons.Rounded.Layers,
+                            contentDescription = null,
+                            tint = MaterialTheme.colorScheme.primary,
+                            modifier = Modifier.size(18.dp)
+                        )
+                        Spacer(Modifier.width(6.dp))
+                        Text(
+                            text = "SuperHub",
+                            style = MaterialTheme.typography.titleSmall,
+                            fontWeight = FontWeight.Bold,
+                            color = Color.White,
+                            modifier = Modifier.weight(1f)
+                        )
+                        if (items.isNotEmpty()) {
+                            TextButton(onClick = { StuffSuperHubStore.clear(context) }) {
+                                Text("Clear", fontSize = 11.sp, color = Color.White.copy(alpha = 0.85f))
                             }
                         }
-                        .padding(horizontal = 14.dp, vertical = 10.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(8.dp)
-                ) {
-                    Icon(
-                        imageVector = Icons.Rounded.ContentPaste,
-                        contentDescription = null,
-                        tint = MaterialTheme.colorScheme.primary,
-                        modifier = Modifier.size(18.dp)
-                    )
-                    Text(
-                        text = "Stage from Clipboard",
-                        style = MaterialTheme.typography.labelLarge,
-                        fontWeight = FontWeight.SemiBold,
-                        color = MaterialTheme.colorScheme.primary
-                    )
-                }
-
-                if (items.isEmpty()) {
-                    Box(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .weight(1f),
-                        contentAlignment = Alignment.Center
-                    ) {
-                        Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                            Icon(
-                                imageVector = Icons.Rounded.Layers,
-                                contentDescription = null,
-                                tint = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.45f),
-                                modifier = Modifier.size(34.dp)
-                            )
-                            Text(
-                                text = "Nothing staged yet",
-                                style = MaterialTheme.typography.bodyMedium,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant
-                            )
-                            Text(
-                                text = "Share any text, photo, or file to SuperHub, or tap Stage from Clipboard.",
-                                style = MaterialTheme.typography.bodySmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.75f)
-                            )
+                        IconButton(onClick = onDismiss, modifier = Modifier.size(26.dp)) {
+                            Icon(Icons.Rounded.Close, contentDescription = "Close", tint = Color.White, modifier = Modifier.size(16.dp))
                         }
                     }
-                } else {
-                    LazyColumn(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .weight(1f),
-                        verticalArrangement = Arrangement.spacedBy(10.dp)
+
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
                     ) {
-                        items(items, key = { it.id }) { item ->
-                            SuperHubItemCard(
-                                item = item,
-                                onCopy = {
+                        Row(
+                            modifier = Modifier
+                                .weight(1f)
+                                .clip(RoundedCornerShape(14.dp))
+                                .background(MaterialTheme.colorScheme.primary.copy(alpha = 0.24f))
+                                .border(1.dp, SuperHubBorder, RoundedCornerShape(14.dp))
+                                .clickable {
                                     val cm = context.getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager
-                                    val toCopy = item.text.ifBlank { item.uriString.orEmpty() }
-                                    if (toCopy.isNotBlank()) {
-                                        cm?.setPrimaryClip(ClipData.newPlainText(item.title, toCopy))
-                                        Toast.makeText(context, "Copied to clipboard", Toast.LENGTH_SHORT).show()
-                                    }
-                                },
-                                onShare = {
-                                    onDismiss()
-                                    if (item.uriString != null) {
-                                        val sendIntent = Intent(Intent.ACTION_SEND).apply {
-                                            type = item.mimeType
-                                            putExtra(Intent.EXTRA_STREAM, Uri.parse(item.uriString))
-                                            addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
-                                        }
-                                        StuffShareSheet.shareIntent(context, sendIntent, item.title)
+                                    val clipText = cm?.primaryClip?.getItemAt(0)?.coerceToText(context)?.toString().orEmpty()
+                                    if (clipText.isNotBlank()) {
+                                        StuffSuperHubStore.addText(context, clipText, sourceAppId = "clipboard")
+                                        Toast.makeText(context, "Staged clipboard text", Toast.LENGTH_SHORT).show()
                                     } else {
-                                        StuffShareSheet.shareText(context, item.text, item.title)
+                                        Toast.makeText(context, "Clipboard is empty", Toast.LENGTH_SHORT).show()
                                     }
-                                },
-                                onRemove = { StuffSuperHubStore.remove(context, item.id) }
+                                }
+                                .padding(horizontal = 12.dp, vertical = 8.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            Icon(
+                                imageVector = Icons.Rounded.ContentPaste,
+                                contentDescription = null,
+                                tint = Color.White,
+                                modifier = Modifier.size(16.dp)
                             )
+                            Text(
+                                text = "Stage Clipboard",
+                                style = MaterialTheme.typography.labelMedium,
+                                fontWeight = FontWeight.SemiBold,
+                                color = Color.White,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                        }
+                        if (items.isNotEmpty()) {
+                            Row(
+                                modifier = Modifier
+                                    .clip(RoundedCornerShape(14.dp))
+                                    .background(MaterialTheme.colorScheme.primary.copy(alpha = 0.34f))
+                                    .border(1.dp, SuperHubBorder, RoundedCornerShape(14.dp))
+                                    .clickable {
+                                        val (prompt, mediaItem) = buildSuperHubAiPrompt(items)
+                                        onDismiss()
+                                        launchShallowFindPrompt(
+                                            context = context,
+                                            prompt = prompt,
+                                            uriString = mediaItem?.uriString,
+                                            mimeType = mediaItem?.mimeType
+                                        )
+                                    }
+                                    .padding(horizontal = 12.dp, vertical = 8.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(6.dp)
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Rounded.AutoAwesome,
+                                    contentDescription = null,
+                                    tint = Color.White,
+                                    modifier = Modifier.size(15.dp)
+                                )
+                                Text(
+                                    text = "Ask AI",
+                                    style = MaterialTheme.typography.labelMedium,
+                                    fontWeight = FontWeight.SemiBold,
+                                    color = Color.White
+                                )
+                            }
+                        }
+                    }
+
+                    if (items.isEmpty()) {
+                        Box(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .height(130.dp),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                                Icon(
+                                    imageVector = Icons.Rounded.Layers,
+                                    contentDescription = null,
+                                    tint = Color.White.copy(alpha = 0.45f),
+                                    modifier = Modifier.size(28.dp)
+                                )
+                                Text(
+                                    text = "Drag or share items here",
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = Color.White.copy(alpha = 0.72f)
+                                )
+                            }
+                        }
+                    } else {
+                        LazyColumn(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .weight(1f, fill = false),
+                            verticalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            items(items, key = { it.id }) { item ->
+                                SuperHubItemCard(
+                                    item = item,
+                                    onCopy = {
+                                        val cm = context.getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager
+                                        val toCopy = item.text.ifBlank { item.uriString.orEmpty() }
+                                        if (toCopy.isNotBlank()) {
+                                            cm?.setPrimaryClip(ClipData.newPlainText(item.title, toCopy))
+                                            Toast.makeText(context, "Copied to clipboard", Toast.LENGTH_SHORT).show()
+                                        }
+                                    },
+                                    onShare = {
+                                        onDismiss()
+                                        if (item.uriString != null) {
+                                            val sendIntent = Intent(Intent.ACTION_SEND).apply {
+                                                type = item.mimeType
+                                                putExtra(Intent.EXTRA_STREAM, Uri.parse(item.uriString))
+                                                addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                                            }
+                                            StuffShareSheet.shareIntent(context, sendIntent, item.title)
+                                        } else {
+                                            StuffShareSheet.shareText(context, item.text, item.title)
+                                        }
+                                    },
+                                    onRemove = { StuffSuperHubStore.remove(context, item.id) }
+                                )
+                            }
                         }
                     }
                 }
@@ -338,6 +551,7 @@ fun StuffSuperHubDrawer(
     }
 }
 
+@OptIn(ExperimentalFoundationApi::class)
 @Composable
 private fun SuperHubItemCard(
     item: StuffSuperHubItem,
@@ -345,62 +559,112 @@ private fun SuperHubItemCard(
     onShare: () -> Unit,
     onRemove: () -> Unit
 ) {
+    val context = LocalContext.current
+    val view = LocalView.current
+    val density = LocalDensity.current.density
+    var thumb by remember(item.uriString) { mutableStateOf<Bitmap?>(null) }
+
+    LaunchedEffect(item.uriString, item.type) {
+        if (item.type == "image" && !item.uriString.isNullOrBlank()) {
+            thumb = withContext(Dispatchers.IO) {
+                runCatching {
+                    val uri = Uri.parse(item.uriString)
+                    val opts = BitmapFactory.Options().apply { inSampleSize = 4 }
+                    context.contentResolver.openInputStream(uri)?.use { stream ->
+                        BitmapFactory.decodeStream(stream, null, opts)
+                    }
+                }.getOrNull()
+            }
+        }
+    }
+
     val icon = when (item.type) {
         "image" -> Icons.Rounded.Image
         "file" -> Icons.Rounded.Folder
         else -> Icons.Rounded.Description
     }
+
     Column(
         modifier = Modifier
             .fillMaxWidth()
-            .clip(RoundedCornerShape(20.dp))
-            .background(MaterialTheme.colorScheme.surfaceContainerHigh.copy(alpha = 0.88f))
-            .border(1.dp, SuperHubBorder, RoundedCornerShape(20.dp))
-            .padding(12.dp),
-        verticalArrangement = Arrangement.spacedBy(6.dp)
+            .clip(RoundedCornerShape(18.dp))
+            .background(Color.White.copy(alpha = 0.12f))
+            .border(1.dp, SuperHubBorder, RoundedCornerShape(18.dp))
+            .combinedClickable(
+                onClick = {},
+                onLongClick = {
+                    val clip = if (item.uriString != null) {
+                        ClipData.newUri(context.contentResolver, item.title, Uri.parse(item.uriString))
+                    } else {
+                        ClipData.newPlainText(item.title, item.text)
+                    }
+                    runCatching {
+                        view.startDragAndDrop(
+                            clip,
+                            SuperHubItemDragShadowBuilder(thumb, item.title, density),
+                            null,
+                            View.DRAG_FLAG_GLOBAL or View.DRAG_FLAG_GLOBAL_URI_READ
+                        )
+                    }
+                }
+            )
+            .padding(10.dp),
+        verticalArrangement = Arrangement.spacedBy(4.dp)
     ) {
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            Box(
-                modifier = Modifier
-                    .size(30.dp)
-                    .clip(CircleShape)
-                    .background(MaterialTheme.colorScheme.primary.copy(alpha = 0.16f)),
-                contentAlignment = Alignment.Center
-            ) {
-                Icon(icon, contentDescription = null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(16.dp))
+            if (thumb != null) {
+                Image(
+                    bitmap = thumb!!.asImageBitmap(),
+                    contentDescription = item.title,
+                    contentScale = ContentScale.Crop,
+                    modifier = Modifier
+                        .size(40.dp)
+                        .clip(RoundedCornerShape(10.dp))
+                )
+            } else {
+                Box(
+                    modifier = Modifier
+                        .size(32.dp)
+                        .clip(CircleShape)
+                        .background(MaterialTheme.colorScheme.primary.copy(alpha = 0.24f)),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Icon(icon, contentDescription = null, tint = Color.White, modifier = Modifier.size(16.dp))
+                }
             }
             Column(modifier = Modifier.weight(1f)) {
                 Text(
                     text = item.title,
-                    style = MaterialTheme.typography.titleSmall,
+                    style = MaterialTheme.typography.labelLarge,
                     fontWeight = FontWeight.SemiBold,
+                    color = Color.White,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis
                 )
                 if (item.sourceAppId.isNotBlank()) {
                     Text(
                         text = item.sourceAppId.uppercase(),
-                        style = MaterialTheme.typography.labelSmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                        fontSize = 10.sp,
+                        color = Color.White.copy(alpha = 0.65f)
                     )
                 }
             }
-            IconButton(onClick = onCopy, modifier = Modifier.size(30.dp)) {
-                Icon(Icons.Rounded.ContentCopy, contentDescription = "Copy", modifier = Modifier.size(16.dp))
+            IconButton(onClick = onCopy, modifier = Modifier.size(26.dp)) {
+                Icon(Icons.Rounded.ContentCopy, contentDescription = "Copy", tint = Color.White, modifier = Modifier.size(15.dp))
             }
-            IconButton(onClick = onShare, modifier = Modifier.size(30.dp)) {
-                Icon(Icons.Rounded.Share, contentDescription = "Share", modifier = Modifier.size(16.dp))
+            IconButton(onClick = onShare, modifier = Modifier.size(26.dp)) {
+                Icon(Icons.Rounded.Share, contentDescription = "Share", tint = Color.White, modifier = Modifier.size(15.dp))
             }
-            IconButton(onClick = onRemove, modifier = Modifier.size(30.dp)) {
-                Icon(Icons.Rounded.DeleteOutline, contentDescription = "Remove", modifier = Modifier.size(16.dp))
+            IconButton(onClick = onRemove, modifier = Modifier.size(26.dp)) {
+                Icon(Icons.Rounded.DeleteOutline, contentDescription = "Remove", tint = Color.White, modifier = Modifier.size(15.dp))
             }
         }
         if (item.text.isNotBlank() && item.text != item.title) {
             Text(
                 text = item.text,
                 style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                maxLines = 3,
+                color = Color.White.copy(alpha = 0.78f),
+                maxLines = 2,
                 overflow = TextOverflow.Ellipsis
             )
         }

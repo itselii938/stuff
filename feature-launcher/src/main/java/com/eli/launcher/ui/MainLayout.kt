@@ -52,7 +52,6 @@ import com.eli.launcher.ui.components.DragPayload
 import com.eli.launcher.ui.components.HomeParticlesWallpaper
 import com.eli.launcher.ui.components.LocalDragController
 import com.eli.launcher.ui.components.ParticlesTouchState
-import com.eli.launcher.ui.components.QuickPanelOverlay
 import com.eli.launcher.ui.components.rememberDragController
 import com.eli.launcher.ui.components.withDragTracking
 import com.yilai.stuff.core.StuffGlassHost
@@ -107,37 +106,7 @@ fun MainLayout(
 
     CompositionLocalProvider(LocalDragController provides dragController) {
         StuffGlassHost(
-            modifier = modifier.fillMaxSize(),
-            overlay = {
-                if (!settings.isHighSecurityMode) {
-                    QuickPanelOverlay(
-                        revealProgress = quickPanelProgress,
-                        config = settings.quickPanelConfig,
-                        liveCards = liveCards,
-                        onUpdateConfig = { viewModel.updateQuickPanelConfig(it) },
-                        onMusicPlayPause = { viewModel.sendMusicWidgetAction("com.eli.music.ACTION_PLAY_PAUSE") },
-                        onMusicNext = { viewModel.sendMusicWidgetAction("com.eli.music.ACTION_NEXT") },
-                        onDragDelta = { delta ->
-                            scope.launch {
-                                sheetOffset.snapTo((sheetOffset.value + delta).coerceIn(0f, lastScreenHeightPx))
-                            }
-                        },
-                        onDragEnd = { lastDelta ->
-                            scope.launch {
-                                val target = if (sheetOffset.value < lastScreenHeightPx * 0.72f || lastDelta < -16f) {
-                                    0f
-                                } else {
-                                    lastScreenHeightPx
-                                }
-                                sheetOffset.animateTo(target, snapAnimationSpec)
-                            }
-                        },
-                        onDismiss = {
-                            scope.launch { sheetOffset.animateTo(0f, snapAnimationSpec) }
-                        }
-                    )
-                }
-            }
+            modifier = modifier.fillMaxSize()
         ) { glassSource ->
         BoxWithConstraints(
             modifier = glassSource.fillMaxSize()
@@ -214,7 +183,7 @@ fun MainLayout(
                             val target = when {
                                 available.y > velocityThresholdPx -> 0f
                                 available.y < -velocityThresholdPx -> -screenHeightPx
-                                sheetOffset.value > -screenHeightPx * 0.4f -> 0f
+                                sheetOffset.value > -screenHeightPx * 0.28f -> 0f
                                 else -> -screenHeightPx
                             }
                             sheetOffset.animateTo(target, snapAnimationSpec)
@@ -355,14 +324,12 @@ fun MainLayout(
                         if (settings.isHighSecurityMode) return@pointerInput
                         var lastDelta = 0f
                         var dragStartX = 0f
-                        var downAccum = 0f
-                        var shadeTriggered = false
+                        var trackingUnifiedShade = false
                         detectVerticalDragGestures(
                             onDragStart = { offset ->
                                 lastDelta = 0f
                                 dragStartX = offset.x
-                                downAccum = 0f
-                                shadeTriggered = false
+                                trackingUnifiedShade = false
                                 gestureZone = when {
                                     sheetOffset.value > 4f -> 1
                                     sheetOffset.value < -4f -> -1
@@ -377,13 +344,13 @@ fun MainLayout(
                                     gestureZone = if (dragAmount > 0f) 1 else -1
                                 }
                                 if (hubState.unifiedStatusBarEnabled && gestureZone == 1 && sheetOffset.value >= 0f) {
-                                    downAccum += dragAmount
-                                    if (!shadeTriggered && downAccum > 32f) {
-                                        shadeTriggered = true
-                                        com.yilai.stuff.core.StuffOsShell.openShade(
+                                    if (!trackingUnifiedShade) {
+                                        trackingUnifiedShade = true
+                                        com.yilai.stuff.core.StuffOsShell.startShadeDrag(
                                             if (dragStartX < screenWidthPx * 0.5f) 0 else 1
                                         )
                                     }
+                                    com.yilai.stuff.core.StuffOsShell.dragShadeBy(dragAmount / screenHeightPx)
                                     return@detectVerticalDragGestures
                                 }
                                 val minBound = if (gestureZone == 1) 0f else -screenHeightPx
@@ -392,15 +359,25 @@ fun MainLayout(
                                 scope.launch { sheetOffset.snapTo(next) }
                             },
                             onDragEnd = {
+                                if (trackingUnifiedShade) {
+                                    com.yilai.stuff.core.StuffOsShell.endShadeDrag(lastDelta)
+                                    trackingUnifiedShade = false
+                                    gestureZone = 0
+                                    return@detectVerticalDragGestures
+                                }
                                 val target = when {
                                     gestureZone == 1 && (sheetOffset.value > screenHeightPx * 0.25f || lastDelta > 16f) -> screenHeightPx
-                                    gestureZone == -1 && (sheetOffset.value < -screenHeightPx * 0.25f || lastDelta < -16f) -> -screenHeightPx
+                                    gestureZone == -1 && (sheetOffset.value < -screenHeightPx * 0.15f || lastDelta < -12f) -> -screenHeightPx
                                     else -> 0f
                                 }
                                 gestureZone = 0
                                 scope.launch { sheetOffset.animateTo(target, snapAnimationSpec) }
                             },
                             onDragCancel = {
+                                if (trackingUnifiedShade) {
+                                    com.yilai.stuff.core.StuffOsShell.endShadeDrag(-20f)
+                                    trackingUnifiedShade = false
+                                }
                                 gestureZone = 0
                                 scope.launch { sheetOffset.animateTo(0f, snapAnimationSpec) }
                             }

@@ -261,6 +261,7 @@ fun SmsAppRoot(viewModel: SmsViewModel) {
                     },
                     onPickFile = { pickFileLauncher.launch(arrayOf("*/*")) },
                     onRemoveAttachment = { viewModel.removeAttachment(it) },
+                    onDropAttachmentUri = { uri -> viewModel.addAttachmentUri(uri) },
                     onSend = { viewModel.sendCurrentMessage() },
                     onRetryMessage = { viewModel.retryMessage(it) },
                     onDeleteMessage = { viewModel.deleteMessage(it) },

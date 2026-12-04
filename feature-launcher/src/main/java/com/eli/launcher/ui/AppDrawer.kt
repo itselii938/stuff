@@ -41,6 +41,9 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.AutoAwesome
+import androidx.compose.material.icons.rounded.Calculate
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.ListItem
@@ -251,11 +254,78 @@ fun AppDrawer(
                 .then(glassSource)
         ) {
             if (searchQuery.isNotBlank()) {
+                val mathResult = com.yilai.stuff.core.StuffSpotlightMath.evaluate(searchQuery)
+                val matchingHubItems = remember(searchQuery, isExpanded) {
+                    com.yilai.stuff.core.StuffSuperHubStore.readAll(context).filter {
+                        it.title.contains(searchQuery, ignoreCase = true) ||
+                            it.text.contains(searchQuery, ignoreCase = true)
+                    }.take(3)
+                }
                 LazyVerticalGrid(
                     columns = GridCells.Fixed(4),
                     contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = topInset + 76.dp, bottom = bottomInset + 32.dp),
                     modifier = Modifier.fillMaxSize()
                 ) {
+                    if (mathResult != null) {
+                        item(span = { GridItemSpan(4) }) {
+                            Surface(
+                                onClick = {
+                                    val cm = context.getSystemService(Context.CLIPBOARD_SERVICE) as? android.content.ClipboardManager
+                                    cm?.setPrimaryClip(ClipData.newPlainText("Calculation", mathResult))
+                                    Toast.makeText(context, "Copied $mathResult", Toast.LENGTH_SHORT).show()
+                                },
+                                modifier = Modifier
+                                    .padding(horizontal = 8.dp, vertical = 4.dp)
+                                    .fillMaxWidth(),
+                                shape = RoundedCornerShape(24.dp),
+                                color = MaterialTheme.colorScheme.primaryContainer,
+                                contentColor = MaterialTheme.colorScheme.onPrimaryContainer
+                            ) {
+                                Row(
+                                    modifier = Modifier.padding(horizontal = 16.dp, vertical = 12.dp),
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    Icon(Icons.Rounded.Calculate, contentDescription = null, modifier = Modifier.size(20.dp))
+                                    Spacer(Modifier.width(12.dp))
+                                    Text("= $mathResult", style = MaterialTheme.typography.titleMedium)
+                                }
+                            }
+                        }
+                    }
+                    item(span = { GridItemSpan(4) }) {
+                        Surface(
+                            onClick = { com.yilai.stuff.core.launchShallowFindPrompt(context, searchQuery) },
+                            modifier = Modifier
+                                .padding(horizontal = 8.dp, vertical = 4.dp)
+                                .fillMaxWidth(),
+                            shape = RoundedCornerShape(28.dp),
+                            color = MaterialTheme.colorScheme.secondaryContainer,
+                            contentColor = MaterialTheme.colorScheme.onSecondaryContainer
+                        ) {
+                            Row(
+                                modifier = Modifier.padding(horizontal = 16.dp, vertical = 12.dp),
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Icon(Icons.Rounded.AutoAwesome, contentDescription = null, modifier = Modifier.size(20.dp))
+                                Spacer(Modifier.width(12.dp))
+                                Text("Ask ShallowFind: \"$searchQuery\"")
+                            }
+                        }
+                    }
+                    if (matchingHubItems.isNotEmpty()) {
+                        items(
+                            items = matchingHubItems,
+                            key = { "drawer_hub_${it.id}" },
+                            span = { GridItemSpan(4) }
+                        ) { hubItem ->
+                            ListItem(
+                                headlineContent = { Text(hubItem.title, color = MaterialTheme.colorScheme.onSurface) },
+                                supportingContent = { Text("SuperHub • ${hubItem.sourceAppId.uppercase()}", color = MaterialTheme.colorScheme.onSurfaceVariant) },
+                                colors = ListItemDefaults.colors(containerColor = Color.Transparent),
+                                modifier = Modifier.clickable { com.yilai.stuff.core.StuffOsShell.openSuperHub() }
+                            )
+                        }
+                    }
                     item(span = { GridItemSpan(4) }) {
                         Surface(
                             onClick = { launchWebSearch(context, searchQuery) },

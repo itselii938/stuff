@@ -101,7 +101,7 @@ fun SettingsDialog(
     val textingMode by viewModel.textingMode.collectAsStateWithLifecycle(initialValue = false)
     val username by viewModel.username.collectAsStateWithLifecycle()
     val usage by viewModel.usage.collectAsStateWithLifecycle()
-    val transportPref by viewModel.transportPreference.collectAsStateWithLifecycle(initialValue = "ble")
+    val transportPref by viewModel.transportPreference.collectAsStateWithLifecycle(initialValue = "http")
     val isLocalMode by viewModel.isLocalMode.collectAsStateWithLifecycle()
     val localEngineState by viewModel.localEngineState.collectAsStateWithLifecycle()
     val localModelEntries by viewModel.localModelEntries.collectAsStateWithLifecycle()
@@ -194,7 +194,7 @@ fun SettingsDialog(
                         horizontalArrangement = Arrangement.spacedBy(8.dp),
                         verticalArrangement = Arrangement.spacedBy(6.dp),
                     ) {
-                        listOf("ble" to "Bluetooth", "http" to "Internet", "local" to "Local (On-Device)").forEach { (value, label) ->
+                        listOf("http" to "Internet", "local" to "Local (On-Device)").forEach { (value, label) ->
                             val selected = transportPref == value
                             Surface(
                                 shape = RoundedCornerShape(10.dp),
@@ -540,7 +540,7 @@ fun SettingsDialog(
                 }
 
                 if (username != null) {
-                    if (transportPref == "ble") {
+                    if (false && transportPref == "ble") {
                         HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
 
                         Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {

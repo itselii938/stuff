@@ -1,5 +1,6 @@
 package com.yilai.stuff.core
 
+import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.spring
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -14,15 +15,18 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import kotlinx.coroutines.launch
 
 /**
  * Curated accent palettes. Paper & Ink is the neutral default; the rest are user choices.
@@ -285,24 +289,60 @@ fun StuffThemeRoot(content: @Composable () -> Unit) {
     val capsules = if (hubState.unifiedStatusBarEnabled) rememberLiveCapsules(context) else emptyList()
     val notifications = if (hubState.unifiedStatusBarEnabled) rememberStuffNotifications(context) else emptyList()
     val superHubItems = if (hubState.superHubEnabled) rememberSuperHubItems(context) else emptyList()
+    val scope = rememberCoroutineScope()
+    val shadeProgress = remember { Animatable(0f) }
+    val shadeSpring = remember { spring<Float>(dampingRatio = 0.88f, stiffness = 400f) }
     var showLiveDeck by remember { mutableStateOf(false) }
-    var showSplitShade by remember { mutableStateOf(false) }
     var showSuperHub by remember { mutableStateOf(false) }
+    var showSpotlight by remember { mutableStateOf(false) }
+    var spotlightInitialQuery by remember { mutableStateOf("") }
+    var superHubHandleOffsetY by remember { mutableFloatStateOf(0f) }
     var shadeInitialPage by remember { mutableIntStateOf(0) }
 
     LaunchedEffect(Unit) {
-        StuffOsShell.shadeRequests.collect { page ->
-            showLiveDeck = false
-            showSuperHub = false
-            shadeInitialPage = page
-            showSplitShade = true
+        StuffOsShell.shadeCommands.collect { cmd ->
+            when (cmd) {
+                is ShadeCommand.StartDrag -> {
+                    showLiveDeck = false
+                    showSuperHub = false
+                    shadeInitialPage = cmd.page
+                }
+                is ShadeCommand.DragBy -> {
+                    shadeProgress.snapTo((shadeProgress.value + cmd.deltaFraction).coerceIn(0f, 1f))
+                }
+                is ShadeCommand.EndDrag -> {
+                    val target = if (cmd.lastDeltaPx > 14f) 1f
+                    else if (cmd.lastDeltaPx < -14f) 0f
+                    else if (shadeProgress.value > 0.35f) 1f else 0f
+                    shadeProgress.animateTo(target, shadeSpring)
+                }
+                is ShadeCommand.Open -> {
+                    showLiveDeck = false
+                    showSuperHub = false
+                    shadeInitialPage = cmd.page
+                    shadeProgress.animateTo(1f, shadeSpring)
+                }
+                ShadeCommand.Close -> {
+                    shadeProgress.animateTo(0f, shadeSpring)
+                }
+            }
         }
     }
     LaunchedEffect(Unit) {
         StuffOsShell.superHubRequests.collect {
             showLiveDeck = false
-            showSplitShade = false
+            showSpotlight = false
+            shadeProgress.snapTo(0f)
             showSuperHub = true
+        }
+    }
+    LaunchedEffect(Unit) {
+        StuffOsShell.spotlightRequests.collect { initial ->
+            showLiveDeck = false
+            showSuperHub = false
+            shadeProgress.snapTo(0f)
+            spotlightInitialQuery = initial
+            showSpotlight = true
         }
     }
 
@@ -311,61 +351,90 @@ fun StuffThemeRoot(content: @Composable () -> Unit) {
             color = scheme.background,
             modifier = Modifier.fillMaxSize()
         ) {
-            Box(modifier = Modifier.fillMaxSize()) {
-                if (hubState.unifiedStatusBarEnabled) {
-                    Column(modifier = Modifier.fillMaxSize()) {
-                        StuffUnifiedStatusBar(
+            StuffGlassHost(
+                modifier = Modifier.fillMaxSize(),
+                overlay = {
+                    if (hubState.unifiedStatusBarEnabled) {
+                        StuffLiveDeckOverlay(
+                            visible = showLiveDeck,
                             capsules = capsules,
-                            notificationCount = notifications.size,
-                            onOpenLiveDeck = {
-                                showSplitShade = false
-                                showLiveDeck = !showLiveDeck
+                            onDismiss = { showLiveDeck = false }
+                        )
+                        val screenHeightPx = context.resources.displayMetrics.heightPixels.toFloat().coerceAtLeast(1f)
+                        StuffSplitShadeOverlay(
+                            revealProgress = shadeProgress.value,
+                            initialPage = shadeInitialPage,
+                            notifications = notifications,
+                            onDragDelta = { deltaPx ->
+                                scope.launch {
+                                    shadeProgress.snapTo((shadeProgress.value + deltaPx / screenHeightPx).coerceIn(0f, 1f))
+                                }
                             },
-                            onOpenShade = { page ->
-                                showLiveDeck = false
-                                shadeInitialPage = page
-                                showSplitShade = true
+                            onDragEnd = { lastDeltaPx ->
+                                StuffOsShell.endShadeDrag(lastDeltaPx)
+                            },
+                            onDismiss = {
+                                StuffOsShell.closeShade()
                             }
                         )
-                        Box(
-                            modifier = Modifier
-                                .weight(1f)
-                                .fillMaxWidth()
-                        ) {
-                            content()
-                        }
                     }
-                    StuffLiveDeckOverlay(
-                        visible = showLiveDeck,
-                        capsules = capsules,
-                        onDismiss = { showLiveDeck = false }
+                    if (hubState.superHubEnabled) {
+                        StuffSuperHubEdgeTab(
+                            itemCount = superHubItems.size,
+                            onLeft = hubState.superHubOnLeft,
+                            offsetY = superHubHandleOffsetY,
+                            onOffsetYChange = { superHubHandleOffsetY = it },
+                            onOpen = { showSuperHub = true },
+                            modifier = Modifier.align(
+                                if (hubState.superHubOnLeft) androidx.compose.ui.Alignment.CenterStart
+                                else androidx.compose.ui.Alignment.CenterEnd
+                            )
+                        )
+                        StuffSuperHubDrawer(
+                            visible = showSuperHub,
+                            items = superHubItems,
+                            onLeft = hubState.superHubOnLeft,
+                            anchorOffsetY = superHubHandleOffsetY,
+                            onDismiss = { showSuperHub = false }
+                        )
+                    }
+                    StuffBannerHost(
+                        modifier = Modifier.align(androidx.compose.ui.Alignment.TopCenter)
                     )
-                    StuffSplitShadeOverlay(
-                        visible = showSplitShade,
-                        initialPage = shadeInitialPage,
-                        notifications = notifications,
-                        capsules = capsules,
-                        onOpenLiveDeck = { showLiveDeck = true },
-                        onDismiss = { showSplitShade = false }
+                    StuffSpotlightOverlay(
+                        visible = showSpotlight,
+                        initialQuery = spotlightInitialQuery,
+                        superHubItems = superHubItems,
+                        onDismiss = { showSpotlight = false }
                     )
-                } else {
-                    content()
                 }
-                if (hubState.superHubEnabled) {
-                    StuffSuperHubEdgeTab(
-                        itemCount = superHubItems.size,
-                        onOpen = { showSuperHub = true },
-                        modifier = Modifier.align(androidx.compose.ui.Alignment.CenterEnd)
-                    )
-                    StuffSuperHubDrawer(
-                        visible = showSuperHub,
-                        items = superHubItems,
-                        onDismiss = { showSuperHub = false }
-                    )
+            ) { sourceModifier ->
+                Box(modifier = sourceModifier.fillMaxSize()) {
+                    if (hubState.unifiedStatusBarEnabled) {
+                        Column(modifier = Modifier.fillMaxSize()) {
+                            StuffUnifiedStatusBar(
+                                capsules = capsules,
+                                notificationCount = notifications.size,
+                                onOpenLiveDeck = {
+                                    scope.launch { shadeProgress.snapTo(0f) }
+                                    showLiveDeck = !showLiveDeck
+                                },
+                                onOpenShade = { page ->
+                                    StuffOsShell.openShade(page)
+                                }
+                            )
+                            Box(
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .fillMaxWidth()
+                            ) {
+                                content()
+                            }
+                        }
+                    } else {
+                        content()
+                    }
                 }
-                StuffBannerHost(
-                    modifier = Modifier.align(androidx.compose.ui.Alignment.TopCenter)
-                )
             }
         }
     }

@@ -43,6 +43,7 @@ data class StuffHubState(
     val devOptionsUnlocked: Boolean = false,
     val unifiedStatusBarEnabled: Boolean = true,
     val superHubEnabled: Boolean = true,
+    val superHubOnLeft: Boolean = false,
     val otaBaseUrl: String = "https://ota-wogongzuo.cloud.run"
 )
 
@@ -158,6 +159,10 @@ class StuffHubProvider : ContentProvider() {
                     val enabled = extras?.getBoolean(KEY_BOOL, true) ?: true
                     current.copy(superHubEnabled = enabled)
                 }
+                METHOD_SET_SUPERHUB_SIDE -> {
+                    val onLeft = extras?.getBoolean(KEY_SUPERHUB_ON_LEFT, false) ?: false
+                    current.copy(superHubOnLeft = onLeft)
+                }
                 else -> current
             }
             writeToDisk(updated)
@@ -215,6 +220,8 @@ class StuffHubProvider : ContentProvider() {
         const val METHOD_SET_DEV_OPTIONS = "set_dev_options"
         const val METHOD_SET_UNIFIED_STATUS_BAR = "set_unified_status_bar"
         const val METHOD_SET_SUPERHUB = "set_superhub"
+        const val METHOD_SET_SUPERHUB_SIDE = "set_superhub_side"
+        const val KEY_SUPERHUB_ON_LEFT = "superhub_on_left"
         const val METHOD_SET_FOREGROUND_COUNT = "set_foreground_count"
         const val METHOD_IS_ANY_FOREGROUND = "is_any_foreground"
         const val KEY_JSON = "json"
@@ -254,6 +261,7 @@ class StuffHubProvider : ContentProvider() {
             root.put("devOptionsUnlocked", state.devOptionsUnlocked)
             root.put("unifiedStatusBarEnabled", state.unifiedStatusBarEnabled)
             root.put("superHubEnabled", state.superHubEnabled)
+            root.put("superHubOnLeft", state.superHubOnLeft)
             root.put("vaultIsolationMigrated", state.vaultIsolationMigrated)
             root.put("otaBaseUrl", state.otaBaseUrl)
             return root.toString()
@@ -327,6 +335,7 @@ class StuffHubProvider : ContentProvider() {
                 devOptionsUnlocked = root.optBoolean("devOptionsUnlocked", false),
                 unifiedStatusBarEnabled = root.optBoolean("unifiedStatusBarEnabled", true),
                 superHubEnabled = root.optBoolean("superHubEnabled", true),
+                superHubOnLeft = root.optBoolean("superHubOnLeft", false),
                 otaBaseUrl = root.optString("otaBaseUrl", "https://ota-wogongzuo.cloud.run")
             )
         }
@@ -490,6 +499,16 @@ object StuffHubPrefs {
         val extras = Bundle().apply { putBoolean(StuffHubProvider.KEY_BOOL, enabled) }
         val bundle = runCatching {
             context.contentResolver.call(providerUri(context), StuffHubProvider.METHOD_SET_SUPERHUB, null, extras)
+        }.getOrNull()
+        bundle?.getString(StuffHubProvider.KEY_JSON)?.let {
+            runCatching { StuffHubProvider.decodeState(it) }.getOrNull()?.let { s -> _state.value = s }
+        }
+    }
+
+    fun setSuperHubOnLeft(context: Context, onLeft: Boolean) {
+        val extras = Bundle().apply { putBoolean(StuffHubProvider.KEY_SUPERHUB_ON_LEFT, onLeft) }
+        val bundle = runCatching {
+            context.contentResolver.call(providerUri(context), StuffHubProvider.METHOD_SET_SUPERHUB_SIDE, null, extras)
         }.getOrNull()
         bundle?.getString(StuffHubProvider.KEY_JSON)?.let {
             runCatching { StuffHubProvider.decodeState(it) }.getOrNull()?.let { s -> _state.value = s }

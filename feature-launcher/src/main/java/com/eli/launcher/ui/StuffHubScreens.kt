@@ -387,7 +387,8 @@ private enum class SettingsSection(val title: String) {
     CLEANUP("Storage & mini apps"),
     PRIVACY("Privacy policy"),
     ABOUT("About Stuff"),
-    DEVELOPER("Developer options")
+    DEVELOPER("Developer options"),
+    SUPERHUB("SuperHub")
 }
 
 /**
@@ -404,7 +405,8 @@ private object SettingsDeepIndex {
         SettingsSection.CLEANUP to "storage cleanup cache clear legacy standalone duplicates remove uninstall free space",
         SettingsSection.PRIVACY to "privacy policy data telemetry local anonymous collection consent",
         SettingsSection.ABOUT to "about version build package github repository source mini apps developer options tap seven",
-        SettingsSection.DEVELOPER to "developer options process isolation ota server url host wake log debug advanced"
+        SettingsSection.DEVELOPER to "developer options process isolation ota server url host wake log debug advanced",
+        SettingsSection.SUPERHUB to "superhub edge tray staging handle left right side floating"
     )
 
     fun matches(section: SettingsSection, query: String): Boolean {
@@ -508,7 +510,11 @@ fun StuffHubSettingsScreen(
     }
 
     BackHandler(enabled = activeSection != SettingsSection.MAIN) {
-        activeSectionName = SettingsSection.MAIN.name
+        activeSectionName = if (activeSection == SettingsSection.SUPERHUB) {
+            SettingsSection.APPEARANCE.name
+        } else {
+            SettingsSection.MAIN.name
+        }
     }
 
     val enabledWidgetsCount = listOf(
@@ -715,7 +721,13 @@ fun StuffHubSettingsScreen(
             ) {
                 com.yilai.stuff.core.StuffFloatingTopBar(
                     title = if (activeSection == SettingsSection.UPDATES && channel == "beta") "Beta update" else activeSection.title,
-                    onBack = { activeSectionName = SettingsSection.MAIN.name }
+                    onBack = {
+                        activeSectionName = if (activeSection == SettingsSection.SUPERHUB) {
+                            SettingsSection.APPEARANCE.name
+                        } else {
+                            SettingsSection.MAIN.name
+                        }
+                    }
                 )
                 if (activeSection == SettingsSection.APPS_ISOLATION) {
                     StuffFloatingSearchBar(
@@ -965,12 +977,26 @@ fun StuffHubSettingsScreen(
                                             verticalAlignment = Alignment.CenterVertically,
                                             horizontalArrangement = Arrangement.SpaceBetween
                                         ) {
-                                            Column(Modifier.weight(1f)) {
-                                                Text("SuperHub Edge Tray", style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.Medium)
-                                                Text(
-                                                    "Floating right-edge staging tray to collect and move text, images, and files across mini-apps",
-                                                    style = MaterialTheme.typography.bodySmall,
-                                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                            Row(
+                                                modifier = Modifier
+                                                    .weight(1f)
+                                                    .clickable { activeSectionName = SettingsSection.SUPERHUB.name }
+                                                    .padding(vertical = 4.dp),
+                                                verticalAlignment = Alignment.CenterVertically
+                                            ) {
+                                                Column(Modifier.weight(1f)) {
+                                                    Text("SuperHub Edge Tray", style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.Medium)
+                                                    Text(
+                                                        "Floating ${if (hubState.superHubOnLeft) "left" else "right"}-edge staging tray • Tap for options",
+                                                        style = MaterialTheme.typography.bodySmall,
+                                                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                                                    )
+                                                }
+                                                Icon(
+                                                    imageVector = Icons.AutoMirrored.Rounded.KeyboardArrowRight,
+                                                    contentDescription = "SuperHub options",
+                                                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                                                    modifier = Modifier.size(20.dp)
                                                 )
                                             }
                                             Spacer(Modifier.width(12.dp))
@@ -998,6 +1024,87 @@ fun StuffHubSettingsScreen(
                                                 )
                                             }
                                         }
+                                    }
+                                }
+                            }
+                        }
+                    }
+
+                    SettingsSection.SUPERHUB -> {
+                        LazyColumn(
+                            modifier = Modifier.fillMaxSize(),
+                            contentPadding = sectionPadding,
+                            verticalArrangement = Arrangement.spacedBy(12.dp)
+                        ) {
+                            item {
+                                Card(
+                                    shape = RoundedCornerShape(20.dp),
+                                    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow)
+                                ) {
+                                    Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                                        Row(
+                                            modifier = Modifier.fillMaxWidth(),
+                                            verticalAlignment = Alignment.CenterVertically,
+                                            horizontalArrangement = Arrangement.SpaceBetween
+                                        ) {
+                                            Column(Modifier.weight(1f)) {
+                                                Text("Enable SuperHub Edge Tray", style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.Medium)
+                                                Text(
+                                                    "Show the floating edge handle across all mini-apps",
+                                                    style = MaterialTheme.typography.bodySmall,
+                                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                                )
+                                            }
+                                            Spacer(Modifier.width(12.dp))
+                                            Switch(
+                                                checked = hubState.superHubEnabled,
+                                                onCheckedChange = { StuffHubPrefs.setSuperHubEnabled(context, it) }
+                                            )
+                                        }
+                                    }
+                                }
+                            }
+                            item {
+                                Card(
+                                    shape = RoundedCornerShape(20.dp),
+                                    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow)
+                                ) {
+                                    Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                                        Text("Handle Side", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
+                                        Text(
+                                            "Choose which screen edge hosts the SuperHub handle",
+                                            style = MaterialTheme.typography.bodySmall,
+                                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                                        )
+                                        SingleChoiceSegmentedButtonRow(modifier = Modifier.fillMaxWidth()) {
+                                            SegmentedButton(
+                                                selected = hubState.superHubOnLeft,
+                                                onClick = { StuffHubPrefs.setSuperHubOnLeft(context, true) },
+                                                shape = SegmentedButtonDefaults.itemShape(index = 0, count = 2)
+                                            ) { Text("Left") }
+                                            SegmentedButton(
+                                                selected = !hubState.superHubOnLeft,
+                                                onClick = { StuffHubPrefs.setSuperHubOnLeft(context, false) },
+                                                shape = SegmentedButtonDefaults.itemShape(index = 1, count = 2)
+                                            ) { Text("Right") }
+                                        }
+                                    }
+                                }
+                            }
+                            item {
+                                Card(
+                                    shape = RoundedCornerShape(20.dp),
+                                    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow)
+                                ) {
+                                    Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                                        Text("Tips", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
+                                        Text(
+                                            "• Long-press any photo or item and tap the handle with a second finger to stage it.\n" +
+                                                "• Drag the handle up or down to move it; tapping opens SuperHub aligned with the handle.\n" +
+                                                "• Drag anywhere inside the SuperHub window to reposition it.",
+                                            style = MaterialTheme.typography.bodySmall,
+                                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                                        )
                                     }
                                 }
                             }

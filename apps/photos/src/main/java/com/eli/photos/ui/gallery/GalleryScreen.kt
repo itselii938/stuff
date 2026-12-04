@@ -1,11 +1,25 @@
 package com.eli.photos.ui.gallery
 
+import android.content.ClipData
 import android.content.Context
+import android.graphics.Bitmap
+import android.graphics.BitmapFactory
+import android.graphics.Canvas
+import android.graphics.Paint
+import android.graphics.Path
+import android.graphics.Point
+import android.graphics.Rect
+import android.graphics.RectF
 import android.graphics.drawable.BitmapDrawable
 import android.net.Uri
+import android.os.Build
 import android.util.Size
+import android.view.View
+import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
+import androidx.compose.foundation.border
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
@@ -25,14 +39,22 @@ import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.scale
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.input.pointer.PointerEventPass
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.lerp
@@ -171,19 +193,156 @@ fun GalleryScreen(
     }
 }
 
+private class SinglePhotoDragShadowBuilder(
+    private val bitmap: Bitmap?,
+    private val density: Float
+) : View.DragShadowBuilder() {
+    private val sizePx = (76f * density).toInt().coerceAtLeast(64)
+
+    override fun onProvideShadowMetrics(outShadowSize: Point, outShadowTouchPoint: Point) {
+        outShadowSize.set(sizePx, sizePx)
+        outShadowTouchPoint.set(sizePx / 2, sizePx / 2)
+    }
+
+    override fun onDrawShadow(canvas: Canvas) {
+        val radius = 14f * density
+        val rect = RectF(0f, 0f, sizePx.toFloat(), sizePx.toFloat())
+        val clipPath = Path().apply { addRoundRect(rect, radius, radius, Path.Direction.CW) }
+        val saveCount = canvas.save()
+        canvas.clipPath(clipPath)
+        if (bitmap != null && !bitmap.isRecycled) {
+            val side = min(bitmap.width, bitmap.height)
+            val left = (bitmap.width - side) / 2
+            val top = (bitmap.height - side) / 2
+            val src = Rect(left, top, left + side, top + side)
+            val dst = Rect(0, 0, sizePx, sizePx)
+            canvas.drawBitmap(bitmap, src, dst, Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG))
+        } else {
+            val bgPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = 0xFF2B2D32.toInt() }
+            canvas.drawRoundRect(rect, radius, radius, bgPaint)
+        }
+        canvas.restoreToCount(saveCount)
+        val strokePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            style = Paint.Style.STROKE
+            strokeWidth = 1.5f * density
+            color = 0xB3FFFFFF.toInt()
+        }
+        canvas.drawRoundRect(
+            RectF(1f, 1f, sizePx - 1f, sizePx - 1f),
+            radius,
+            radius,
+            strokePaint
+        )
+    }
+}
+
 @Composable
 fun MediaGridItem(
     item: MediaItem,
     imageLoader: ImageLoader,
     onClick: () -> Unit
 ) {
+    val context = LocalContext.current
+    val view = LocalView.current
+    val haptic = LocalHapticFeedback.current
+    val density = LocalDensity.current
     val isVideo = item.mimeType.startsWith("video", ignoreCase = true)
+    var isHolding by remember { mutableStateOf(false) }
+
+    val thumbBitmap by produceState<Bitmap?>(initialValue = null, key1 = item.uri) {
+        value = withContext(Dispatchers.IO) {
+            runCatching {
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+                    context.contentResolver.loadThumbnail(item.uri, Size(192, 192), null)
+                } else {
+                    context.contentResolver.openInputStream(item.uri)?.use { stream ->
+                        BitmapFactory.decodeStream(
+                            stream,
+                            null,
+                            BitmapFactory.Options().apply { inSampleSize = 4 }
+                        )
+                    }
+                }
+            }.getOrNull()
+        }
+    }
+
     Box(
         modifier = Modifier
             .aspectRatio(1f)
+            .scale(if (isHolding) 0.94f else 1f)
             .clip(RoundedCornerShape(10.dp))
+            .then(
+                if (isHolding) {
+                    Modifier.border(2.dp, MaterialTheme.colorScheme.primary, RoundedCornerShape(10.dp))
+                } else {
+                    Modifier
+                }
+            )
             .background(MaterialTheme.colorScheme.surfaceContainer)
-            .clickable(onClick = onClick)
+            .pointerInput(item.uri, onClick, thumbBitmap) {
+                val dragStartThresholdPx = with(density) { 18.dp.toPx() }
+                awaitEachGesture {
+                    val down = awaitFirstDown(requireUnconsumed = false)
+                    val longPressTimeout = viewConfiguration.longPressTimeoutMillis
+                    val touchSlop = viewConfiguration.touchSlop
+                    var cancelledOrTapped = false
+                    var holdAnchor = down.position
+
+                    withTimeoutOrNull(longPressTimeout) {
+                        while (true) {
+                            val event = awaitPointerEvent(PointerEventPass.Main)
+                            val change = event.changes.firstOrNull { it.id == down.id }
+                            if (change == null || !change.pressed) {
+                                cancelledOrTapped = true
+                                onClick()
+                                break
+                            }
+                            if ((change.position - down.position).getDistance() >= touchSlop) {
+                                // User is scrolling the grid; bail out cleanly without consuming.
+                                cancelledOrTapped = true
+                                break
+                            }
+                            holdAnchor = change.position
+                        }
+                    }
+
+                    if (!cancelledOrTapped) {
+                        isHolding = true
+                        haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                        com.yilai.stuff.core.StuffSuperHubStore.beginHold(
+                            context = context,
+                            uriString = item.uri.toString(),
+                            mimeType = item.mimeType,
+                            title = item.displayName,
+                            sourceAppId = "photos"
+                        )
+                        var dragStarted = false
+                        while (true) {
+                            val event = awaitPointerEvent(PointerEventPass.Main)
+                            val change = event.changes.firstOrNull { it.id == down.id }
+                            if (change == null || !change.pressed) {
+                                isHolding = false
+                                break
+                            }
+                            if (!dragStarted) {
+                                change.consume()
+                                if ((change.position - holdAnchor).getDistance() > dragStartThresholdPx) {
+                                    dragStarted = true
+                                    runCatching {
+                                        view.startDragAndDrop(
+                                            ClipData.newUri(context.contentResolver, item.displayName, item.uri),
+                                            SinglePhotoDragShadowBuilder(thumbBitmap, density.density),
+                                            null,
+                                            View.DRAG_FLAG_GLOBAL or View.DRAG_FLAG_GLOBAL_URI_READ
+                                        )
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
     ) {
         if (isVideo) {
             Icon(

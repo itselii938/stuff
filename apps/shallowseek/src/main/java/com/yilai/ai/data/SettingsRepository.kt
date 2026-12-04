@@ -88,8 +88,11 @@ class SettingsRepository(private val context: Context) {
     /** Per-account DeepSeek key typed by the user; blank means "use the server's default". */
     val deepSeekKey: Flow<String?> = context.dataStore.data.map { it[PreferencesKeys.DEEPSEEK_KEY] }
 
-    /** "ble" (nearby Mac), "http" (/ai service over internet), or "local" (on-device LiteRT-LM). */
-    val transport: Flow<String> = context.dataStore.data.map { it[PreferencesKeys.TRANSPORT] ?: "ble" }
+    /** "http" (/ai service over internet), or "local" (on-device LiteRT-LM). */
+    val transport: Flow<String> = context.dataStore.data.map {
+        val raw = it[PreferencesKeys.TRANSPORT] ?: "http"
+        if (raw == "ble") "http" else raw
+    }
 
     val localModelId: Flow<String> = context.dataStore.data.map { it[PreferencesKeys.LOCAL_MODEL_ID] ?: "" }
     val localBackendPref: Flow<String> = context.dataStore.data.map { it[PreferencesKeys.LOCAL_BACKEND_PREF] ?: "auto" }
@@ -130,7 +133,10 @@ class SettingsRepository(private val context: Context) {
         context.dataStore.edit { it[PreferencesKeys.TRANSPORT] = value }
     }
 
-    fun getCachedTransport(): String = fastPrefs.getString("transport", "ble") ?: "ble"
+    fun getCachedTransport(): String {
+        val raw = fastPrefs.getString("transport", "http") ?: "http"
+        return if (raw == "ble") "http" else raw
+    }
 
     suspend fun getTransport(): String = transport.first()
 

@@ -21,6 +21,10 @@ import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
+import androidx.compose.foundation.draganddrop.dragAndDropTarget
+import androidx.compose.ui.draganddrop.DragAndDropEvent
+import androidx.compose.ui.draganddrop.DragAndDropTarget
+import androidx.compose.ui.draganddrop.toAndroidDragEvent
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.Arrangement
@@ -185,6 +189,7 @@ fun ThreadScreen(
     onPickPhotoVideo: () -> Unit,
     onPickFile: () -> Unit,
     onRemoveAttachment: (DraftAttachment) -> Unit,
+    onDropAttachmentUri: (Uri) -> Unit = {},
     onSend: () -> Unit,
     onRetryMessage: (SmsMmsMessage) -> Unit,
     onDeleteMessage: (SmsMmsMessage) -> Unit,
@@ -422,6 +427,28 @@ fun ThreadScreen(
     val topInset = WindowInsets.statusBars.asPaddingValues().calculateTopPadding()
     val bottomInset = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
 
+    val smsDropTarget = remember(composerText) {
+        object : DragAndDropTarget {
+            override fun onDrop(event: DragAndDropEvent): Boolean {
+                val clip = event.toAndroidDragEvent().clipData ?: return false
+                var handled = false
+                for (i in 0 until clip.itemCount) {
+                    val item = clip.getItemAt(i) ?: continue
+                    val uri = item.uri
+                    val text = item.text?.toString()
+                    if (uri != null) {
+                        onDropAttachmentUri(uri)
+                        handled = true
+                    } else if (!text.isNullOrBlank()) {
+                        onComposerTextChange(if (composerText.isBlank()) text else "$composerText\n$text")
+                        handled = true
+                    }
+                }
+                return handled
+            }
+        }
+    }
+
     Scaffold(
         snackbarHost = { SnackbarHost(snackbarHostState) },
         containerColor = MaterialTheme.colorScheme.background,
@@ -430,6 +457,10 @@ fun ThreadScreen(
         StuffGlassHost(
             modifier = Modifier
                 .fillMaxSize()
+                .dragAndDropTarget(
+                    shouldStartDragAndDrop = { true },
+                    target = smsDropTarget
+                )
                 .windowInsetsPadding(WindowInsets.ime),
             overlay = {
                 Column(

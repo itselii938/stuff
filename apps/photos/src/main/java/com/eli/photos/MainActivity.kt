@@ -127,14 +127,21 @@ open class MainActivity : ComponentActivity() {
 
                 LaunchedEffect(incomingIntent, mediaItems) {
                     val target = incomingIntent ?: return@LaunchedEffect
+                    val streamUri: android.net.Uri? = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                        target.getParcelableExtra(Intent.EXTRA_STREAM, android.net.Uri::class.java)
+                    } else {
+                        @Suppress("DEPRECATION")
+                        target.getParcelableExtra(Intent.EXTRA_STREAM)
+                    }
                     val uri = target.data
+                        ?: streamUri
                         ?: target.getStringExtra(com.yilai.stuff.core.StuffHandoffs.EXTRA_OPEN_URI)?.let { android.net.Uri.parse(it) }
                         ?: return@LaunchedEffect
                     val idx = mediaItems.indexOfFirst { it.uri == uri || it.uri.lastPathSegment == uri.lastPathSegment }
                     if (idx >= 0) {
                         navController.navigate("detail/$idx") { launchSingleTop = true }
                         incomingIntent = null
-                    } else if (target.action == Intent.ACTION_VIEW) {
+                    } else if (target.action == Intent.ACTION_VIEW || target.action == Intent.ACTION_SEND) {
                         val mime = target.type ?: contentResolver.getType(uri) ?: "image/*"
                         viewModel.injectExternalUri(uri, mime)
                         navController.navigate("detail/0") { launchSingleTop = true }

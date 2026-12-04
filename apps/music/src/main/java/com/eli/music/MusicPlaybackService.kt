@@ -76,12 +76,12 @@ class MusicPlaybackService : Service() {
     }
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
-        when (intent?.action) {
-            ACTION_PLAY_PAUSE -> onActionPlayPause?.invoke()
-            ACTION_NEXT -> onActionNext?.invoke()
-            ACTION_PREV -> onActionPrev?.invoke()
+        when (val act = intent?.action) {
+            ACTION_PLAY_PAUSE -> dispatchControl(act, onActionPlayPause)
+            ACTION_NEXT -> dispatchControl(act, onActionNext)
+            ACTION_PREV -> dispatchControl(act, onActionPrev)
             ACTION_STOP -> {
-                onActionStop?.invoke()
+                dispatchControl(act, onActionStop)
                 com.yilai.stuff.core.StuffLiveCapsuleStore.remove(this, "music")
                 foregroundStarted = false
                 stopForeground(STOP_FOREGROUND_REMOVE)
@@ -89,6 +89,21 @@ class MusicPlaybackService : Service() {
             }
         }
         return START_NOT_STICKY
+    }
+
+    private fun dispatchControl(action: String, localCallback: (() -> Unit)?) {
+        if (localCallback != null) {
+            localCallback.invoke()
+        } else {
+            runCatching {
+                sendBroadcast(
+                    Intent(BROADCAST_CONTROL).apply {
+                        setPackage(packageName)
+                        putExtra(EXTRA_CONTROL_ACTION, action)
+                    }
+                )
+            }
+        }
     }
 
     override fun onBind(intent: Intent?): IBinder = binder
@@ -288,5 +303,7 @@ class MusicPlaybackService : Service() {
         const val ACTION_NEXT = "com.eli.music.ACTION_NEXT"
         const val ACTION_PREV = "com.eli.music.ACTION_PREV"
         const val ACTION_STOP = "com.eli.music.ACTION_STOP"
+        const val BROADCAST_CONTROL = "com.eli.music.BROADCAST_CONTROL"
+        const val EXTRA_CONTROL_ACTION = "control_action"
     }
 }

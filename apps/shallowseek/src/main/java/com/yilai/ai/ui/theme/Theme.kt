@@ -76,41 +76,11 @@ private val LightColorScheme = lightColorScheme(
 
 @Composable
 fun AITheme(
-    darkTheme: Boolean = com.yilai.stuff.core.StuffThemeHelper.isDarkTheme(),
-    dynamicColor: Boolean = com.yilai.stuff.core.StuffThemeHelper.useDynamicColor(),
+    @Suppress("UNUSED_PARAMETER") darkTheme: Boolean = com.yilai.stuff.core.StuffThemeHelper.isDarkTheme(),
+    @Suppress("UNUSED_PARAMETER") dynamicColor: Boolean = com.yilai.stuff.core.StuffThemeHelper.useDynamicColor(),
     content: @Composable () -> Unit,
 ) {
-    val context = LocalContext.current
-    val colorScheme = when {
-        dynamicColor -> {
-            val dynamic = if (darkTheme) dynamicDarkColorScheme(context) else dynamicLightColorScheme(context)
-            // Anchor window/background tones to our warm obsidian & alabaster tokens so the
-            // system SplashScreen transition is 100% seamless with zero cold-start color jump.
-            if (darkTheme) {
-                dynamic.copy(
-                    background = ObsidianBackground,
-                    surface = ObsidianSurface,
-                    surfaceContainerLowest = ObsidianBackground,
-                    surfaceContainerLow = ObsidianSurfaceContainerLow,
-                    surfaceContainer = ObsidianSurfaceContainer,
-                    surfaceContainerHigh = ObsidianSurfaceContainerHigh,
-                    surfaceContainerHighest = ObsidianSurfaceVariant,
-                )
-            } else {
-                dynamic.copy(
-                    background = AlabasterBackground,
-                    surface = AlabasterSurface,
-                    surfaceContainerLowest = Color.White,
-                    surfaceContainerLow = AlabasterSurfaceContainerLow,
-                    surfaceContainer = AlabasterSurfaceContainer,
-                    surfaceContainerHigh = AlabasterSurfaceContainerHigh,
-                    surfaceContainerHighest = AlabasterSurfaceVariant,
-                )
-            }
-        }
-        darkTheme -> DarkColorScheme
-        else -> LightColorScheme
-    }
+    val colorScheme = com.yilai.stuff.core.rememberStuffColorScheme()
 
     MaterialTheme(
         colorScheme = colorScheme,

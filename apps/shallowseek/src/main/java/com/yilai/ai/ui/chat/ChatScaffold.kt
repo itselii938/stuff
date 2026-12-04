@@ -128,8 +128,8 @@ fun ChatScaffold(
                             color = MaterialTheme.colorScheme.onSurface,
                         )
                         Text(
-                            text = deviceName ?: when (connectionState) {
-                                LMStudioBleClient.ConnectionStatus.READY -> "Connected"
+                            text = when (connectionState) {
+                                LMStudioBleClient.ConnectionStatus.READY -> "Online"
                                 LMStudioBleClient.ConnectionStatus.SCANNING,
                                 LMStudioBleClient.ConnectionStatus.CONNECTING -> "Connecting…"
                                 else -> if (isLocalMode) "Local Mode" else if (guestTempMode) "Temp Mode" else "Offline"

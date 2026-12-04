@@ -79,6 +79,19 @@ open class MainActivity : ComponentActivity() {
         if (action == Intent.ACTION_ASSIST || action == Intent.ACTION_VOICE_COMMAND) {
             chatViewModel.assistantMode = true
         }
+        val sharedText = intent.getStringExtra(Intent.EXTRA_TEXT)
+        if (!sharedText.isNullOrBlank()) {
+            chatViewModel.stageSharedText(sharedText)
+        }
+        val sharedUri: android.net.Uri? = if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.TIRAMISU) {
+            intent.getParcelableExtra(Intent.EXTRA_STREAM, android.net.Uri::class.java)
+        } else {
+            @Suppress("DEPRECATION")
+            intent.getParcelableExtra(Intent.EXTRA_STREAM)
+        }
+        if (sharedUri != null) {
+            chatViewModel.stageSharedUri(applicationContext, sharedUri, intent.type)
+        }
     }
 
     override fun onTrimMemory(level: Int) {
@@ -87,26 +100,7 @@ open class MainActivity : ComponentActivity() {
     }
 
     private fun checkAndRequestPermissions() {
-        if (chatViewModel.getCachedTransport() != "ble") {
-            chatViewModel.ensureConnected()
-            return
-        }
-        val perms = listOf(Manifest.permission.BLUETOOTH_SCAN, Manifest.permission.BLUETOOTH_CONNECT)
-        val toRequest = perms.filter {
-            !com.yilai.stuff.core.StuffPermissionBroker.hasEffectivePermission(this, "shallowseek", it)
-        }
-        if (toRequest.isNotEmpty()) {
-            com.yilai.stuff.core.requestStuffPermissionsDialog(
-                activity = this,
-                miniAppId = "shallowseek",
-                permissions = toRequest.toTypedArray(),
-                requestCode = 9004,
-                onGranted = { chatViewModel.ensureConnected() },
-                onDenied = { Toast.makeText(this, "Bluetooth permissions are required to connect", Toast.LENGTH_LONG).show() }
-            )
-        } else {
-            chatViewModel.ensureConnected()
-        }
+        chatViewModel.ensureConnected()
     }
 }
 
