@@ -61,6 +61,7 @@ import androidx.compose.material3.dynamicLightColorScheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateListOf
@@ -113,7 +114,10 @@ fun RecorderAppRoot() {
     fun loadMemosSync(): List<VoiceMemo> = recDir.listFiles()
         ?.filter { it.isFile && it.extension.lowercase(Locale.ROOT) in setOf("m4a", "mp4", "aac") && it.length() > 0L }
         ?.sortedByDescending { it.lastModified() }
-        ?.map { VoiceMemo(it.absolutePath, it.nameWithoutExtension, it.length(), it.lastModified()) }
+        ?.map {
+            val dur = runCatching { AudioTrimmer.getDurationMs(it.absolutePath) }.getOrDefault(0L).coerceAtLeast(0L)
+            VoiceMemo(it.absolutePath, it.nameWithoutExtension, it.length(), it.lastModified(), dur)
+        }
         .orEmpty()
 
     var hasMicPermission by remember {
@@ -124,14 +128,14 @@ fun RecorderAppRoot() {
     val micLauncher = rememberStuffPermissionLauncher("recorder") { hasMicPermission = it }
 
     var memos by remember { mutableStateOf<List<VoiceMemo>>(emptyList()) }
-    LaunchedEffect(Unit) {
+    val completedVersion by RecorderForegroundService.completedVersion.collectAsState()
+    LaunchedEffect(completedVersion) {
         memos = withContext(Dispatchers.IO) { loadMemosSync() }
     }
-    var isRecording by remember { mutableStateOf(false) }
-    var isPaused by remember { mutableStateOf(false) }
-    var elapsedMs by remember { mutableLongStateOf(0L) }
-    var recorder by remember { mutableStateOf<MediaRecorder?>(null) }
-    var activeOutFile by remember { mutableStateOf<File?>(null) }
+    val isRecording by RecorderForegroundService.isRecording.collectAsState()
+    val isPaused by RecorderForegroundService.isPaused.collectAsState()
+    val elapsedMs by RecorderForegroundService.elapsedMs.collectAsState()
+    val currentAmp by RecorderForegroundService.amplitude.collectAsState()
     val waveBars = remember { mutableStateListOf<Float>() }
 
     var playingPath by remember { mutableStateOf<String?>(null) }
@@ -162,84 +166,25 @@ fun RecorderAppRoot() {
             return
         }
         stopPlayback()
-        val stamp = SimpleDateFormat("yyyyMMdd_HHmmss", Locale.UK).format(Date())
-        val out = File(recDir, "Memo_$stamp.m4a")
-        val mr = MediaRecorder(context)
-        try {
-            mr.apply {
-                setAudioSource(MediaRecorder.AudioSource.MIC)
-                setOutputFormat(MediaRecorder.OutputFormat.MPEG_4)
-                setAudioEncoder(MediaRecorder.AudioEncoder.AAC)
-                setAudioEncodingBitRate(128_000)
-                setAudioSamplingRate(44_100)
-                setOutputFile(out.absolutePath)
-                prepare()
-                start()
-            }
-            recorder = mr
-            activeOutFile = out
-            elapsedMs = 0L
-            waveBars.clear()
-            isRecording = true
-            isPaused = false
-        } catch (e: Exception) {
-            runCatching { mr.release() }
-            runCatching { if (out.exists() && out.length() == 0L) out.delete() }
-            Toast.makeText(context, "Unable to start recording", Toast.LENGTH_SHORT).show()
-        }
+        waveBars.clear()
+        RecorderForegroundService.start(context)
     }
 
     fun stopRecording() {
-        val stopOk = runCatching { recorder?.stop() }.isSuccess
-        runCatching { recorder?.release() }
-        recorder = null
-        isRecording = false
-        isPaused = false
-        val out = activeOutFile
-        activeOutFile = null
-        scope.launch {
-            memos = withContext(Dispatchers.IO) {
-                if (!stopOk && out != null && out.exists() && out.length() == 0L) {
-                    out.delete()
-                }
-                loadMemosSync()
-            }
-        }
+        RecorderForegroundService.stop(context)
     }
 
-    LaunchedEffect(isRecording, isPaused) {
-        if (isRecording) {
-            com.yilai.stuff.core.StuffLiveCapsuleStore.upsert(
-                context,
-                com.yilai.stuff.core.StuffLiveCapsule(
-                    id = "recorder",
-                    appId = "recorder",
-                    priority = 90,
-                    title = "Recording",
-                    subtitle = if (isPaused) "Paused" else "Voice memo",
-                    iconKey = "mic",
-                    accentArgb = 0xFFFF5A6E,
-                    chronometerBaseMs = if (!isPaused) System.currentTimeMillis() - elapsedMs else elapsedMs,
-                    chronometerCountDown = false,
-                    isRunning = !isPaused
-                )
-            )
-        } else {
-            com.yilai.stuff.core.StuffLiveCapsuleStore.remove(context, "recorder")
-        }
-        while (isRecording && !isPaused) {
-            delay(100L)
-            elapsedMs += 100L
-            val amp = runCatching { recorder?.maxAmplitude ?: 0 }.getOrDefault(0)
-            waveBars.add(RecorderLogic.normalizeAmplitude(amp))
+    LaunchedEffect(elapsedMs, isRecording, isPaused) {
+        if (!isRecording) {
+            waveBars.clear()
+        } else if (!isPaused) {
+            waveBars.add(currentAmp)
             if (waveBars.size > 40) waveBars.removeAt(0)
         }
     }
 
     DisposableEffect(Unit) {
         onDispose {
-            com.yilai.stuff.core.StuffLiveCapsuleStore.remove(context, "recorder")
-            runCatching { recorder?.release() }
             stopPlayback()
         }
     }
@@ -328,11 +273,9 @@ fun RecorderAppRoot() {
                             IconButton(
                                 onClick = {
                                     if (isPaused) {
-                                        runCatching { recorder?.resume() }
-                                        isPaused = false
+                                        RecorderForegroundService.resume(context)
                                     } else {
-                                        runCatching { recorder?.pause() }
-                                        isPaused = true
+                                        RecorderForegroundService.pause(context)
                                     }
                                 },
                                 modifier = Modifier.size(52.dp).clip(CircleShape).background(MaterialTheme.colorScheme.secondaryContainer)
@@ -417,8 +360,9 @@ fun RecorderAppRoot() {
                                 Spacer(Modifier.width(10.dp))
                                 Column(modifier = Modifier.weight(1f)) {
                                     Text(memo.name, fontWeight = FontWeight.SemiBold, maxLines = 1)
+                                    val durPart = if (memo.durationMs > 0L) "${RecorderLogic.formatElapsed(memo.durationMs)} • " else ""
                                     Text(
-                                        "${RecorderLogic.formatSize(memo.sizeBytes)} • ${dateFormat.format(Date(memo.lastModifiedMs))}",
+                                        "$durPart${RecorderLogic.formatSize(memo.sizeBytes)} • ${dateFormat.format(Date(memo.lastModifiedMs))}",
                                         style = MaterialTheme.typography.bodySmall,
                                         color = MaterialTheme.colorScheme.onSurfaceVariant
                                     )

@@ -48,6 +48,7 @@ import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.pager.HorizontalPager
@@ -119,6 +120,7 @@ import androidx.core.view.WindowCompat
 import androidx.core.view.WindowInsetsCompat
 import androidx.core.view.WindowInsetsControllerCompat
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.launch
 import java.io.File
 import java.text.SimpleDateFormat
@@ -127,6 +129,19 @@ import java.util.Locale
 import kotlin.math.roundToInt
 
 private val HarmonySpecularBorder = Color(0x38FFFFFF)
+
+object StuffOsShell {
+    val shadeRequests = MutableSharedFlow<Int>(extraBufferCapacity = 4)
+    val superHubRequests = MutableSharedFlow<Unit>(extraBufferCapacity = 4)
+
+    fun openShade(initialPage: Int = 1) {
+        shadeRequests.tryEmit(initialPage.coerceIn(0, 1))
+    }
+
+    fun openSuperHub() {
+        superHubRequests.tryEmit(Unit)
+    }
+}
 
 @Composable
 internal fun rememberLiveCapsules(context: Context): List<StuffLiveCapsule> {
@@ -235,6 +250,8 @@ fun StuffUnifiedStatusBar(
     val visibleCapsules = capsules.take(2)
     val overflowCount = (capsules.size - 2).coerceAtLeast(0)
 
+    val barHeight = maxOf(cutoutTop, 32.dp)
+
     Box(
         modifier = modifier
             .fillMaxWidth()
@@ -246,8 +263,7 @@ fun StuffUnifiedStatusBar(
                     )
                 )
             )
-            .padding(top = cutoutTop)
-            .height(36.dp)
+            .height(barHeight)
             .onSizeChanged { barWidthPx = it.width.coerceAtLeast(1) }
             .pointerInput(barWidthPx) {
                 var dragX = 0f
@@ -269,53 +285,50 @@ fun StuffUnifiedStatusBar(
                     }
                 )
             }
-            .padding(horizontal = 14.dp)
+            .padding(top = 2.dp, start = 14.dp, end = 14.dp)
     ) {
         Row(
             modifier = Modifier.fillMaxSize(),
             verticalAlignment = Alignment.CenterVertically
         ) {
-            // Left: Clock + notification count badge (tap opens Notification Center)
+            // Left of camera cutout: Clock + unread badge + up to 2 Live Capsules + "+N" overflow
             Row(
+                modifier = Modifier.weight(1f),
                 verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(6.dp),
-                modifier = Modifier
-                    .clip(RoundedCornerShape(10.dp))
-                    .clickable { onOpenShade(0) }
-                    .padding(horizontal = 4.dp, vertical = 2.dp)
+                horizontalArrangement = Arrangement.spacedBy(6.dp)
             ) {
-                Text(
-                    text = timeLabel,
-                    style = MaterialTheme.typography.labelLarge,
-                    fontWeight = FontWeight.SemiBold,
-                    color = MaterialTheme.colorScheme.onSurface
-                )
-                if (notificationCount > 0) {
-                    Box(
-                        modifier = Modifier
-                            .clip(RoundedCornerShape(8.dp))
-                            .background(MaterialTheme.colorScheme.primary.copy(alpha = 0.18f))
-                            .border(0.8.dp, HarmonySpecularBorder, RoundedCornerShape(8.dp))
-                            .padding(horizontal = 5.dp, vertical = 1.dp)
-                    ) {
-                        Text(
-                            text = if (notificationCount > 9) "9+" else notificationCount.toString(),
-                            fontSize = 10.sp,
-                            fontWeight = FontWeight.Bold,
-                            color = MaterialTheme.colorScheme.primary
-                        )
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(5.dp),
+                    modifier = Modifier
+                        .clip(RoundedCornerShape(10.dp))
+                        .clickable { onOpenShade(0) }
+                        .padding(horizontal = 4.dp, vertical = 2.dp)
+                ) {
+                    Text(
+                        text = timeLabel,
+                        style = MaterialTheme.typography.labelLarge,
+                        fontWeight = FontWeight.SemiBold,
+                        color = MaterialTheme.colorScheme.onSurface
+                    )
+                    if (notificationCount > 0) {
+                        Box(
+                            modifier = Modifier
+                                .clip(RoundedCornerShape(8.dp))
+                                .background(MaterialTheme.colorScheme.primary.copy(alpha = 0.18f))
+                                .border(0.8.dp, HarmonySpecularBorder, RoundedCornerShape(8.dp))
+                                .padding(horizontal = 5.dp, vertical = 1.dp)
+                        ) {
+                            Text(
+                                text = if (notificationCount > 9) "9+" else notificationCount.toString(),
+                                fontSize = 10.sp,
+                                fontWeight = FontWeight.Bold,
+                                color = MaterialTheme.colorScheme.primary
+                            )
+                        }
                     }
                 }
-            }
 
-            // Center: Up to 2 Live Capsules + "+N" overflow pill
-            Row(
-                modifier = Modifier
-                    .weight(1f)
-                    .padding(horizontal = 6.dp),
-                horizontalArrangement = Arrangement.spacedBy(6.dp, Alignment.CenterHorizontally),
-                verticalAlignment = Alignment.CenterVertically
-            ) {
                 visibleCapsules.forEach { capsule ->
                     CompactLiveCapsulePill(
                         capsule = capsule,
@@ -326,23 +339,26 @@ fun StuffUnifiedStatusBar(
                 if (overflowCount > 0) {
                     Box(
                         modifier = Modifier
-                            .height(24.dp)
+                            .height(22.dp)
                             .clip(RoundedCornerShape(50))
                             .background(MaterialTheme.colorScheme.surfaceContainerHigh.copy(alpha = 0.85f))
                             .border(1.dp, HarmonySpecularBorder, RoundedCornerShape(50))
                             .clickable(onClick = onOpenLiveDeck)
-                            .padding(horizontal = 8.dp),
+                            .padding(horizontal = 7.dp),
                         contentAlignment = Alignment.Center
                     ) {
                         Text(
                             text = "+$overflowCount",
-                            fontSize = 11.sp,
+                            fontSize = 10.sp,
                             fontWeight = FontWeight.Bold,
                             color = MaterialTheme.colorScheme.onSurface
                         )
                     }
                 }
             }
+
+            // Center camera punch-hole clearance
+            Spacer(Modifier.width(36.dp))
 
             // Right: Connectivity + Battery (tap opens Control Center)
             Row(
@@ -399,7 +415,8 @@ private fun CompactLiveCapsulePill(
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(4.dp),
         modifier = Modifier
-            .height(24.dp)
+            .widthIn(max = 112.dp)
+            .height(22.dp)
             .shadow(4.dp, RoundedCornerShape(50), ambientColor = accent.copy(alpha = 0.25f))
             .clip(RoundedCornerShape(50))
             .background(
@@ -1083,14 +1100,14 @@ private fun MiniOsControlCenterPage(
 
         Spacer(Modifier.weight(1f))
 
-        // Quick footer: Home + Hub Settings
+        // Quick footer: Home + SuperHub + Hub Settings
         Row(
             modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(10.dp)
+            horizontalArrangement = Arrangement.spacedBy(8.dp)
         ) {
             ControlTile(
                 icon = Icons.Rounded.Home,
-                label = "Stuff Home",
+                label = "Home",
                 active = false,
                 modifier = Modifier.weight(1f),
                 onClick = {
@@ -1105,8 +1122,18 @@ private fun MiniOsControlCenterPage(
                 }
             )
             ControlTile(
+                icon = Icons.Rounded.SwapVert,
+                label = "SuperHub",
+                active = false,
+                modifier = Modifier.weight(1f),
+                onClick = {
+                    onDismiss()
+                    StuffOsShell.openSuperHub()
+                }
+            )
+            ControlTile(
                 icon = Icons.Rounded.Settings,
-                label = "Hub Settings",
+                label = "Settings",
                 active = false,
                 modifier = Modifier.weight(1f),
                 onClick = {
@@ -1167,9 +1194,9 @@ private fun formatCapsuleCompactText(capsule: StuffLiveCapsule, nowMs: Long): St
     val timer = formatCapsuleTimer(capsule, nowMs)
     return when {
         timer != null -> timer
-        capsule.progress != null -> "${(capsule.progress * 100).roundToInt().coerceIn(0, 100)}%"
         capsule.badgeText.isNotBlank() -> capsule.badgeText
-        else -> capsule.title.take(10)
+        capsule.progress != null -> "${(capsule.progress * 100).roundToInt().coerceIn(0, 100)}%"
+        else -> capsule.title.take(12)
     }
 }
 

@@ -38,6 +38,7 @@ import androidx.compose.material.icons.rounded.ContentCopy
 import androidx.compose.material.icons.rounded.Description
 import androidx.compose.material.icons.rounded.Folder
 import androidx.compose.material.icons.rounded.Language
+import androidx.compose.material.icons.rounded.Layers
 import androidx.compose.material.icons.rounded.MoreHoriz
 import androidx.compose.material.icons.rounded.PhotoLibrary
 import androidx.compose.material.icons.rounded.Sms
@@ -171,6 +172,24 @@ class StuffShareActivity : ComponentActivity() {
                             .onFailure { Toast.makeText(this, "No other apps available", Toast.LENGTH_SHORT).show() }
                         finish()
                     },
+                    onStageSuperHub = {
+                        if (sharedUri != null) {
+                            com.yilai.stuff.core.StuffSuperHubStore.addUri(
+                                this,
+                                sharedUri.toString(),
+                                mime,
+                                sharedSubject.ifBlank { sharedUri.lastPathSegment.orEmpty() }
+                            )
+                        } else if (sharedText.isNotBlank()) {
+                            com.yilai.stuff.core.StuffSuperHubStore.addText(
+                                this,
+                                sharedText,
+                                sharedSubject
+                            )
+                        }
+                        Toast.makeText(this, "Staged in SuperHub", Toast.LENGTH_SHORT).show()
+                        finish()
+                    },
                     onDismiss = { finish() }
                 )
             }
@@ -188,11 +207,13 @@ private fun StuffShareSheetUi(
     onCopy: () -> Unit,
     onOpenMiniApp: (String) -> Unit,
     onOpenSystemOther: () -> Unit,
+    onStageSuperHub: () -> Unit,
     onDismiss: () -> Unit
 ) {
     val isMedia = mime.startsWith("image/") || mime.startsWith("video/")
     val tiles = remember(isMedia, sharedText, sharedUri) {
         buildList {
+            add(ShareTile("superhub", "SuperHub", Icons.Rounded.Layers, Color(0xFF14B8A6), onStageSuperHub))
             if (!isMedia) {
                 add(ShareTile("notes", "Notes", Icons.Rounded.Description, Color(0xFFF59E0B)) { onOpenMiniApp("notes") })
                 add(ShareTile("sms", "Messages", Icons.Rounded.Sms, Color(0xFF22C55E)) { onOpenMiniApp("sms") })

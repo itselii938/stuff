@@ -6,7 +6,8 @@ data class VoiceMemo(
     val path: String,
     val name: String,
     val sizeBytes: Long,
-    val lastModifiedMs: Long
+    val lastModifiedMs: Long,
+    val durationMs: Long = 0L
 )
 
 object RecorderLogic {

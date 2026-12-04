@@ -961,6 +961,26 @@ fun StuffHubSettingsScreen(
                                         }
                                         HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.4f))
                                         Row(
+                                            modifier = Modifier.fillMaxWidth(),
+                                            verticalAlignment = Alignment.CenterVertically,
+                                            horizontalArrangement = Arrangement.SpaceBetween
+                                        ) {
+                                            Column(Modifier.weight(1f)) {
+                                                Text("SuperHub Edge Tray", style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.Medium)
+                                                Text(
+                                                    "Floating right-edge staging tray to collect and move text, images, and files across mini-apps",
+                                                    style = MaterialTheme.typography.bodySmall,
+                                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                                )
+                                            }
+                                            Spacer(Modifier.width(12.dp))
+                                            Switch(
+                                                checked = hubState.superHubEnabled,
+                                                onCheckedChange = { StuffHubPrefs.setSuperHubEnabled(context, it) }
+                                            )
+                                        }
+                                        HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.4f))
+                                        Row(
                                             modifier = Modifier
                                                 .fillMaxWidth()
                                                 .clickable { com.yilai.stuff.core.StuffNotificationStore.openNotificationAccessSettings(context) }

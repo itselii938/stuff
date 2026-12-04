@@ -77,6 +77,7 @@ fun MainLayout(
     val snapAnimationSpec = remember { tween<Float>(durationMillis = 260) }
     val scope = rememberCoroutineScope()
     val settings by viewModel.settings.collectAsState()
+    val hubState by com.yilai.stuff.core.StuffHubPrefs.stateFlow.collectAsState()
     val liveCards by viewModel.liveCards.collectAsState()
 
     var isSearchFocused by remember { mutableStateOf(false) }
@@ -162,6 +163,7 @@ fun MainLayout(
             }
 
             val screenHeightPx = with(density) { maxHeight.toPx() }.coerceAtLeast(1f)
+            val screenWidthPx = with(density) { maxWidth.toPx() }.coerceAtLeast(1f)
             LaunchedEffect(screenHeightPx) {
                 lastScreenHeightPx = screenHeightPx
             }
@@ -349,12 +351,18 @@ fun MainLayout(
                             }
                         }
                     }
-                    .pointerInput(settings.isHighSecurityMode, screenHeightPx) {
+                    .pointerInput(settings.isHighSecurityMode, screenHeightPx, screenWidthPx, hubState.unifiedStatusBarEnabled) {
                         if (settings.isHighSecurityMode) return@pointerInput
                         var lastDelta = 0f
+                        var dragStartX = 0f
+                        var downAccum = 0f
+                        var shadeTriggered = false
                         detectVerticalDragGestures(
-                            onDragStart = {
+                            onDragStart = { offset ->
                                 lastDelta = 0f
+                                dragStartX = offset.x
+                                downAccum = 0f
+                                shadeTriggered = false
                                 gestureZone = when {
                                     sheetOffset.value > 4f -> 1
                                     sheetOffset.value < -4f -> -1
@@ -367,6 +375,16 @@ fun MainLayout(
                                 lastDelta = dragAmount
                                 if (gestureZone == 0) {
                                     gestureZone = if (dragAmount > 0f) 1 else -1
+                                }
+                                if (hubState.unifiedStatusBarEnabled && gestureZone == 1 && sheetOffset.value >= 0f) {
+                                    downAccum += dragAmount
+                                    if (!shadeTriggered && downAccum > 32f) {
+                                        shadeTriggered = true
+                                        com.yilai.stuff.core.StuffOsShell.openShade(
+                                            if (dragStartX < screenWidthPx * 0.5f) 0 else 1
+                                        )
+                                    }
+                                    return@detectVerticalDragGestures
                                 }
                                 val minBound = if (gestureZone == 1) 0f else -screenHeightPx
                                 val maxBound = if (gestureZone == -1) 0f else screenHeightPx

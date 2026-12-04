@@ -13,6 +13,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -283,9 +284,27 @@ fun StuffThemeRoot(content: @Composable () -> Unit) {
 
     val capsules = if (hubState.unifiedStatusBarEnabled) rememberLiveCapsules(context) else emptyList()
     val notifications = if (hubState.unifiedStatusBarEnabled) rememberStuffNotifications(context) else emptyList()
+    val superHubItems = if (hubState.superHubEnabled) rememberSuperHubItems(context) else emptyList()
     var showLiveDeck by remember { mutableStateOf(false) }
     var showSplitShade by remember { mutableStateOf(false) }
+    var showSuperHub by remember { mutableStateOf(false) }
     var shadeInitialPage by remember { mutableIntStateOf(0) }
+
+    LaunchedEffect(Unit) {
+        StuffOsShell.shadeRequests.collect { page ->
+            showLiveDeck = false
+            showSuperHub = false
+            shadeInitialPage = page
+            showSplitShade = true
+        }
+    }
+    LaunchedEffect(Unit) {
+        StuffOsShell.superHubRequests.collect {
+            showLiveDeck = false
+            showSplitShade = false
+            showSuperHub = true
+        }
+    }
 
     androidx.compose.material3.MaterialTheme(colorScheme = scheme) {
         androidx.compose.material3.Surface(
@@ -331,6 +350,18 @@ fun StuffThemeRoot(content: @Composable () -> Unit) {
                     )
                 } else {
                     content()
+                }
+                if (hubState.superHubEnabled) {
+                    StuffSuperHubEdgeTab(
+                        itemCount = superHubItems.size,
+                        onOpen = { showSuperHub = true },
+                        modifier = Modifier.align(androidx.compose.ui.Alignment.CenterEnd)
+                    )
+                    StuffSuperHubDrawer(
+                        visible = showSuperHub,
+                        items = superHubItems,
+                        onDismiss = { showSuperHub = false }
+                    )
                 }
                 StuffBannerHost(
                     modifier = Modifier.align(androidx.compose.ui.Alignment.TopCenter)

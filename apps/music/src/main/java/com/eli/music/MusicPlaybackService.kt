@@ -210,7 +210,7 @@ class MusicPlaybackService : Service() {
                 priority = 70,
                 title = title.ifBlank { "Music" },
                 subtitle = artist,
-                badgeText = if (isPlaying) "Playing" else "Paused",
+                badgeText = title.ifBlank { "Music" },
                 iconKey = "music",
                 accentArgb = 0xFF34D399,
                 progress = if (durationMs > 0L) (positionMs.toFloat() / durationMs).coerceIn(0f, 1f) else null,
