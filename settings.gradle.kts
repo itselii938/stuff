@@ -28,6 +28,7 @@ rootProject.name = "Stuff"
 include(":app")
 include(":core-hub")
 include(":feature-launcher")
+include(":miniapp-kit")
 
 include(":app-calculator")
 project(":app-calculator").projectDir = file("apps/calculator")

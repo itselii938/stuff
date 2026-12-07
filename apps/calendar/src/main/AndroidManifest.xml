@@ -15,7 +15,7 @@
             android:windowSoftInputMode="adjustResize" />
 
         <receiver
-            android:name=".CalendarReminderReceiver"
+            android:name=".data.CalendarReminderReceiver"
             android:exported="false" />
     </application>
 

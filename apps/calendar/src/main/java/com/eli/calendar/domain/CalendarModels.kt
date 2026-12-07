@@ -1,4 +1,4 @@
-package com.eli.calendar
+package com.eli.calendar.domain
 
 import java.time.Instant
 import java.time.LocalDate

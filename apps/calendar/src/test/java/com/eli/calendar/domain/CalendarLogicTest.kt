@@ -1,4 +1,4 @@
-package com.eli.calendar
+package com.eli.calendar.domain
 
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull

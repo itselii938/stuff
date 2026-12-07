@@ -1,4 +1,4 @@
-package com.eli.calendar
+package com.eli.calendar.data
 
 import android.Manifest
 import android.app.AlarmManager
@@ -8,6 +8,8 @@ import android.content.Intent
 import android.content.pm.PackageManager
 import android.provider.CalendarContract
 import androidx.core.content.ContextCompat
+import com.eli.calendar.domain.CalendarEventItem
+import com.eli.calendar.domain.CalendarLogic
 import com.yilai.stuff.core.StuffLiveCardStore
 import org.json.JSONArray
 import org.json.JSONObject
