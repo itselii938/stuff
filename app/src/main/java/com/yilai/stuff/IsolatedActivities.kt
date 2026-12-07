@@ -6,6 +6,7 @@ class StuffLauncherActivity : com.eli.launcher.MainActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         BetaChannelPrompt.maybeShow(this)
+        ManualNudge.scheduleFirstRun(this)
     }
 }
 

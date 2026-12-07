@@ -22,9 +22,11 @@ open class StuffSettingsActivity : FragmentActivity() {
     companion object {
         const val EXTRA_CHANNEL = "com.eli.launcher.EXTRA_CHANNEL"
         const val EXTRA_INITIAL_SECTION = "com.eli.launcher.EXTRA_INITIAL_SECTION"
+        const val EXTRA_OPEN_MANUAL = "com.eli.launcher.EXTRA_OPEN_MANUAL"
     }
 
     private var initialSectionState by mutableStateOf<String?>(null)
+    private var openManualState by mutableStateOf(false)
 
     private val viewModel: LauncherViewModel by viewModels {
         object : ViewModelProvider.Factory {
@@ -41,6 +43,7 @@ open class StuffSettingsActivity : FragmentActivity() {
         StuffHubPrefs.refresh(this)
         viewModel.loadApps()
         initialSectionState = intent.getStringExtra(EXTRA_INITIAL_SECTION)
+        openManualState = intent.getBooleanExtra(EXTRA_OPEN_MANUAL, false)
 
         setContent {
             BackHandler {
@@ -52,7 +55,8 @@ open class StuffSettingsActivity : FragmentActivity() {
                     onBack = { moveTaskToBack(true) },
                     channel = intent.getStringExtra(EXTRA_CHANNEL)
                         ?: if (packageName.endsWith(".beta")) "beta" else "fdroid",
-                    initialSection = initialSectionState
+                    initialSection = initialSectionState,
+                    initialManual = openManualState
                 )
             }
         }
@@ -62,6 +66,7 @@ open class StuffSettingsActivity : FragmentActivity() {
         super.onNewIntent(intent)
         setIntent(intent)
         initialSectionState = intent.getStringExtra(EXTRA_INITIAL_SECTION)
+        openManualState = intent.getBooleanExtra(EXTRA_OPEN_MANUAL, false)
     }
 
     override fun onResume() {

@@ -540,7 +540,8 @@ fun StuffHubSettingsScreen(
     viewModel: LauncherViewModel,
     onBack: () -> Unit,
     channel: String = "fdroid",
-    initialSection: String? = null
+    initialSection: String? = null,
+    initialManual: Boolean = false
 ) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
@@ -551,10 +552,17 @@ fun StuffHubSettingsScreen(
     val allMiniApps = remember { MiniAppRegistry.allApps }
 
     var activeSectionName by rememberSaveable { mutableStateOf(SettingsSection.MAIN.name) }
+    var manualOpen by rememberSaveable { mutableStateOf(initialManual) }
     LaunchedEffect(initialSection) {
         if (!initialSection.isNullOrBlank()) {
             val parsed = runCatching { SettingsSection.valueOf(initialSection) }.getOrNull()
             if (parsed != null) activeSectionName = parsed.name
+        }
+    }
+    LaunchedEffect(initialManual) {
+        if (initialManual) {
+            activeSectionName = SettingsSection.ABOUT.name
+            manualOpen = true
         }
     }
     val activeSection = remember(activeSectionName, channel) {
@@ -2101,11 +2109,20 @@ fun StuffHubSettingsScreen(
                     }
 
                     SettingsSection.ABOUT -> {
+                        if (manualOpen) {
+                            StuffManualContent(
+                                contentPadding = sectionPadding,
+                                onClose = { manualOpen = false }
+                            )
+                        } else {
                         LazyColumn(
                             modifier = Modifier.fillMaxSize(),
                             contentPadding = sectionPadding,
                             verticalArrangement = Arrangement.spacedBy(12.dp)
                         ) {
+                            item(key = "stuff-manual-tile") {
+                                StuffManualTile(onOpen = { manualOpen = true })
+                            }
                             item {
                                 Card(
                                     shape = RoundedCornerShape(20.dp),
@@ -2161,6 +2178,7 @@ fun StuffHubSettingsScreen(
                                     }
                                 }
                             }
+                        }
                         }
                     }
 
