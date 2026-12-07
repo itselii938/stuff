@@ -8,6 +8,7 @@ import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
 import android.content.IntentFilter
+import android.database.ContentObserver
 import android.hardware.Sensor
 import android.hardware.SensorEvent
 import android.hardware.SensorEventListener
@@ -24,6 +25,8 @@ import android.net.wifi.WifiInfo
 import android.net.wifi.WifiManager
 import android.os.BatteryManager
 import android.os.Build
+import android.os.Handler
+import android.os.Looper
 import android.provider.Settings
 import android.telephony.SignalStrength
 import android.telephony.SubscriptionManager
@@ -77,6 +80,7 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.VolumeOff
 import androidx.compose.material.icons.automirrored.rounded.VolumeUp
+import androidx.compose.material.icons.rounded.AirplanemodeActive
 import androidx.compose.material.icons.rounded.ArrowDownward
 import androidx.compose.material.icons.rounded.ArrowUpward
 import androidx.compose.material.icons.rounded.BatteryChargingFull
@@ -295,6 +299,8 @@ fun StuffUnifiedStatusBar(
     var wifiLevel by remember { mutableIntStateOf(4) }
     var simLevels by remember { mutableStateOf<List<Int>>(emptyList()) }
     var cellularBadge by remember { mutableStateOf("") }
+    var airplaneOn by remember { mutableStateOf(false) }
+    var mobileDataOn by remember { mutableStateOf(true) }
     var barWidthPx by remember { mutableIntStateOf(1080) }
     var nowMs by remember { mutableLongStateOf(System.currentTimeMillis()) }
 
@@ -404,6 +410,55 @@ fun StuffUnifiedStatusBar(
         onDispose {
             runCatching { cm?.unregisterNetworkCallback(networkCallback) }
             runCatching { context.unregisterReceiver(rssiReceiver) }
+        }
+    }
+
+    // Airplane mode and mobile data. A radio that is off must not advertise a network type:
+    // airplane shows the airplane glyph and no bars, data off keeps the bars but drops 5G/4G.
+    DisposableEffect(context) {
+        val resolver = context.contentResolver
+        val tm = context.getSystemService(Context.TELEPHONY_SERVICE) as? TelephonyManager
+
+        fun readAirplane(): Boolean = runCatching {
+            Settings.Global.getInt(resolver, Settings.Global.AIRPLANE_MODE_ON, 0) == 1
+        }.getOrDefault(false)
+
+        fun readMobileData(): Boolean {
+            val byTelephony = runCatching { tm?.isDataEnabled }.getOrNull()
+            if (byTelephony != null) return byTelephony
+            return runCatching {
+                Settings.Global.getInt(resolver, "mobile_data", 1) == 1
+            }.getOrDefault(true)
+        }
+
+        airplaneOn = readAirplane()
+        mobileDataOn = readMobileData()
+
+        val receiver = object : BroadcastReceiver() {
+            override fun onReceive(ctx: Context?, intent: Intent?) {
+                if (intent?.action == Intent.ACTION_AIRPLANE_MODE_CHANGED) {
+                    airplaneOn = intent.getBooleanExtra("state", readAirplane())
+                    mobileDataOn = readMobileData()
+                }
+            }
+        }
+        runCatching {
+            context.registerReceiver(receiver, IntentFilter(Intent.ACTION_AIRPLANE_MODE_CHANGED))
+        }
+
+        val observer = object : ContentObserver(Handler(Looper.getMainLooper())) {
+            override fun onChange(selfChange: Boolean) {
+                mobileDataOn = readMobileData()
+            }
+        }
+        runCatching {
+            resolver.registerContentObserver(
+                Settings.Global.getUriFor("mobile_data"), false, observer
+            )
+        }
+        onDispose {
+            runCatching { context.unregisterReceiver(receiver) }
+            runCatching { resolver.unregisterContentObserver(observer) }
         }
     }
 
@@ -626,9 +681,16 @@ fun StuffUnifiedStatusBar(
                     .padding(horizontal = 4.dp, vertical = 2.dp)
             ) {
                 val fgColor = MaterialTheme.colorScheme.onSurface
-                if (wifiOn) {
+                if (airplaneOn) {
+                    Icon(
+                        imageVector = Icons.Rounded.AirplanemodeActive,
+                        contentDescription = "Airplane mode",
+                        tint = fgColor,
+                        modifier = Modifier.size(14.dp)
+                    )
+                } else if (wifiOn) {
                     StatusBarWifiIcon(level = wifiLevel, color = fgColor)
-                } else if (cellularBadge.isNotEmpty()) {
+                } else if (mobileDataOn && cellularBadge.isNotEmpty()) {
                     Box(
                         modifier = Modifier
                             .clip(RoundedCornerShape(3.5.dp))
@@ -645,7 +707,7 @@ fun StuffUnifiedStatusBar(
                         )
                     }
                 }
-                if (simLevels.isNotEmpty()) {
+                if (!airplaneOn && simLevels.isNotEmpty()) {
                     StatusBarCellularIcon(simLevels = simLevels, color = fgColor)
                 }
                 StatusBarPillBattery(

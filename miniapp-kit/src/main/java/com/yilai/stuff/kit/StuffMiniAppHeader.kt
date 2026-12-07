@@ -90,7 +90,9 @@ fun StuffMiniAppHeader(
         animationSpec = StuffSprings.spatial(),
         label = "searchPin"
     )
-    val t = if (pinned) pinT else collapse.coerceIn(0f, 1f)
+    // Springs are allowed to overshoot, the geometry is not: a negative fraction here turns into
+    // negative padding or a negative width and Compose throws.
+    val t = (if (pinned) pinT else collapse).coerceIn(0f, 1f)
 
     LaunchedEffect(focused) {
         if (focused) {
