@@ -29,7 +29,7 @@ Fastlane text, icon, screenshots, and the draft F-Droid recipe live in
 - `core-hub/` — Shared hub engine (`com.yilai.stuff.core`): `MiniAppRegistry`, `MiniAppWindowLauncher`, `StuffHubPrefs`/`StuffHubProvider`, `StuffPermissionBroker`, `StuffThemeHelper`, `StuffHandoffs`, `StuffOtaUpdater`, and shared AIDL (`com.yilai.ai.peer.*`).
 - `feature-launcher/` — Stuff's internal home screen (folders, dock, first-launch onboarding, Hub Settings).
 - `apps/<id>/` — Each bundled mini-app is a normal Android library module (`com.android.library`):
-  - **AI:** `ShallowFind` (`apps/shallowseek`), `worker`
+  - **AI:** `ShallowFind` (`apps/shallowfind`), `worker`
   - **Utilities:** `calculator`, `clock`, `files`, `hotspot`, `pao`
   - **Media:** `camera`, `photos`, `lan`
   - **Games:** `towerdefense` (+ `towerdefense-core`), `particles`

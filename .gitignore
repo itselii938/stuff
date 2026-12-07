@@ -4,6 +4,7 @@
 build/
 .kotlin/
 .cxx/
+.externalNativeBuild/
 
 # Local IDE / SDK configuration
 local.properties
@@ -11,6 +12,8 @@ local.properties
 *.iml
 .DS_Store
 captures/
+.fleet/
+.vscode/
 
 # Packaged binaries & signing secrets
 *.apk
@@ -30,6 +33,11 @@ google-services.json
 *.onnx
 *.hprof
 logs/
+*.log
+
+# Merge and patch leftovers
+*.orig
+*.rej
 
 # Local signing config
 keystore.properties

@@ -15,6 +15,9 @@ import org.json.JSONObject
 import java.security.MessageDigest
 import kotlin.math.abs
 
+/** Repairs app ids saved before the ShallowSeek to ShallowFind rename. */
+private fun String.currentAppId(): String = if (this == "shallowseek") "shallowfind" else this
+
 private val Context.dataStore: DataStore<Preferences> by preferencesDataStore(name = "launcher_settings")
 
 enum class IconShape {
@@ -830,7 +833,7 @@ class SettingsRepository(private val context: Context) {
                         val appIds = buildList(appsArr.length()) {
                             for (j in 0 until appsArr.length()) {
                                 val appId = appsArr.optString(j)
-                                if (appId.isNotBlank()) add(appId)
+                                if (appId.isNotBlank()) add(appId.currentAppId())
                             }
                         }
                         if (id.isNotBlank() && appIds.isNotEmpty()) {
@@ -858,14 +861,14 @@ class SettingsRepository(private val context: Context) {
                     buildList(array.length()) {
                         for (i in 0 until array.length()) {
                             val item = array.optString(i)
-                            if (item.isNotBlank()) add(item)
+                            if (item.isNotBlank()) add(item.currentAppId())
                         }
                     }
                 } catch (_: Exception) {
                     emptyList()
                 }
             }
-            return data.split("|").filter { it.isNotBlank() }
+            return data.split("|").filter { it.isNotBlank() }.map { it.currentAppId() }
         }
 
         internal fun encodeDrawerPages(pages: List<List<String>>): String {
@@ -890,7 +893,7 @@ class SettingsRepository(private val context: Context) {
                             val page = buildList(inner.length()) {
                                 for (j in 0 until inner.length()) {
                                     val id = inner.optString(j)
-                                    if (id.isNotBlank()) add(id)
+                                    if (id.isNotBlank()) add(id.currentAppId())
                                 }
                             }
                             add(page)
@@ -900,7 +903,7 @@ class SettingsRepository(private val context: Context) {
                     emptyList()
                 }
             }
-            return data.split("|").map { it.split(",").filter { pkg -> pkg.isNotBlank() } }
+            return data.split("|").map { page -> page.split(",").filter { pkg -> pkg.isNotBlank() }.map { it.currentAppId() } }
         }
 
         internal fun encodePinnedApps(apps: List<PinnedApp>): String {

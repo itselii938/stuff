@@ -142,8 +142,8 @@ class StuffShareActivity : ComponentActivity() {
                                 runCatching { startActivity(lanIntent) }
                                     .onFailure { StuffHandoffs.openMiniApp(this, "lan") }
                             }
-                            "shallowseek" -> {
-                                com.yilai.stuff.core.MiniAppWindowLauncher.launch(this, "shallowseek") {
+                            "shallowfind" -> {
+                                com.yilai.stuff.core.MiniAppWindowLauncher.launch(this, "shallowfind") {
                                     action = Intent.ACTION_SEND
                                     type = mime
                                     if (sharedText.isNotBlank()) putExtra(Intent.EXTRA_TEXT, sharedText)
@@ -254,14 +254,14 @@ private fun StuffShareSheetUi(
             if (!isMedia) {
                 add(ShareTile("notes", "Notes", Icons.Rounded.Description, Color(0xFFF59E0B)) { onOpenMiniApp("notes") })
                 add(ShareTile("sms", "Messages", Icons.Rounded.Sms, Color(0xFF22C55E)) { onOpenMiniApp("sms") })
-                add(ShareTile("shallowseek", "ShallowFind", Icons.Rounded.AutoAwesome, Color(0xFF6366F1)) { onOpenMiniApp("shallowseek") })
+                add(ShareTile("shallowfind", "ShallowFind", Icons.Rounded.AutoAwesome, Color(0xFF6366F1)) { onOpenMiniApp("shallowfind") })
                 add(ShareTile("lan", "Browser", Icons.Rounded.Language, Color(0xFF0EA5E9)) { onOpenMiniApp("lan") })
                 add(ShareTile("copy", "Copy", Icons.Rounded.ContentCopy, Color(0xFF8B5CF6), onCopy))
             } else {
                 add(ShareTile("photos", "Photos", Icons.Rounded.PhotoLibrary, Color(0xFFEC4899)) { onOpenMiniApp("photos") })
                 add(ShareTile("files", "Files", Icons.Rounded.Folder, Color(0xFF3B82F6)) { onOpenMiniApp("files") })
                 add(ShareTile("sms", "Messages", Icons.Rounded.Sms, Color(0xFF22C55E)) { onOpenMiniApp("sms") })
-                add(ShareTile("shallowseek", "ShallowFind", Icons.Rounded.AutoAwesome, Color(0xFF6366F1)) { onOpenMiniApp("shallowseek") })
+                add(ShareTile("shallowfind", "ShallowFind", Icons.Rounded.AutoAwesome, Color(0xFF6366F1)) { onOpenMiniApp("shallowfind") })
             }
             add(ShareTile("other", "Other", Icons.Rounded.MoreHoriz, Color(0xFF64748B), onOpenSystemOther))
         }

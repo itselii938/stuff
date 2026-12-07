@@ -128,7 +128,7 @@ fun launchShallowFindPrompt(
     mimeType: String? = null
 ) {
     val cleanPrompt = prompt.trim()
-    MiniAppWindowLauncher.launch(context, "shallowseek") {
+    MiniAppWindowLauncher.launch(context, "shallowfind") {
         action = Intent.ACTION_SEND
         type = mimeType ?: if (uriString != null) "*/*" else "text/plain"
         if (cleanPrompt.isNotBlank()) {

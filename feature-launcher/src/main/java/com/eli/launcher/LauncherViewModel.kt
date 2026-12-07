@@ -273,7 +273,7 @@ class LauncherViewModel(context: Context) : ViewModel() {
 
                 // Dock apps
                 if (!currentSettings.isDockCustomized && currentSettings.dockApps.isEmpty()) {
-                    val defaultDockIds = listOf("shallowseek", "lan", "camera", "files", "clock")
+                    val defaultDockIds = listOf("shallowfind", "lan", "camera", "files", "clock")
                     val defaultDock = defaultDockIds.mapNotNull(::resolveApp)
                     _dockApps.value = defaultDock.ifEmpty { all.take(5) }
                 } else {

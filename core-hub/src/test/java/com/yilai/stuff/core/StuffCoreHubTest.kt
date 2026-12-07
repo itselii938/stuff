@@ -9,7 +9,7 @@ class StuffCoreHubTest {
     @Test
     fun stateRoundTrip() {
         val original = StuffHubState(
-            isolatedAppIds = setOf("shallowseek", "particles", "lan"),
+            isolatedAppIds = setOf("shallowfind", "particles", "lan"),
             permissionDecisions = mapOf(
                 "pao" to mapOf(StuffPermissionGroup.LOCATION.id to InternalPermissionDecision.ALLOW),
                 "camera" to mapOf(StuffPermissionGroup.CAMERA.id to InternalPermissionDecision.DENY),

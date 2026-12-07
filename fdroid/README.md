@@ -30,6 +30,6 @@ Output:
 - The default cloud endpoint is DeepSeek. That is why `NonFreeNet` is listed.
 - The beta OTA and usage report code is compiled in, but both paths return
   early when the package is not `com.yilai.stuff.beta`.
-- `apps/shallowseek/third_party/llama.cpp` is a git submodule. The recipe
+- `apps/shallowfind/third_party/llama.cpp` is a git submodule. The recipe
   needs `submodules: true`.
 - The build needs NDK `29.0.13113456`. Confirm the F-Droid build server has it.

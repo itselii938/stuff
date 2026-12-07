@@ -117,7 +117,7 @@ dependencies {
     implementation(project(":app-pao"))
     implementation(project(":app-towerdefense"))
     implementation(project(":app-particles"))
-    implementation(project(":app-shallowseek"))
+    implementation(project(":app-shallowfind"))
     implementation(project(":app-che1"))
     implementation(project(":app-clock"))
     implementation(project(":app-lan"))

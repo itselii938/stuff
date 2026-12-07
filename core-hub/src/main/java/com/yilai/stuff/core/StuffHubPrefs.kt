@@ -13,6 +13,12 @@ import org.json.JSONArray
 import org.json.JSONObject
 import java.io.File
 
+/** Current app id for the assistant mini-app. */
+private const val FIND_APP_ID = "shallowfind"
+
+/** Previous app id, kept only so saved state can be repaired on load. */
+private const val LEGACY_FIND_APP_ID = "shallowseek"
+
 enum class StuffThemeMode {
     SYSTEM, LIGHT, DARK
 }
@@ -35,7 +41,7 @@ enum class StuffAutoUpdateMode(val label: String) {
 }
 
 data class StuffHubState(
-    val isolatedAppIds: Set<String> = setOf("shallowseek", "particles", "passwords", "authenticator"),
+    val isolatedAppIds: Set<String> = setOf("shallowfind", "particles", "passwords", "authenticator"),
     val vaultIsolationMigrated: Boolean = false,
     val disabledAppIds: Set<String> = emptySet(),
     val permissionDecisions: Map<String, Map<String, InternalPermissionDecision>> = emptyMap(),
@@ -266,22 +272,62 @@ class StuffHubProvider : ContentProvider() {
         if (!file.exists()) {
             val defaults = StuffHubState(
                 isolatedAppIds = MiniAppRegistry.defaultIsolatedIds()
-                    .ifEmpty { setOf("shallowseek", "particles", "passwords", "authenticator") },
+                    .ifEmpty { setOf("shallowfind", "particles", "passwords", "authenticator") },
                 vaultIsolationMigrated = true
             )
             writeToDisk(defaults)
             return defaults
         }
-        val decoded = runCatching { decodeState(file.readText()) }.getOrElse { StuffHubState() }
+        var decoded = runCatching { decodeState(file.readText()) }.getOrElse { StuffHubState() }
         if (!decoded.vaultIsolationMigrated) {
-            val migrated = decoded.copy(
+            decoded = decoded.copy(
                 isolatedAppIds = decoded.isolatedAppIds + setOf("passwords", "authenticator"),
                 vaultIsolationMigrated = true
             )
-            writeToDisk(migrated)
-            return migrated
+            writeToDisk(decoded)
+        }
+        val renamed = decoded.withCurrentAppIds()
+        if (renamed != decoded) {
+            writeToDisk(renamed)
+            return renamed
         }
         return decoded
+    }
+
+    /**
+     * One-time repair for the ShallowSeek to ShallowFind app id rename. Older state files still hold
+     * the previous id in isolation, disable, permission and usage records; without this the app
+     * would keep an orphan toggle and lose its per-app AI history.
+     */
+    private fun StuffHubState.withCurrentAppIds(): StuffHubState {
+        fun Set<String>.renamed(): Set<String> =
+            if (LEGACY_FIND_APP_ID in this) (this - LEGACY_FIND_APP_ID) + FIND_APP_ID else this
+
+        val decisions = if (LEGACY_FIND_APP_ID in permissionDecisions) {
+            permissionDecisions.toMutableMap().apply {
+                val merged = (this[FIND_APP_ID].orEmpty()) + this.getValue(LEGACY_FIND_APP_ID)
+                this[FIND_APP_ID] = merged
+                remove(LEGACY_FIND_APP_ID)
+            }
+        } else {
+            permissionDecisions
+        }
+        val usage = if (LEGACY_FIND_APP_ID in aiWeeklyUsageByApp) {
+            aiWeeklyUsageByApp.toMutableMap().apply {
+                val merged = (this[FIND_APP_ID] ?: 0) + getValue(LEGACY_FIND_APP_ID)
+                this[FIND_APP_ID] = merged
+                remove(LEGACY_FIND_APP_ID)
+            }
+        } else {
+            aiWeeklyUsageByApp
+        }
+        return copy(
+            isolatedAppIds = isolatedAppIds.renamed(),
+            disabledAppIds = disabledAppIds.renamed(),
+            aiDisabledAppIds = aiDisabledAppIds.renamed(),
+            permissionDecisions = decisions,
+            aiWeeklyUsageByApp = usage
+        )
     }
 
     private fun writeToDisk(state: StuffHubState) {
@@ -409,7 +455,7 @@ class StuffHubProvider : ContentProvider() {
                         if (s.isNotBlank()) add(s)
                     }
                 } else {
-                    add("shallowseek")
+                    add("shallowfind")
                     add("particles")
                     add("passwords")
                     add("authenticator")

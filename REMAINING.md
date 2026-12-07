@@ -69,13 +69,13 @@ Target package: `com.yilai.stuff`. Target version: `1.6.0`, versionCode 16.
   label.
 - [x] Beta OTA publish path, SHA-256 check, direct APK and ZIP handling.
 - [x] Remove Revenge, TD2, and Translate.
-- [x] Remove ShallowSeek update UI and update tools.
+- [x] Remove ShallowFind update UI and update tools.
 - [x] Opt-in, user-initiated beta update checks with consent card.
 - [x] Plain-language privacy page.
 - [x] Beta SMS role prompt for stable installs.
 - [x] 90-day retention for `stuff_weekly`.
 - [x] Beta branch and stable `v1.5.15` tag pushed.
-- [x] Visible ShallowSeek to ShallowFind rename.
+- [x] Visible ShallowFind to ShallowFind rename.
 - [x] Beta8 published with the rename.
 - [x] Beta9 published with the new lens icon.
 - [x] Beta10 published with the simplified update consent and byte progress.

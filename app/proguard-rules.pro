@@ -27,7 +27,7 @@
     public <init>(android.content.Context, androidx.work.WorkerParameters);
 }
 
-# --- JNI / Native Methods (ShallowSeek llama.cpp, LiteRT-LM, Particles, libGDX) ---
+# --- JNI / Native Methods (ShallowFind llama.cpp, LiteRT-LM, Particles, libGDX) ---
 -keepclasseswithmembernames class * {
     native <methods>;
 }
@@ -37,7 +37,7 @@
 -keep class com.eli.cpp.** { *; }
 -keep class com.google.ai.edge.litertlm.** { *; }
 
-# --- AIDL (ShallowSeek <-> Worker Peer Inference) ---
+# --- AIDL (ShallowFind <-> Worker Peer Inference) ---
 -keep class com.yilai.ai.peer.** { *; }
 
 # --- Room Databases & Entities (Clock, Lan) ---
@@ -67,7 +67,7 @@
 -keep class space.earlygrey.shapedrawer.** { *; }
 -keep class com.eli.hotspot.** { *; }
 
-# --- Kotlinx Serialization (ShallowSeek, Che1, SMS, Notes) ---
+# --- Kotlinx Serialization (ShallowFind, Che1, SMS, Notes) ---
 -keepclassmembers class kotlinx.serialization.json.** {
     *** Companion;
 }

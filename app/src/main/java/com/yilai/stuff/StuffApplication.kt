@@ -34,12 +34,12 @@ class StuffApplication : ScreenTimeApp(), Configuration.Provider {
         MiniAppRegistry.registerAll(
             listOf(
                 MiniAppSpec(
-                    id = "shallowseek",
+                    id = "shallowfind",
                     name = "ShallowFind",
                     defaultFolder = "AI",
                     mainActivityClass = "com.yilai.ai.MainActivity",
-                    isolatedActivityClass = "com.yilai.stuff.ShallowSeekIsolatedActivity",
-                    iconRes = com.yilai.ai.R.mipmap.ic_miniapp_shallowseek,
+                    isolatedActivityClass = "com.yilai.stuff.ShallowFindIsolatedActivity",
+                    iconRes = com.yilai.ai.R.mipmap.ic_miniapp_shallowfind,
                     defaultIsolated = true,
                     permissionGroups = listOf(
                         StuffPermissionGroup.MICROPHONE,

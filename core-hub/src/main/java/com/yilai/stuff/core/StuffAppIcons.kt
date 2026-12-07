@@ -88,7 +88,7 @@ object StuffAppIcons {
     private data class Pair2(val fill: ImageVector, val line: ImageVector)
 
     private val glyphs: Map<String, Pair2> = mapOf(
-        "shallowseek" to Pair2(Icons.Filled.Search, Icons.Outlined.Search),
+        "shallowfind" to Pair2(Icons.Filled.Search, Icons.Outlined.Search),
         "worker" to Pair2(Icons.Filled.Work, Icons.Outlined.Work),
         "calculator" to Pair2(Icons.Filled.Calculate, Icons.Outlined.Calculate),
         "clock" to Pair2(Icons.Filled.AccessTime, Icons.Outlined.AccessTime),
