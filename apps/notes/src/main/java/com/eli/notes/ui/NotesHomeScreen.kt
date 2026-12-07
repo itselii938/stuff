@@ -163,9 +163,14 @@ fun NotesHomeScreen(
                         .fillMaxWidth(),
                     verticalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
-                    com.yilai.stuff.core.StuffFloatingTopBar(
+                    com.yilai.stuff.kit.StuffMiniAppHeader(
                         title = "Notes",
-                        titleAlpha = titleAlpha,
+                        collapse = 1f - titleAlpha,
+                        search = com.yilai.stuff.kit.StuffSearchSpec(
+                            query = uiState.searchQuery,
+                            onQueryChange = onSearchQueryChange,
+                            placeholder = "Search notes"
+                        ),
                         actions = {
                             com.yilai.stuff.core.StuffGlassIconButton(
                                 icon = if (uiState.viewMode == NotesViewMode.LIST) {
@@ -188,15 +193,6 @@ fun NotesHomeScreen(
                                 modifier = Modifier.testTag("notes_manage_folders")
                             )
                         }
-                    )
-
-                    com.yilai.stuff.core.StuffFloatingSearchBar(
-                        query = uiState.searchQuery,
-                        onQueryChange = onSearchQueryChange,
-                        placeholder = "Search",
-                        modifier = Modifier
-                            .padding(horizontal = 16.dp)
-                            .testTag("notes_search_input")
                     )
 
                     Row(
@@ -352,7 +348,7 @@ fun NotesHomeScreen(
                     onSearchAllNotes = { onSelectFolder(FolderFilter.All) },
                     modifier = Modifier
                         .fillMaxSize()
-                        .padding(top = topInset + 168.dp)
+                        .padding(top = topInset + 164.dp)
                 )
             } else if (uiState.viewMode == NotesViewMode.LIST) {
                 LazyColumn(
@@ -363,7 +359,7 @@ fun NotesHomeScreen(
                     contentPadding = PaddingValues(
                         start = 16.dp,
                         end = 16.dp,
-                        top = topInset + 174.dp,
+                        top = topInset + 164.dp,
                         bottom = bottomInset + 96.dp
                     ),
                     verticalArrangement = Arrangement.spacedBy(10.dp)
@@ -392,7 +388,7 @@ fun NotesHomeScreen(
                     contentPadding = PaddingValues(
                         start = 16.dp,
                         end = 16.dp,
-                        top = topInset + 174.dp,
+                        top = topInset + 164.dp,
                         bottom = bottomInset + 96.dp
                     ),
                     verticalArrangement = Arrangement.spacedBy(10.dp),
@@ -605,11 +601,12 @@ private fun NoteCard(
 
     Card(
         onClick = onClick,
+        shape = com.yilai.stuff.core.StuffRadii.largeShape,
         colors = CardDefaults.cardColors(
             containerColor = if (note.isPinned) {
                 MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.55f)
             } else {
-                MaterialTheme.colorScheme.surfaceContainer
+                MaterialTheme.colorScheme.surfaceContainerLow
             }
         ),
         modifier = Modifier
@@ -623,7 +620,7 @@ private fun NoteCard(
             )
             .testTag("note_card_${note.id}")
     ) {
-        Column(modifier = Modifier.padding(12.dp)) {
+        Column(modifier = Modifier.padding(16.dp)) {
             Row(
                 verticalAlignment = Alignment.CenterVertically,
                 modifier = Modifier.fillMaxWidth()

@@ -587,7 +587,7 @@ fun RecorderAppRoot() {
                         )
                     }
                     Text(
-                        text = "Saves a lossless trimmed copy next to the original.",
+                        text = "Trims the recording in place. What is outside the selection is gone.",
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
@@ -601,22 +601,28 @@ fun RecorderAppRoot() {
                         isTrimming = true
                         scope.launch {
                             val src = File(target.path)
-                            val stamp = SimpleDateFormat("HHmmss", Locale.UK).format(Date())
-                            val dst = File(recDir, "${target.name}_trim_$stamp.m4a")
+                            // Trim into the cache first, then replace the original, so a failed
+                            // trim never leaves a half written memo where the recording used to be.
+                            val staging = File(context.cacheDir, "recorder_trim_${System.currentTimeMillis()}.m4a")
                             val ok = withContext(Dispatchers.IO) {
-                                AudioTrimmer.trimAudio(src, dst, startMs, endMs)
+                                if (!AudioTrimmer.trimAudio(src, staging, startMs, endMs)) {
+                                    false
+                                } else {
+                                    runCatching { staging.copyTo(src, overwrite = true) }.isSuccess
+                                }
                             }
+                            withContext(Dispatchers.IO) { staging.delete() }
                             isTrimming = false
                             if (ok) {
                                 memos = withContext(Dispatchers.IO) { loadMemosSync() }
                                 trimmingMemo = null
-                                Toast.makeText(context, "Saved trimmed recording", Toast.LENGTH_SHORT).show()
+                                Toast.makeText(context, "Trimmed in place", Toast.LENGTH_SHORT).show()
                             } else {
                                 Toast.makeText(context, "Unable to trim recording", Toast.LENGTH_SHORT).show()
                             }
                         }
                     }
-                ) { Text(if (isTrimming) "Trimming…" else "Save Copy") }
+                ) { Text(if (isTrimming) "Trimming…" else "Overwrite") }
             },
             dismissButton = {
                 TextButton(
