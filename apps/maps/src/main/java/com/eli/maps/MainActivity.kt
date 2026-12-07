@@ -5,6 +5,8 @@ import android.content.Intent
 import android.content.pm.PackageManager
 import android.graphics.Color as AndroidColor
 import android.location.LocationManager
+import android.net.ConnectivityManager
+import android.net.Network
 import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
@@ -48,6 +50,7 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -114,15 +117,35 @@ private fun MapsScreen() {
         ActivityResultContracts.RequestMultiplePermissions()
     ) {}
 
-    fun currentLocationOrCenter(): GeoPoint {
+    fun lastKnownPoint(): GeoPoint? {
         val hasFine = ContextCompat.checkSelfPermission(context, Manifest.permission.ACCESS_FINE_LOCATION) == PackageManager.PERMISSION_GRANTED
-        if (hasFine) {
-            val lm = context.getSystemService(LocationManager::class.java)
-            val loc = lm.getLastKnownLocation(LocationManager.GPS_PROVIDER)
-                ?: lm.getLastKnownLocation(LocationManager.NETWORK_PROVIDER)
-            if (loc != null) return GeoPoint(loc.latitude, loc.longitude)
+        if (!hasFine) return null
+        val lm = context.getSystemService(LocationManager::class.java)
+        val loc = lm.getLastKnownLocation(LocationManager.GPS_PROVIDER)
+            ?: lm.getLastKnownLocation(LocationManager.NETWORK_PROVIDER)
+        return loc?.let { GeoPoint(it.latitude, it.longitude) }
+    }
+
+    fun currentLocationOrCenter(): GeoPoint =
+        lastKnownPoint()
+            ?: (mapViewRef?.mapCenter as? GeoPoint)
+            ?: GeoPoint(-36.8485, 174.7633)
+
+    // Tiles come from the cache when there is no network, so the map keeps its last shape
+    // instead of turning into a grey grid.
+    DisposableEffect(Unit) {
+        val cm = context.getSystemService(ConnectivityManager::class.java)
+        val callback = object : ConnectivityManager.NetworkCallback() {
+            override fun onAvailable(network: Network) {
+                mapViewRef?.setUseDataConnection(true)
+            }
+
+            override fun onLost(network: Network) {
+                mapViewRef?.setUseDataConnection(cm?.activeNetwork != null)
+            }
         }
-        return (mapViewRef?.mapCenter as? GeoPoint) ?: GeoPoint(-36.8485, 174.7633)
+        runCatching { cm?.registerDefaultNetworkCallback(callback) }
+        onDispose { runCatching { cm?.unregisterNetworkCallback(callback) } }
     }
 
     fun renderMapOverlays(mv: MapView, place: MapPlace?, route: MapRoute?) {
@@ -351,7 +374,8 @@ private fun MapsScreen() {
                         setTileSource(TileSourceFactory.MAPNIK)
                         setMultiTouchControls(true)
                         controller.setZoom(13.0)
-                        controller.setCenter(GeoPoint(-36.8485, 174.7633))
+                        controller.setCenter(lastKnownPoint() ?: GeoPoint(-36.8485, 174.7633))
+                        setUseDataConnection(context.getSystemService(ConnectivityManager::class.java)?.activeNetwork != null)
                         mapViewRef = this
                     }
                 }

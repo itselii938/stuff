@@ -81,6 +81,7 @@ fun StuffMiniAppHeader(
     onBack: (() -> Unit)? = null,
     search: StuffSearchSpec? = null,
     collapse: Float = 0f,
+    onFocusChange: ((Boolean) -> Unit)? = null,
     actions: @Composable RowScope.() -> Unit = {}
 ) {
     val focusManager = LocalFocusManager.current
@@ -98,6 +99,7 @@ fun StuffMiniAppHeader(
     val t = (if (pinned) pinT else collapse).coerceIn(0f, 1f)
 
     LaunchedEffect(focused) {
+        onFocusChange?.invoke(focused)
         if (focused) {
             delay(60)
             runCatching { focusRequester.requestFocus() }
@@ -128,7 +130,7 @@ fun StuffMiniAppHeader(
         modifier = modifier
             .fillMaxWidth()
             .statusBarsPadding()
-            .height(chromeHeight)
+            .height(lerp(chromeHeight, StuffSpace.header, t))
     ) {
         val bubble = StuffSpace.control
         val horizontal = StuffSpace.gutter
@@ -248,7 +250,11 @@ fun StuffMiniAppHeader(
                                 modifier = Modifier
                                     .fillMaxWidth()
                                     .focusRequester(focusRequester)
-                                    .onFocusChanged { focused = it.isFocused }
+                                    .onFocusChanged {
+                                        if (focused != it.isFocused) {
+                                            focused = it.isFocused
+                                        }
+                                    }
                             )
                         }
                         if (search.query.isNotEmpty()) {

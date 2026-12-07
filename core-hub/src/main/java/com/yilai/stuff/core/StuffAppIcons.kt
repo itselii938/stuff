@@ -25,7 +25,7 @@ import androidx.compose.material.icons.filled.Key
 import androidx.compose.material.icons.filled.Keyboard
 import androidx.compose.material.icons.filled.Language
 import androidx.compose.material.icons.filled.Lock
-import androidx.compose.material.icons.filled.Map
+import androidx.compose.material.icons.filled.Place
 import androidx.compose.material.icons.filled.Mic
 import androidx.compose.material.icons.filled.MusicNote
 import androidx.compose.material.icons.filled.Phone
@@ -56,7 +56,7 @@ import androidx.compose.material.icons.outlined.Key
 import androidx.compose.material.icons.outlined.Keyboard
 import androidx.compose.material.icons.outlined.Language
 import androidx.compose.material.icons.outlined.Lock
-import androidx.compose.material.icons.outlined.Map
+import androidx.compose.material.icons.outlined.Place
 import androidx.compose.material.icons.outlined.Mic
 import androidx.compose.material.icons.outlined.MusicNote
 import androidx.compose.material.icons.outlined.Phone
@@ -116,7 +116,7 @@ object StuffAppIcons {
         "passwords" to Pair2(Icons.Filled.Key, Icons.Outlined.Key),
         "authenticator" to Pair2(Icons.Filled.VerifiedUser, Icons.Outlined.VerifiedUser),
         "email" to Pair2(Icons.Filled.Email, Icons.Outlined.Email),
-        "maps" to Pair2(Icons.Filled.Map, Icons.Outlined.Map),
+        "maps" to Pair2(Icons.Filled.Place, Icons.Outlined.Place),
         "translate" to Pair2(Icons.Filled.Translate, Icons.Outlined.Translate),
         "feedback" to Pair2(Icons.Filled.Feedback, Icons.Outlined.Feedback)
     )

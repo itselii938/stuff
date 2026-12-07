@@ -141,6 +141,13 @@ fun NotesHomeScreen(
         }
     }.value
 
+    // The folder chips sit under the search band, and they ride up with it when it folds into
+    // the bubble. The list padding has to follow the same curve or a gap opens above the first note.
+    var searchFocused by remember { mutableStateOf(false) }
+    val chromePinned = searchFocused || uiState.searchQuery.isNotEmpty()
+    val chromeCollapse = if (chromePinned) 0f else (1f - titleAlpha)
+    val contentTop = topInset + androidx.compose.ui.unit.lerp(164.dp, 112.dp, chromeCollapse)
+
     Scaffold(
         modifier = modifier.fillMaxSize(),
         snackbarHost = { SnackbarHost(hostState = snackbarHostState) },
@@ -171,6 +178,7 @@ fun NotesHomeScreen(
                             onQueryChange = onSearchQueryChange,
                             placeholder = "Search notes"
                         ),
+                        onFocusChange = { searchFocused = it },
                         actions = {
                             com.yilai.stuff.core.StuffGlassIconButton(
                                 icon = if (uiState.viewMode == NotesViewMode.LIST) {
@@ -348,7 +356,7 @@ fun NotesHomeScreen(
                     onSearchAllNotes = { onSelectFolder(FolderFilter.All) },
                     modifier = Modifier
                         .fillMaxSize()
-                        .padding(top = topInset + 164.dp)
+                        .padding(top = contentTop)
                 )
             } else if (uiState.viewMode == NotesViewMode.LIST) {
                 LazyColumn(
@@ -359,7 +367,7 @@ fun NotesHomeScreen(
                     contentPadding = PaddingValues(
                         start = 16.dp,
                         end = 16.dp,
-                        top = topInset + 164.dp,
+                        top = contentTop,
                         bottom = bottomInset + 96.dp
                     ),
                     verticalArrangement = Arrangement.spacedBy(10.dp)
@@ -388,7 +396,7 @@ fun NotesHomeScreen(
                     contentPadding = PaddingValues(
                         start = 16.dp,
                         end = 16.dp,
-                        top = topInset + 164.dp,
+                        top = contentTop,
                         bottom = bottomInset + 96.dp
                     ),
                     verticalArrangement = Arrangement.spacedBy(10.dp),
