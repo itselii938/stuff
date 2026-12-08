@@ -21,6 +21,8 @@ import androidx.work.OneTimeWorkRequestBuilder
 import androidx.work.PeriodicWorkRequestBuilder
 import androidx.work.WorkManager
 import androidx.work.WorkerParameters
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 import com.yilai.stuff.core.telemetry.StuffTelemetry
 import org.json.JSONObject
 import java.net.HttpURLConnection
@@ -73,14 +75,14 @@ object StuffPush {
             PackageManager.PERMISSION_GRANTED
     }
 
-    suspend fun registerDevice(context: Context): Boolean {
+    suspend fun registerDevice(context: Context): Boolean = withContext(Dispatchers.IO) {
         val state = StuffHubPrefs.refresh(context)
         val token = state.aiSessionToken.trim()
-        if (token.isEmpty()) return false
-        if (!state.pushEnabled) return false
+        if (token.isEmpty()) return@withContext false
+        if (!state.pushEnabled) return@withContext false
         val deviceId = StuffTelemetry.installId(context)
         val base = state.aiWorkerBaseUrl.trimEnd('/')
-        return runCatching {
+        runCatching {
             val payload = JSONObject()
                 .put("deviceId", deviceId)
                 .put("platform", "android")
@@ -105,13 +107,13 @@ object StuffPush {
     }
 
     /** Returns null when the request could not be completed, so callers can retry. */
-    suspend fun fetchInbox(context: Context): List<StuffPushMessage>? {
+    suspend fun fetchInbox(context: Context): List<StuffPushMessage>? = withContext(Dispatchers.IO) {
         val state = StuffHubPrefs.refresh(context)
         val token = state.aiSessionToken.trim()
-        if (token.isEmpty() || !state.pushEnabled) return emptyList()
+        if (token.isEmpty() || !state.pushEnabled) return@withContext emptyList()
         val deviceId = StuffTelemetry.installId(context)
         val base = state.aiWorkerBaseUrl.trimEnd('/')
-        return runCatching {
+        runCatching {
             val connection = (URL("$base/push/inbox?deviceId=$deviceId").openConnection() as HttpURLConnection).apply {
                 requestMethod = "GET"
                 connectTimeout = 10_000
@@ -155,13 +157,13 @@ object StuffPush {
         }.getOrNull()
     }
 
-    suspend fun ack(context: Context, ids: List<String>): Boolean {
-        if (ids.isEmpty()) return true
+    suspend fun ack(context: Context, ids: List<String>): Boolean = withContext(Dispatchers.IO) {
+        if (ids.isEmpty()) return@withContext true
         val state = StuffHubPrefs.refresh(context)
         val token = state.aiSessionToken.trim()
-        if (token.isEmpty()) return false
+        if (token.isEmpty()) return@withContext false
         val base = state.aiWorkerBaseUrl.trimEnd('/')
-        return runCatching {
+        runCatching {
             val payload = JSONObject().put("ids", org.json.JSONArray(ids)).toString()
                 .toByteArray(StandardCharsets.UTF_8)
             val connection = (URL("$base/push/ack").openConnection() as HttpURLConnection).apply {

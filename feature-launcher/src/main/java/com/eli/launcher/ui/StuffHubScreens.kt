@@ -2950,6 +2950,103 @@ private fun StuffAccountSubmenu(
         }
 
         item {
+            var devices by remember { mutableStateOf<List<com.yilai.stuff.core.StuffDevice>>(emptyList()) }
+            var devicesLoading by remember { mutableStateOf(false) }
+            var devicesReload by remember { mutableStateOf(0) }
+            var pendingRevoke by remember { mutableStateOf<String?>(null) }
+            LaunchedEffect(signedInUser, devicesReload) {
+                if (!isSignedIn) {
+                    devices = emptyList()
+                    return@LaunchedEffect
+                }
+                devicesLoading = true
+                devices = com.yilai.stuff.core.StuffAccountApi.listDevices(context).orEmpty()
+                devicesLoading = false
+            }
+            Card(
+                shape = RoundedCornerShape(20.dp),
+                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow)
+            ) {
+                Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.SpaceBetween
+                    ) {
+                        Text("Devices", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
+                        if (isSignedIn) {
+                            TextButton(onClick = { devicesReload += 1 }) { Text("Refresh") }
+                        }
+                    }
+                    when {
+                        !isSignedIn -> Text(
+                            "Sign in to see the devices attached to this account.",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                        devicesLoading -> LinearProgressIndicator(modifier = Modifier.fillMaxWidth())
+                        devices.isEmpty() -> Text(
+                            "No devices have signed in yet.",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                        else -> devices.forEachIndexed { index, device ->
+                            if (index > 0) {
+                                HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.4f))
+                            }
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                                    Text(
+                                        device.alias + if (device.isThisDevice) " (this device)" else "",
+                                        style = MaterialTheme.typography.bodyMedium,
+                                        fontWeight = FontWeight.Medium
+                                    )
+                                    Text(
+                                        buildString {
+                                            append(device.platform)
+                                            device.appVersion?.let { append(", ").append(it) }
+                                            append(", ")
+                                            append(if (device.online) "online now" else relativeSeen(device.lastSeen))
+                                        },
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                                    )
+                                }
+                                when {
+                                    !device.hasToken -> Text(
+                                        "Signed out",
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                                    )
+                                    pendingRevoke == device.id -> Row {
+                                        TextButton(onClick = {
+                                            scope.launch {
+                                                val ok = com.yilai.stuff.core.StuffAccountApi.revokeDevice(context, device.id)
+                                                pendingRevoke = null
+                                                devicesReload += 1
+                                                if (!ok) {
+                                                    Toast.makeText(context, "Could not sign that device out", Toast.LENGTH_SHORT).show()
+                                                }
+                                                if (device.isThisDevice && ok) {
+                                                    com.yilai.stuff.core.StuffAiBroker.signOut(context)
+                                                }
+                                            }
+                                        }) { Text("Confirm") }
+                                        TextButton(onClick = { pendingRevoke = null }) { Text("Cancel") }
+                                    }
+                                    else -> TextButton(onClick = { pendingRevoke = device.id }) { Text("Sign out") }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+
+        item {
             Card(
                 shape = RoundedCornerShape(20.dp),
                 colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow)
@@ -3229,9 +3326,20 @@ private fun SettingsGroupCard(
     }
 }
 
+private fun relativeSeen(epochSeconds: Long): String {
+    if (epochSeconds <= 0L) return "never seen"
+    val diff = (System.currentTimeMillis() / 1000L - epochSeconds).coerceAtLeast(0L)
+    return when {
+        diff < 60 -> "just now"
+        diff < 3600 -> "${diff / 60} min ago"
+        diff < 86_400 -> "${diff / 3600} h ago"
+        diff < 604_800 -> "${diff / 86_400} d ago"
+        else -> "${diff / 604_800} w ago"
+    }
+}
+
 @Composable
-private fun WidgetToggleRow(
-    title: String,
+private fun WidgetToggleRow(    title: String,
     subtitle: String,
     checked: Boolean,
     onCheckedChange: (Boolean) -> Unit

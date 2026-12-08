@@ -427,8 +427,17 @@ export default {
     if (path === "/ai/devices" && request.method === "GET") {
       const now = Math.floor(Date.now() / 1000);
       const devices = ((await env.SHALLOWFIND_KV.get(`devices:${username}`, "json")) as DeviceRecord[] | null) ?? [];
+      const liveTokens = new Set<string>();
+      const listed = await env.SHALLOWFIND_KV.list({ prefix: `devtoken:${username}:` });
+      for (const key of listed.keys) {
+        liveTokens.add(key.name.slice(`devtoken:${username}:`.length));
+      }
       return jsonResp({
-        devices: devices.map((d) => ({ ...d, online: now - d.lastSeen < 120 }))
+        devices: devices.map((d) => ({
+          ...d,
+          hasToken: liveTokens.has(d.id),
+          online: now - d.lastSeen < 120
+        }))
       });
     }
 
