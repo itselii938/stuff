@@ -79,6 +79,8 @@ open class MainActivity : ComponentActivity() {
     }
 }
 
+private const val DEFAULT_WORKER_URL = "https://stuff-feedback-worker.elicampbell938.workers.dev"
+
 @Composable
 private fun FeedbackScreen() {
     val context = LocalContext.current
@@ -86,7 +88,11 @@ private fun FeedbackScreen() {
     val prefs = remember { context.getSharedPreferences("stuff_feedback", android.content.Context.MODE_PRIVATE) }
     val http = remember { OkHttpClient() }
 
-    var workerUrl by remember { mutableStateOf(prefs.getString("worker_url", "").orEmpty()) }
+    var workerUrl by remember {
+        mutableStateOf(
+            prefs.getString("worker_url", "").orEmpty().ifBlank { DEFAULT_WORKER_URL }
+        )
+    }
     var tab by remember { mutableStateOf("feedback") } // "feedback" | "polls"
     var kind by remember { mutableStateOf("feature") } // "feature" | "bug"
     var title by remember { mutableStateOf("") }
@@ -116,6 +122,27 @@ private fun FeedbackScreen() {
     val appVersion = runCatching {
         context.packageManager.getPackageInfo(context.packageName, 0).versionName ?: "1.6.0"
     }.getOrDefault("1.6.0")
+
+    LaunchedEffect(workerUrl) {
+        if (workerUrl.isBlank()) return@LaunchedEffect
+        withContext(Dispatchers.IO) {
+            val saved = JSONArray(prefs.getString("local_queue", "[]") ?: "[]")
+            if (saved.length() == 0) return@withContext
+            val remaining = JSONArray()
+            for (i in 0 until saved.length()) {
+                val item = saved.optJSONObject(i) ?: continue
+                val ok = runCatching {
+                    val req = Request.Builder()
+                        .url("${workerUrl.trimEnd('/')}/submit")
+                        .post(item.toString().toRequestBody("application/json".toMediaType()))
+                        .build()
+                    http.newCall(req).execute().use { it.isSuccessful }
+                }.getOrDefault(false)
+                if (!ok) remaining.put(item)
+            }
+            prefs.edit().putString("local_queue", remaining.toString()).apply()
+        }
+    }
 
     LaunchedEffect(tab, workerUrl) {
         if (tab == "polls" && workerUrl.isNotBlank()) {
@@ -224,7 +251,7 @@ private fun FeedbackScreen() {
                                             val saved = JSONArray(prefs.getString("local_queue", "[]") ?: "[]")
                                             saved.put(payload)
                                             prefs.edit().putString("local_queue", saved.toString()).apply()
-                                            "Saved locally (configure Worker URL to upload)"
+                                            "Queued. It will send when Stuff can reach the network."
                                         } else {
                                             val req = Request.Builder()
                                                 .url("${workerUrl.trimEnd('/')}/submit")

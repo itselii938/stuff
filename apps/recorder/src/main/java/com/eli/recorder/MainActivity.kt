@@ -622,7 +622,7 @@ fun RecorderAppRoot() {
                             }
                         }
                     }
-                ) { Text(if (isTrimming) "Trimming…" else "Overwrite") }
+                ) { Text(if (isTrimming) "Trimming…" else "Save") }
             },
             dismissButton = {
                 TextButton(

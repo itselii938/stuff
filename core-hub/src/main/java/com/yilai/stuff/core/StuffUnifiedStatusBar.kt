@@ -449,11 +449,23 @@ fun StuffUnifiedStatusBar(
         }.getOrDefault(false)
 
         fun readMobileData(): Boolean {
+            // Per-subscription toggle is the one the Settings UI actually writes. The legacy
+            // global "mobile_data" key stays 1 on dual-SIM devices, which made the bar keep
+            // advertising 4G/5G after data was switched off.
+            val subIds: List<Int> = runCatching {
+                val sm = context.getSystemService(Context.TELEPHONY_SUBSCRIPTION_SERVICE)
+                    as? SubscriptionManager
+                sm?.activeSubscriptionInfoList?.map { it.subscriptionId } ?: emptyList()
+            }.getOrDefault(emptyList())
+            for (subId in subIds) {
+                val perSub = Settings.Global.getInt(resolver, "mobile_data$subId", -1)
+                if (perSub == 1) return true
+            }
             val byTelephony = runCatching { tm?.isDataEnabled }.getOrNull()
             if (byTelephony != null) return byTelephony
             return runCatching {
-                Settings.Global.getInt(resolver, "mobile_data", 1) == 1
-            }.getOrDefault(true)
+                Settings.Global.getInt(resolver, "mobile_data", 0) == 1
+            }.getOrDefault(false)
         }
 
         airplaneOn = readAirplane()
@@ -461,14 +473,27 @@ fun StuffUnifiedStatusBar(
 
         val receiver = object : BroadcastReceiver() {
             override fun onReceive(ctx: Context?, intent: Intent?) {
-                if (intent?.action == Intent.ACTION_AIRPLANE_MODE_CHANGED) {
-                    airplaneOn = intent.getBooleanExtra("state", readAirplane())
-                    mobileDataOn = readMobileData()
+                when (intent?.action) {
+                    Intent.ACTION_AIRPLANE_MODE_CHANGED -> {
+                        airplaneOn = intent.getBooleanExtra("state", readAirplane())
+                        mobileDataOn = readMobileData()
+                    }
+                    "android.intent.action.ANY_DATA_STATE",
+                    "android.telephony.action.DEFAULT_DATA_SUBSCRIPTION_CHANGED" -> {
+                        mobileDataOn = readMobileData()
+                    }
                 }
             }
         }
         runCatching {
-            context.registerReceiver(receiver, IntentFilter(Intent.ACTION_AIRPLANE_MODE_CHANGED))
+            context.registerReceiver(
+                receiver,
+                IntentFilter().apply {
+                    addAction(Intent.ACTION_AIRPLANE_MODE_CHANGED)
+                    addAction("android.intent.action.ANY_DATA_STATE")
+                    addAction("android.telephony.action.DEFAULT_DATA_SUBSCRIPTION_CHANGED")
+                }
+            )
         }
 
         val observer = object : ContentObserver(Handler(Looper.getMainLooper())) {
