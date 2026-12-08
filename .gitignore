@@ -41,3 +41,6 @@ logs/
 
 # Local signing config
 keystore.properties
+
+# Wrangler local cache and state (per-machine, never config)
+.wrangler/
