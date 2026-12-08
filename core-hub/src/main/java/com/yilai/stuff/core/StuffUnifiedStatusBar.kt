@@ -36,6 +36,7 @@ import android.telephony.TelephonyManager
 import android.widget.Toast
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
@@ -564,14 +565,39 @@ fun StuffUnifiedStatusBar(
     val barHeight = maxOf(cutoutTop, 32.dp)
     val screenHeightPx = context.resources.displayMetrics.heightPixels.toFloat().coerceAtLeast(1f)
 
-    val scrimColor = MaterialTheme.colorScheme.surface
+    // The bar carries no background by default: clock and icons sit straight on the content,
+    // which runs all the way up to the bezel. A fade exists only while a live capsule (music,
+    // a running timer) needs something to sit on, and it dissolves instead of ending on a
+    // line, the way the bottom edge of the screen fades.
+    val fadeAlpha by animateFloatAsState(
+        targetValue = if (capsules.isNotEmpty()) 1f else 0f,
+        animationSpec = spring(stiffness = 400f),
+        label = "statusFade"
+    )
+    val fadeColor = MaterialTheme.colorScheme.surface
 
-    // No full-width wash any more: only the clusters that actually carry something get a
-    // scrim, so the middle of the bar stays transparent and content reads as fullscreen.
     Box(
         modifier = modifier
             .fillMaxWidth()
             .height(barHeight)
+            .drawBehind {
+                if (fadeAlpha > 0.01f) {
+                    val fadeHeight = size.height + 30.dp.toPx()
+                    drawRect(
+                        brush = Brush.verticalGradient(
+                            colors = listOf(
+                                fadeColor.copy(alpha = 0.94f * fadeAlpha),
+                                fadeColor.copy(alpha = 0.72f * fadeAlpha),
+                                fadeColor.copy(alpha = 0f)
+                            ),
+                            startY = 0f,
+                            endY = fadeHeight
+                        ),
+                        topLeft = Offset.Zero,
+                        size = Size(size.width, fadeHeight)
+                    )
+                }
+            }
             .onSizeChanged { barWidthPx = it.width.coerceAtLeast(1) }
             .pointerInput(barWidthPx) {
                 var lastDelta = 0f
@@ -607,7 +633,7 @@ fun StuffUnifiedStatusBar(
                 horizontalArrangement = Arrangement.Start
             ) {
             Row(
-                modifier = Modifier.statusClusterScrim(scrimColor, anchorRight = false),
+                modifier = Modifier,
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(6.dp)
             ) {
@@ -680,7 +706,6 @@ fun StuffUnifiedStatusBar(
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(5.dp),
                 modifier = Modifier
-                    .statusClusterScrim(scrimColor, anchorRight = true)
                     .clip(RoundedCornerShape(10.dp))
                     .clickable { onOpenShade(1) }
                     .padding(horizontal = 4.dp, vertical = 2.dp)
@@ -724,31 +749,6 @@ fun StuffUnifiedStatusBar(
             }
         }
     }
-}
-
-/**
- * A soft pool of colour under a status bar cluster. It bleeds a little past the cluster's
- * bounds and falls off in every direction, so the clock and the signal icons stay legible
- * over scrolling content without a bar-wide tint.
- */
-private fun Modifier.statusClusterScrim(color: Color, anchorRight: Boolean): Modifier = drawBehind {
-    val bleedX = 26.dp.toPx()
-    val bleedTop = 16.dp.toPx()
-    val bleedBottom = 12.dp.toPx()
-    val centerX = if (anchorRight) size.width * 0.6f else size.width * 0.4f
-    drawRect(
-        brush = Brush.radialGradient(
-            colors = listOf(
-                color.copy(alpha = 0.95f),
-                color.copy(alpha = 0.72f),
-                color.copy(alpha = 0f)
-            ),
-            center = Offset(centerX, size.height * 0.32f),
-            radius = maxOf(size.width * 0.95f + bleedX, 104.dp.toPx())
-        ),
-        topLeft = Offset(-bleedX, -bleedTop),
-        size = Size(size.width + bleedX * 2f, size.height + bleedTop + bleedBottom)
-    )
 }
 
 @Composable

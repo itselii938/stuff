@@ -219,9 +219,61 @@ class ChatViewModel(application: Application) : AndroidViewModel(application) {
         activeTransportFlow.flatMapLatest { it.connectedDeviceName }
             .stateIn(viewModelScope, SharingStarted.Eagerly, null)
 
+    // Every turn is mirrored into the on-device store, whichever transport answered it, and the
+    // mirrored chats are merged into the list. Relying on the server copy alone is what made
+    // conversations vanish whenever that service was unreachable.
+    private val _localChats = MutableStateFlow<List<BleProtocol.ChatSummary>>(
+        runCatching { localChatStore.listChatSummaries() }.getOrDefault(emptyList())
+    )
+
     val chatSummaries: StateFlow<List<BleProtocol.ChatSummary>> =
-        activeTransportFlow.flatMapLatest { it.chatSummaries }
+        combine(
+            activeTransportFlow.flatMapLatest { it.chatSummaries },
+            _localChats,
+        ) { remote, local -> mergeChatSummaries(remote, local) }
             .stateIn(viewModelScope, SharingStarted.Eagerly, emptyList())
+
+    private fun mergeChatSummaries(
+        remote: List<BleProtocol.ChatSummary>,
+        local: List<BleProtocol.ChatSummary>,
+    ): List<BleProtocol.ChatSummary> {
+        if (local.isEmpty()) return remote
+        if (remote.isEmpty()) return local
+        val byId = LinkedHashMap<String, BleProtocol.ChatSummary>()
+        remote.forEach { byId[it.id] = it }
+        local.forEach { mirrored -> byId[mirrored.id] = byId[mirrored.id] ?: mirrored }
+        return byId.values.sortedByDescending { it.updatedAt }
+    }
+
+    /**
+     * Writes the finished turn into the device store. Best effort on purpose: a failed mirror
+     * must never break the visible conversation.
+     */
+    private fun mirrorTurnToDevice(chatId: String, turnMessages: List<ChatMessage>) {
+        if (chatId.isBlank() || chatId == "__temp__" || turnMessages.isEmpty()) return
+        val userTexts = turnMessages.filter { !it.isAssistant }.map { it.content }.filter { it.isNotBlank() }
+        val assistantText = turnMessages.filter { it.isAssistant }
+            .map { it.content }
+            .joinToString("\n")
+            .trim()
+        if (userTexts.isEmpty() && assistantText.isEmpty()) return
+        viewModelScope.launch(Dispatchers.IO) {
+            runCatching {
+                localChatStore.ensureChat(chatId)
+                localChatStore.appendTurn(
+                    chatId = chatId,
+                    userPrompt = userTexts.lastOrNull().orEmpty(),
+                    assistantReply = assistantText,
+                    reasoning = "",
+                    modelLabel = "ShallowFind",
+                    modelId = null,
+                    userPrompts = userTexts,
+                )
+            }
+            _localChats.value = runCatching { localChatStore.listChatSummaries() }
+                .getOrDefault(emptyList())
+        }
+    }
 
     val usage: StateFlow<BleProtocol.UsageLimits?> =
         activeTransportFlow.flatMapLatest { it.usage }
@@ -1076,7 +1128,21 @@ class ChatViewModel(application: Application) : AndroidViewModel(application) {
                 val stored = transport.requestMessages(token, chat.id)
                 if (_currentChatId.value == chat.id) {
                     _messages.clear()
-                    val rawList = stored?.messages.orEmpty()
+                    var rawList = stored?.messages.orEmpty()
+                    if (rawList.isEmpty()) {
+                        // The server has nothing for this chat (offline, or it lost the record).
+                        // The on-device mirror is then the real conversation.
+                        rawList = withContext(Dispatchers.IO) { localChatStore.getLocalMessages(chat.id) }
+                            .map { local ->
+                                BleProtocol.StoredMessage(
+                                    id = local.id,
+                                    role = local.role,
+                                    content = local.content,
+                                    timestamp = local.timestamp,
+                                    isRead = local.isRead,
+                                )
+                            }
+                    }
                     val lastAsstIdx = rawList.indexOfLast {
                         it.role == "assistant" && it.content.isNotBlank()
                     }
@@ -1446,6 +1512,7 @@ class ChatViewModel(application: Application) : AndroidViewModel(application) {
     ) {
         var promptText = history.lastOrNull()?.content.orEmpty()
         var rounds = 0
+        val turnBaseline = _messages.size
         _isRunningTurn.value = true
         _currentTurnOutputStarted.value = false
         _directReasoning.value = ""
@@ -1587,7 +1654,12 @@ class ChatViewModel(application: Application) : AndroidViewModel(application) {
                 _isTypingNextBubble.value = false
                 awaitingNewBubbleAfterBreak = false
                 toolFilter = null
-                if (!wasTemp && (_authState.value == AuthState.SIGNED_IN || transport === localClient)) {
+                if (!wasTemp) {
+                    mirrorTurnToDevice(chatId, _messages.drop(turnBaseline))
+                }
+                if (!wasTemp && transport !== localClient &&
+                    (_authState.value == AuthState.SIGNED_IN || transport === localClient)
+                ) {
                     refreshChatList()
                 }
             }

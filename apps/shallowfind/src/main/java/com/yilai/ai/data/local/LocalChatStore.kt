@@ -119,6 +119,26 @@ class LocalChatStore(context: Context) {
     fun getLocalMessages(chatId: String): List<LocalStoredMessage> =
         getLocalMessagesInternal(helper.readableDatabase, chatId)
 
+    /**
+     * Makes sure a chat row exists under this exact id. Cloud chats live on the server first, so
+     * mirroring one locally has to reuse the server's id instead of minting a new one.
+     */
+    @Synchronized
+    fun ensureChat(chatId: String, title: String? = null) {
+        if (chatId.isBlank()) return
+        val db = helper.writableDatabase
+        if (chatExists(db, chatId)) return
+        val now = nowEpochSeconds()
+        val values = ContentValues().apply {
+            put("id", chatId)
+            put("title", title?.trim()?.takeIf { it.isNotEmpty() } ?: DEFAULT_CHAT_TITLE)
+            put("model_id", "")
+            put("created_at", now)
+            put("updated_at", now)
+        }
+        runCatching { db.insertOrThrow("local_chats", null, values) }
+    }
+
     @Synchronized
     fun appendTurn(
         chatId: String?,
