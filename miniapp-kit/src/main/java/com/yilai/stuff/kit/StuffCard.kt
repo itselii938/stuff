@@ -11,6 +11,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import com.yilai.stuff.core.StuffConcentricScope
 import com.yilai.stuff.core.StuffRadii
 
 /**
@@ -22,16 +23,22 @@ fun StuffCard(
     modifier: Modifier = Modifier,
     content: @Composable ColumnScope.() -> Unit
 ) {
-    Column(
-        modifier = modifier
-            .fillMaxWidth()
-            .clip(StuffRadii.largeShape)
-            .background(MaterialTheme.colorScheme.surfaceContainerLow)
-            .border(StuffSpace.hairline, stuffHairline(), StuffRadii.largeShape)
-            .padding(StuffSpace.gutterTight),
-        verticalArrangement = Arrangement.spacedBy(StuffSpace.gapTight),
-        content = content
-    )
+    StuffConcentricScope(
+        outerRadius = StuffRadii.large,
+        borderWidth = StuffSpace.hairline,
+        padding = StuffSpace.gutterTight
+    ) {
+        Column(
+            modifier = modifier
+                .fillMaxWidth()
+                .clip(StuffRadii.largeShape)
+                .background(MaterialTheme.colorScheme.surfaceContainerLow)
+                .border(StuffSpace.hairline, stuffHairline(), StuffRadii.largeShape)
+                .padding(StuffSpace.gutterTight),
+            verticalArrangement = Arrangement.spacedBy(StuffSpace.gapTight),
+            content = content
+        )
+    }
 }
 
 /** Uppercase tracked label that starts a section. 11/14, not 13. */

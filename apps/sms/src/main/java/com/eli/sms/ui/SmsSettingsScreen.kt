@@ -59,6 +59,7 @@ import androidx.compose.ui.unit.dp
 import com.eli.sms.ConversationFilter
 import com.eli.sms.SmsMessageTextSize
 import com.eli.sms.SmsSettings
+import com.yilai.stuff.kit.StuffCard
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -104,15 +105,8 @@ fun SmsSettingsScreen(
 
             item {
                 SettingsSectionHeader(icon = Icons.Default.Palette, title = "Display & Haptics")
-                Card(
-                    shape = RoundedCornerShape(20.dp),
-                    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow),
-                    modifier = Modifier.fillMaxWidth()
-                ) {
-                    Column(
-                        modifier = Modifier.padding(16.dp),
-                        verticalArrangement = Arrangement.spacedBy(12.dp)
-                    ) {
+                StuffCard {
+                    Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
                         SettingsSwitchRow(
                             title = "Haptic feedback",
                             subtitle = "Tactile taps and swipes",
@@ -146,15 +140,8 @@ fun SmsSettingsScreen(
 
             item {
                 SettingsSectionHeader(icon = Icons.Default.Sms, title = "Messaging")
-                Card(
-                    shape = RoundedCornerShape(20.dp),
-                    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow),
-                    modifier = Modifier.fillMaxWidth()
-                ) {
-                    Column(
-                        modifier = Modifier.padding(16.dp),
-                        verticalArrangement = Arrangement.spacedBy(12.dp)
-                    ) {
+                StuffCard {
+                    Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
                         SettingsSwitchRow(
                             title = "Enter sends message",
                             subtitle = "Send instead of newline",
@@ -186,6 +173,7 @@ fun SmsSettingsScreen(
                                 label = { Text("Signature text") },
                                 placeholder = { Text("Sent from Stuff") },
                                 singleLine = true,
+                                shape = com.yilai.stuff.core.nestedShape(),
                                 modifier = Modifier.fillMaxWidth()
                             )
                         }
@@ -195,15 +183,8 @@ fun SmsSettingsScreen(
 
             item {
                 SettingsSectionHeader(icon = Icons.Default.Archive, title = "Archived & Bin")
-                Card(
-                    shape = RoundedCornerShape(16.dp),
-                    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainer),
-                    modifier = Modifier.fillMaxWidth()
-                ) {
-                    Column(
-                        modifier = Modifier.padding(16.dp),
-                        verticalArrangement = Arrangement.spacedBy(12.dp)
-                    ) {
+                StuffCard {
+                    Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
                         Row(
                             modifier = Modifier.fillMaxWidth(),
                             horizontalArrangement = Arrangement.spacedBy(8.dp)
@@ -242,15 +223,8 @@ fun SmsSettingsScreen(
 
             item {
                 SettingsSectionHeader(icon = Icons.Default.Notifications, title = "Notifications & Default App")
-                Card(
-                    shape = RoundedCornerShape(16.dp),
-                    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainer),
-                    modifier = Modifier.fillMaxWidth()
-                ) {
-                    Column(
-                        modifier = Modifier.padding(16.dp),
-                        verticalArrangement = Arrangement.spacedBy(12.dp)
-                    ) {
+                StuffCard {
+                    Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
                         SettingsSwitchRow(
                             title = "Notifications",
                             subtitle = "Alert on new SMS/MMS",
@@ -289,11 +263,7 @@ fun SmsSettingsScreen(
 
             item {
                 SettingsSectionHeader(icon = Icons.Default.Block, title = "Blocked Contacts (${blockedAddresses.size})")
-                Card(
-                    shape = RoundedCornerShape(16.dp),
-                    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainer),
-                    modifier = Modifier.fillMaxWidth()
-                ) {
+                StuffCard {
                     Column(
                         modifier = Modifier.padding(16.dp),
                         verticalArrangement = Arrangement.spacedBy(8.dp)

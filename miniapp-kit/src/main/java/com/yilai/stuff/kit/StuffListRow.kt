@@ -20,6 +20,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
+import com.yilai.stuff.core.StuffConcentricScope
 import com.yilai.stuff.core.StuffRadii
 
 /**
@@ -38,6 +39,11 @@ fun StuffListRow(
     onClick: (() -> Unit)? = null
 ) {
     val shape: RoundedCornerShape = StuffRadii.largeShape
+    StuffConcentricScope(
+        outerRadius = StuffRadii.large,
+        borderWidth = StuffSpace.hairline,
+        padding = StuffSpace.gap
+    ) {
     Row(
         modifier = modifier
             .fillMaxWidth()
@@ -80,5 +86,6 @@ fun StuffListRow(
         if (trailing != null) {
             Box(contentAlignment = Alignment.Center) { trailing() }
         }
+    }
     }
 }

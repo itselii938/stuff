@@ -36,7 +36,6 @@ import android.telephony.TelephonyManager
 import android.widget.Toast
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
@@ -136,11 +135,15 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.BlendMode
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Paint
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.drawscope.drawIntoCanvas
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
@@ -565,39 +568,12 @@ fun StuffUnifiedStatusBar(
     val barHeight = maxOf(cutoutTop, 32.dp)
     val screenHeightPx = context.resources.displayMetrics.heightPixels.toFloat().coerceAtLeast(1f)
 
-    // The bar carries no background by default: clock and icons sit straight on the content,
-    // which runs all the way up to the bezel. A fade exists only while a live capsule (music,
-    // a running timer) needs something to sit on, and it dissolves instead of ending on a
-    // line, the way the bottom edge of the screen fades.
-    val fadeAlpha by animateFloatAsState(
-        targetValue = if (capsules.isNotEmpty()) 1f else 0f,
-        animationSpec = spring(stiffness = 400f),
-        label = "statusFade"
-    )
     val fadeColor = MaterialTheme.colorScheme.surface
 
     Box(
         modifier = modifier
             .fillMaxWidth()
             .height(barHeight)
-            .drawBehind {
-                if (fadeAlpha > 0.01f) {
-                    val fadeHeight = size.height + 30.dp.toPx()
-                    drawRect(
-                        brush = Brush.verticalGradient(
-                            colors = listOf(
-                                fadeColor.copy(alpha = 0.94f * fadeAlpha),
-                                fadeColor.copy(alpha = 0.72f * fadeAlpha),
-                                fadeColor.copy(alpha = 0f)
-                            ),
-                            startY = 0f,
-                            endY = fadeHeight
-                        ),
-                        topLeft = Offset.Zero,
-                        size = Size(size.width, fadeHeight)
-                    )
-                }
-            }
             .onSizeChanged { barWidthPx = it.width.coerceAtLeast(1) }
             .pointerInput(barWidthPx) {
                 var lastDelta = 0f
@@ -633,7 +609,7 @@ fun StuffUnifiedStatusBar(
                 horizontalArrangement = Arrangement.Start
             ) {
             Row(
-                modifier = Modifier,
+                modifier = Modifier.statusElementFade(fadeColor),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(6.dp)
             ) {
@@ -706,6 +682,7 @@ fun StuffUnifiedStatusBar(
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(5.dp),
                 modifier = Modifier
+                    .statusElementFade(fadeColor)
                     .clip(RoundedCornerShape(10.dp))
                     .clickable { onOpenShade(1) }
                     .padding(horizontal = 4.dp, vertical = 2.dp)
@@ -748,6 +725,51 @@ fun StuffUnifiedStatusBar(
                 )
             }
         }
+    }
+}
+
+
+/**
+ * A fade that belongs to the element above it, not to the bar. The vertical surface gradient
+ * is cut down to this element's own bounds by a horizontal alpha ramp, so the corners melt
+ * into whatever is behind them and the space between elements stays completely clear.
+ */
+private fun Modifier.statusElementFade(color: Color): Modifier = drawBehind {
+    val feather = 16.dp.toPx()
+    val above = 10.dp.toPx()
+    val below = 20.dp.toPx()
+    val left = -feather
+    val drawWidth = size.width + feather * 2f
+    val drawHeight = size.height + above + below
+    val top = -above
+    val featherFraction = (feather / drawWidth).coerceIn(0f, 0.4f)
+    drawIntoCanvas { canvas ->
+        canvas.saveLayer(Rect(left, top, left + drawWidth, top + drawHeight), Paint())
+        drawRect(
+            brush = Brush.verticalGradient(
+                colors = listOf(
+                    color.copy(alpha = 0.96f),
+                    color.copy(alpha = 0.78f),
+                    color.copy(alpha = 0f)
+                ),
+                startY = top,
+                endY = top + drawHeight
+            ),
+            topLeft = Offset(left, top),
+            size = Size(drawWidth, drawHeight)
+        )
+        drawRect(
+            brush = Brush.horizontalGradient(
+                0f to Color.Transparent,
+                featherFraction to Color.Black,
+                1f - featherFraction to Color.Black,
+                1f to Color.Transparent
+            ),
+            topLeft = Offset(left, top),
+            size = Size(drawWidth, drawHeight),
+            blendMode = BlendMode.DstIn
+        )
+        canvas.restore()
     }
 }
 
