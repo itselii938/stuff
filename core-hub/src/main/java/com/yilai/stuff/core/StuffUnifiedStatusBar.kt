@@ -132,8 +132,10 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.StrokeCap
@@ -562,17 +564,13 @@ fun StuffUnifiedStatusBar(
     val barHeight = maxOf(cutoutTop, 32.dp)
     val screenHeightPx = context.resources.displayMetrics.heightPixels.toFloat().coerceAtLeast(1f)
 
+    val scrimColor = MaterialTheme.colorScheme.surface
+
+    // No full-width wash any more: only the clusters that actually carry something get a
+    // scrim, so the middle of the bar stays transparent and content reads as fullscreen.
     Box(
         modifier = modifier
             .fillMaxWidth()
-            .background(
-                Brush.verticalGradient(
-                    listOf(
-                        MaterialTheme.colorScheme.surface.copy(alpha = 0.88f),
-                        MaterialTheme.colorScheme.surface.copy(alpha = 0.62f)
-                    )
-                )
-            )
             .height(barHeight)
             .onSizeChanged { barWidthPx = it.width.coerceAtLeast(1) }
             .pointerInput(barWidthPx) {
@@ -605,6 +603,11 @@ fun StuffUnifiedStatusBar(
             // Left of camera cutout: Clock + unread badge + up to 2 Live Capsules + "+N" overflow
             Row(
                 modifier = Modifier.weight(1f),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.Start
+            ) {
+            Row(
+                modifier = Modifier.statusClusterScrim(scrimColor, anchorRight = false),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(6.dp)
             ) {
@@ -667,6 +670,7 @@ fun StuffUnifiedStatusBar(
                     }
                 }
             }
+            }
 
             // Center camera punch-hole clearance
             Spacer(Modifier.width(36.dp))
@@ -676,6 +680,7 @@ fun StuffUnifiedStatusBar(
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(5.dp),
                 modifier = Modifier
+                    .statusClusterScrim(scrimColor, anchorRight = true)
                     .clip(RoundedCornerShape(10.dp))
                     .clickable { onOpenShade(1) }
                     .padding(horizontal = 4.dp, vertical = 2.dp)
@@ -719,6 +724,31 @@ fun StuffUnifiedStatusBar(
             }
         }
     }
+}
+
+/**
+ * A soft pool of colour under a status bar cluster. It bleeds a little past the cluster's
+ * bounds and falls off in every direction, so the clock and the signal icons stay legible
+ * over scrolling content without a bar-wide tint.
+ */
+private fun Modifier.statusClusterScrim(color: Color, anchorRight: Boolean): Modifier = drawBehind {
+    val bleedX = 26.dp.toPx()
+    val bleedTop = 16.dp.toPx()
+    val bleedBottom = 12.dp.toPx()
+    val centerX = if (anchorRight) size.width * 0.6f else size.width * 0.4f
+    drawRect(
+        brush = Brush.radialGradient(
+            colors = listOf(
+                color.copy(alpha = 0.95f),
+                color.copy(alpha = 0.72f),
+                color.copy(alpha = 0f)
+            ),
+            center = Offset(centerX, size.height * 0.32f),
+            radius = maxOf(size.width * 0.95f + bleedX, 104.dp.toPx())
+        ),
+        topLeft = Offset(-bleedX, -bleedTop),
+        size = Size(size.width + bleedX * 2f, size.height + bleedTop + bleedBottom)
+    )
 }
 
 @Composable

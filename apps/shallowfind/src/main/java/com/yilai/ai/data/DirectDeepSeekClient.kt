@@ -44,11 +44,9 @@ object DirectDeepSeekClient {
     ): String {
         val normalized = BleProtocol.mergeConsecutiveMessages(messages)
         val hasImage = normalized.any { !it.imageBase64.isNullOrBlank() && it.role.equals("user", ignoreCase = true) }
-        val effectiveModel = if (hasImage || model.equals("deepseek-flash", ignoreCase = true)) {
-            "deepseek-chat"
-        } else {
-            model
-        }
+        // Vision only exists on the Flash model. deepseek-chat answers a request that carries
+        // image blocks with a 400, so an attached image moves the turn there on its own.
+        val effectiveModel = if (hasImage) "deepseek-flash" else model
         return buildJsonObject {
             put("model", effectiveModel)
             put(

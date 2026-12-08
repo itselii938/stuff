@@ -125,11 +125,9 @@ object DeepSeekStreamer {
 
     fun buildBody(request: ChatRequest): String {
         val (apiMessages, hasImage) = buildApiMessages(request.messages)
-        val effectiveModel = if (hasImage || request.model.equals("deepseek-flash", ignoreCase = true)) {
-            "deepseek-chat"
-        } else {
-            request.model
-        }
+        // Vision only exists on the Flash model. deepseek-chat answers a request that carries
+        // image blocks with a 400, so an attached image moves the turn there on its own.
+        val effectiveModel = if (hasImage) "deepseek-flash" else request.model
         val body = JSONObject()
             .put("model", effectiveModel)
             .put("messages", apiMessages)

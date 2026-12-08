@@ -140,11 +140,9 @@ class WorkerChat(private val context: Context) {
 
     private fun requestJson(request: BleProtocol.RelayRequest, apiKey: String?): String {
         val hasImage = request.messages.any { !it.imageBase64.isNullOrBlank() && it.role.equals("user", ignoreCase = true) }
-        val effectiveModel = if (hasImage || request.model.equals("deepseek-flash", ignoreCase = true)) {
-            "deepseek-chat"
-        } else {
-            request.model
-        }
+        // Vision only exists on the Flash model. deepseek-chat answers a request that carries
+        // image blocks with a 400, so an attached image moves the turn there on its own.
+        val effectiveModel = if (hasImage) "deepseek-flash" else request.model
         val cleanKey = SettingsRepository.sanitizeApiKey(apiKey)
         return buildJsonObject {
             put("model", effectiveModel)
