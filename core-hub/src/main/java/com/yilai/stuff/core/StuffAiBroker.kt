@@ -186,7 +186,8 @@ object StuffAiBroker {
         context: Context,
         username: String,
         password: String,
-        isRegister: Boolean
+        isRegister: Boolean,
+        onRecoveryCode: ((String) -> Unit)? = null
     ): Result<String> = withContext(Dispatchers.IO) {
         val state = StuffHubPrefs.refresh(context)
         val baseUrl = state.aiWorkerBaseUrl.trimEnd('/')
@@ -227,6 +228,7 @@ object StuffAiBroker {
                 )
             }
             val resolvedUser = obj?.optString("username")?.takeIf { it.isNotBlank() } ?: username.trim()
+            obj?.optString("recoveryCode")?.takeIf { it.isNotBlank() }?.let { onRecoveryCode?.invoke(it) }
             StuffHubPrefs.syncAiCredentials(context, baseUrl, token)
             StuffHubPrefs.setAccountProfile(context, username = resolvedUser)
             runCatching { refreshUsage(context) }
@@ -241,8 +243,69 @@ object StuffAiBroker {
         }
     }
 
-    suspend fun signOut(context: Context) = withContext(Dispatchers.IO) {
+    suspend fun recoverAccount(
+        context: Context,
+        username: String,
+        recoveryCode: String,
+        newPassword: String,
+        onRecoveryCode: ((String) -> Unit)? = null
+    ): Result<String> = withContext(Dispatchers.IO) {
         val state = StuffHubPrefs.refresh(context)
+        val baseUrl = state.aiWorkerBaseUrl.trimEnd('/')
+        val deviceId = runCatching { com.yilai.stuff.core.telemetry.StuffTelemetry.installId(context) }
+            .getOrNull().orEmpty()
+        val deviceName = "${android.os.Build.MANUFACTURER} ${android.os.Build.MODEL}".trim()
+        var connection: HttpURLConnection? = null
+        try {
+            val payload = JSONObject().apply {
+                put("username", username.trim())
+                put("code", recoveryCode.trim())
+                put("new_password", newPassword)
+                if (deviceId.isNotBlank()) {
+                    put("device_id", deviceId)
+                    put("device_name", deviceName)
+                }
+            }.toString().toByteArray(StandardCharsets.UTF_8)
+            connection = (URL("$baseUrl/ai/auth/recover").openConnection() as HttpURLConnection).apply {
+                requestMethod = "POST"
+                connectTimeout = 15_000
+                readTimeout = 20_000
+                doOutput = true
+                setRequestProperty("Content-Type", "application/json")
+                setFixedLengthStreamingMode(payload.size)
+            }
+            connection.outputStream.use { it.write(payload) }
+            val code = connection.responseCode
+            val raw = runCatching {
+                (if (code in 200..299) connection.inputStream else connection.errorStream)
+                    ?.bufferedReader(StandardCharsets.UTF_8)?.readText()
+            }.getOrNull().orEmpty()
+            val obj = runCatching { JSONObject(raw) }.getOrNull()
+            val token = obj?.optString("token", "").orEmpty()
+            if (code !in 200..299 || token.isBlank()) {
+                return@withContext Result.failure(
+                    IllegalStateException(
+                        obj?.optString("error")?.takeIf { it.isNotBlank() }
+                            ?: "Could not recover the account (HTTP $code)"
+                    )
+                )
+            }
+            val resolvedUser = obj?.optString("username")?.takeIf { it.isNotBlank() } ?: username.trim()
+            obj?.optString("recoveryCode")?.takeIf { it.isNotBlank() }?.let { onRecoveryCode?.invoke(it) }
+            StuffHubPrefs.syncAiCredentials(context, baseUrl, token)
+            StuffHubPrefs.setAccountProfile(context, username = resolvedUser)
+            runCatching { refreshUsage(context) }
+            runCatching { StuffPush.registerDevice(context) }
+            runCatching { StuffPush.schedule(context) }
+            Result.success(resolvedUser)
+        } catch (t: Throwable) {
+            Result.failure(t)
+        } finally {
+            connection?.disconnect()
+        }
+    }
+
+    suspend fun signOut(context: Context) = withContext(Dispatchers.IO) {        val state = StuffHubPrefs.refresh(context)
         val token = state.aiSessionToken.trim()
         if (token.isNotEmpty()) {
             runCatching {

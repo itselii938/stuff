@@ -2835,6 +2835,10 @@ private fun StuffAccountSubmenu(
     var authPass by remember { mutableStateOf("") }
     var authBusy by remember { mutableStateOf(false) }
     var authMsg by remember { mutableStateOf<String?>(null) }
+    var showRecover by remember { mutableStateOf(false) }
+    var recoverCode by remember { mutableStateOf("") }
+    var recoverPass by remember { mutableStateOf("") }
+    var newRecoveryCode by remember { mutableStateOf<String?>(null) }
 
     var showChangePassword by remember { mutableStateOf(false) }
     var currentPass by remember { mutableStateOf("") }
@@ -2907,44 +2911,128 @@ private fun StuffAccountSubmenu(
                             singleLine = true,
                             modifier = Modifier.fillMaxWidth()
                         )
-                        OutlinedTextField(
-                            value = authPass,
-                            onValueChange = { authPass = it },
-                            label = { Text("Password") },
-                            singleLine = true,
-                            visualTransformation = androidx.compose.ui.text.input.PasswordVisualTransformation(),
-                            modifier = Modifier.fillMaxWidth()
-                        )
+                        if (showRecover) {
+                            OutlinedTextField(
+                                value = recoverCode,
+                                onValueChange = { recoverCode = it.uppercase() },
+                                label = { Text("Recovery code") },
+                                singleLine = true,
+                                modifier = Modifier.fillMaxWidth()
+                            )
+                            OutlinedTextField(
+                                value = recoverPass,
+                                onValueChange = { recoverPass = it },
+                                label = { Text("New password") },
+                                singleLine = true,
+                                visualTransformation = androidx.compose.ui.text.input.PasswordVisualTransformation(),
+                                modifier = Modifier.fillMaxWidth()
+                            )
+                        } else {
+                            OutlinedTextField(
+                                value = authPass,
+                                onValueChange = { authPass = it },
+                                label = { Text("Password") },
+                                singleLine = true,
+                                visualTransformation = androidx.compose.ui.text.input.PasswordVisualTransformation(),
+                                modifier = Modifier.fillMaxWidth()
+                            )
+                        }
                         authMsg?.let { msg ->
                             Text(msg, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error)
                         }
-                        Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                            Button(
-                                onClick = {
-                                    authBusy = true
-                                    authMsg = null
-                                    scope.launch {
-                                        val res = com.yilai.stuff.core.StuffAiBroker.authenticate(context, authUser, authPass, isRegister = false)
-                                        authBusy = false
-                                        res.onFailure { authMsg = it.message ?: "Sign in failed" }
-                                    }
-                                },
-                                enabled = !authBusy && authUser.isNotBlank() && authPass.isNotBlank()
-                            ) { Text(if (authBusy) "Signing in…" else "Sign in") }
-                            OutlinedButton(
-                                onClick = {
-                                    authBusy = true
-                                    authMsg = null
-                                    scope.launch {
-                                        val res = com.yilai.stuff.core.StuffAiBroker.authenticate(context, authUser, authPass, isRegister = true)
-                                        authBusy = false
-                                        res.onFailure { authMsg = it.message ?: "Registration failed" }
-                                    }
-                                },
-                                enabled = !authBusy && authUser.isNotBlank() && authPass.isNotBlank()
-                            ) { Text("Create account") }
+                        if (showRecover) {
+                            Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                                Button(
+                                    onClick = {
+                                        authBusy = true
+                                        authMsg = null
+                                        scope.launch {
+                                            val res = com.yilai.stuff.core.StuffAiBroker.recoverAccount(
+                                                context = context,
+                                                username = authUser,
+                                                recoveryCode = recoverCode,
+                                                newPassword = recoverPass,
+                                                onRecoveryCode = { newRecoveryCode = it }
+                                            )
+                                            authBusy = false
+                                            res.onFailure { authMsg = it.message ?: "Recovery failed" }
+                                        }
+                                    },
+                                    enabled = !authBusy && authUser.isNotBlank() &&
+                                        recoverCode.isNotBlank() && recoverPass.length >= 3
+                                ) { Text(if (authBusy) "Recovering…" else "Recover account") }
+                                TextButton(onClick = { showRecover = false; authMsg = null }) {
+                                    Text("Back to sign in")
+                                }
+                            }
+                        } else {
+                            Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                                Button(
+                                    onClick = {
+                                        authBusy = true
+                                        authMsg = null
+                                        scope.launch {
+                                            val res = com.yilai.stuff.core.StuffAiBroker.authenticate(
+                                                context, authUser, authPass, isRegister = false,
+                                                onRecoveryCode = { newRecoveryCode = it }
+                                            )
+                                            authBusy = false
+                                            res.onFailure { authMsg = it.message ?: "Sign in failed" }
+                                        }
+                                    },
+                                    enabled = !authBusy && authUser.isNotBlank() && authPass.isNotBlank()
+                                ) { Text(if (authBusy) "Signing in…" else "Sign in") }
+                                OutlinedButton(
+                                    onClick = {
+                                        authBusy = true
+                                        authMsg = null
+                                        scope.launch {
+                                            val res = com.yilai.stuff.core.StuffAiBroker.authenticate(
+                                                context, authUser, authPass, isRegister = true,
+                                                onRecoveryCode = { newRecoveryCode = it }
+                                            )
+                                            authBusy = false
+                                            res.onFailure { authMsg = it.message ?: "Registration failed" }
+                                        }
+                                    },
+                                    enabled = !authBusy && authUser.isNotBlank() && authPass.isNotBlank()
+                                ) { Text("Create account") }
+                            }
+                            TextButton(onClick = { showRecover = true; authMsg = null }) {
+                                Text("Use a recovery code")
+                            }
                         }
+
                     }
+                        newRecoveryCode?.let { code ->
+                            HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.4f))
+                            Text(
+                                "Recovery code",
+                                style = MaterialTheme.typography.bodyMedium,
+                                fontWeight = FontWeight.Medium
+                            )
+                            Text(
+                                code,
+                                style = MaterialTheme.typography.titleMedium,
+                                fontWeight = FontWeight.SemiBold
+                            )
+                            Text(
+                                "Save this somewhere off the phone. It is the only way back into the account if you lose the password, and it will not be shown again.",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                            Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                                OutlinedButton(onClick = {
+                                    val clipboard = context.getSystemService(android.content.Context.CLIPBOARD_SERVICE)
+                                        as? android.content.ClipboardManager
+                                    clipboard?.setPrimaryClip(
+                                        android.content.ClipData.newPlainText("Stuff recovery code", code)
+                                    )
+                                    Toast.makeText(context, "Recovery code copied", Toast.LENGTH_SHORT).show()
+                                }) { Text("Copy") }
+                                TextButton(onClick = { newRecoveryCode = null }) { Text("I saved it") }
+                            }
+                        }
                 }
             }
         }

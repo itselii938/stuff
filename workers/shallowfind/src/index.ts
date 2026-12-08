@@ -174,6 +174,51 @@ async function revokeDeviceToken(env: Env, username: string, deviceId: string): 
   return true;
 }
 
+interface RecoveryRecord {
+  saltHex: string;
+  hashHex: string;
+  createdAt: number;
+}
+
+const RECOVERY_ALPHABET = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
+
+function newRecoveryCode(): string {
+  const bytes = crypto.getRandomValues(new Uint8Array(10));
+  let out = "";
+  for (const b of bytes) out += RECOVERY_ALPHABET[b % RECOVERY_ALPHABET.length];
+  return `${out.slice(0, 5)}-${out.slice(5)}`;
+}
+
+function normaliseRecoveryCode(value: string): string {
+  return value.toUpperCase().replace(/[^A-Z0-9]/g, "");
+}
+
+async function storeRecoveryCode(env: Env, username: string, code: string): Promise<void> {
+  const saltHex = toHex(crypto.getRandomValues(new Uint8Array(16)));
+  const hashHex = await hashPassword(normaliseRecoveryCode(code), saltHex);
+  const record: RecoveryRecord = { saltHex, hashHex, createdAt: Date.now() };
+  await env.SHALLOWFIND_KV.put(`recovery:${username}`, JSON.stringify(record));
+}
+
+async function revokeAllTokens(env: Env, username: string): Promise<number> {
+  const prefix = `devtoken:${username}:`;
+  let cursor: string | undefined = undefined;
+  let revoked = 0;
+  do {
+    const listed = await env.SHALLOWFIND_KV.list({ prefix, cursor });
+    for (const key of listed.keys) {
+      const token = await env.SHALLOWFIND_KV.get(key.name);
+      if (token) {
+        await env.SHALLOWFIND_KV.delete(`token:${token}`);
+        revoked += 1;
+      }
+      await env.SHALLOWFIND_KV.delete(key.name);
+    }
+    cursor = listed.list_complete ? undefined : listed.cursor;
+  } while (cursor);
+  return revoked;
+}
+
 const MAILBOX_LIMIT = 50;
 
 async function readMailbox(env: Env, username: string): Promise<PushMessage[]> {
@@ -267,6 +312,12 @@ export default {
       const token = toHex(crypto.getRandomValues(new Uint8Array(24)));
       await issueSession(env, username, body.device_id, token);
 
+      let recoveryCode: string | undefined;
+      if (path === "/ai/auth/register") {
+        recoveryCode = newRecoveryCode();
+        await storeRecoveryCode(env, username, recoveryCode);
+      }
+
       if (body.device_id) {
         const devices = ((await env.SHALLOWFIND_KV.get(`devices:${username}`, "json")) as DeviceRecord[] | null) ?? [];
         const now = Math.floor(Date.now() / 1000);
@@ -288,7 +339,79 @@ export default {
         await env.SHALLOWFIND_KV.put(`devices:${username}`, JSON.stringify(devices));
       }
 
-      return jsonResp({ ok: true, token, username });
+      return jsonResp({ ok: true, token, username, recoveryCode });
+    }
+
+    if (path === "/ai/auth/recover" && request.method === "POST") {
+      const body = (await request.json().catch(() => ({}))) as {
+        username?: string;
+        code?: string;
+        new_password?: string;
+        device_id?: string;
+        device_name?: string;
+      };
+      const username = (body.username ?? "").trim().toLowerCase();
+      const code = normaliseRecoveryCode(body.code ?? "");
+      const newPassword = body.new_password ?? "";
+      if (!username || code.length < 8 || newPassword.length < 3) {
+        return jsonResp({ ok: false, error: "Username, recovery code and a new password (3+ chars) are required" }, 400);
+      }
+      const user = (await env.SHALLOWFIND_KV.get(`user:${username}`, "json")) as UserRecord | null;
+      const recovery = (await env.SHALLOWFIND_KV.get(`recovery:${username}`, "json")) as RecoveryRecord | null;
+      if (!user || !recovery) {
+        return jsonResp({ ok: false, error: "Invalid username or recovery code" }, 401);
+      }
+      const candidate = await hashPassword(code, recovery.saltHex);
+      if (candidate !== recovery.hashHex) {
+        return jsonResp({ ok: false, error: "Invalid username or recovery code" }, 401);
+      }
+      const saltHex = toHex(crypto.getRandomValues(new Uint8Array(16)));
+      const hashHex = await hashPassword(newPassword, saltHex);
+      await env.SHALLOWFIND_KV.put(
+        `user:${username}`,
+        JSON.stringify({ username: user.username, saltHex, hashHex, createdAt: user.createdAt })
+      );
+      const revoked = await revokeAllTokens(env, username);
+      const rotated = newRecoveryCode();
+      await storeRecoveryCode(env, username, rotated);
+      const token = toHex(crypto.getRandomValues(new Uint8Array(24)));
+      await issueSession(env, username, body.device_id, token);
+      if (body.device_id) {
+        const devices = ((await env.SHALLOWFIND_KV.get(`devices:${username}`, "json")) as DeviceRecord[] | null) ?? [];
+        const now = Math.floor(Date.now() / 1000);
+        const idx = devices.findIndex((d) => d.id === body.device_id);
+        const prev = idx >= 0 ? devices[idx] : undefined;
+        const dev: DeviceRecord = {
+          ...prev,
+          id: body.device_id,
+          name: body.device_name ?? prev?.name ?? "Android Device",
+          alias: prev?.alias ?? body.device_name ?? "Android Device",
+          systemName: body.device_name ?? prev?.systemName ?? "Android Device",
+          platform: prev?.platform ?? "android",
+          online: true,
+          lastSeen: now,
+          capabilities: prev?.capabilities ?? []
+        };
+        if (idx >= 0) devices[idx] = dev;
+        else devices.push(dev);
+        await env.SHALLOWFIND_KV.put(`devices:${username}`, JSON.stringify(devices));
+      }
+      return jsonResp({ ok: true, token, username, recoveryCode: rotated, revoked });
+    }
+
+    if (path === "/ai/auth/recovery/regenerate" && request.method === "POST") {
+      const session = await readSession(request, env);
+      if (!session) return jsonResp({ error: "Unauthorized" }, 401);
+      const body = (await request.json().catch(() => ({}))) as { password?: string };
+      const user = (await env.SHALLOWFIND_KV.get(`user:${session.u}`, "json")) as UserRecord | null;
+      if (!user) return jsonResp({ ok: false, error: "Account not found" }, 404);
+      const candidate = await hashPassword(body.password ?? "", user.saltHex);
+      if (candidate !== user.hashHex) {
+        return jsonResp({ ok: false, error: "Wrong password" }, 401);
+      }
+      const code = newRecoveryCode();
+      await storeRecoveryCode(env, session.u, code);
+      return jsonResp({ ok: true, recoveryCode: code });
     }
 
     if (path === "/ai/auth/logout" && request.method === "POST") {
@@ -302,21 +425,7 @@ export default {
     if (path === "/ai/auth/signout_all" && request.method === "POST") {
       const session = await readSession(request, env);
       if (!session) return jsonResp({ error: "Unauthorized" }, 401);
-      const prefix = `devtoken:${session.u}:`;
-      let cursor: string | undefined = undefined;
-      let revoked = 0;
-      do {
-        const listed = await env.SHALLOWFIND_KV.list({ prefix, cursor });
-        for (const key of listed.keys) {
-          const token = await env.SHALLOWFIND_KV.get(key.name);
-          if (token) {
-            await env.SHALLOWFIND_KV.delete(`token:${token}`);
-            revoked += 1;
-          }
-          await env.SHALLOWFIND_KV.delete(key.name);
-        }
-        cursor = listed.list_complete ? undefined : listed.cursor;
-      } while (cursor);
+      const revoked = await revokeAllTokens(env, session.u);
       const currentToken = getBearerToken(request);
       if (currentToken) await env.SHALLOWFIND_KV.delete(`token:${currentToken}`);
       await env.SHALLOWFIND_KV.delete(`devices:${session.u}`);
