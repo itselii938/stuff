@@ -3,6 +3,7 @@ package com.eli.sms
 import android.Manifest
 import android.app.Application
 import android.content.Intent
+import com.yilai.stuff.core.StuffAppIntents
 import android.content.pm.PackageManager
 import android.net.Uri
 import android.provider.OpenableColumns
@@ -213,6 +214,11 @@ class SmsViewModel(
                             initialBody = target.body,
                             initialAttachments = attachments
                         )
+                    }
+                    // The assistant fills the composer by default and stops there. It only
+                    // sends on its own when the user said to just send it.
+                    if (StuffAppIntents.wantsSendNow(intent)) {
+                        sendCurrentMessage()
                     }
                 }
             }

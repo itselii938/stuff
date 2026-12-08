@@ -1839,7 +1839,9 @@ class ChatViewModel(application: Application) : AndroidViewModel(application) {
                 "- <alarm>HH:MM | optional label</alarm> (e.g. <alarm>07:30 | Wake up</alarm>)\n" +
                 "- <clipboard_copy>exact text to copy</clipboard_copy> (copies text to the user's phone clipboard)\n" +
                 "- <calendar>today|tomorrow|week</calendar> or <calendar_add>YYYY-MM-DD HH:MM | duration_min | title</calendar_add>\n" +
-                "- <dial>number_or_contact_name</dial>, <sms_send>recipient | message</sms_send>, <email_send>to | subject | body</email_send>\n" +
+                "- <dial>number_or_contact_name</dial>, <sms_send>recipient | message</sms_send> which fills the Messages composer and stops so the user can check it over, " +
+                "<sms_send_now>recipient | message</sms_send_now> only when the user clearly told you to send it without checking, " +
+                "<email_send>to | subject | body</email_send>\n" +
                 "- <maps>place or address</maps>, <web_search>query or https://url</web_search>\n" +
                 "- <camera>back or front | what to capture</camera> (takes a photo and attaches it visually via vision model), " +
                 "<screen>what to look for</screen> (captures phone screen for visual inspection)\n" +
@@ -1848,6 +1850,8 @@ class ChatViewModel(application: Application) : AndroidViewModel(application) {
                 "- <notify>Title | Body</notify> or <notify>every 5s for 30s | random</notify> or <notify>stop</notify>\n" +
                 "- <device_cmd action=\"...\" value=\"...\"/> (hardware & Worker actions)\n" +
                 "- <app_open>settings|wifi|bluetooth|camera|clock|calculator|calendar|messages|maps|browser or app name (via Worker)</app_open>\n" +
+                "- <note_add>title | body</note_add> opens a Notes draft for the user to check over and keep\n" +
+                "- <translate>text</translate> opens Translate with the text already in place\n" +
                 "- <location>current</location>, <contacts>name</contacts>, <health>steps</health>" +
                 (if (stores.hasWorker) ", <sms>recent</sms>, <calls>recent</calls>, <photos>recent</photos>" else "") + "\n" +
                 "- <open_appstore>full|lite|play</open_appstore>, <open_files/>\n" +

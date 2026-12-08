@@ -64,14 +64,14 @@ import kotlinx.coroutines.launch
 import java.util.Locale
 
 @Composable
-fun TranslateApp() {
+fun TranslateApp(initialText: String? = null) {
     val context = LocalContext.current
     val repo = remember(context) { TranslateRepository(context) }
     val scope = rememberCoroutineScope()
 
     var sourceLang by remember { mutableStateOf(SUPPORTED_LANGUAGES[0]) }
     var targetLang by remember { mutableStateOf(SUPPORTED_LANGUAGES[1]) }
-    var input by remember { mutableStateOf("") }
+    var input by remember { mutableStateOf(initialText.orEmpty().takeIf { it.isNotBlank() } ?: "") }
     var output by remember { mutableStateOf("") }
     var engine by remember { mutableStateOf("") }
     var loading by remember { mutableStateOf(false) }

@@ -254,6 +254,29 @@ class NotesViewModel(
         _uiState.update { it.copy(activeEditor = draft) }
     }
 
+    /**
+     * Opens a note that already carries text, for the assistant to hand work over. It stays
+     * a draft: nothing is written to the store until the user keeps it, and the autosave
+     * debounce is not armed, so backing out leaves the store untouched.
+     */
+    fun startDraftFromAssistant(title: String, content: String) {
+        val now = clock()
+        val draft = EditorState(
+            noteId = UUID.randomUUID().toString(),
+            title = title.trim(),
+            content = content,
+            folderId = null,
+            isPinned = false,
+            createdAt = now,
+            updatedAt = now,
+            isNewBlankDraft = false,
+            editorMode = EditorMode.EDIT,
+            isDirty = false,
+            saveStatus = SaveStatus.SAVED
+        )
+        _uiState.update { it.copy(activeEditor = draft) }
+    }
+
     fun openNote(noteId: String) {
         val note = _uiState.value.allNotes.firstOrNull { it.id == noteId } ?: return
         _uiState.update {

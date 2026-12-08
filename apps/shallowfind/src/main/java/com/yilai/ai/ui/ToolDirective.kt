@@ -225,6 +225,7 @@ class ToolDirectiveFilter(
             "timer", "alarm",
             "clipboard_copy", "clipboard",
             "calendar", "calendar_add",
+            "note_add", "translate", "sms_send_now",
             "dial", "call_answer", "call_reject",
             "sms_send", "email_send",
             "maps", "web_search", "flashlight", "app_open",

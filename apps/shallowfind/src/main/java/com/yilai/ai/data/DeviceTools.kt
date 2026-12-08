@@ -1,5 +1,6 @@
 package com.yilai.ai.data
 
+import com.yilai.stuff.core.StuffAppIntents
 import android.Manifest
 import android.annotation.SuppressLint
 import android.app.ActivityManager
@@ -76,6 +77,9 @@ object DeviceTools {
         "contacts",
         "sms",
         "sms_send",
+        "sms_send_now",
+        "note_add",
+        "translate",
         "email_send",
         "calls",
         "dial",
@@ -208,9 +212,11 @@ object DeviceTools {
 
     fun labelFor(tag: String): String = when (tag.lowercase()) {
         "calendar", "calendar_add" -> "Calendar"
+        "note_add" -> "Notes"
+        "translate" -> "Translate"
         "location" -> "Precise location"
         "contacts" -> "Contacts"
-        "sms", "sms_send" -> "Messages"
+        "sms", "sms_send", "sms_send_now" -> "Messages"
         "email_send" -> "Email"
         "calls" -> "Call log"
         "dial" -> "Phone dialer"
@@ -242,6 +248,9 @@ object DeviceTools {
         "contacts" -> withContext(Dispatchers.IO) { contacts(context, argument) }
         "sms" -> withContext(Dispatchers.IO) { recentMessages(context, argument) }
         "sms_send" -> composeSms(context, argument)
+        "sms_send_now" -> composeSms(context, argument, sendNow = true)
+        "note_add" -> noteDraft(context, argument)
+        "translate" -> translateText(context, argument)
         "email_send" -> composeEmail(context, argument)
         "calls" -> withContext(Dispatchers.IO) { recentCalls(context, argument) }
         "dial" -> dialNumber(context, argument)
@@ -662,7 +671,7 @@ object DeviceTools {
         return workerMissingResult(context, "Reading SMS messages (READ_SMS)")
     }
 
-    private suspend fun composeSms(context: Context, argument: String): Result {
+    private suspend fun composeSms(context: Context, argument: String, sendNow: Boolean = false): Result {
         val parts = argument.split("|", limit = 2).map { it.trim() }
         val rawRecipient = parts.getOrNull(0).orEmpty()
         val body = parts.getOrNull(1).orEmpty()
@@ -676,13 +685,67 @@ object DeviceTools {
         val intent = Intent(Intent.ACTION_SENDTO).apply {
             data = Uri.parse("smsto:${Uri.encode(resolvedNumber)}")
             if (body.isNotEmpty()) putExtra("sms_body", body)
+            // Messages opens the thread with the text in the composer. It only presses send
+            // itself when the user said to send it, never on its own initiative.
+            putExtra(StuffAppIntents.EXTRA_SEND_NOW, sendNow)
             addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
         }
         return runCatching {
             context.startActivity(intent)
-            Result("Opened SMS composer to '$resolvedNumber'.", "Messages")
+            val what = if (sendNow) "Sent" else "Drafted"
+            Result("$what a message to '$resolvedNumber'.", "Messages")
         }.getOrElse {
             Result("(could not open SMS app on this device)", null)
+        }
+    }
+
+    /**
+     * Hands a note to the Notes app as an unsaved draft. ShallowFind has no business writing
+     * into another app's store, so the note exists only once the user keeps it.
+     */
+    private fun noteDraft(context: Context, argument: String): Result {
+        val raw = argument.trim()
+        if (raw.isEmpty()) return Result("(note_add needs the text of the note)", null)
+        val parts = raw.split("|", limit = 2)
+        val title: String
+        val body: String
+        if (parts.size == 2) {
+            title = parts[0].trim()
+            body = parts[1].trim()
+        } else {
+            title = raw.lineSequence().first().trim().take(60)
+            body = raw
+        }
+        val intent = Intent().apply {
+            setClassName(context, "com.eli.notes.MainActivity")
+            putExtra(StuffAppIntents.EXTRA_ACTION, StuffAppIntents.ACTION_NOTE_CREATE)
+            putExtra(StuffAppIntents.EXTRA_TITLE, title)
+            putExtra(StuffAppIntents.EXTRA_TEXT, body)
+            addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+        }
+        return runCatching {
+            context.startActivity(intent)
+            Result("Opened Notes with a draft titled \"$title\" for review. Nothing is saved until the user keeps it.", "Notes")
+        }.getOrElse {
+            Result("(could not open Notes on this device)", null)
+        }
+    }
+
+    /** Opens Translate with the text already typed in. It translates as the user watches. */
+    private fun translateText(context: Context, argument: String): Result {
+        val text = argument.trim()
+        if (text.isEmpty()) return Result("(translate needs the text to translate)", null)
+        val intent = Intent().apply {
+            setClassName(context, "com.eli.translate.MainActivity")
+            putExtra(StuffAppIntents.EXTRA_ACTION, StuffAppIntents.ACTION_TRANSLATE_TEXT)
+            putExtra(StuffAppIntents.EXTRA_TEXT, text)
+            addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+        }
+        return runCatching {
+            context.startActivity(intent)
+            Result("Opened Translate with the text in place.", "Translate")
+        }.getOrElse {
+            Result("(could not open Translate on this device)", null)
         }
     }
 

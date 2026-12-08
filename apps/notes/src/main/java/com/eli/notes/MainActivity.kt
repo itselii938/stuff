@@ -22,18 +22,31 @@ import androidx.lifecycle.viewmodel.compose.viewModel
 import com.eli.notes.ui.NoteEditorScreen
 import com.eli.notes.ui.NotesHomeScreen
 import com.eli.notes.ui.theme.NotesTheme
+import com.yilai.stuff.core.StuffAppIntents
 import kotlinx.coroutines.launch
 
 open class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
+        // A note handed over by the assistant arrives as an intent extra. Only read it on a
+        // cold start, otherwise rotating the phone would open a second draft of the same note.
+        val assistantDraft = if (savedInstanceState == null) {
+            StuffAppIntents.readNoteDraft(intent)
+        } else {
+            null
+        }
         setContent {
             NotesTheme {
                 val context = LocalContext.current
                 val notesViewModel: NotesViewModel = viewModel(
                     factory = NotesViewModel.factory(context)
                 )
+                LaunchedEffect(assistantDraft) {
+                    assistantDraft?.let { draft ->
+                        notesViewModel.startDraftFromAssistant(draft.title, draft.text)
+                    }
+                }
                 NotesApp(viewModel = notesViewModel)
             }
         }
