@@ -199,14 +199,17 @@ object StuffOtaUpdater {
     }
 
     private fun catalogueSources(pkg: String, proxyBase: String): List<CatalogueSource> = buildList {
+        // Cloudflare's edge caches latest.json aggressively, so without a busting query the
+        // in-app updater can keep seeing the previous release for hours after a publish.
+        val bust = System.currentTimeMillis()
         add(
             CatalogueSource(
                 SOURCE_OBJECT_STORE,
-                "$PRIMARY_CATALOGUE_BASE/catalog/$pkg/latest.json",
+                "$PRIMARY_CATALOGUE_BASE/catalog/$pkg/latest.json?t=$bust",
                 PRIMARY_CATALOGUE_BASE
             )
         )
-        add(CatalogueSource(SOURCE_PROXY, "$proxyBase/api/latest/$pkg", proxyBase))
+        add(CatalogueSource(SOURCE_PROXY, "$proxyBase/api/latest/$pkg?t=$bust", proxyBase))
     }.distinctBy { it.base }
 
     private fun fetchCatalogue(source: CatalogueSource): JSONObject {
