@@ -9,6 +9,12 @@ import java.net.HttpURLConnection
 import java.net.URL
 import java.nio.charset.StandardCharsets
 
+/** Device list plus whether the account rejected this phone's token outright. */
+data class StuffDeviceList(
+    val devices: List<StuffDevice>,
+    val unauthorized: Boolean = false
+)
+
 data class StuffDevice(
     val id: String,
     val alias: String,
@@ -23,7 +29,7 @@ data class StuffDevice(
 /** Account device list and per-device revocation. */
 object StuffAccountApi {
 
-    suspend fun listDevices(context: Context): List<StuffDevice>? = withContext(Dispatchers.IO) {
+    suspend fun listDevices(context: Context): StuffDeviceList? = withContext(Dispatchers.IO) {
         val state = StuffHubPrefs.refresh(context)
         val token = state.aiSessionToken.trim()
         if (token.isEmpty()) return@withContext null
@@ -38,10 +44,14 @@ object StuffAccountApi {
                 setRequestProperty("Accept", "application/json")
             }
             try {
+                if (connection.responseCode == 401) {
+                    return@runCatching StuffDeviceList(emptyList(), unauthorized = true)
+                }
                 if (connection.responseCode !in 200..299) return@runCatching null
                 val raw = connection.inputStream.bufferedReader(StandardCharsets.UTF_8).readText()
-                val array = JSONObject(raw).optJSONArray("devices") ?: return@runCatching emptyList()
-                buildList<StuffDevice> {
+                val array = JSONObject(raw).optJSONArray("devices")
+                    ?: return@runCatching StuffDeviceList(emptyList())
+                StuffDeviceList(buildList<StuffDevice> {
                     for (i in 0 until array.length()) {
                         val item = array.optJSONObject(i) ?: continue
                         val id = item.optString("id")
@@ -60,7 +70,7 @@ object StuffAccountApi {
                             )
                         )
                     }
-                }
+                })
             } finally {
                 connection.disconnect()
             }

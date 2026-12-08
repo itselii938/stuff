@@ -235,6 +235,7 @@ object StuffAiBroker {
             runCatching { StuffPush.registerDevice(context) }
             runCatching { StuffPush.schedule(context) }
             runCatching { StuffPush.pollNow(context) }
+            runCatching { StuffProfileSync.pull(context) }
             Result.success(resolvedUser)
         } catch (t: Throwable) {
             Result.failure(t)
@@ -297,6 +298,7 @@ object StuffAiBroker {
             runCatching { refreshUsage(context) }
             runCatching { StuffPush.registerDevice(context) }
             runCatching { StuffPush.schedule(context) }
+            runCatching { StuffProfileSync.pull(context) }
             Result.success(resolvedUser)
         } catch (t: Throwable) {
             Result.failure(t)

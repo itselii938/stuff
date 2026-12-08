@@ -3048,8 +3048,13 @@ private fun StuffAccountSubmenu(
                     return@LaunchedEffect
                 }
                 devicesLoading = true
-                devices = com.yilai.stuff.core.StuffAccountApi.listDevices(context).orEmpty()
+                val listed = com.yilai.stuff.core.StuffAccountApi.listDevices(context)
+                devices = listed?.devices.orEmpty()
                 devicesLoading = false
+                if (listed?.unauthorized == true) {
+                    Toast.makeText(context, "Session expired, sign in again", Toast.LENGTH_SHORT).show()
+                    com.yilai.stuff.core.StuffAiBroker.signOut(context)
+                }
             }
             Card(
                 shape = RoundedCornerShape(20.dp),
@@ -3203,6 +3208,60 @@ private fun StuffAccountSubmenu(
                         } else {
                             OutlinedButton(onClick = { confirmSignOutAll = true }) {
                                 Text("Sign out every device")
+                            }
+                        }
+                    }
+                }
+            }
+        }
+
+        item {
+            Card(
+                shape = RoundedCornerShape(20.dp),
+                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow)
+            ) {
+                Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Text("Look", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
+                    WidgetToggleRow(
+                        title = "Sync look across devices",
+                        subtitle = "Theme, accent, palette and glass follow your account",
+                        checked = hubState.profileSyncEnabled,
+                        onCheckedChange = { enabled ->
+                            StuffHubPrefs.setProfileSyncEnabled(context, enabled)
+                            if (enabled && isSignedIn) {
+                                scope.launch { com.yilai.stuff.core.StuffProfileSync.pull(context) }
+                            }
+                        }
+                    )
+                    if (isSignedIn && hubState.profileSyncEnabled) {
+                        HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.4f))
+                        var syncMsg by remember { mutableStateOf<String?>(null) }
+                        var syncing by remember { mutableStateOf(false) }
+                        Row(
+                            horizontalArrangement = Arrangement.spacedBy(10.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            OutlinedButton(
+                                enabled = !syncing,
+                                onClick = {
+                                    syncing = true
+                                    syncMsg = null
+                                    scope.launch {
+                                        val pulled = runCatching { com.yilai.stuff.core.StuffProfileSync.pull(context) }
+                                            .getOrDefault(false)
+                                        val pushed = runCatching { com.yilai.stuff.core.StuffProfileSync.push(context) }
+                                            .getOrDefault(false)
+                                        syncMsg = when {
+                                            pulled && pushed -> "Synced with @$signedInUser"
+                                            pushed -> "Uploaded"
+                                            else -> "Could not reach the account"
+                                        }
+                                        syncing = false
+                                    }
+                                }
+                            ) { Text(if (syncing) "Syncing..." else "Sync now") }
+                            syncMsg?.let {
+                                Text(it, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                             }
                         }
                     }

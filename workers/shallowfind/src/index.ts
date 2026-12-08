@@ -533,6 +533,28 @@ export default {
       return jsonResp(await getUsageSnapshot(env, username));
     }
 
+    if (path === "/account/profile" && request.method === "GET") {
+      const record = (await env.SHALLOWFIND_KV.get(`profile:${username}`, "json")) as
+        | { data: unknown; updatedAt: number; device?: string | null }
+        | null;
+      return jsonResp({ ok: true, profile: record?.data ?? null, updatedAt: record?.updatedAt ?? 0 });
+    }
+
+    if (path === "/account/profile" && request.method === "PUT") {
+      const body = (await request.json().catch(() => ({}))) as { data?: unknown; device?: string };
+      if (!body.data || typeof body.data !== "object" || Array.isArray(body.data)) {
+        return jsonResp({ ok: false, error: "Missing profile data" }, 400);
+      }
+      const raw = JSON.stringify(body.data);
+      if (raw.length > 4096) return jsonResp({ ok: false, error: "Profile too large" }, 413);
+      const updatedAt = Date.now();
+      await env.SHALLOWFIND_KV.put(
+        `profile:${username}`,
+        JSON.stringify({ data: body.data, updatedAt, device: body.device ?? null })
+      );
+      return jsonResp({ ok: true, updatedAt });
+    }
+
     if (path === "/ai/devices" && request.method === "GET") {
       const now = Math.floor(Date.now() / 1000);
       const devices = ((await env.SHALLOWFIND_KV.get(`devices:${username}`, "json")) as DeviceRecord[] | null) ?? [];

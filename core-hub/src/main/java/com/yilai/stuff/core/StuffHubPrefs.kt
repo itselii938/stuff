@@ -74,7 +74,8 @@ data class StuffHubState(
     val aiAccountUsername: String = "",
     val accountDisplayName: String = "",
     val pushEnabled: Boolean = true,
-    val pushConnectionAlerts: Boolean = true
+    val pushConnectionAlerts: Boolean = true,
+    val profileSyncEnabled: Boolean = true
 ) {
     companion object {
         val DEFAULT_SEARCH_SECTION_ORDER = listOf(
@@ -91,6 +92,11 @@ class StuffHubProvider : ContentProvider() {
 
     private val lock = Any()
     private val foregroundCountsByProcess = java.util.concurrent.ConcurrentHashMap<String, Int>()
+
+    /** Writes that change the look and should therefore reach the account profile blob. */
+    private val APPEARANCE_METHODS = setOf(
+        METHOD_SET_THEME, METHOD_SET_PALETTE, METHOD_SET_ACCENT, METHOD_SET_GLASS
+    )
     private val stateFile: File
         get() = File(requireNotNull(context).filesDir, "stuff_hub_state.json")
 
@@ -207,6 +213,10 @@ class StuffHubProvider : ContentProvider() {
                     val enabled = extras?.getBoolean(KEY_BOOL, true) ?: true
                     current.copy(pushConnectionAlerts = enabled)
                 }
+                METHOD_SET_PROFILE_SYNC -> {
+                    val enabled = extras?.getBoolean(KEY_BOOL, true) ?: true
+                    current.copy(profileSyncEnabled = enabled)
+                }
                 METHOD_SET_AI_ENABLED -> {
                     val enabled = extras?.getBoolean(KEY_BOOL, true) ?: true
                     current.copy(aiFeaturesEnabled = enabled)
@@ -273,6 +283,12 @@ class StuffHubProvider : ContentProvider() {
             }
             writeToDisk(updated)
             StuffHubPrefs.pushLocalState(updated)
+            if (method in APPEARANCE_METHODS) {
+                val ctx = context
+                if (ctx != null && !StuffProfileSync.isApplyingRemote()) {
+                    StuffProfileSync.pushAsync(ctx)
+                }
+            }
             return Bundle().apply { putString(KEY_JSON, encodeState(updated)) }
         }
     }
@@ -369,6 +385,7 @@ class StuffHubProvider : ContentProvider() {
         const val METHOD_SET_SUPERHUB_SIDE = "set_superhub_side"
         const val METHOD_SET_PUSH_ENABLED = "set_push_enabled"
         const val METHOD_SET_PUSH_CONNECTION_ALERTS = "set_push_connection_alerts"
+        const val METHOD_SET_PROFILE_SYNC = "set_profile_sync_enabled"
         const val KEY_SUPERHUB_ON_LEFT = "superhub_on_left"
         const val METHOD_SET_AI_ENABLED = "set_ai_enabled"
         const val METHOD_SET_AI_APP_ENABLED = "set_ai_app_enabled"
@@ -454,6 +471,7 @@ class StuffHubProvider : ContentProvider() {
             root.put("aiAccountUsername", state.aiAccountUsername)
             root.put("accountDisplayName", state.accountDisplayName)
             root.put("pushEnabled", state.pushEnabled)
+            root.put("profileSyncEnabled", state.profileSyncEnabled)
             root.put("pushConnectionAlerts", state.pushConnectionAlerts)
             return root.toString()
         }
@@ -575,6 +593,7 @@ class StuffHubProvider : ContentProvider() {
                 aiAccountUsername = root.optString("aiAccountUsername", ""),
                 accountDisplayName = root.optString("accountDisplayName", ""),
                 pushEnabled = root.optBoolean("pushEnabled", true),
+                profileSyncEnabled = root.optBoolean("profileSyncEnabled", true),
                 pushConnectionAlerts = root.optBoolean("pushConnectionAlerts", true)
             )
         }
@@ -748,6 +767,16 @@ object StuffHubPrefs {
         val extras = Bundle().apply { putBoolean(StuffHubProvider.KEY_BOOL, enabled) }
         val bundle = runCatching {
             context.contentResolver.call(providerUri(context), StuffHubProvider.METHOD_SET_PUSH_ENABLED, null, extras)
+        }.getOrNull()
+        bundle?.getString(StuffHubProvider.KEY_JSON)?.let {
+            runCatching { StuffHubProvider.decodeState(it) }.getOrNull()?.let { s -> _state.value = s }
+        }
+    }
+
+    fun setProfileSyncEnabled(context: Context, enabled: Boolean) {
+        val extras = Bundle().apply { putBoolean(StuffHubProvider.KEY_BOOL, enabled) }
+        val bundle = runCatching {
+            context.contentResolver.call(providerUri(context), StuffHubProvider.METHOD_SET_PROFILE_SYNC, null, extras)
         }.getOrNull()
         bundle?.getString(StuffHubProvider.KEY_JSON)?.let {
             runCatching { StuffHubProvider.decodeState(it) }.getOrNull()?.let { s -> _state.value = s }
