@@ -71,6 +71,7 @@ import androidx.compose.material.icons.rounded.Lock
 import androidx.compose.material.icons.rounded.Shield
 import androidx.compose.material.icons.rounded.SystemUpdate
 import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -2942,6 +2943,82 @@ private fun StuffAccountSubmenu(
                                 },
                                 enabled = !authBusy && authUser.isNotBlank() && authPass.isNotBlank()
                             ) { Text("Create account") }
+                        }
+                    }
+                }
+            }
+        }
+
+        item {
+            Card(
+                shape = RoundedCornerShape(20.dp),
+                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow)
+            ) {
+                Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                    Text("Notifications", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
+                    WidgetToggleRow(
+                        title = "Stuff notifications",
+                        subtitle = "Account alerts and messages sent to this device",
+                        checked = hubState.pushEnabled,
+                        onCheckedChange = { enabled ->
+                            StuffHubPrefs.setPushEnabled(context, enabled)
+                            if (enabled) {
+                                val activity = context as? android.app.Activity
+                                if (activity != null && !com.yilai.stuff.core.StuffPush.hasPostPermission(context)) {
+                                    androidx.core.app.ActivityCompat.requestPermissions(
+                                        activity,
+                                        arrayOf(android.Manifest.permission.POST_NOTIFICATIONS),
+                                        9001
+                                    )
+                                }
+                                scope.launch {
+                                    com.yilai.stuff.core.StuffPush.registerDevice(context)
+                                    com.yilai.stuff.core.StuffPush.schedule(context)
+                                    com.yilai.stuff.core.StuffPush.pollNow(context)
+                                }
+                            } else {
+                                com.yilai.stuff.core.StuffPush.cancel(context)
+                            }
+                        }
+                    )
+                    HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.4f))
+                    WidgetToggleRow(
+                        title = "Connection alerts",
+                        subtitle = "Tell me when Stuff comes back online",
+                        checked = hubState.pushConnectionAlerts,
+                        onCheckedChange = { com.yilai.stuff.core.StuffHubPrefs.setPushConnectionAlerts(context, it) }
+                    )
+                    if (isSignedIn) {
+                        HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.4f))
+                        var confirmSignOutAll by remember { mutableStateOf(false) }
+                        if (confirmSignOutAll) {
+                            Text(
+                                "This revokes every device token on @$signedInUser, including this phone.",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                            Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                                Button(
+                                    onClick = {
+                                        scope.launch {
+                                            val res = com.yilai.stuff.core.StuffAiBroker.signOutEverywhere(context)
+                                            confirmSignOutAll = false
+                                            res.onFailure {
+                                                Toast.makeText(context, it.message ?: "Failed", Toast.LENGTH_SHORT).show()
+                                            }
+                                        }
+                                    },
+                                    colors = ButtonDefaults.buttonColors(
+                                        containerColor = MaterialTheme.colorScheme.error,
+                                        contentColor = MaterialTheme.colorScheme.onError
+                                    )
+                                ) { Text("Sign out everywhere") }
+                                TextButton(onClick = { confirmSignOutAll = false }) { Text("Cancel") }
+                            }
+                        } else {
+                            OutlinedButton(onClick = { confirmSignOutAll = true }) {
+                                Text("Sign out every device")
+                            }
                         }
                     }
                 }

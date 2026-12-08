@@ -41,6 +41,25 @@ interface DeviceRecord {
   capabilities: string[];
   permissions?: { granted: string[]; missing: string[] };
   appVersion?: string;
+  pushPlatform?: string;
+  pushUpdatedAt?: number;
+}
+
+interface SessionRecord {
+  u: string;
+  d?: string;
+  iat: number;
+}
+
+interface PushMessage {
+  id: string;
+  title: string;
+  body: string;
+  tag?: string;
+  at: number;
+  route?: string;
+  extras?: Record<string, string>;
+  deviceId?: string;
 }
 
 interface UsageEvent {
@@ -103,10 +122,69 @@ function getBearerToken(req: Request): string | null {
   return h.startsWith("Bearer ") ? h.slice(7).trim() : null;
 }
 
-async function authenticate(req: Request, env: Env): Promise<string | null> {
+async function readSession(req: Request, env: Env): Promise<SessionRecord | null> {
   const token = getBearerToken(req);
   if (!token) return null;
-  return await env.SHALLOWFIND_KV.get(`token:${token}`);
+  const raw = await env.SHALLOWFIND_KV.get(`token:${token}`);
+  if (!raw) return null;
+  const trimmed = raw.trim();
+  if (trimmed.startsWith("{")) {
+    try {
+      const parsed = JSON.parse(trimmed) as Partial<SessionRecord>;
+      if (parsed && typeof parsed.u === "string" && parsed.u) {
+        return { u: parsed.u, d: parsed.d, iat: parsed.iat ?? 0 };
+      }
+    } catch {
+      // fall through to legacy handling
+    }
+  }
+  return { u: trimmed, iat: 0 };
+}
+
+async function authenticate(req: Request, env: Env): Promise<string | null> {
+  const session = await readSession(req, env);
+  return session?.u ?? null;
+}
+
+const TOKEN_TTL_SECONDS = 60 * 60 * 24 * 90;
+
+async function issueSession(
+  env: Env,
+  username: string,
+  deviceId: string | undefined,
+  token: string
+): Promise<void> {
+  const session: SessionRecord = { u: username, d: deviceId, iat: Date.now() };
+  await env.SHALLOWFIND_KV.put(`token:${token}`, JSON.stringify(session), {
+    expirationTtl: TOKEN_TTL_SECONDS
+  });
+  if (deviceId) {
+    await env.SHALLOWFIND_KV.put(`devtoken:${username}:${deviceId}`, token, {
+      expirationTtl: TOKEN_TTL_SECONDS
+    });
+  }
+}
+
+async function revokeDeviceToken(env: Env, username: string, deviceId: string): Promise<boolean> {
+  const key = `devtoken:${username}:${deviceId}`;
+  const token = await env.SHALLOWFIND_KV.get(key);
+  if (!token) return false;
+  await env.SHALLOWFIND_KV.delete(`token:${token}`);
+  await env.SHALLOWFIND_KV.delete(key);
+  return true;
+}
+
+const MAILBOX_LIMIT = 50;
+
+async function readMailbox(env: Env, username: string): Promise<PushMessage[]> {
+  return ((await env.SHALLOWFIND_KV.get(`push:${username}`, "json")) as PushMessage[] | null) ?? [];
+}
+
+async function writeMailbox(env: Env, username: string, messages: PushMessage[]): Promise<void> {
+  const trimmed = messages.slice(-MAILBOX_LIMIT);
+  await env.SHALLOWFIND_KV.put(`push:${username}`, JSON.stringify(trimmed), {
+    expirationTtl: 60 * 60 * 24 * 14
+  });
 }
 
 async function getUsageSnapshot(env: Env, username: string) {
@@ -187,21 +265,23 @@ export default {
       }
 
       const token = toHex(crypto.getRandomValues(new Uint8Array(24)));
-      await env.SHALLOWFIND_KV.put(`token:${token}`, username, { expirationTtl: 60 * 60 * 24 * 90 });
+      await issueSession(env, username, body.device_id, token);
 
       if (body.device_id) {
         const devices = ((await env.SHALLOWFIND_KV.get(`devices:${username}`, "json")) as DeviceRecord[] | null) ?? [];
         const now = Math.floor(Date.now() / 1000);
         const idx = devices.findIndex((d) => d.id === body.device_id);
+        const existingDev = idx >= 0 ? devices[idx] : undefined;
         const dev: DeviceRecord = {
+          ...existingDev,
           id: body.device_id,
-          name: body.device_name ?? "Android Device",
-          alias: idx >= 0 ? devices[idx].alias : body.device_name ?? "Android Device",
-          systemName: body.device_name ?? "Android Device",
-          platform: "android",
+          name: body.device_name ?? existingDev?.name ?? "Android Device",
+          alias: existingDev?.alias ?? body.device_name ?? "Android Device",
+          systemName: body.device_name ?? existingDev?.systemName ?? "Android Device",
+          platform: existingDev?.platform ?? "android",
           online: true,
           lastSeen: now,
-          capabilities: idx >= 0 ? devices[idx].capabilities : []
+          capabilities: existingDev?.capabilities ?? []
         };
         if (idx >= 0) devices[idx] = dev;
         else devices.push(dev);
@@ -212,9 +292,35 @@ export default {
     }
 
     if (path === "/ai/auth/logout" && request.method === "POST") {
+      const session = await readSession(request, env);
       const token = getBearerToken(request);
       if (token) await env.SHALLOWFIND_KV.delete(`token:${token}`);
+      if (session?.d) await env.SHALLOWFIND_KV.delete(`devtoken:${session.u}:${session.d}`);
       return jsonResp({ ok: true });
+    }
+
+    if (path === "/ai/auth/signout_all" && request.method === "POST") {
+      const session = await readSession(request, env);
+      if (!session) return jsonResp({ error: "Unauthorized" }, 401);
+      const prefix = `devtoken:${session.u}:`;
+      let cursor: string | undefined = undefined;
+      let revoked = 0;
+      do {
+        const listed = await env.SHALLOWFIND_KV.list({ prefix, cursor });
+        for (const key of listed.keys) {
+          const token = await env.SHALLOWFIND_KV.get(key.name);
+          if (token) {
+            await env.SHALLOWFIND_KV.delete(`token:${token}`);
+            revoked += 1;
+          }
+          await env.SHALLOWFIND_KV.delete(key.name);
+        }
+        cursor = listed.list_complete ? undefined : listed.cursor;
+      } while (cursor);
+      const currentToken = getBearerToken(request);
+      if (currentToken) await env.SHALLOWFIND_KV.delete(`token:${currentToken}`);
+      await env.SHALLOWFIND_KV.delete(`devices:${session.u}`);
+      return jsonResp({ ok: true, revoked });
     }
 
     if (path === "/ai/telemetry" && request.method === "POST") {
@@ -332,17 +438,19 @@ export default {
       if (!id) return jsonResp({ ok: false, error: "Missing deviceId" }, 400);
       const devices = ((await env.SHALLOWFIND_KV.get(`devices:${username}`, "json")) as DeviceRecord[] | null) ?? [];
       const idx = devices.findIndex((d) => d.id === id);
+      const prev = idx >= 0 ? devices[idx] : undefined;
       const dev: DeviceRecord = {
+        ...prev,
         id,
-        name: body.name ?? body.systemName ?? "Android Device",
-        alias: body.alias ?? (idx >= 0 ? devices[idx].alias : "Android Device"),
-        systemName: body.systemName ?? "Android Device",
-        platform: body.platform ?? "android",
+        name: body.name ?? body.systemName ?? prev?.name ?? "Android Device",
+        alias: body.alias ?? prev?.alias ?? body.systemName ?? "Android Device",
+        systemName: body.systemName ?? prev?.systemName ?? "Android Device",
+        platform: body.platform ?? prev?.platform ?? "android",
         online: true,
         lastSeen: Math.floor(Date.now() / 1000),
-        capabilities: body.capabilities ?? [],
-        permissions: body.permissions,
-        appVersion: body.appVersion
+        capabilities: body.capabilities ?? prev?.capabilities ?? [],
+        permissions: body.permissions ?? prev?.permissions,
+        appVersion: body.appVersion ?? prev?.appVersion
       };
       if (idx >= 0) devices[idx] = dev;
       else devices.push(dev);
@@ -366,7 +474,8 @@ export default {
       const devices = ((await env.SHALLOWFIND_KV.get(`devices:${username}`, "json")) as DeviceRecord[] | null) ?? [];
       const filtered = devices.filter((d) => d.id !== targetId);
       await env.SHALLOWFIND_KV.put(`devices:${username}`, JSON.stringify(filtered));
-      return jsonResp({ ok: true });
+      const revoked = targetId ? await revokeDeviceToken(env, username, targetId) : false;
+      return jsonResp({ ok: true, revoked });
     }
 
     if (path === "/ai/devices/poll" && request.method === "GET") {
@@ -379,6 +488,106 @@ export default {
 
     if (path === "/ai/devices/command_result" && request.method === "POST") {
       return jsonResp({ ok: true });
+    }
+
+    if (path === "/push/register" && request.method === "POST") {
+      const session = await readSession(request, env);
+      if (!session) return jsonResp({ error: "Unauthorized" }, 401);
+      const body = (await request.json().catch(() => ({}))) as {
+        deviceId?: string;
+        device_id?: string;
+        platform?: string;
+      };
+      const deviceId = (body.deviceId ?? body.device_id ?? session.d ?? "").trim();
+      if (!deviceId) return jsonResp({ ok: false, error: "Missing deviceId" }, 400);
+      const devices = ((await env.SHALLOWFIND_KV.get(`devices:${session.u}`, "json")) as DeviceRecord[] | null) ?? [];
+      const idx = devices.findIndex((d) => d.id === deviceId);
+      const now = Math.floor(Date.now() / 1000);
+      if (idx >= 0) {
+        devices[idx] = {
+          ...devices[idx],
+          pushPlatform: body.platform ?? devices[idx].platform ?? "android",
+          pushUpdatedAt: now,
+          online: true,
+          lastSeen: now
+        };
+      } else {
+        devices.push({
+          id: deviceId,
+          name: "Android Device",
+          alias: "Android Device",
+          systemName: "Android Device",
+          platform: body.platform ?? "android",
+          online: true,
+          lastSeen: now,
+          capabilities: [],
+          pushPlatform: body.platform ?? "android",
+          pushUpdatedAt: now
+        });
+      }
+      await env.SHALLOWFIND_KV.put(`devices:${session.u}`, JSON.stringify(devices));
+      return jsonResp({ ok: true });
+    }
+
+    if (path === "/push/inbox" && request.method === "GET") {
+      const session = await readSession(request, env);
+      if (!session) return jsonResp({ error: "Unauthorized" }, 401);
+      const deviceId = (url.searchParams.get("deviceId") ?? session.d ?? "").trim();
+      const mailbox = await readMailbox(env, session.u);
+      const mine = mailbox.filter((m) => !m.deviceId || (deviceId && m.deviceId === deviceId));
+      return jsonResp({ messages: mine });
+    }
+
+    if (path === "/push/ack" && request.method === "POST") {
+      const session = await readSession(request, env);
+      if (!session) return jsonResp({ error: "Unauthorized" }, 401);
+      const body = (await request.json().catch(() => ({}))) as { ids?: string[] };
+      const ids = new Set((body.ids ?? []).filter((v) => typeof v === "string"));
+      const mailbox = await readMailbox(env, session.u);
+      const remaining = mailbox.filter((m) => !ids.has(m.id));
+      await writeMailbox(env, session.u, remaining);
+      return jsonResp({ ok: true, remaining: remaining.length });
+    }
+
+    if (path === "/push/send" && request.method === "POST") {
+      const session = await readSession(request, env);
+      if (!session) return jsonResp({ error: "Unauthorized" }, 401);
+      const body = (await request.json().catch(() => ({}))) as {
+        title?: string;
+        body?: string;
+        tag?: string;
+        route?: string;
+        extras?: Record<string, string>;
+        deviceId?: string;
+        device_id?: string;
+      };
+      const title = (body.title ?? "").trim().slice(0, 80);
+      const text = (body.body ?? "").trim().slice(0, 240);
+      if (!title || !text) return jsonResp({ ok: false, error: "title and body required" }, 400);
+      const route = (body.route ?? "").trim();
+      if (route && !/^[a-z0-9_-]{1,32}$/.test(route)) {
+        return jsonResp({ ok: false, error: "invalid route id" }, 400);
+      }
+      const extras: Record<string, string> = {};
+      for (const [k, v] of Object.entries(body.extras ?? {}).slice(0, 8)) {
+        if (typeof v === "string" && /^[a-zA-Z0-9_]{1,24}$/.test(k)) {
+          extras[k] = v.slice(0, 64);
+        }
+      }
+      const msg: PushMessage = {
+        id: crypto.randomUUID(),
+        title,
+        body: text,
+        tag: (body.tag ?? "stuff").trim().slice(0, 32) || "stuff",
+        at: Math.floor(Date.now() / 1000),
+        route: route || undefined,
+        extras: Object.keys(extras).length ? extras : undefined,
+        deviceId: (body.deviceId ?? body.device_id ?? "").trim() || undefined
+      };
+      const mailbox = await readMailbox(env, session.u);
+      mailbox.push(msg);
+      await writeMailbox(env, session.u, mailbox);
+      return jsonResp({ ok: true, id: msg.id, queued: mailbox.length });
     }
 
     if (path === "/ai/chats" && request.method === "GET") {

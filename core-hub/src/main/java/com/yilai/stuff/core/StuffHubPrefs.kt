@@ -72,7 +72,9 @@ data class StuffHubState(
     val searchSectionOrder: List<String> = DEFAULT_SEARCH_SECTION_ORDER,
     val autoUpdateMode: StuffAutoUpdateMode = StuffAutoUpdateMode.OFF,
     val aiAccountUsername: String = "",
-    val accountDisplayName: String = ""
+    val accountDisplayName: String = "",
+    val pushEnabled: Boolean = true,
+    val pushConnectionAlerts: Boolean = true
 ) {
     companion object {
         val DEFAULT_SEARCH_SECTION_ORDER = listOf(
@@ -196,6 +198,14 @@ class StuffHubProvider : ContentProvider() {
                 METHOD_SET_SUPERHUB_SIDE -> {
                     val onLeft = extras?.getBoolean(KEY_SUPERHUB_ON_LEFT, false) ?: false
                     current.copy(superHubOnLeft = onLeft)
+                }
+                METHOD_SET_PUSH_ENABLED -> {
+                    val enabled = extras?.getBoolean(KEY_BOOL, true) ?: true
+                    current.copy(pushEnabled = enabled)
+                }
+                METHOD_SET_PUSH_CONNECTION_ALERTS -> {
+                    val enabled = extras?.getBoolean(KEY_BOOL, true) ?: true
+                    current.copy(pushConnectionAlerts = enabled)
                 }
                 METHOD_SET_AI_ENABLED -> {
                     val enabled = extras?.getBoolean(KEY_BOOL, true) ?: true
@@ -357,6 +367,8 @@ class StuffHubProvider : ContentProvider() {
         const val METHOD_SET_UNIFIED_STATUS_BAR = "set_unified_status_bar"
         const val METHOD_SET_SUPERHUB = "set_superhub"
         const val METHOD_SET_SUPERHUB_SIDE = "set_superhub_side"
+        const val METHOD_SET_PUSH_ENABLED = "set_push_enabled"
+        const val METHOD_SET_PUSH_CONNECTION_ALERTS = "set_push_connection_alerts"
         const val KEY_SUPERHUB_ON_LEFT = "superhub_on_left"
         const val METHOD_SET_AI_ENABLED = "set_ai_enabled"
         const val METHOD_SET_AI_APP_ENABLED = "set_ai_app_enabled"
@@ -441,6 +453,8 @@ class StuffHubProvider : ContentProvider() {
             root.put("autoUpdateMode", state.autoUpdateMode.name)
             root.put("aiAccountUsername", state.aiAccountUsername)
             root.put("accountDisplayName", state.accountDisplayName)
+            root.put("pushEnabled", state.pushEnabled)
+            root.put("pushConnectionAlerts", state.pushConnectionAlerts)
             return root.toString()
         }
 
@@ -559,7 +573,9 @@ class StuffHubProvider : ContentProvider() {
                 searchSectionOrder = fullOrder,
                 autoUpdateMode = autoUpdateMode,
                 aiAccountUsername = root.optString("aiAccountUsername", ""),
-                accountDisplayName = root.optString("accountDisplayName", "")
+                accountDisplayName = root.optString("accountDisplayName", ""),
+                pushEnabled = root.optBoolean("pushEnabled", true),
+                pushConnectionAlerts = root.optBoolean("pushConnectionAlerts", true)
             )
         }
     }
@@ -728,8 +744,32 @@ object StuffHubPrefs {
         }
     }
 
-    fun setSuperHubOnLeft(context: Context, onLeft: Boolean) {
-        val extras = Bundle().apply { putBoolean(StuffHubProvider.KEY_SUPERHUB_ON_LEFT, onLeft) }
+    fun setPushEnabled(context: Context, enabled: Boolean) {
+        val extras = Bundle().apply { putBoolean(StuffHubProvider.KEY_BOOL, enabled) }
+        val bundle = runCatching {
+            context.contentResolver.call(providerUri(context), StuffHubProvider.METHOD_SET_PUSH_ENABLED, null, extras)
+        }.getOrNull()
+        bundle?.getString(StuffHubProvider.KEY_JSON)?.let {
+            runCatching { StuffHubProvider.decodeState(it) }.getOrNull()?.let { s -> _state.value = s }
+        }
+    }
+
+    fun setPushConnectionAlerts(context: Context, enabled: Boolean) {
+        val extras = Bundle().apply { putBoolean(StuffHubProvider.KEY_BOOL, enabled) }
+        val bundle = runCatching {
+            context.contentResolver.call(
+                providerUri(context),
+                StuffHubProvider.METHOD_SET_PUSH_CONNECTION_ALERTS,
+                null,
+                extras
+            )
+        }.getOrNull()
+        bundle?.getString(StuffHubProvider.KEY_JSON)?.let {
+            runCatching { StuffHubProvider.decodeState(it) }.getOrNull()?.let { s -> _state.value = s }
+        }
+    }
+
+    fun setSuperHubOnLeft(context: Context, onLeft: Boolean) {        val extras = Bundle().apply { putBoolean(StuffHubProvider.KEY_SUPERHUB_ON_LEFT, onLeft) }
         val bundle = runCatching {
             context.contentResolver.call(providerUri(context), StuffHubProvider.METHOD_SET_SUPERHUB_SIDE, null, extras)
         }.getOrNull()

@@ -8,7 +8,10 @@ import com.yilai.stuff.core.StuffForeground
 import com.yilai.stuff.core.StuffEdgeFadeCallback
 import com.yilai.stuff.core.MiniAppRegistry
 import com.yilai.stuff.core.MiniAppSpec
+import com.yilai.stuff.core.StuffConnectivityWatcher
+import com.yilai.stuff.core.StuffHubPrefs
 import com.yilai.stuff.core.StuffPermissionGroup
+import com.yilai.stuff.core.StuffPush
 import com.yilai.stuff.core.StuffTaskBrandingCallback
 
 class StuffApplication : ScreenTimeApp(), Configuration.Provider {
@@ -28,6 +31,13 @@ class StuffApplication : ScreenTimeApp(), Configuration.Provider {
         registerActivityLifecycleCallbacks(StuffEdgeFadeCallback())
         StuffForeground.attach(this)
         StuffTelemetry.install(this)
+        if (applicationInfo.processName == packageName) {
+            StuffPush.ensureChannels(this)
+            StuffConnectivityWatcher.attach(this)
+            if (StuffHubPrefs.stateFlow.value.aiSessionToken.isNotBlank()) {
+                StuffPush.schedule(this)
+            }
+        }
     }
 
     private fun registerMiniApps() {

@@ -191,11 +191,18 @@ object StuffAiBroker {
         val state = StuffHubPrefs.refresh(context)
         val baseUrl = state.aiWorkerBaseUrl.trimEnd('/')
         val endpoint = if (isRegister) "/ai/auth/register" else "/ai/auth/login"
+        val deviceId = runCatching { com.yilai.stuff.core.telemetry.StuffTelemetry.installId(context) }
+            .getOrNull().orEmpty()
+        val deviceName = "${android.os.Build.MANUFACTURER} ${android.os.Build.MODEL}".trim()
         var connection: HttpURLConnection? = null
         try {
             val payload = JSONObject().apply {
                 put("username", username.trim())
                 put("password", password)
+                if (deviceId.isNotBlank()) {
+                    put("device_id", deviceId)
+                    put("device_name", deviceName)
+                }
             }.toString().toByteArray(StandardCharsets.UTF_8)
             connection = (URL("$baseUrl$endpoint").openConnection() as HttpURLConnection).apply {
                 requestMethod = "POST"
@@ -223,6 +230,9 @@ object StuffAiBroker {
             StuffHubPrefs.syncAiCredentials(context, baseUrl, token)
             StuffHubPrefs.setAccountProfile(context, username = resolvedUser)
             runCatching { refreshUsage(context) }
+            runCatching { StuffPush.registerDevice(context) }
+            runCatching { StuffPush.schedule(context) }
+            runCatching { StuffPush.pollNow(context) }
             Result.success(resolvedUser)
         } catch (t: Throwable) {
             Result.failure(t)
@@ -252,6 +262,44 @@ object StuffAiBroker {
         }
         StuffHubPrefs.syncAiCredentials(context, state.aiWorkerBaseUrl, "")
         StuffHubPrefs.setAccountProfile(context, username = "")
+        runCatching { StuffPush.cancel(context) }
+    }
+
+    /** Revokes every device token on the account, including this one. */
+    suspend fun signOutEverywhere(context: Context): Result<Int> = withContext(Dispatchers.IO) {
+        val state = StuffHubPrefs.refresh(context)
+        val token = state.aiSessionToken.trim()
+        if (token.isEmpty()) {
+            return@withContext Result.failure(IllegalStateException("Not signed in"))
+        }
+        val baseUrl = state.aiWorkerBaseUrl.trimEnd('/')
+        var connection: HttpURLConnection? = null
+        try {
+            connection = (URL("$baseUrl/ai/auth/signout_all").openConnection() as HttpURLConnection).apply {
+                requestMethod = "POST"
+                connectTimeout = 10_000
+                readTimeout = 15_000
+                doOutput = true
+                setRequestProperty("Authorization", "Bearer $token")
+                setRequestProperty("Content-Type", "application/json")
+            }
+            connection.outputStream.use { it.write("{}".toByteArray(StandardCharsets.UTF_8)) }
+            val code = connection.responseCode
+            val raw = runCatching { connection.inputStream.bufferedReader().readText() }.getOrNull().orEmpty()
+            val revoked = runCatching { JSONObject(raw).optInt("revoked", 0) }.getOrDefault(0)
+            if (code in 200..299) {
+                StuffHubPrefs.syncAiCredentials(context, state.aiWorkerBaseUrl, "")
+                StuffHubPrefs.setAccountProfile(context, username = "")
+                runCatching { StuffPush.cancel(context) }
+                Result.success(revoked)
+            } else {
+                Result.failure(IllegalStateException("Could not sign out every device (HTTP $code)"))
+            }
+        } catch (t: Throwable) {
+            Result.failure(t)
+        } finally {
+            connection?.disconnect()
+        }
     }
 
     suspend fun changePassword(
