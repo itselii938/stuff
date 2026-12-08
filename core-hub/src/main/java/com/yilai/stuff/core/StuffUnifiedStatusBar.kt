@@ -278,11 +278,30 @@ fun StuffSystemBarController(unifiedEnabled: Boolean) {
     SideEffect {
         val activity = view.context as? Activity ?: return@SideEffect
         val controller = WindowCompat.getInsetsController(activity.window, view)
+        val content = activity.findViewById<android.view.View>(android.R.id.content)
         if (unifiedEnabled) {
             controller.systemBarsBehavior =
                 WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
             controller.hide(WindowInsetsCompat.Type.statusBars())
+            // Hiding the system bar zeroes its inset; restore it to the unified bar's height so
+            // screens keep their top padding while content draws edge-to-edge behind the bar.
+            val density = view.resources.displayMetrics.density
+            androidx.core.view.ViewCompat.setOnApplyWindowInsetsListener(content) { _, insets ->
+                val cutout = insets.getInsets(WindowInsetsCompat.Type.displayCutout()).top
+                val needed = maxOf(cutout, (32f * density).toInt())
+                val sb = insets.getInsets(WindowInsetsCompat.Type.statusBars())
+                if (sb.top >= needed) insets else {
+                    androidx.core.view.WindowInsetsCompat.Builder(insets)
+                        .setInsets(
+                            WindowInsetsCompat.Type.statusBars(),
+                            androidx.core.graphics.Insets.of(0, needed, 0, 0)
+                        )
+                        .build()
+                }
+            }
+            androidx.core.view.ViewCompat.requestApplyInsets(content)
         } else {
+            androidx.core.view.ViewCompat.setOnApplyWindowInsetsListener(content, null)
             controller.show(WindowInsetsCompat.Type.statusBars())
         }
     }

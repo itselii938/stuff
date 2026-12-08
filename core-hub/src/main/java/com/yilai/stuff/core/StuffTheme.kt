@@ -405,29 +405,20 @@ fun StuffThemeRoot(content: @Composable () -> Unit) {
                 }
             ) { sourceModifier ->
                 Box(modifier = sourceModifier.fillMaxSize()) {
+                    content()
                     if (hubState.unifiedStatusBarEnabled) {
-                        Column(modifier = Modifier.fillMaxSize()) {
-                            StuffUnifiedStatusBar(
-                                capsules = capsules,
-                                notificationCount = notifications.size,
-                                onOpenLiveDeck = {
-                                    scope.launch { shadeProgress.snapTo(0f) }
-                                    showLiveDeck = !showLiveDeck
-                                },
-                                onOpenShade = { page ->
-                                    StuffOsShell.openShade(page)
-                                }
-                            )
-                            Box(
-                                modifier = Modifier
-                                    .weight(1f)
-                                    .fillMaxWidth()
-                            ) {
-                                content()
-                            }
-                        }
-                    } else {
-                        content()
+                        StuffUnifiedStatusBar(
+                            capsules = capsules,
+                            notificationCount = notifications.size,
+                            onOpenLiveDeck = {
+                                scope.launch { shadeProgress.snapTo(0f) }
+                                showLiveDeck = !showLiveDeck
+                            },
+                            onOpenShade = { page ->
+                                StuffOsShell.openShade(page)
+                            },
+                            modifier = Modifier.align(androidx.compose.ui.Alignment.TopCenter)
+                        )
                     }
                 }
             }

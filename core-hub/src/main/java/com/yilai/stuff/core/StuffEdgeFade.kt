@@ -96,11 +96,10 @@ object StuffEdgeFade {
         }
 
         private fun applyInsets(insets: WindowInsetsCompat) {
-            val statusBar = insets.getInsets(WindowInsetsCompat.Type.statusBars()).top
             val navigationBar = insets.getInsets(WindowInsetsCompat.Type.navigationBars()).bottom
-            // Keep the fade strictly confined to the system-bar lip so floating glass controls
-            // just below the status bar stay crisp and bright.
-            topHeightPx = if (statusBar > 0) statusBar + 12f * density else 0f
+            // The top edge belongs to the unified status bar, which fades only under its own
+            // element clusters. A decor-level top fade would paint a full-width band over it.
+            topHeightPx = 0f
             bottomHeightPx = if (navigationBar > 0) navigationBar + 12f * density else 0f
             tintColor = if (isDarkTheme()) DARK_BG else LIGHT_BG
             dirty = true
