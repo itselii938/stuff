@@ -79,6 +79,30 @@ object LocalPromptBudgeter {
         return ((text.length + 2) / 3) + 4
     }
 
+    private val TOOL_HINTS = mapOf(
+        "calendar" to "<calendar>today|tomorrow|week</calendar> reads the user's calendar",
+        "calendar_add" to "<calendar_add>YYYY-MM-DD HH:MM | duration_minutes | title</calendar_add> adds an event",
+        "timer" to "<timer>5m | optional label</timer>",
+        "alarm" to "<alarm>07:30 | optional label</alarm>",
+        "notify" to "<notify>Title | Body</notify>, or <notify>stop</notify>",
+        "maps" to "<maps>place or address</maps>",
+        "web_search" to "<web_search>query or https://url</web_search>",
+        "contacts" to "<contacts>name</contacts>",
+        "dial" to "<dial>number or contact name</dial>",
+        "sms_send" to "<sms_send>recipient | message</sms_send> fills the composer so the user can check it",
+        "note_add" to "<note_add>title | body</note_add>",
+        "translate" to "<translate>text</translate>",
+        "email_send" to "<email_send>to | subject | body</email_send>",
+        "app_open" to "<app_open>app name or settings|wifi|bluetooth|camera|clock|calculator|calendar</app_open>",
+        "flashlight" to "<flashlight>on|off|toggle|status|sos|stop</flashlight>",
+        "vibrate" to "<vibrate>500ms|2s|sos|stop</vibrate>",
+        "camera" to "<camera>back or front | what to capture</camera>",
+        "screen" to "<screen>what to look for</screen>",
+        "device_cmd" to "<device_cmd action=\"...\" value=\"...\"/> for hardware and system actions",
+        "location" to "<location>current</location>",
+        "health" to "<health>steps</health>",
+    )
+
     fun buildSystemPrompt(
         toolsMode: LocalToolsMode,
         allowedClientTools: Collection<String>,
@@ -106,6 +130,12 @@ object LocalPromptBudgeter {
             sb.appendLine()
             sb.appendLine("Available phone tools: ${filteredTools.joinToString(", ")}.")
             sb.appendLine("Only call a tool when truly needed using `<TAG>argument</TAG>` and wait for <tool-output>.")
+            val hints = filteredTools.mapNotNull { TOOL_HINTS[it] }
+            if (hints.isNotEmpty()) {
+                sb.appendLine("How the common ones look:")
+                hints.forEach { sb.appendLine("- $it") }
+                sb.appendLine("Calendar, alarms, timers, notes, maps, contacts, camera, flashlight, vibration and notifications all work here. Never claim you have no calendar or no device access.")
+            }
             if ("timer" in filteredTools) {
                 sb.appendLine("Example: <timer>5m</timer>")
             }

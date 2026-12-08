@@ -146,6 +146,88 @@ async function authenticate(req: Request, env: Env): Promise<string | null> {
   return session?.u ?? null;
 }
 
+const TOOL_GUIDE: Record<string, string> = {
+  calendar: "<calendar>today|tomorrow|week</calendar> reads the user's calendar",
+  calendar_add: "<calendar_add>YYYY-MM-DD HH:MM | duration_minutes | title</calendar_add> adds an event",
+  location: "<location>current</location> gets where the phone is",
+  contacts: "<contacts>name</contacts> looks a person up in the phone's contacts",
+  sms: "<sms>recent</sms> reads recent messages",
+  sms_send: "<sms_send>recipient | message</sms_send> fills the Messages composer and stops so the user can check it",
+  sms_send_now: "<sms_send_now>recipient | message</sms_send_now> sends without the check, only when the user clearly said to send it",
+  note_add: "<note_add>title | body</note_add> opens a Notes draft",
+  translate: "<translate>text</translate> opens Translate with the text in place",
+  email_send: "<email_send>to | subject | body</email_send> opens a mail draft",
+  calls: "<calls>recent</calls> reads recent calls",
+  dial: "<dial>number or contact name</dial> opens the dialer",
+  call_answer: "<call_answer/> answers a ringing call",
+  call_reject: "<call_reject/> rejects a ringing call",
+  photos: "<photos>recent</photos> lists recent photos",
+  app_open: "<app_open>settings|wifi|bluetooth|camera|clock|calculator|calendar|messages|maps|browser or an app name</app_open>",
+  timer: "<timer>5m | optional label</timer> or <timer>300</timer>",
+  alarm: "<alarm>07:30 | optional label</alarm>",
+  clipboard_copy: "<clipboard_copy>exact text</clipboard_copy> copies to the phone clipboard",
+  maps: "<maps>place or address</maps> opens a map",
+  web_search: "<web_search>query or https://url</web_search> runs a web search",
+  flashlight: "<flashlight>on|off|toggle|status|sos|strobe|stop</flashlight>",
+  vibrate: "<vibrate>500ms|2s|sos|stop</vibrate>",
+  notify: "<notify>Title | Body</notify> or <notify>every 5s for 30s | random</notify> or <notify>stop</notify>",
+  device_cmd: "<device_cmd action=\"...\" value=\"...\"/> for hardware and system actions through AI Worker",
+  open_appstore: "<open_appstore>full|lite|play</open_appstore>",
+  open_files: "<open_files/>",
+  health: "<health>steps</health> reads step data",
+  camera: "<camera>back or front | what to capture</camera> takes a photo and shows it to you",
+  screen: "<screen>what to look for</screen> captures the phone screen for you to inspect",
+  worker: "AI Worker is installed: SMS, call log, photo browsing and system settings go through <device_cmd/>",
+};
+
+/** Builds the missing system prompt for worker-routed chats. The app sends tool tags, not prose. */
+function buildPhonePrompt(
+  tools: string[],
+  capabilities: string[],
+  textingMode: boolean,
+  tempChat: boolean,
+  permissions?: { granted?: string[]; missing?: string[] }
+): string {
+  const have = new Set(capabilities.length > 0 ? capabilities : tools);
+  const lines: string[] = [
+    "You are ShallowFind, the assistant that lives inside the user's Android phone.",
+    "Reply in the language the user wrote in. Be direct, short when the question is small, and never pad with filler.",
+    "You can act on the phone by writing one tag on its own line. The phone runs it and sends back <tool-output>...</tool-output>.",
+    "Never write <tool-output> yourself, never invent its contents, and never claim a result before it arrives.",
+    "If the user only asks what you can do, answer in prose and do not run any tool. Emit a tag only when they actually ask for a thing to be done.",
+  ];
+  if (textingMode) {
+    lines.push(
+      "TEXTING MODE: split replies into 2 to 4 short bubbles separated by <break>. If the user is clearly unfinished or you want to leave them on read, output only <no_reply/>."
+    );
+  }
+  if (tempChat) {
+    lines.push("This is a temp chat: nothing is saved and memory is off, but the tools below still work.");
+  }
+  const available: string[] = [];
+  for (const tag of Object.keys(TOOL_GUIDE)) {
+    if (tag === "worker") continue;
+    if (have.has(tag)) available.push(`- ${TOOL_GUIDE[tag]}`);
+  }
+  if (have.has("worker")) available.push(`- ${TOOL_GUIDE.worker}`);
+  lines.push("TOOLS AVAILABLE ON THIS PHONE RIGHT NOW:");
+  lines.push(available.length > 0 ? available.join("\n") : "- none beyond plain conversation");
+  const missingWorkerTools = ["sms", "calls", "photos"].filter((t) => !have.has(t));
+  if (missingWorkerTools.length > 0) {
+    lines.push(
+      "AI Worker is not installed, so SMS, call log and photo browsing are genuinely unavailable. If asked, say that plainly and offer <open_appstore>full</open_appstore> so they can install AI Worker. Do not pretend to read those."
+    );
+  }
+  const missing = permissions?.missing ?? [];
+  if (missing.length > 0) {
+    lines.push(`Permissions not yet granted: ${missing.join(", ")}. If a tool needs one, say which permission and that the phone will ask.`);
+  }
+  lines.push(
+    "Calendar, alarms, timers, notes, maps, contacts, camera, flashlight, vibration and notifications all work here: never tell the user you have no calendar or no device access."
+  );
+  return lines.join("\n");
+}
+
 const TOKEN_TTL_SECONDS = 60 * 60 * 24 * 90;
 
 async function issueSession(
@@ -276,8 +358,8 @@ export default {
 
     if (path === "/ai/models" && request.method === "GET") {
       const models = env.DEEPSEEK_API_KEY
-        ? ["deepseek-chat", "deepseek-reasoner", "@cf/meta/llama-3.1-8b-instruct"]
-        : ["@cf/meta/llama-3.1-8b-instruct", "@cf/qwen/qwen1.5-14b-chat-awq"];
+        ? ["deepseek-chat", "deepseek-reasoner", "@cf/meta/llama-3.3-70b-instruct-fp8-fast"]
+        : ["@cf/meta/llama-3.3-70b-instruct-fp8-fast", "@cf/meta/llama-4-scout-17b-16e-instruct"];
       return jsonResp({ models });
     }
 
@@ -782,11 +864,28 @@ export default {
         temp_chat?: boolean;
         temperature?: number;
         max_tokens?: number;
+        tools?: string[];
+        capabilities?: string[];
+        texting_mode?: boolean;
+        permissions?: { granted?: string[]; missing?: string[] };
       };
 
       const chatId = body.chat_id ?? "__temp__";
       const msgs: Array<{ role: string; content: string }> = [];
-      if (body.system_prompt) msgs.push({ role: "system", content: body.system_prompt });
+      if (body.system_prompt) {
+        msgs.push({ role: "system", content: body.system_prompt });
+      } else {
+        msgs.push({
+          role: "system",
+          content: buildPhonePrompt(
+            body.tools ?? [],
+            body.capabilities ?? [],
+            body.texting_mode === true,
+            body.temp_chat === true,
+            body.permissions
+          )
+        });
+      }
       if (Array.isArray(body.messages) && body.messages.length > 0) {
         for (const m of body.messages) msgs.push({ role: m.role, content: m.content });
       } else if (body.prompt) {
@@ -794,7 +893,7 @@ export default {
       }
 
       const deepseekKey = (body.api_key ?? "").trim() || (env.DEEPSEEK_API_KEY ?? "").trim();
-      const requestedModel = body.model ?? (deepseekKey ? "deepseek-chat" : "@cf/meta/llama-3.1-8b-instruct");
+      const requestedModel = body.model ?? (deepseekKey ? "deepseek-chat" : "@cf/meta/llama-3.3-70b-instruct-fp8-fast");
       const useDeepSeek = Boolean(deepseekKey) && !requestedModel.startsWith("@cf/");
 
       const { readable, writable } = new TransformStream();
@@ -852,7 +951,7 @@ export default {
               }
             }
           } else if (env.AI) {
-            const aiModel = requestedModel.startsWith("@cf/") ? requestedModel : "@cf/meta/llama-3.1-8b-instruct";
+            const aiModel = requestedModel.startsWith("@cf/") ? requestedModel : "@cf/meta/llama-3.3-70b-instruct-fp8-fast";
             const out = await env.AI.run(aiModel, { messages: msgs, stream: false });
             const text = typeof out === "object" && out && "response" in out ? String(out.response ?? "") : "";
             fullReply = text;
