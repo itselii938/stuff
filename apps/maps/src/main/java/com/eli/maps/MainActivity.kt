@@ -4,6 +4,8 @@ import android.Manifest
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.graphics.Color as AndroidColor
+import android.location.Location
+import android.location.LocationListener
 import android.location.LocationManager
 import android.net.ConnectivityManager
 import android.net.Network
@@ -50,6 +52,7 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
@@ -74,6 +77,7 @@ import com.yilai.stuff.core.StuffGlassPillButton
 import com.yilai.stuff.core.StuffGlassSegmentTab
 import com.yilai.stuff.core.StuffLiquidGlassSurface
 import com.yilai.stuff.core.StuffThemeRoot
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import org.osmdroid.config.Configuration
 import org.osmdroid.tileprovider.cachemanager.CacheManager
@@ -113,9 +117,6 @@ private fun MapsScreen() {
     val isNavigating by NavigationStateHolder.isNavigating.collectAsState()
     val activeStep by NavigationStateHolder.activeStep.collectAsState()
 
-    val locPermLauncher = rememberLauncherForActivityResult(
-        ActivityResultContracts.RequestMultiplePermissions()
-    ) {}
 
     fun lastKnownPoint(): GeoPoint? {
         val hasFine = ContextCompat.checkSelfPermission(context, Manifest.permission.ACCESS_FINE_LOCATION) == PackageManager.PERMISSION_GRANTED
@@ -130,6 +131,50 @@ private fun MapsScreen() {
         lastKnownPoint()
             ?: (mapViewRef?.mapCenter as? GeoPoint)
             ?: GeoPoint(-36.8485, 174.7633)
+
+    /** Pulls one fresh fix on open so the map starts where the phone is, not where it last was. */
+    fun centerOnDevice(mv: MapView?) {
+        val target = mv ?: return
+        val hasFine = ContextCompat.checkSelfPermission(context, Manifest.permission.ACCESS_FINE_LOCATION) == PackageManager.PERMISSION_GRANTED
+        if (!hasFine) return
+        val lm = context.getSystemService(LocationManager::class.java) ?: return
+        val provider = when {
+            lm.isProviderEnabled(LocationManager.GPS_PROVIDER) -> LocationManager.GPS_PROVIDER
+            lm.isProviderEnabled(LocationManager.NETWORK_PROVIDER) -> LocationManager.NETWORK_PROVIDER
+            else -> null
+        } ?: return
+        lastKnownPoint()?.let { target.controller.setCenter(it) }
+        runCatching {
+            lm.requestSingleUpdate(
+                provider,
+                object : LocationListener {
+                    override fun onLocationChanged(location: Location) {
+                        target.controller.animateTo(GeoPoint(location.latitude, location.longitude))
+                        android.util.Log.i("StuffMaps", "centered on ${location.latitude},${location.longitude}")
+                    }
+                },
+                Looper.getMainLooper()
+            )
+        }
+    }
+
+    val locPermLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.RequestMultiplePermissions()
+    ) { granted ->
+        if (granted.values.any { it }) centerOnDevice(mapViewRef)
+    }
+
+    LaunchedEffect(Unit) {
+        delay(500)
+        val hasFine = ContextCompat.checkSelfPermission(context, Manifest.permission.ACCESS_FINE_LOCATION) == PackageManager.PERMISSION_GRANTED
+        if (hasFine) {
+            centerOnDevice(mapViewRef)
+        } else {
+            locPermLauncher.launch(
+                arrayOf(Manifest.permission.ACCESS_FINE_LOCATION, Manifest.permission.ACCESS_COARSE_LOCATION)
+            )
+        }
+    }
 
     // Tiles come from the cache when there is no network, so the map keeps its last shape
     // instead of turning into a grey grid.
