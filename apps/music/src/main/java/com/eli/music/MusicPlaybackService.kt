@@ -194,6 +194,9 @@ class MusicPlaybackService : Service() {
             )
             .setOngoing(isPlaying)
             .setDeleteIntent(actionPendingIntent(ACTION_STOP, 4))
+        val total = durationMs.coerceIn(1L, Int.MAX_VALUE.toLong()).toInt()
+        val elapsed = positionMs.coerceIn(0L, total.toLong()).toInt()
+        builder.setProgress(total, elapsed, false)
         if (art != null) {
             builder.setLargeIcon(art)
         }

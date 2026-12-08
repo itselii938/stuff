@@ -135,6 +135,19 @@ fun StuffGlassHost(
  * chromatic dispersion, and curved-edge lensing detail) runs natively inside the shader — never via
  * opaque Compose overlays or fake gradients that smother refraction.
  */
+private val GlassHairlineWidth = 0.6.dp
+
+/** Same rim on every glass surface in every mini-app, dark or light. */
+private fun glassHairline(dark: Boolean): Color =
+    if (dark) Color.White.copy(alpha = 0.14f) else Color.White.copy(alpha = 0.34f)
+
+/** The glass style only speaks RoundedCornerShape, so map anything else instead of guessing 50%. */
+private fun Shape.toGlassShape(): RoundedCornerShape = when (this) {
+    is RoundedCornerShape -> this
+    CircleShape -> RoundedCornerShape(percent = 50)
+    else -> StuffRadii.largeShape
+}
+
 @Composable
 fun StuffLiquidGlassSurface(
     modifier: Modifier = Modifier,
@@ -146,7 +159,7 @@ fun StuffLiquidGlassSurface(
     hazeState: HazeState? = LocalStuffHazeState.current,
     content: @Composable BoxScope.() -> Unit
 ) {
-    val glassShape = shape as? RoundedCornerShape ?: RoundedCornerShape(50)
+    val glassShape = shape.toGlassShape()
     if (hazeState != null) {
         val hub by StuffHubPrefs.stateFlow.collectAsState()
         val dark = StuffThemeHelper.isDarkTheme()
@@ -244,7 +257,7 @@ fun StuffLiquidGlassSurface(
         }
         // Razor-thin specular rim so floating glass retains crisp shape definition even over a
         // completely empty OLED black canvas where there are no pixels behind it to refract.
-        val hairline = if (dark) Color.White.copy(alpha = 0.14f) else Color.White.copy(alpha = 0.50f)
+        val hairline = glassHairline(dark)
         Box(
             modifier = modifier
                 .hazeGlass(
@@ -264,21 +277,21 @@ fun StuffLiquidGlassSurface(
             Box(
                 Modifier
                     .matchParentSize()
-                    .border(BorderStroke(0.5.dp, hairline), glassShape)
+                    .border(BorderStroke(GlassHairlineWidth, hairline), glassShape)
             )
         }
     } else {
         val dark = StuffThemeHelper.isDarkTheme()
         val container = tintColor
             ?: MaterialTheme.colorScheme.surfaceContainerHigh.copy(alpha = if (dark) 0.90f else 0.94f)
-        val border = if (dark) Color.White.copy(alpha = 0.10f) else Color.Black.copy(alpha = 0.07f)
+        val border = glassHairline(dark)
         Surface(
             modifier = modifier,
             shape = shape,
             color = container,
             tonalElevation = 0.dp,
             shadowElevation = elevation,
-            border = BorderStroke(0.6.dp, border)
+            border = BorderStroke(GlassHairlineWidth, border)
         ) {
             Box(modifier = Modifier.clip(shape)) { content() }
         }
