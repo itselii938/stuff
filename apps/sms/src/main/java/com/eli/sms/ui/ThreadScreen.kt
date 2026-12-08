@@ -145,11 +145,19 @@ import com.eli.sms.ConversationSummary
 import com.eli.sms.DraftAttachment
 import com.eli.sms.MessageDeliveryStatus
 import com.eli.sms.MmsAttachmentPart
+import androidx.compose.material.icons.filled.Person
+import com.yilai.stuff.kit.StuffCard
+import com.yilai.stuff.kit.StuffListRow
+import com.yilai.stuff.kit.StuffMiniAppHeader
+import com.yilai.stuff.kit.StuffSearchSpec
+import com.yilai.stuff.kit.StuffSpace
+import com.yilai.stuff.kit.StuffType
 import com.eli.sms.ScheduledSmsItem
 import com.eli.sms.SimSubscriptionInfo
 import com.yilai.stuff.core.StuffFloatingSearchBar
 import com.yilai.stuff.core.StuffGlassHost
 import com.yilai.stuff.core.StuffGlassIconButton
+import com.yilai.stuff.core.StuffFloatingPillRow
 import com.yilai.stuff.core.StuffLiquidGlassSurface
 import androidx.compose.foundation.layout.asPaddingValues
 import androidx.compose.foundation.layout.navigationBarsPadding
@@ -241,19 +249,16 @@ fun ThreadScreen(
     var showForwardDialog by remember { mutableStateOf(false) }
     var reactingTarget by remember { mutableStateOf<SmsMmsMessage?>(null) }
     var showHelpDialog by remember { mutableStateOf(false) }
+    var showScheduleSheet by remember { mutableStateOf(false) }
 
-    var showSearch by remember { mutableStateOf(false) }
     var searchQuery by remember { mutableStateOf("") }
     var searchMatchCursor by remember { mutableIntStateOf(0) }
 
-    BackHandler(enabled = fullscreenImageUri != null || selectedMessageIds.isNotEmpty() || showSearch || overflowExpanded) {
+    BackHandler(enabled = fullscreenImageUri != null || selectedMessageIds.isNotEmpty() || searchQuery.isNotEmpty() || overflowExpanded) {
         when {
             fullscreenImageUri != null -> fullscreenImageUri = null
             selectedMessageIds.isNotEmpty() -> selectedMessageIds = emptySet()
-            showSearch -> {
-                showSearch = false
-                searchQuery = ""
-            }
+            searchQuery.isNotEmpty() -> searchQuery = ""
             overflowExpanded -> overflowExpanded = false
         }
     }
@@ -402,6 +407,8 @@ fun ThreadScreen(
     }
 
     val inSelectionMode = selectedMessageIds.isNotEmpty()
+    val selectedItems = messages.filter { it.id in selectedMessageIds }
+    val primaryDial = subtitle.split(",").firstOrNull()?.trim().orEmpty()
     val canSend = (composerText.isNotBlank() || composerAttachments.isNotEmpty()) && !isSending
 
     val showScrollToBottom by remember {
@@ -419,7 +426,7 @@ fun ThreadScreen(
     }
 
     LaunchedEffect(messages.size) {
-        if (messages.isNotEmpty() && !showSearch) {
+        if (messages.isNotEmpty() && searchQuery.isBlank()) {
             listState.animateScrollToItem(messages.lastIndex)
         }
     }
@@ -449,6 +456,17 @@ fun ThreadScreen(
         }
     }
 
+    if (showScheduleSheet) {
+        ScheduleSheet(
+            body = composerText,
+            onDismiss = { showScheduleSheet = false },
+            onSchedule = { raw ->
+                showScheduleSheet = false
+                onScheduleMessage(raw)
+            }
+        )
+    }
+
     Scaffold(
         snackbarHost = { SnackbarHost(snackbarHostState) },
         containerColor = MaterialTheme.colorScheme.background,
@@ -463,152 +481,41 @@ fun ThreadScreen(
                 )
                 .windowInsetsPadding(WindowInsets.ime),
             overlay = {
-                Column(
-                    modifier = Modifier
-                        .align(Alignment.TopCenter)
-                        .fillMaxWidth()
-                        .statusBarsPadding()
-                        .padding(horizontal = 12.dp, vertical = 6.dp),
-                    verticalArrangement = Arrangement.spacedBy(8.dp)
-                ) {
-                    if (inSelectionMode) {
-                        val selectedItems = messages.filter { it.id in selectedMessageIds }
-                        Row(
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(6.dp),
-                            modifier = Modifier.fillMaxWidth()
-                        ) {
+                StuffMiniAppHeader(
+                    title = if (inSelectionMode) {
+                        "${selectedMessageIds.size} selected"
+                    } else {
+                        title.ifBlank { "Conversation" }
+                    },
+                    subtitle = if (inSelectionMode) {
+                        null
+                    } else {
+                        subtitle.takeIf { it.isNotBlank() && it != title }
+                    },
+                    onBack = {
+                        performSmsHaptic(context, vibrations)
+                        onBack()
+                    },
+                    search = if (inSelectionMode) {
+                        null
+                    } else {
+                        StuffSearchSpec(
+                            query = searchQuery,
+                            onQueryChange = {
+                                searchQuery = it
+                                searchMatchCursor = 0
+                            },
+                            placeholder = "Search this chat"
+                        )
+                    },
+                    actions = {
+                        if (inSelectionMode) {
                             StuffGlassIconButton(
                                 icon = Icons.Default.Close,
                                 contentDescription = "Cancel selection",
                                 onClick = { selectedMessageIds = emptySet() }
                             )
-                            StuffLiquidGlassSurface(
-                                modifier = Modifier.height(44.dp),
-                                shape = CircleShape
-                            ) {
-                                Box(
-                                    modifier = Modifier.padding(horizontal = 14.dp),
-                                    contentAlignment = Alignment.Center
-                                ) {
-                                    Text(
-                                        "${selectedMessageIds.size} selected",
-                                        style = MaterialTheme.typography.titleSmall,
-                                        fontWeight = FontWeight.SemiBold
-                                    )
-                                }
-                            }
-                            Spacer(Modifier.weight(1f))
-                            if (selectedItems.size == 1) {
-                                StuffGlassIconButton(
-                                    icon = Icons.Default.AddReaction,
-                                    contentDescription = "React",
-                                    onClick = { reactingTarget = selectedItems.first() }
-                                )
-                            }
-                            StuffGlassIconButton(
-                                icon = Icons.Default.Visibility,
-                                contentDescription = "Preview",
-                                onClick = {
-                                    previewDialogText = selectedItems.joinToString("\n") { it.body }.trim()
-                                }
-                            )
-                            StuffGlassIconButton(
-                                icon = Icons.Default.ContentCopy,
-                                contentDescription = "Copy",
-                                onClick = {
-                                    val combined = selectedItems.joinToString("\n") { it.body }.trim()
-                                    if (combined.isNotEmpty()) {
-                                        copySmsText(context, "Messages", combined)
-                                        Toast.makeText(context, "Copied", Toast.LENGTH_SHORT).show()
-                                    }
-                                    selectedMessageIds = emptySet()
-                                }
-                            )
-                            if (conversations.isNotEmpty()) {
-                                StuffGlassIconButton(
-                                    icon = Icons.AutoMirrored.Filled.Forward,
-                                    contentDescription = "Forward",
-                                    onClick = { showForwardDialog = true }
-                                )
-                            }
-                            StuffGlassIconButton(
-                                icon = Icons.Default.Delete,
-                                contentDescription = "Delete selected",
-                                onClick = {
-                                    if (settings.confirmDelete) {
-                                        pendingDeleteMessages = selectedItems
-                                    } else {
-                                        onDeleteMessages(selectedItems)
-                                        selectedMessageIds = emptySet()
-                                    }
-                                }
-                            )
-                        }
-                    } else {
-                        Row(
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(8.dp),
-                            modifier = Modifier.fillMaxWidth()
-                        ) {
-                            StuffGlassIconButton(
-                                icon = Icons.AutoMirrored.Filled.ArrowBack,
-                                contentDescription = "Back",
-                                onClick = {
-                                    performSmsHaptic(context, vibrations)
-                                    onBack()
-                                }
-                            )
-                            StuffLiquidGlassSurface(
-                                shape = CircleShape,
-                                modifier = Modifier.weight(1f)
-                            ) {
-                                Row(
-                                    verticalAlignment = Alignment.CenterVertically,
-                                    modifier = Modifier
-                                        .clip(CircleShape)
-                                        .clickable { showContactCard = true }
-                                        .padding(start = 5.dp, end = 14.dp, top = 5.dp, bottom = 5.dp)
-                                ) {
-                                    SmsContactAvatar(
-                                        displayName = title.ifBlank { subtitle },
-                                        photoUri = photoUri,
-                                        size = 34.dp
-                                    )
-                                    Spacer(Modifier.width(9.dp))
-                                    Column {
-                                        Text(
-                                            text = title.ifBlank { "Conversation" },
-                                            style = MaterialTheme.typography.titleSmall,
-                                            fontWeight = FontWeight.Bold,
-                                            maxLines = 1,
-                                            overflow = TextOverflow.Ellipsis
-                                        )
-                                        if (subtitle.isNotBlank() && subtitle != title) {
-                                            Text(
-                                                text = subtitle,
-                                                style = MaterialTheme.typography.labelSmall,
-                                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                                maxLines = 1,
-                                                overflow = TextOverflow.Ellipsis
-                                            )
-                                        }
-                                    }
-                                }
-                            }
-                            StuffGlassIconButton(
-                                icon = Icons.Default.Search,
-                                contentDescription = "Search in chat",
-                                onClick = { showSearch = !showSearch }
-                            )
-                            val primaryDial = subtitle.split(",").firstOrNull()?.trim().orEmpty()
-                            if (primaryDial.isNotBlank()) {
-                                StuffGlassIconButton(
-                                    icon = Icons.Default.Call,
-                                    contentDescription = "Call",
-                                    onClick = { onDial(primaryDial) }
-                                )
-                            }
+                        } else {
                             Box {
                                 StuffGlassIconButton(
                                     icon = Icons.Default.MoreVert,
@@ -619,6 +526,24 @@ fun ThreadScreen(
                                     expanded = overflowExpanded,
                                     onDismissRequest = { overflowExpanded = false }
                                 ) {
+                                    DropdownMenuItem(
+                                        text = { Text("Contact info") },
+                                        leadingIcon = { Icon(Icons.Default.Person, contentDescription = null) },
+                                        onClick = {
+                                            overflowExpanded = false
+                                            showContactCard = true
+                                        }
+                                    )
+                                    if (primaryDial.isNotBlank()) {
+                                        DropdownMenuItem(
+                                            text = { Text("Call ${title.ifBlank { primaryDial }}") },
+                                            leadingIcon = { Icon(Icons.Default.Call, contentDescription = null) },
+                                            onClick = {
+                                                overflowExpanded = false
+                                                onDial(primaryDial)
+                                            }
+                                        )
+                                    }
                                     DropdownMenuItem(
                                         text = { Text(if (isThreadPinned) "Unpin from top" else "Pin to top") },
                                         leadingIcon = { Icon(Icons.Default.PushPin, contentDescription = null) },
@@ -693,76 +618,64 @@ fun ThreadScreen(
                                 }
                             }
                         }
-                    }
-
-                    AnimatedVisibility(visible = showSearch) {
-                        Row(
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(6.dp),
-                            modifier = Modifier.fillMaxWidth()
-                        ) {
-                            StuffFloatingSearchBar(
-                                query = searchQuery,
-                                onQueryChange = {
-                                    searchQuery = it
-                                    searchMatchCursor = 0
-                                },
-                                placeholder = "Search this chat",
-                                modifier = Modifier.weight(1f),
-                                trailingContent = if (matchedIndices.isNotEmpty()) {
-                                    {
-                                        val cur = searchMatchCursor.coerceIn(0, matchedIndices.lastIndex)
-                                        Text(
-                                            text = "${cur + 1}/${matchedIndices.size}",
-                                            style = MaterialTheme.typography.labelMedium,
-                                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                            modifier = Modifier.padding(start = 6.dp)
-                                        )
-                                    }
-                                } else null
-                            )
-                            if (matchedIndices.isNotEmpty()) {
-                                val cur = searchMatchCursor.coerceIn(0, matchedIndices.lastIndex)
-                                StuffGlassIconButton(
-                                    icon = Icons.Default.KeyboardArrowUp,
-                                    contentDescription = "Previous match",
-                                    size = 40.dp,
-                                    onClick = {
-                                        val next = (cur - 1 + matchedIndices.size) % matchedIndices.size
-                                        searchMatchCursor = next
-                                        scope.launch { listState.animateScrollToItem(matchedIndices[next]) }
-                                    }
-                                )
-                                StuffGlassIconButton(
-                                    icon = Icons.Default.KeyboardArrowDown,
-                                    contentDescription = "Next match",
-                                    size = 40.dp,
-                                    onClick = {
-                                        val next = (cur + 1) % matchedIndices.size
-                                        searchMatchCursor = next
-                                        scope.launch { listState.animateScrollToItem(matchedIndices[next]) }
-                                    }
-                                )
-                            }
-                            StuffGlassIconButton(
-                                icon = Icons.Default.Close,
-                                contentDescription = "Close search",
-                                size = 40.dp,
-                                onClick = {
-                                    showSearch = false
-                                    searchQuery = ""
-                                }
-                            )
-                        }
-                    }
-                }
-
+                    },
+                    modifier = Modifier.align(Alignment.TopCenter)
+                )
                 Column(
                     modifier = Modifier
                         .align(Alignment.BottomCenter)
                         .fillMaxWidth()
                         .navigationBarsPadding()
                 ) {
+                    if (!inSelectionMode && searchQuery.isNotBlank()) {
+                        Row(
+                            modifier = Modifier
+                                .align(Alignment.End)
+                                .padding(end = 16.dp, bottom = 8.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            StuffFloatingPillRow {
+                                if (matchedIndices.isNotEmpty()) {
+                                    val cur = searchMatchCursor.coerceIn(0, matchedIndices.lastIndex)
+                                    StuffGlassIconButton(
+                                        icon = Icons.Default.KeyboardArrowUp,
+                                        contentDescription = "Previous match",
+                                        size = 36.dp,
+                                        iconSize = 18.dp,
+                                        onClick = {
+                                            val next = (cur - 1 + matchedIndices.size) % matchedIndices.size
+                                            searchMatchCursor = next
+                                            scope.launch { listState.animateScrollToItem(matchedIndices[next]) }
+                                        }
+                                    )
+                                    Text(
+                                        text = "${cur + 1}/${matchedIndices.size}",
+                                        style = StuffType.label,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                        modifier = Modifier.padding(horizontal = 4.dp)
+                                    )
+                                    StuffGlassIconButton(
+                                        icon = Icons.Default.KeyboardArrowDown,
+                                        contentDescription = "Next match",
+                                        size = 36.dp,
+                                        iconSize = 18.dp,
+                                        onClick = {
+                                            val next = (cur + 1) % matchedIndices.size
+                                            searchMatchCursor = next
+                                            scope.launch { listState.animateScrollToItem(matchedIndices[next]) }
+                                        }
+                                    )
+                                } else {
+                                    Text(
+                                        text = "No matches",
+                                        style = StuffType.label,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                        modifier = Modifier.padding(horizontal = 14.dp)
+                                    )
+                                }
+                            }
+                        }
+                    }
                     AnimatedVisibility(
                         visible = showScrollToBottom && !inSelectionMode,
                         modifier = Modifier
@@ -782,7 +695,74 @@ fun ThreadScreen(
                         )
                     }
 
-                    SmsCommandSuggestionsBar(
+                    if (inSelectionMode) {
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(horizontal = 16.dp, vertical = 8.dp),
+                            horizontalArrangement = Arrangement.End
+                        ) {
+                            StuffFloatingPillRow {
+                                if (selectedItems.size == 1) {
+                                    StuffGlassIconButton(
+                                        icon = Icons.Default.AddReaction,
+                                        contentDescription = "React",
+                                        size = 40.dp,
+                                        iconSize = 18.dp,
+                                        onClick = { reactingTarget = selectedItems.first() }
+                                    )
+                                }
+                                StuffGlassIconButton(
+                                    icon = Icons.Default.Visibility,
+                                    contentDescription = "Preview",
+                                    size = 40.dp,
+                                    iconSize = 18.dp,
+                                    onClick = {
+                                        previewDialogText = selectedItems.joinToString("\n") { it.body }.trim()
+                                    }
+                                )
+                                StuffGlassIconButton(
+                                    icon = Icons.Default.ContentCopy,
+                                    contentDescription = "Copy",
+                                    size = 40.dp,
+                                    iconSize = 18.dp,
+                                    onClick = {
+                                        val combined = selectedItems.joinToString("\n") { it.body }.trim()
+                                        if (combined.isNotEmpty()) {
+                                            copySmsText(context, "Messages", combined)
+                                            Toast.makeText(context, "Copied", Toast.LENGTH_SHORT).show()
+                                        }
+                                        selectedMessageIds = emptySet()
+                                    }
+                                )
+                                if (conversations.isNotEmpty()) {
+                                    StuffGlassIconButton(
+                                        icon = Icons.AutoMirrored.Filled.Forward,
+                                        contentDescription = "Forward",
+                                        size = 40.dp,
+                                        iconSize = 18.dp,
+                                        onClick = { showForwardDialog = true }
+                                    )
+                                }
+                                StuffGlassIconButton(
+                                    icon = Icons.Default.Delete,
+                                    contentDescription = "Delete selected",
+                                    size = 40.dp,
+                                    iconSize = 18.dp,
+                                    tint = MaterialTheme.colorScheme.error,
+                                    onClick = {
+                                        if (settings.confirmDelete) {
+                                            pendingDeleteMessages = selectedItems
+                                        } else {
+                                            onDeleteMessages(selectedItems)
+                                            selectedMessageIds = emptySet()
+                                        }
+                                    }
+                                )
+                            }
+                        }
+                    } else {
+                        SmsCommandSuggestionsBar(
                         inputText = composerText,
                         onSelectCommand = { cmd ->
                             performSmsHaptic(context, vibrations)
@@ -846,8 +826,13 @@ fun ThreadScreen(
                             onSend = {
                                 performSmsHaptic(context, vibrations)
                                 handleSendOrCommand()
+                            },
+                            onScheduleRequest = {
+                                performSmsHaptic(context, vibrations)
+                                showScheduleSheet = true
                             }
                         )
+                    }
                     }
                 }
             }
@@ -880,7 +865,7 @@ fun ThreadScreen(
                         contentPadding = PaddingValues(
                             start = 12.dp,
                             end = 12.dp,
-                            top = topInset + (if (showSearch) 124.dp else 68.dp),
+                            top = topInset + (if (searchQuery.isBlank()) 68.dp else 112.dp),
                             bottom = bottomInset + 86.dp
                         ),
                         modifier = Modifier
@@ -915,37 +900,43 @@ fun ThreadScreen(
                         }
 
                         items(scheduledMessages, key = { "sched_${it.id}" }) { sched ->
-                            Surface(
-                                shape = RoundedCornerShape(16.dp),
-                                color = MaterialTheme.colorScheme.primary.copy(alpha = 0.14f),
-                                border = BorderStroke(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.35f)),
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .padding(vertical = 4.dp)
-                            ) {
-                                Row(
-                                    verticalAlignment = Alignment.CenterVertically,
-                                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp)
-                                ) {
-                                    Icon(Icons.Default.Schedule, contentDescription = null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(18.dp))
-                                    Spacer(Modifier.width(8.dp))
+                            StuffCard(modifier = Modifier.padding(bottom = StuffSpace.gapTight)) {
+                                Row(verticalAlignment = Alignment.CenterVertically) {
+                                    Icon(
+                                        Icons.Default.Schedule,
+                                        contentDescription = null,
+                                        tint = MaterialTheme.colorScheme.primary,
+                                        modifier = Modifier.size(18.dp)
+                                    )
+                                    Spacer(Modifier.width(StuffSpace.gapTight))
                                     Column(modifier = Modifier.weight(1f)) {
                                         Text(
                                             text = "Scheduled ${SmsFormatting.formatMessageTime(sched.scheduledAtMs)}",
-                                            style = MaterialTheme.typography.labelMedium,
-                                            fontWeight = FontWeight.Bold,
+                                            style = StuffType.label,
+                                            fontWeight = FontWeight.SemiBold,
                                             color = MaterialTheme.colorScheme.primary
                                         )
                                         Text(
                                             text = sched.body,
-                                            style = MaterialTheme.typography.bodySmall,
+                                            style = StuffType.secondary,
+                                            color = MaterialTheme.colorScheme.onSurfaceVariant,
                                             maxLines = 1,
                                             overflow = TextOverflow.Ellipsis
                                         )
                                     }
-                                    TextButton(onClick = { onSendScheduledNow(sched.id) }) { Text("Send") }
-                                    IconButton(onClick = { onCancelScheduled(sched.id) }, modifier = Modifier.size(28.dp)) {
-                                        Icon(Icons.Default.Close, contentDescription = "Cancel scheduled", modifier = Modifier.size(16.dp))
+                                    TextButton(onClick = { onSendScheduledNow(sched.id) }) {
+                                        Text("Send", style = StuffType.secondary)
+                                    }
+                                    IconButton(
+                                        onClick = { onCancelScheduled(sched.id) },
+                                        modifier = Modifier.size(28.dp)
+                                    ) {
+                                        Icon(
+                                            Icons.Default.Close,
+                                            contentDescription = "Cancel scheduled",
+                                            tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                                            modifier = Modifier.size(16.dp)
+                                        )
                                     }
                                 }
                             }
@@ -1561,7 +1552,8 @@ fun MessageComposerBar(
     onRecordVoice: () -> Unit = {},
     onDictate: () -> Unit = {},
     onRemoveAttachment: (DraftAttachment) -> Unit,
-    onSend: () -> Unit
+    onSend: () -> Unit,
+    onScheduleRequest: (() -> Unit)? = null
 ) {
     var attachMenuExpanded by remember { mutableStateOf(false) }
     val activeSim = activeSubscriptions.firstOrNull { it.subscriptionId == selectedSubscriptionId }
@@ -1713,16 +1705,23 @@ fun MessageComposerBar(
             }
 
             StuffLiquidGlassSurface(modifier = Modifier.size(48.dp), shape = CircleShape) {
-                IconButton(
-                    onClick = { if (sendEnabled) onSend() else onRecordVoice() },
-                    enabled = !isSending,
+                Box(
                     modifier = Modifier
-                        .size(48.dp)
-                        .testTag(SmsTestTags.BTN_SEND_MESSAGE)
+                        .fillMaxSize()
+                        .combinedClickable(
+                            enabled = !isSending,
+                            onClick = { if (sendEnabled) onSend() else onRecordVoice() },
+                            onLongClick = {
+                                if (sendEnabled && onScheduleRequest != null) onScheduleRequest()
+                                else if (!sendEnabled) onRecordVoice()
+                            }
+                        )
+                        .testTag(SmsTestTags.BTN_SEND_MESSAGE),
+                    contentAlignment = Alignment.Center
                 ) {
                     Icon(
                         imageVector = if (sendEnabled) Icons.AutoMirrored.Filled.Send else Icons.Default.Mic,
-                        contentDescription = if (sendEnabled) "Send" else "Voice note",
+                        contentDescription = if (sendEnabled) "Send, hold to schedule" else "Voice note",
                         modifier = Modifier.size(22.dp)
                     )
                 }

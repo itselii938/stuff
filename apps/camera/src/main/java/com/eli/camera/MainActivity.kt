@@ -196,32 +196,24 @@ private val LensTargetSaver = Saver<LensTarget, String>(
 
 open class MainActivity : ComponentActivity() {
     private lateinit var cameraExecutor: ExecutorService
-    private var startInQrMode by mutableStateOf(false)
-    private var startInPdfMode by mutableStateOf(false)
+    private var showScanner by mutableStateOf(false)
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
         cameraExecutor = Executors.newSingleThreadExecutor()
-        startInQrMode = intent?.getStringExtra("stuff_start_mode") == "qr"
-        startInPdfMode = intent?.getStringExtra("stuff_start_mode") == "pdf"
+        showScanner = intent?.getStringExtra("stuff_start_mode") in setOf("qr", "pdf")
 
         setContent {
             CameraTheme {
                 when {
-                    startInQrMode -> QrScannerScreen(
+                    showScanner -> ScannerScreen(
                         cameraExecutor = cameraExecutor,
-                        onClose = { finish() },
-                        onSwitchToCamera = { startInQrMode = false }
-                    )
-                    startInPdfMode -> PdfScannerScreen(
-                        cameraExecutor = cameraExecutor,
-                        onClose = { startInPdfMode = false }
+                        onClose = { showScanner = false }
                     )
                     else -> CameraScreen(
                         cameraExecutor = cameraExecutor,
-                        onOpenQrScanner = { startInQrMode = true },
-                        onOpenPdfScanner = { startInPdfMode = true }
+                        onOpenScanner = { showScanner = true }
                     )
                 }
             }
@@ -232,14 +224,7 @@ open class MainActivity : ComponentActivity() {
         super.onNewIntent(intent)
         setIntent(intent)
         when (intent.getStringExtra("stuff_start_mode")) {
-            "qr" -> {
-                startInPdfMode = false
-                startInQrMode = true
-            }
-            "pdf" -> {
-                startInQrMode = false
-                startInPdfMode = true
-            }
+            "qr", "pdf" -> showScanner = true
         }
     }
 
@@ -319,8 +304,7 @@ private fun CameraExtensionOption.toCameraXExtensionMode(): Int = when (this) {
 @Composable
 fun CameraScreen(
     cameraExecutor: ExecutorService,
-    onOpenQrScanner: () -> Unit = {},
-    onOpenPdfScanner: () -> Unit = {}
+    onOpenScanner: () -> Unit = {}
 ) {
     val context = LocalContext.current
     val lifecycleOwner = LocalLifecycleOwner.current
@@ -450,8 +434,7 @@ fun CameraScreen(
     if (evaluation.hasCameraAccess) {
         CameraContent(
             cameraExecutor = cameraExecutor,
-            onOpenQrScanner = onOpenQrScanner,
-            onOpenPdfScanner = onOpenPdfScanner
+            onOpenScanner = onOpenScanner
         )
     } else {
         PermissionRationale(
@@ -469,8 +452,7 @@ fun CameraScreen(
 @Composable
 fun CameraContent(
     cameraExecutor: ExecutorService,
-    onOpenQrScanner: () -> Unit = {},
-    onOpenPdfScanner: () -> Unit = {}
+    onOpenScanner: () -> Unit = {}
 ) {
     val context = LocalContext.current
     val lifecycleOwner = LocalLifecycleOwner.current
@@ -1628,21 +1610,11 @@ fun CameraContent(
                             )
                         }
                         IconButton(
-                            onClick = { if (!isRecording) onOpenQrScanner() }
+                            onClick = { if (!isRecording) onOpenScanner() }
                         ) {
                             Icon(
                                 Icons.Default.QrCodeScanner,
-                                "QR Scanner",
-                                tint = Color.White.copy(alpha = 0.8f),
-                                modifier = Modifier.rotate(uiIconRotationDeg)
-                            )
-                        }
-                        IconButton(
-                            onClick = { if (!isRecording) onOpenPdfScanner() }
-                        ) {
-                            Icon(
-                                Icons.Default.DocumentScanner,
-                                "Scan PDF",
+                                "Scan codes or pages",
                                 tint = Color.White.copy(alpha = 0.8f),
                                 modifier = Modifier.rotate(uiIconRotationDeg)
                             )

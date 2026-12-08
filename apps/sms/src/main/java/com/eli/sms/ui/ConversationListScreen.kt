@@ -79,7 +79,6 @@ import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.rememberSwipeToDismissBoxState
 import com.yilai.stuff.core.StuffFloatingPillRow
-import com.yilai.stuff.core.StuffFloatingSearchBar
 import com.yilai.stuff.core.StuffGlassFab
 import com.yilai.stuff.core.StuffGlassHost
 import com.yilai.stuff.core.StuffGlassIconButton
@@ -117,6 +116,16 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.lerp
 import androidx.compose.ui.unit.sp
 import coil.compose.AsyncImage
+import androidx.compose.foundation.border
+import androidx.compose.foundation.layout.heightIn
+import com.yilai.stuff.core.StuffRadii
+import com.yilai.stuff.core.StuffSprings
+import com.yilai.stuff.kit.StuffMiniAppScreen
+import com.yilai.stuff.kit.StuffSearchSpec
+import com.yilai.stuff.kit.StuffScreenState
+import com.yilai.stuff.kit.StuffSpace
+import com.yilai.stuff.kit.StuffType
+import com.yilai.stuff.kit.stuffHairline
 import com.eli.sms.ConversationFilter
 import com.eli.sms.ConversationSummary
 import com.eli.sms.SmsFormatting
@@ -124,7 +133,6 @@ import com.eli.sms.SmsStateLogic
 import com.eli.sms.SmsUiState
 import kotlin.math.min
 
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun ConversationListScreen(
     state: SmsUiState,
@@ -154,7 +162,6 @@ fun ConversationListScreen(
     var selectedThreadIds by remember { mutableStateOf<Set<Long>>(emptySet()) }
     var emptyBinConfirm by remember { mutableStateOf(false) }
 
-    val glassUi = state.settings.glassUiEnabled
     val vibrations = state.settings.vibrationsEnabled
     val inSelectionMode = selectedThreadIds.isNotEmpty()
     val visibleIds = remember(state.visibleConversations) {
@@ -173,63 +180,100 @@ fun ConversationListScreen(
         }
     }
 
-    val scrollProgress by remember {
-        derivedStateOf {
-            val offset = if (listState.firstVisibleItemIndex > 0) 400f else listState.firstVisibleItemScrollOffset.toFloat()
-            min(1f, offset / 260f)
-        }
+    val listTitle = when (state.activeFilter) {
+        ConversationFilter.ARCHIVED -> "Archived"
+        ConversationFilter.BIN -> "Bin"
+        else -> "Messages"
     }
+    val unreadTotal = state.conversations.count { it.unreadCount > 0 && !it.isArchived && !it.isBinned }
+    val subtitle = buildList {
+        if (state.activeSubscriptions.size > 1) add("${state.activeSubscriptions.size} SIMs")
+        if (unreadTotal > 0) add("$unreadTotal unread")
+    }.joinToString(" · ").ifBlank { null }
 
-    val fabInteraction = remember { MutableInteractionSource() }
-    val fabPressed by fabInteraction.collectIsPressedAsState()
-    val fabScale by animateFloatAsState(
-        targetValue = if (fabPressed && glassUi) 0.88f else 1f,
-        animationSpec = spring(dampingRatio = Spring.DampingRatioMediumBouncy, stiffness = Spring.StiffnessLow),
-        label = "fab_scale"
-    )
+    val emptyMessage = when {
+        state.searchQuery.isNotBlank() -> "No matching conversations"
+        state.activeFilter == ConversationFilter.UNREAD -> "Nothing unread"
+        state.activeFilter == ConversationFilter.ARCHIVED -> "No archived conversations"
+        state.activeFilter == ConversationFilter.BIN -> "Bin is empty"
+        else -> "No messages yet"
+    }
+    val composeAction: (() -> Unit)? =
+        if (state.searchQuery.isBlank() && state.activeFilter == ConversationFilter.ALL) {
+            onNewMessageClick
+        } else {
+            null
+        }
 
-    val topInset = WindowInsets.statusBars.asPaddingValues().calculateTopPadding()
-    val bottomInset = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
+    val screenState: StuffScreenState = when {
+        state.isLoading && state.conversations.isEmpty() -> StuffScreenState.Loading
+        state.visibleConversations.isEmpty() -> StuffScreenState.Empty(
+            glyph = when (state.activeFilter) {
+                ConversationFilter.BIN -> Icons.Default.DeleteSweep
+                ConversationFilter.ARCHIVED -> Icons.Default.Archive
+                else -> Icons.Default.MarkChatUnread
+            },
+            message = emptyMessage,
+            actionLabel = if (composeAction != null) "New message" else null,
+            onAction = composeAction
+        )
+        else -> StuffScreenState.Ready
+    }
 
     Scaffold(
         snackbarHost = { SnackbarHost(snackbarHostState) },
         containerColor = MaterialTheme.colorScheme.background,
         contentWindowInsets = WindowInsets(0, 0, 0, 0)
     ) { _ ->
-        StuffGlassHost(
-            modifier = Modifier.fillMaxSize(),
-            overlay = {
+        StuffMiniAppScreen(
+            title = if (inSelectionMode) "${selectedThreadIds.size} selected" else listTitle,
+            subtitle = if (inSelectionMode) null else subtitle,
+            search = if (inSelectionMode) {
+                null
+            } else {
+                StuffSearchSpec(
+                    query = state.searchQuery,
+                    onQueryChange = onSearchQueryChange,
+                    placeholder = "Search messages or contacts"
+                )
+            },
+            actions = {
                 if (inSelectionMode) {
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(8.dp),
-                        modifier = Modifier
-                            .align(Alignment.TopCenter)
-                            .fillMaxWidth()
-                            .statusBarsPadding()
-                            .padding(horizontal = 16.dp, vertical = 8.dp)
-                    ) {
-                        StuffGlassIconButton(
-                            icon = Icons.Default.Close,
-                            contentDescription = "Cancel selection",
-                            onClick = { selectedThreadIds = emptySet() }
-                        )
-                        StuffLiquidGlassSurface(
-                            modifier = Modifier.height(44.dp),
-                            shape = CircleShape
-                        ) {
-                            Box(
-                                modifier = Modifier.padding(horizontal = 16.dp),
-                                contentAlignment = Alignment.Center
-                            ) {
-                                Text(
-                                    "${selectedThreadIds.size} selected",
-                                    style = MaterialTheme.typography.titleSmall,
-                                    fontWeight = FontWeight.SemiBold
-                                )
-                            }
+                    StuffGlassIconButton(
+                        icon = Icons.Default.Close,
+                        contentDescription = "Cancel selection",
+                        onClick = { selectedThreadIds = emptySet() }
+                    )
+                } else {
+                    StuffGlassIconButton(
+                        icon = Icons.Default.Settings,
+                        contentDescription = "Messages settings",
+                        onClick = {
+                            performSmsHaptic(context, vibrations)
+                            onOpenSettings()
                         }
-                        Spacer(Modifier.weight(1f))
+                    )
+                }
+            },
+            fab = if (inSelectionMode) {
+                null
+            } else {
+                {
+                    Box(modifier = Modifier.testTag(SmsTestTags.FAB_NEW_MESSAGE)) {
+                        StuffGlassFab(
+                            icon = Icons.Default.Add,
+                            contentDescription = "New message",
+                            onClick = {
+                                performSmsHaptic(context, vibrations)
+                                onNewMessageClick()
+                            }
+                        )
+                    }
+                }
+            },
+            bottomBar = if (inSelectionMode) {
+                {
+                    StuffFloatingPillRow {
                         StuffGlassIconButton(
                             icon = Icons.Default.PushPin,
                             contentDescription = "Pin or unpin",
@@ -237,18 +281,26 @@ fun ConversationListScreen(
                                 performSmsHaptic(context, vibrations)
                                 selectedThreadIds.forEach { onTogglePin(it) }
                                 selectedThreadIds = emptySet()
-                            }
+                            },
+                            size = 40.dp,
+                            iconSize = 18.dp
                         )
                         if (state.activeFilter != ConversationFilter.BIN) {
                             StuffGlassIconButton(
-                                icon = if (state.activeFilter == ConversationFilter.ARCHIVED) Icons.Default.Unarchive else Icons.Default.Archive,
+                                icon = if (state.activeFilter == ConversationFilter.ARCHIVED) {
+                                    Icons.Default.Unarchive
+                                } else {
+                                    Icons.Default.Archive
+                                },
                                 contentDescription = "Archive or unarchive",
                                 onClick = {
                                     performSmsHaptic(context, vibrations)
                                     val nextArchive = state.activeFilter != ConversationFilter.ARCHIVED
                                     selectedThreadIds.forEach { onToggleArchive(it, nextArchive) }
                                     selectedThreadIds = emptySet()
-                                }
+                                },
+                                size = 40.dp,
+                                iconSize = 18.dp
                             )
                         }
                         StuffGlassIconButton(
@@ -258,7 +310,9 @@ fun ConversationListScreen(
                                 performSmsHaptic(context, vibrations)
                                 selectedThreadIds.forEach { onMarkRead(it, true) }
                                 selectedThreadIds = emptySet()
-                            }
+                            },
+                            size = 40.dp,
+                            iconSize = 18.dp
                         )
                         StuffGlassIconButton(
                             icon = Icons.Default.Delete,
@@ -267,95 +321,27 @@ fun ConversationListScreen(
                                 performSmsHaptic(context, vibrations, heavy = true)
                                 selectedThreadIds.forEach { onDeleteThread(it) }
                                 selectedThreadIds = emptySet()
-                            }
+                            },
+                            size = 40.dp,
+                            iconSize = 18.dp,
+                            tint = MaterialTheme.colorScheme.error
                         )
                     }
-                } else {
-                    val titleFontSize = lerp(34.sp, 22.sp, scrollProgress)
-                    val titleAlpha = (1f - scrollProgress).coerceIn(0f, 1f)
-                    Column(
-                        modifier = Modifier
-                            .align(Alignment.TopCenter)
-                            .fillMaxWidth()
-                            .statusBarsPadding()
-                            .padding(top = 6.dp),
-                        verticalArrangement = Arrangement.spacedBy(8.dp)
-                    ) {
-                        Row(
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(8.dp),
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .padding(start = 20.dp, end = 16.dp)
-                        ) {
-                            Text(
-                                text = when (state.activeFilter) {
-                                    ConversationFilter.ARCHIVED -> "Archived"
-                                    ConversationFilter.BIN -> "Bin"
-                                    else -> "Messages"
-                                },
-                                fontSize = titleFontSize,
-                                fontWeight = FontWeight.Bold,
-                                color = MaterialTheme.colorScheme.onBackground,
-                                modifier = Modifier
-                                    .weight(1f)
-                                    .alpha(titleAlpha)
-                            )
-                            if (state.activeSubscriptions.size > 1) {
-                                StuffLiquidGlassSurface(
-                                    shape = CircleShape,
-                                    modifier = Modifier.testTag(SmsTestTags.MULTI_SIM_BADGE)
-                                ) {
-                                    Row(
-                                        verticalAlignment = Alignment.CenterVertically,
-                                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp)
-                                    ) {
-                                        Icon(
-                                            Icons.Default.SimCard,
-                                            contentDescription = null,
-                                            tint = MaterialTheme.colorScheme.primary,
-                                            modifier = Modifier.size(14.dp)
-                                        )
-                                        Spacer(Modifier.width(4.dp))
-                                        Text(
-                                            text = "${state.activeSubscriptions.size} SIMs",
-                                            style = MaterialTheme.typography.labelMedium,
-                                            color = MaterialTheme.colorScheme.primary,
-                                            fontWeight = FontWeight.SemiBold
-                                        )
-                                    }
-                                }
-                            }
-                            if (state.activeFilter == ConversationFilter.BIN && state.visibleConversations.isNotEmpty()) {
-                                StuffGlassIconButton(
-                                    icon = Icons.Default.DeleteSweep,
-                                    contentDescription = "Empty Bin",
-                                    onClick = { emptyBinConfirm = true }
-                                )
-                            }
-                            StuffGlassIconButton(
-                                icon = Icons.Default.Settings,
-                                contentDescription = "Messages settings",
-                                onClick = {
-                                    performSmsHaptic(context, vibrations)
-                                    onOpenSettings()
-                                }
-                            )
-                        }
-
-                        StuffFloatingSearchBar(
-                            query = state.searchQuery,
-                            onQueryChange = onSearchQueryChange,
-                            placeholder = "Search messages or contacts",
-                            modifier = Modifier.padding(horizontal = 16.dp)
-                        )
-
+                }
+            } else {
+                null
+            },
+            state = screenState,
+            aboveContent = if (inSelectionMode) {
+                null
+            } else {
+                {
+                    item(key = "filters") {
                         Row(
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .horizontalScroll(rememberScrollState())
-                                .padding(horizontal = 16.dp),
-                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                                .horizontalScroll(rememberScrollState()),
+                            horizontalArrangement = Arrangement.spacedBy(StuffSpace.gapTight)
                         ) {
                             ConversationFilter.entries.forEach { filter ->
                                 val selected = state.activeFilter == filter
@@ -381,201 +367,143 @@ fun ConversationListScreen(
                             }
                         }
                     }
-
-                    StuffGlassFab(
-                        icon = Icons.Default.Add,
-                        contentDescription = "New message",
-                        onClick = {
-                            performSmsHaptic(context, vibrations)
-                            onNewMessageClick()
-                        },
-                        size = 58.dp,
-                        modifier = Modifier
-                            .align(Alignment.BottomEnd)
-                            .navigationBarsPadding()
-                            .padding(end = 20.dp, bottom = 20.dp)
-                            .graphicsLayer {
-                                scaleX = fabScale
-                                scaleY = fabScale
-                            }
-                            .testTag(SmsTestTags.FAB_NEW_MESSAGE)
+                }
+            },
+            listState = listState
+        ) {
+            if (!state.isDefaultSmsApp && !state.nonDefaultBannerDismissed) {
+                item(key = "banner_non_default") {
+                    NonDefaultSmsBanner(
+                        defaultSmsAttempted = state.defaultSmsAttempted,
+                        isRoleSmsAvailable = state.isRoleSmsAvailable,
+                        onRequestDefaultSms = onRequestDefaultSms,
+                        onDismiss = onDismissNonDefaultBanner
                     )
                 }
             }
-        ) { sourceModifier ->
-            Box(modifier = sourceModifier.fillMaxSize()) {
-                androidx.compose.animation.AnimatedVisibility(
-                    visible = state.isLoading && state.conversations.isEmpty(),
-                    modifier = Modifier
-                        .align(Alignment.TopCenter)
-                        .padding(top = topInset + 168.dp)
-                ) {
-                    LinearProgressIndicator(modifier = Modifier.fillMaxWidth())
+
+            if (state.isDefaultSmsApp &&
+                (!state.hasReadContactsPermission || !state.hasPostNotificationsPermission) &&
+                !state.optionalBannerDismissed
+            ) {
+                item(key = "banner_optional_perms") {
+                    OptionalPermissionsBanner(
+                        onAllow = onRequestOptionalPermissions,
+                        onDismiss = onDismissOptionalBanner
+                    )
                 }
+            }
 
-                if (state.visibleConversations.isEmpty()) {
-                    Box(
-                        contentAlignment = Alignment.Center,
-                        modifier = Modifier
-                            .fillMaxSize()
-                            .padding(top = topInset + 168.dp, start = 32.dp, end = 32.dp, bottom = bottomInset + 32.dp)
+            if (state.activeFilter == ConversationFilter.BIN && state.visibleConversations.isNotEmpty()) {
+                item(key = "empty_bin") {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.End
                     ) {
-                        Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                            Icon(
-                                imageVector = when (state.activeFilter) {
-                                    ConversationFilter.BIN -> Icons.Default.DeleteSweep
-                                    ConversationFilter.ARCHIVED -> Icons.Default.Archive
-                                    else -> Icons.Default.MarkChatUnread
-                                },
-                                contentDescription = null,
-                                tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                                modifier = Modifier.size(44.dp)
-                            )
-                            Spacer(Modifier.height(10.dp))
+                        TextButton(onClick = { emptyBinConfirm = true }) {
                             Text(
-                                text = when {
-                                    state.searchQuery.isNotBlank() -> "No matching conversations"
-                                    state.activeFilter == ConversationFilter.UNREAD -> "Nothing unread"
-                                    state.activeFilter == ConversationFilter.ARCHIVED -> "No archived conversations"
-                                    state.activeFilter == ConversationFilter.BIN -> "Bin is empty"
-                                    else -> "No messages"
-                                },
-                                style = MaterialTheme.typography.bodyLarge,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                                text = "Empty Bin",
+                                style = StuffType.secondary,
+                                color = MaterialTheme.colorScheme.error
                             )
                         }
                     }
-                } else {
-                    LazyColumn(
-                        state = listState,
-                        contentPadding = PaddingValues(top = topInset + 172.dp, bottom = bottomInset + 104.dp),
-                        verticalArrangement = Arrangement.spacedBy(8.dp),
-                        modifier = Modifier
-                            .fillMaxSize()
-                            .testTag(SmsTestTags.CONVERSATION_LIST)
-                    ) {
-                        if (!state.isDefaultSmsApp && !state.nonDefaultBannerDismissed) {
-                            item(key = "banner_non_default") {
-                                NonDefaultSmsBanner(
-                                    defaultSmsAttempted = state.defaultSmsAttempted,
-                                    isRoleSmsAvailable = state.isRoleSmsAvailable,
-                                    onRequestDefaultSms = onRequestDefaultSms,
-                                    onDismiss = onDismissNonDefaultBanner
-                                )
-                            }
-                        }
+                }
+            }
 
-                        if (state.isDefaultSmsApp &&
-                            (!state.hasReadContactsPermission || !state.hasPostNotificationsPermission) &&
-                            !state.optionalBannerDismissed
+            items(
+                items = state.visibleConversations,
+                key = { it.threadId }
+            ) { convo ->
+                val isSelected = convo.threadId in selectedThreadIds
+                val dismissState = rememberSwipeToDismissBoxState(
+                    confirmValueChange = { value ->
+                        when (value) {
+                            SwipeToDismissBoxValue.StartToEnd -> {
+                                if (state.activeFilter != ConversationFilter.BIN) {
+                                    performSmsHaptic(context, vibrations)
+                                    onToggleArchive(convo.threadId, !convo.isArchived)
+                                }
+                                false
+                            }
+                            SwipeToDismissBoxValue.EndToStart -> {
+                                performSmsHaptic(context, vibrations, heavy = true)
+                                pendingDelete = convo
+                                false
+                            }
+                            else -> false
+                        }
+                    }
+                )
+
+                SwipeToDismissBox(
+                    state = dismissState,
+                    enableDismissFromStartToEnd = !inSelectionMode && state.activeFilter != ConversationFilter.BIN,
+                    enableDismissFromEndToStart = !inSelectionMode,
+                    backgroundContent = {
+                        val dir = dismissState.dismissDirection
+                        val bgTint = when (dir) {
+                            SwipeToDismissBoxValue.StartToEnd -> Color(0xFF1E88E5)
+                            SwipeToDismissBoxValue.EndToStart -> Color(0xFFDC2626)
+                            else -> Color.Transparent
+                        }
+                        val align = when (dir) {
+                            SwipeToDismissBoxValue.StartToEnd -> Alignment.CenterStart
+                            SwipeToDismissBoxValue.EndToStart -> Alignment.CenterEnd
+                            else -> Alignment.Center
+                        }
+                        val icon = when (dir) {
+                            SwipeToDismissBoxValue.StartToEnd ->
+                                if (convo.isArchived) Icons.Default.Unarchive else Icons.Default.Archive
+                            SwipeToDismissBoxValue.EndToStart -> Icons.Default.Delete
+                            else -> null
+                        }
+                        Box(
+                            contentAlignment = align,
+                            modifier = Modifier
+                                .fillMaxSize()
+                                .clip(StuffRadii.largeShape)
+                                .background(bgTint.copy(alpha = 0.9f))
+                                .padding(horizontal = 24.dp)
                         ) {
-                            item(key = "banner_optional_perms") {
-                                OptionalPermissionsBanner(
-                                    onAllow = onRequestOptionalPermissions,
-                                    onDismiss = onDismissOptionalBanner
-                                )
-                            }
-                        }
-
-                        items(
-                            items = state.visibleConversations,
-                            key = { it.threadId }
-                        ) { convo ->
-                            val isSelected = convo.threadId in selectedThreadIds
-                            val dismissState = rememberSwipeToDismissBoxState(
-                                confirmValueChange = { value ->
-                                    when (value) {
-                                        SwipeToDismissBoxValue.StartToEnd -> {
-                                            if (state.activeFilter != ConversationFilter.BIN) {
-                                                performSmsHaptic(context, vibrations)
-                                                onToggleArchive(convo.threadId, !convo.isArchived)
-                                            }
-                                            false
-                                        }
-                                        SwipeToDismissBoxValue.EndToStart -> {
-                                            performSmsHaptic(context, vibrations, heavy = true)
-                                            pendingDelete = convo
-                                            false
-                                        }
-                                        else -> false
-                                    }
-                                }
-                            )
-
-                            SwipeToDismissBox(
-                                state = dismissState,
-                                enableDismissFromStartToEnd = !inSelectionMode && state.activeFilter != ConversationFilter.BIN,
-                                enableDismissFromEndToStart = !inSelectionMode,
-                                backgroundContent = {
-                                    val dir = dismissState.dismissDirection
-                                    val pillShape = RoundedCornerShape(if (glassUi) 30.dp else 18.dp)
-                                    val bgTint = when (dir) {
-                                        SwipeToDismissBoxValue.StartToEnd -> Color(0xFF1E88E5)
-                                        SwipeToDismissBoxValue.EndToStart -> Color(0xFFDC2626)
-                                        else -> Color.Transparent
-                                    }
-                                    val align = when (dir) {
-                                        SwipeToDismissBoxValue.StartToEnd -> Alignment.CenterStart
-                                        SwipeToDismissBoxValue.EndToStart -> Alignment.CenterEnd
-                                        else -> Alignment.Center
-                                    }
-                                    val icon = when (dir) {
-                                        SwipeToDismissBoxValue.StartToEnd ->
-                                            if (convo.isArchived) Icons.Default.Unarchive else Icons.Default.Archive
-                                        SwipeToDismissBoxValue.EndToStart -> Icons.Default.Delete
-                                        else -> null
-                                    }
-                                    Box(
-                                        contentAlignment = align,
-                                        modifier = Modifier
-                                            .fillMaxSize()
-                                            .padding(horizontal = 12.dp)
-                                            .clip(pillShape)
-                                            .background(bgTint.copy(alpha = 0.9f))
-                                            .padding(horizontal = 24.dp)
-                                    ) {
-                                        if (icon != null) {
-                                            Icon(icon, contentDescription = null, tint = Color.White)
-                                        }
-                                    }
-                                }
-                            ) {
-                                ConversationRowItem(
-                                    convo = convo,
-                                    inBin = state.activeFilter == ConversationFilter.BIN,
-                                    isSelected = isSelected,
-                                    glassUi = glassUi,
-                                    vibrations = vibrations,
-                                    onClick = {
-                                        performSmsHaptic(context, vibrations)
-                                        if (inSelectionMode) {
-                                            selectedThreadIds = if (isSelected) {
-                                                selectedThreadIds - convo.threadId
-                                            } else {
-                                                selectedThreadIds + convo.threadId
-                                            }
-                                        } else {
-                                            onConversationClick(convo)
-                                        }
-                                    },
-                                    onLongClick = {
-                                        selectedThreadIds = if (isSelected) {
-                                            selectedThreadIds - convo.threadId
-                                        } else {
-                                            selectedThreadIds + convo.threadId
-                                        }
-                                    },
-                                    onTogglePin = { onTogglePin(convo.threadId) },
-                                    onToggleMute = { onToggleMute(convo.threadId) },
-                                    onToggleLock = { onToggleLock(convo.threadId) },
-                                    onToggleArchive = { onToggleArchive(convo.threadId, !convo.isArchived) },
-                                    onToggleRead = { onMarkRead(convo.threadId, convo.unreadCount > 0) },
-                                    onRestore = { onRestoreThread(convo.threadId) },
-                                    onDeleteRequest = { pendingDelete = convo }
-                                )
+                            if (icon != null) {
+                                Icon(icon, contentDescription = null, tint = Color.White)
                             }
                         }
                     }
+                ) {
+                    ConversationRowItem(
+                        convo = convo,
+                        inBin = state.activeFilter == ConversationFilter.BIN,
+                        isSelected = isSelected,
+                        vibrations = vibrations,
+                        onClick = {
+                            performSmsHaptic(context, vibrations)
+                            if (inSelectionMode) {
+                                selectedThreadIds = if (isSelected) {
+                                    selectedThreadIds - convo.threadId
+                                } else {
+                                    selectedThreadIds + convo.threadId
+                                }
+                            } else {
+                                onConversationClick(convo)
+                            }
+                        },
+                        onLongClick = {
+                            selectedThreadIds = if (isSelected) {
+                                selectedThreadIds - convo.threadId
+                            } else {
+                                selectedThreadIds + convo.threadId
+                            }
+                        },
+                        onTogglePin = { onTogglePin(convo.threadId) },
+                        onToggleMute = { onToggleMute(convo.threadId) },
+                        onToggleLock = { onToggleLock(convo.threadId) },
+                        onToggleArchive = { onToggleArchive(convo.threadId, !convo.isArchived) },
+                        onToggleRead = { onMarkRead(convo.threadId, convo.unreadCount > 0) },
+                        onRestore = { onRestoreThread(convo.threadId) },
+                        onDeleteRequest = { pendingDelete = convo }
+                    )
                 }
             }
         }
@@ -730,7 +658,6 @@ private fun ConversationRowItem(
     convo: ConversationSummary,
     inBin: Boolean,
     isSelected: Boolean,
-    glassUi: Boolean,
     vibrations: Boolean,
     onClick: () -> Unit,
     onLongClick: () -> Unit,
@@ -748,40 +675,38 @@ private fun ConversationRowItem(
     val interaction = remember { MutableInteractionSource() }
     val pressed by interaction.collectIsPressedAsState()
     val scale by animateFloatAsState(
-        targetValue = if (pressed && glassUi) 0.97f else 1f,
-        animationSpec = spring(dampingRatio = Spring.DampingRatioMediumBouncy, stiffness = Spring.StiffnessLow),
+        targetValue = if (pressed) 0.98f else 1f,
+        animationSpec = StuffSprings.spatial(),
         label = "row_scale"
     )
 
     val title = convo.displayName.ifBlank { convo.addresses.joinToString(", ").ifBlank { "Unknown" } }
     val (previewText, isDraft) = SmsStateLogic.formatConversationSnippet(convo.snippet, convo.draftText)
     val isUnread = convo.unreadCount > 0
-    val cardShape = RoundedCornerShape(if (glassUi) 30.dp else 18.dp)
+    val shape = StuffRadii.largeShape
 
-    Surface(
-        shape = cardShape,
-        color = when {
-            isSelected -> MaterialTheme.colorScheme.primary.copy(alpha = 0.2f)
-            glassUi -> MaterialTheme.colorScheme.surfaceContainer.copy(alpha = 0.62f)
-            convo.isPinned -> MaterialTheme.colorScheme.surfaceContainer
-            else -> MaterialTheme.colorScheme.surfaceContainerLow
-        },
-        border = BorderStroke(
-            width = if (isSelected) 1.5.dp else 1.dp,
-            color = when {
-                isSelected -> MaterialTheme.colorScheme.primary
-                glassUi -> Color.Gray.copy(alpha = 0.28f)
-                else -> Color.Transparent
-            }
-        ),
+    Row(
+        verticalAlignment = Alignment.CenterVertically,
         modifier = Modifier
             .fillMaxWidth()
-            .padding(horizontal = 12.dp)
+            .heightIn(min = StuffSpace.row)
             .graphicsLayer {
                 scaleX = scale
                 scaleY = scale
             }
-            .clip(cardShape)
+            .clip(shape)
+            .background(
+                if (isSelected) {
+                    MaterialTheme.colorScheme.primary.copy(alpha = 0.16f)
+                } else {
+                    MaterialTheme.colorScheme.surfaceContainerLow
+                }
+            )
+            .border(
+                width = if (isSelected) 1.5.dp else StuffSpace.hairline,
+                color = if (isSelected) MaterialTheme.colorScheme.primary else stuffHairline(),
+                shape = shape
+            )
             .combinedClickable(
                 interactionSource = interaction,
                 indication = androidx.compose.foundation.LocalIndication.current,
@@ -792,219 +717,224 @@ private fun ConversationRowItem(
                     onLongClick()
                 }
             )
+            .padding(start = 14.dp, end = 2.dp, top = 12.dp, bottom = 12.dp)
             .testTag(SmsTestTags.conversationRow(convo.threadId))
     ) {
-        Row(
-            verticalAlignment = Alignment.CenterVertically,
-            modifier = Modifier.padding(horizontal = 14.dp, vertical = 13.dp)
-        ) {
-            SmsContactAvatar(
-                displayName = title,
-                photoUri = convo.photoUri,
-                size = 52.dp,
-                unreadDot = isUnread,
-                isSelected = isSelected
-            )
+        SmsContactAvatar(
+            displayName = title,
+            photoUri = convo.photoUri,
+            size = 44.dp,
+            unreadDot = isUnread,
+            isSelected = isSelected
+        )
 
-            Spacer(Modifier.width(14.dp))
+        Spacer(Modifier.width(StuffSpace.gap))
 
-            Column(modifier = Modifier.weight(1f)) {
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    modifier = Modifier.fillMaxWidth()
-                ) {
-                    Text(
-                        text = title,
-                        style = MaterialTheme.typography.titleMedium,
-                        fontWeight = if (isUnread) FontWeight.Bold else FontWeight.SemiBold,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                        modifier = Modifier.weight(1f)
-                    )
-                    if (convo.isLocked && !inBin) {
-                        Icon(
-                            imageVector = Icons.Default.Lock,
-                            contentDescription = "Locked",
-                            tint = MaterialTheme.colorScheme.primary,
-                            modifier = Modifier.size(14.dp).padding(end = 2.dp)
-                        )
-                        Spacer(Modifier.width(3.dp))
-                    }
-                    if (convo.isMuted && !inBin) {
-                        Icon(
-                            imageVector = Icons.AutoMirrored.Filled.VolumeOff,
-                            contentDescription = "Muted",
-                            tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                            modifier = Modifier.size(14.dp).padding(end = 2.dp)
-                        )
-                        Spacer(Modifier.width(3.dp))
-                    }
-                    if (convo.isPinned && !inBin) {
-                        Icon(
-                            imageVector = Icons.Default.PushPin,
-                            contentDescription = "Pinned",
-                            tint = MaterialTheme.colorScheme.primary,
-                            modifier = Modifier.size(14.dp).padding(end = 2.dp)
-                        )
-                        Spacer(Modifier.width(3.dp))
-                    }
-                    Text(
-                        text = SmsFormatting.formatConversationTime(convo.timestampMs),
-                        style = MaterialTheme.typography.labelSmall,
-                        fontWeight = if (isUnread) FontWeight.Bold else FontWeight.Normal,
-                        color = if (isUnread) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant
+        Column(modifier = Modifier.weight(1f)) {
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                Text(
+                    text = title,
+                    style = StuffType.body,
+                    fontWeight = if (isUnread) FontWeight.Bold else FontWeight.Medium,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.weight(1f, fill = false)
+                )
+                if (convo.isLocked && !inBin) {
+                    Spacer(Modifier.width(4.dp))
+                    Icon(
+                        imageVector = Icons.Default.Lock,
+                        contentDescription = "Locked",
+                        tint = MaterialTheme.colorScheme.primary,
+                        modifier = Modifier.size(12.dp)
                     )
                 }
-
-                Spacer(Modifier.height(3.dp))
-
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    modifier = Modifier.fillMaxWidth()
-                ) {
-                    Text(
-                        text = if (convo.isLocked) {
-                            "Locked conversation"
-                        } else {
-                            previewText.ifBlank { if (convo.hasAttachment) "MMS attachment" else "" }
-                        },
-                        style = MaterialTheme.typography.bodyMedium,
-                        fontWeight = if (isUnread) FontWeight.SemiBold else FontWeight.Normal,
-                        color = when {
-                            convo.isLocked -> MaterialTheme.colorScheme.onSurfaceVariant
-                            isDraft -> MaterialTheme.colorScheme.error
-                            isUnread -> MaterialTheme.colorScheme.onSurface
-                            else -> MaterialTheme.colorScheme.onSurfaceVariant
-                        },
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                        modifier = Modifier.weight(1f)
+                if (convo.isMuted && !inBin) {
+                    Spacer(Modifier.width(4.dp))
+                    Icon(
+                        imageVector = Icons.AutoMirrored.Filled.VolumeOff,
+                        contentDescription = "Muted",
+                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.size(12.dp)
                     )
-
-                    if (isUnread) {
-                        Spacer(Modifier.width(8.dp))
-                        Box(
-                            contentAlignment = Alignment.Center,
-                            modifier = Modifier
-                                .clip(CircleShape)
-                                .background(MaterialTheme.colorScheme.primary)
-                                .padding(horizontal = 7.dp, vertical = 2.dp)
-                        ) {
-                            Text(
-                                text = convo.unreadCount.toString(),
-                                style = MaterialTheme.typography.labelSmall,
-                                color = MaterialTheme.colorScheme.onPrimary,
-                                fontWeight = FontWeight.Bold
-                            )
-                        }
-                    }
                 }
+                if (convo.isPinned && !inBin) {
+                    Spacer(Modifier.width(4.dp))
+                    Icon(
+                        imageVector = Icons.Default.PushPin,
+                        contentDescription = "Pinned",
+                        tint = MaterialTheme.colorScheme.primary,
+                        modifier = Modifier.size(12.dp)
+                    )
+                }
+                Spacer(Modifier.weight(1f))
+                Text(
+                    text = SmsFormatting.formatConversationTime(convo.timestampMs),
+                    style = StuffType.label,
+                    fontWeight = if (isUnread) FontWeight.Bold else FontWeight.Normal,
+                    color = if (isUnread) {
+                        MaterialTheme.colorScheme.primary
+                    } else {
+                        MaterialTheme.colorScheme.onSurfaceVariant
+                    }
+                )
             }
 
-            Box {
-                IconButton(
-                    onClick = { menuExpanded = true },
-                    modifier = Modifier.testTag(SmsTestTags.conversationMenu(convo.threadId))
-                ) {
-                    Icon(
-                        imageVector = Icons.Default.MoreVert,
-                        contentDescription = "Conversation actions",
-                        tint = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
-                }
-                DropdownMenu(
-                    expanded = menuExpanded,
-                    onDismissRequest = { menuExpanded = false }
-                ) {
-                    if (inBin) {
-                        DropdownMenuItem(
-                            text = { Text("Restore") },
-                            leadingIcon = { Icon(Icons.Default.RestoreFromTrash, contentDescription = null) },
-                            onClick = {
-                                menuExpanded = false
-                                onRestore()
-                            }
-                        )
-                        DropdownMenuItem(
-                            text = { Text("Delete Forever") },
-                            leadingIcon = { Icon(Icons.Default.Delete, contentDescription = null) },
-                            onClick = {
-                                menuExpanded = false
-                                onDeleteRequest()
-                            }
-                        )
+            Spacer(Modifier.height(2.dp))
+
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                Text(
+                    text = if (convo.isLocked) {
+                        "Locked conversation"
                     } else {
-                        DropdownMenuItem(
-                            text = { Text(if (convo.isPinned) "Unpin" else "Pin") },
-                            leadingIcon = { Icon(Icons.Default.PushPin, contentDescription = null) },
-                            onClick = {
-                                menuExpanded = false
-                                onTogglePin()
-                            }
-                        )
-                        DropdownMenuItem(
-                            text = { Text(if (convo.isMuted) "Unmute notifications" else "Mute notifications") },
-                            leadingIcon = {
-                                Icon(
-                                    if (convo.isMuted) Icons.Default.NotificationsActive else Icons.AutoMirrored.Filled.VolumeOff,
-                                    contentDescription = null
-                                )
-                            },
-                            onClick = {
-                                menuExpanded = false
-                                onToggleMute()
-                            }
-                        )
-                        DropdownMenuItem(
-                            text = { Text(if (convo.isLocked) "Unlock chat" else "Lock chat") },
-                            leadingIcon = {
-                                Icon(
-                                    if (convo.isLocked) Icons.Default.LockOpen else Icons.Default.Lock,
-                                    contentDescription = null
-                                )
-                            },
-                            onClick = {
-                                menuExpanded = false
-                                onToggleLock()
-                            }
-                        )
-                        DropdownMenuItem(
-                            text = { Text(if (convo.isArchived) "Unarchive" else "Archive") },
-                            leadingIcon = {
-                                Icon(
-                                    if (convo.isArchived) Icons.Default.Unarchive else Icons.Default.Archive,
-                                    contentDescription = null
-                                )
-                            },
-                            onClick = {
-                                menuExpanded = false
-                                onToggleArchive()
-                            }
-                        )
-                        DropdownMenuItem(
-                            text = { Text(if (isUnread) "Mark read" else "Mark unread") },
-                            leadingIcon = {
-                                Icon(
-                                    if (isUnread) Icons.Default.MarkChatRead else Icons.Default.MarkChatUnread,
-                                    contentDescription = null
-                                )
-                            },
-                            onClick = {
-                                menuExpanded = false
-                                onToggleRead()
-                            }
-                        )
-                        DropdownMenuItem(
-                            text = { Text("Delete") },
-                            leadingIcon = { Icon(Icons.Default.Delete, contentDescription = null) },
-                            onClick = {
-                                menuExpanded = false
-                                onDeleteRequest()
-                            }
+                        previewText.ifBlank { if (convo.hasAttachment) "MMS attachment" else "" }
+                    },
+                    style = StuffType.secondary,
+                    fontWeight = if (isUnread) FontWeight.Medium else FontWeight.Normal,
+                    color = when {
+                        convo.isLocked -> MaterialTheme.colorScheme.onSurfaceVariant
+                        isDraft -> MaterialTheme.colorScheme.error
+                        isUnread -> MaterialTheme.colorScheme.onSurface
+                        else -> MaterialTheme.colorScheme.onSurfaceVariant
+                    },
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.weight(1f)
+                )
+
+                if (isUnread) {
+                    Spacer(Modifier.width(StuffSpace.gapTight))
+                    Box(
+                        contentAlignment = Alignment.Center,
+                        modifier = Modifier
+                            .clip(CircleShape)
+                            .background(MaterialTheme.colorScheme.primary)
+                            .padding(horizontal = 7.dp, vertical = 2.dp)
+                    ) {
+                        Text(
+                            text = convo.unreadCount.toString(),
+                            style = StuffType.label,
+                            color = MaterialTheme.colorScheme.onPrimary,
+                            fontWeight = FontWeight.Bold
                         )
                     }
                 }
             }
         }
+
+        Box {
+            IconButton(
+                onClick = { menuExpanded = true },
+                modifier = Modifier
+                    .size(36.dp)
+                    .testTag(SmsTestTags.conversationMenu(convo.threadId))
+            ) {
+                Icon(
+                    imageVector = Icons.Default.MoreVert,
+                    contentDescription = "Conversation actions",
+                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.size(18.dp)
+                )
+            }
+            DropdownMenu(
+                expanded = menuExpanded,
+                onDismissRequest = { menuExpanded = false }
+            ) {
+                if (inBin) {
+                    DropdownMenuItem(
+                        text = { Text("Restore") },
+                        leadingIcon = { Icon(Icons.Default.RestoreFromTrash, contentDescription = null) },
+                        onClick = {
+                            menuExpanded = false
+                            onRestore()
+                        }
+                    )
+                    DropdownMenuItem(
+                        text = { Text("Delete Forever") },
+                        leadingIcon = { Icon(Icons.Default.Delete, contentDescription = null) },
+                        onClick = {
+                            menuExpanded = false
+                            onDeleteRequest()
+                        }
+                    )
+                } else {
+                    DropdownMenuItem(
+                        text = { Text(if (convo.isPinned) "Unpin" else "Pin") },
+                        leadingIcon = { Icon(Icons.Default.PushPin, contentDescription = null) },
+                        onClick = {
+                            menuExpanded = false
+                            onTogglePin()
+                        }
+                    )
+                    DropdownMenuItem(
+                        text = { Text(if (convo.isMuted) "Unmute notifications" else "Mute notifications") },
+                        leadingIcon = {
+                            Icon(
+                                if (convo.isMuted) Icons.Default.NotificationsActive else Icons.AutoMirrored.Filled.VolumeOff,
+                                contentDescription = null
+                            )
+                        },
+                        onClick = {
+                            menuExpanded = false
+                            onToggleMute()
+                        }
+                    )
+                    DropdownMenuItem(
+                        text = { Text(if (convo.isLocked) "Unlock chat" else "Lock chat") },
+                        leadingIcon = {
+                            Icon(
+                                if (convo.isLocked) Icons.Default.LockOpen else Icons.Default.Lock,
+                                contentDescription = null
+                            )
+                        },
+                        onClick = {
+                            menuExpanded = false
+                            onToggleLock()
+                        }
+                    )
+                    DropdownMenuItem(
+                        text = { Text(if (convo.isArchived) "Unarchive" else "Archive") },
+                        leadingIcon = {
+                            Icon(
+                                if (convo.isArchived) Icons.Default.Unarchive else Icons.Default.Archive,
+                                contentDescription = null
+                            )
+                        },
+                        onClick = {
+                            menuExpanded = false
+                            onToggleArchive()
+                        }
+                    )
+                    DropdownMenuItem(
+                        text = { Text(if (isUnread) "Mark read" else "Mark unread") },
+                        leadingIcon = {
+                            Icon(
+                                if (isUnread) Icons.Default.MarkChatRead else Icons.Default.MarkChatUnread,
+                                contentDescription = null
+                            )
+                        },
+                        onClick = {
+                            menuExpanded = false
+                            onToggleRead()
+                        }
+                    )
+                    DropdownMenuItem(
+                        text = { Text("Delete") },
+                        leadingIcon = { Icon(Icons.Default.Delete, contentDescription = null) },
+                        onClick = {
+                            menuExpanded = false
+                            onDeleteRequest()
+                        }
+                    )
+                }
+            }
+        }
     }
 }
+

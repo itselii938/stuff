@@ -83,8 +83,8 @@ fun SmsSettingsScreen(
     com.yilai.stuff.core.StuffGlassHost(
         modifier = Modifier.fillMaxSize(),
         overlay = {
-            com.yilai.stuff.core.StuffFloatingTopBar(
-                title = "Messages Settings",
+            com.yilai.stuff.kit.StuffMiniAppHeader(
+                title = "Messages settings",
                 onBack = onBack,
                 modifier = Modifier.align(Alignment.TopCenter)
             )
@@ -95,7 +95,7 @@ fun SmsSettingsScreen(
                 .fillMaxSize()
                 .padding(horizontal = 16.dp),
             contentPadding = androidx.compose.foundation.layout.PaddingValues(
-                top = topInset + 68.dp,
+                top = topInset + 56.dp + 12.dp,
                 bottom = bottomInset + 24.dp
             ),
             verticalArrangement = Arrangement.spacedBy(12.dp)

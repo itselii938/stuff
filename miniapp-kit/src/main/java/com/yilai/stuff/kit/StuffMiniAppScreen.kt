@@ -45,8 +45,10 @@ fun StuffMiniAppScreen(
     search: StuffSearchSpec? = null,
     actions: @Composable RowScope.() -> Unit = {},
     fab: (@Composable () -> Unit)? = null,
+    bottomBar: (@Composable () -> Unit)? = null,
     state: StuffScreenState = StuffScreenState.Ready,
     offline: String? = null,
+    aboveContent: (LazyListScope.() -> Unit)? = null,
     listState: LazyListState = rememberLazyListState(),
     listContent: LazyListScope.() -> Unit
 ) {
@@ -101,6 +103,18 @@ fun StuffMiniAppScreen(
                     fab()
                 }
             }
+            // A mode that replaces the chrome actions puts its own bar down here, so the header
+            // keeps its single action and the bar stays within thumb reach.
+            if (bottomBar != null) {
+                Box(
+                    modifier = Modifier
+                        .align(Alignment.BottomCenter)
+                        .navigationBarsPadding()
+                        .padding(horizontal = StuffSpace.gutter, vertical = StuffSpace.gutter)
+                ) {
+                    bottomBar()
+                }
+            }
         }
     ) { sourceModifier ->
         LazyColumn(
@@ -114,6 +128,9 @@ fun StuffMiniAppScreen(
             ),
             verticalArrangement = Arrangement.spacedBy(StuffSpace.gapTight)
         ) {
+            // Stays put even when the screen is empty or failed: a control strip that filters the
+            // content has to survive having nothing to filter.
+            aboveContent?.invoke(this)
             if (offline != null) {
                 item(key = "stuff_offline") {
                     StuffOfflineBanner(message = offline, modifier = Modifier.padding(bottom = 4.dp))
