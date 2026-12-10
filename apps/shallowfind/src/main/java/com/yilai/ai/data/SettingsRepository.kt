@@ -11,6 +11,7 @@ import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
 import java.util.UUID
+import kotlinx.coroutines.runBlocking
 
 private val Context.dataStore by preferencesDataStore(name = "shallowfind_settings")
 
@@ -56,24 +57,12 @@ class SettingsRepository(private val context: Context) {
     private val fastPrefs = context.getSharedPreferences("auth_fast_cache", Context.MODE_PRIVATE)
 
     /**
-     * Returns a stable unique device ID for this phone, shared with AI-worker if installed.
+     * Stable device ID for this phone, same value the hub account screen shows.
      */
     fun getOrCreateDeviceId(): String {
-        val worker = WorkerBridge(context)
-        if (worker.isInstalled()) {
-            worker.deviceIdentity()?.deviceId?.takeIf { it.isNotBlank() }?.let { id ->
-                fastPrefs.edit().putString("device_id", id).apply()
-                return id
-            }
-        }
-        val cached = fastPrefs.getString("device_id", null)
-        if (!cached.isNullOrBlank()) return cached
-        val androidId = runCatching {
-            Settings.Secure.getString(context.contentResolver, Settings.Secure.ANDROID_ID)
-        }.getOrNull()?.takeIf { it.isNotBlank() }
-        val generated = if (androidId != null) "android-$androidId" else "android-${UUID.randomUUID()}"
-        fastPrefs.edit().putString("device_id", generated).apply()
-        return generated
+        val id = runBlocking { com.yilai.stuff.core.StuffDeviceId.get(context) }
+        fastPrefs.edit().putString("device_id", id).apply()
+        return id
     }
 
     fun getDeviceName(): String {

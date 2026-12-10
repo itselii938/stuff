@@ -192,7 +192,7 @@ object StuffAiBroker {
         val state = StuffHubPrefs.refresh(context)
         val baseUrl = state.aiWorkerBaseUrl.trimEnd('/')
         val endpoint = if (isRegister) "/ai/auth/register" else "/ai/auth/login"
-        val deviceId = runCatching { com.yilai.stuff.core.telemetry.StuffTelemetry.installId(context) }
+        val deviceId = runCatching { com.yilai.stuff.core.StuffDeviceId.get(context) }
             .getOrNull().orEmpty()
         val deviceName = "${android.os.Build.MANUFACTURER} ${android.os.Build.MODEL}".trim()
         var connection: HttpURLConnection? = null
@@ -253,7 +253,7 @@ object StuffAiBroker {
     ): Result<String> = withContext(Dispatchers.IO) {
         val state = StuffHubPrefs.refresh(context)
         val baseUrl = state.aiWorkerBaseUrl.trimEnd('/')
-        val deviceId = runCatching { com.yilai.stuff.core.telemetry.StuffTelemetry.installId(context) }
+        val deviceId = runCatching { com.yilai.stuff.core.StuffDeviceId.get(context) }
             .getOrNull().orEmpty()
         val deviceName = "${android.os.Build.MANUFACTURER} ${android.os.Build.MODEL}".trim()
         var connection: HttpURLConnection? = null

@@ -3171,13 +3171,6 @@ private fun StuffAccountSubmenu(
                             }
                         }
                     )
-                    HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.4f))
-                    WidgetToggleRow(
-                        title = "Connection alerts",
-                        subtitle = "Tell me when Stuff comes back online",
-                        checked = hubState.pushConnectionAlerts,
-                        onCheckedChange = { com.yilai.stuff.core.StuffHubPrefs.setPushConnectionAlerts(context, it) }
-                    )
                     if (isSignedIn) {
                         HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.4f))
                         var confirmSignOutAll by remember { mutableStateOf(false) }

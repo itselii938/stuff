@@ -34,7 +34,7 @@ object StuffAccountApi {
         val token = state.aiSessionToken.trim()
         if (token.isEmpty()) return@withContext null
         val base = state.aiWorkerBaseUrl.trimEnd('/')
-        val thisDevice = runCatching { StuffTelemetry.installId(context) }.getOrNull()
+        val thisDevice = runCatching { StuffDeviceId.get(context) }.getOrNull()
         runCatching {
             val connection = (URL("$base/ai/devices").openConnection() as HttpURLConnection).apply {
                 requestMethod = "GET"

@@ -658,7 +658,21 @@ export default {
       const body = (await request.json().catch(() => ({}))) as Partial<DeviceRecord> & { device_id?: string; deviceId?: string };
       const id = body.id ?? body.device_id ?? body.deviceId;
       if (!id) return jsonResp({ ok: false, error: "Missing deviceId" }, 400);
-      const devices = ((await env.SHALLOWFIND_KV.get(`devices:${username}`, "json")) as DeviceRecord[] | null) ?? [];
+      const stored = ((await env.SHALLOWFIND_KV.get(`devices:${username}`, "json")) as DeviceRecord[] | null) ?? [];
+      const now = Math.floor(Date.now() / 1000);
+      const live = new Set<string>();
+      const tokens = await env.SHALLOWFIND_KV.list({ prefix: `devtoken:${username}:` });
+      for (const k of tokens.keys) live.add(k.name.slice(`devtoken:${username}:`.length));
+      const incomingName = body.systemName ?? body.name ?? "";
+      // Reinstalls used to leave orphan rows: no live token, same handset name. Drop those, plus
+      // anything tokenless that has been silent for a month.
+      const devices = stored.filter((d) => {
+        if (d.id === id) return true;
+        if (live.has(d.id)) return true;
+        if (now - (d.lastSeen ?? 0) > 30 * 86400) return false;
+        if (incomingName && d.systemName === incomingName && d.platform === (body.platform ?? "android")) return false;
+        return true;
+      });
       const idx = devices.findIndex((d) => d.id === id);
       const prev = idx >= 0 ? devices[idx] : undefined;
       const dev: DeviceRecord = {

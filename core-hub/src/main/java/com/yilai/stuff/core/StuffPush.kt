@@ -47,7 +47,6 @@ data class StuffPushMessage(
 object StuffPush {
 
     const val CHANNEL_ACCOUNT = "stuff_account"
-    const val CHANNEL_CONNECTIVITY = "stuff_connectivity"
 
     const val EXTRA_ROUTE = "stuff.route"
     const val EXTRA_ROUTE_EXTRAS = "stuff.route.extras"
@@ -56,7 +55,6 @@ object StuffPush {
     private const val WORK_NOW = "stuff-push-now"
     private const val ROUTER_CLASS = "com.yilai.stuff.StuffNotificationRouterActivity"
     private const val HUB_CLASS = "com.yilai.stuff.StuffLauncherActivity"
-    private const val CONNECTIVITY_NOTIFICATION_ID = 4101
 
     fun ensureChannels(context: Context) {
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O) return
@@ -64,9 +62,8 @@ object StuffPush {
         nm.createNotificationChannel(
             NotificationChannel(CHANNEL_ACCOUNT, "Stuff account", NotificationManager.IMPORTANCE_DEFAULT)
         )
-        nm.createNotificationChannel(
-            NotificationChannel(CHANNEL_CONNECTIVITY, "Connection status", NotificationManager.IMPORTANCE_LOW)
-        )
+        // Older builds posted a "back online" notification; drop its channel on upgrade.
+        runCatching { nm.deleteNotificationChannel("stuff_connectivity") }
     }
 
     fun hasPostPermission(context: Context): Boolean {
@@ -80,7 +77,7 @@ object StuffPush {
         val token = state.aiSessionToken.trim()
         if (token.isEmpty()) return@withContext false
         if (!state.pushEnabled) return@withContext false
-        val deviceId = StuffTelemetry.installId(context)
+        val deviceId = StuffDeviceId.get(context)
         val base = state.aiWorkerBaseUrl.trimEnd('/')
         runCatching {
             val payload = JSONObject()
@@ -111,7 +108,7 @@ object StuffPush {
         val state = StuffHubPrefs.refresh(context)
         val token = state.aiSessionToken.trim()
         if (token.isEmpty() || !state.pushEnabled) return@withContext emptyList()
-        val deviceId = StuffTelemetry.installId(context)
+        val deviceId = StuffDeviceId.get(context)
         val base = state.aiWorkerBaseUrl.trimEnd('/')
         runCatching {
             val connection = (URL("$base/push/inbox?deviceId=$deviceId").openConnection() as HttpURLConnection).apply {
@@ -211,34 +208,6 @@ object StuffPush {
             .setContentIntent(pending)
             .build()
         runCatching { NotificationManagerCompat.from(context).notify(message.tag, message.id.hashCode(), notification) }
-    }
-
-    fun postConnectivityRestored(context: Context) {
-        val state = StuffHubPrefs.stateFlow.value
-        if (!state.pushEnabled || !state.pushConnectionAlerts) return
-        ensureChannels(context)
-        if (!hasPostPermission(context)) return
-        val intent = Intent().apply {
-            component = ComponentName(context.packageName, HUB_CLASS)
-            addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP)
-        }
-        val pending = PendingIntent.getActivity(
-            context,
-            CONNECTIVITY_NOTIFICATION_ID,
-            intent,
-            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
-        )
-        val notification = NotificationCompat.Builder(context, CHANNEL_CONNECTIVITY)
-            .setSmallIcon(context.applicationInfo.icon)
-            .setContentTitle("Stuff is back online")
-            .setContentText("Connected to the internet. Anything queued will sync now.")
-            .setAutoCancel(true)
-            .setOnlyAlertOnce(true)
-            .setContentIntent(pending)
-            .build()
-        runCatching {
-            NotificationManagerCompat.from(context).notify(CONNECTIVITY_NOTIFICATION_ID, notification)
-        }
     }
 
     fun schedule(context: Context) {
