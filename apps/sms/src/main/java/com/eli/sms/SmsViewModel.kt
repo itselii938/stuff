@@ -882,23 +882,8 @@ class SmsViewModel(
     fun forwardMessagesTo(targetAddress: String, targetThreadId: Long?, combinedBody: String) {
         val clean = combinedBody.trim()
         if (clean.isEmpty() || targetAddress.isBlank()) return
-        if (!repository.isDefaultSmsApp()) {
-            showRoleGuardMessage("forward messages")
-            return
-        }
-        viewModelScope.launch {
-            smsGateway.sendSms(
-                recipients = listOf(targetAddress),
-                body = clean,
-                subId = _uiState.value.selectedSubscriptionId,
-                existingThreadId = targetThreadId
-            ).onSuccess {
-                refreshConversationsInternal()
-                showMessage("Forwarded to $targetAddress")
-            }.onFailure { err ->
-                showMessage(err.message ?: "Forward failed.")
-            }
-        }
+        // Forward opens the target chat with the text pre-filled so it can be edited before sending.
+        openThread(targetThreadId, listOf(targetAddress), initialBody = clean)
     }
 
     private fun showRoleGuardMessage(actionLabel: String) {

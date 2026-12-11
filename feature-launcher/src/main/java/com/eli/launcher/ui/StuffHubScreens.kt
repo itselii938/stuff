@@ -56,6 +56,7 @@ import androidx.compose.material.icons.filled.Security
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material.icons.filled.SystemUpdate
 import androidx.compose.material.icons.rounded.Apps
+import androidx.compose.material.icons.rounded.ArrowDropDown
 import androidx.compose.material.icons.rounded.AutoAwesome
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.CleaningServices
@@ -77,6 +78,8 @@ import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -103,6 +106,9 @@ import com.yilai.stuff.core.StuffSurfacePalette
 import com.yilai.stuff.core.StuffAccent
 import com.yilai.stuff.core.telemetry.StuffTelemetry
 import com.yilai.stuff.core.stuffColorScheme
+import android.content.Context
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.material.icons.rounded.Wifi
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
@@ -114,6 +120,9 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.foundation.Image
+import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.material3.AlertDialog
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
@@ -406,7 +415,8 @@ private enum class SettingsSection(val title: String) {
     PRIVACY("Privacy policy"),
     ABOUT("About Stuff"),
     DEVELOPER("Developer options"),
-    SUPERHUB("SuperHub")
+    SUPERHUB("SuperHub"),
+    CONNECTIONS("Connections")
 }
 
 internal data class StuffSettingsSearchEntry(
@@ -428,6 +438,12 @@ private val searchableSettingsCatalog = listOf(
         title = "Appearance & wallpaper",
         subtitle = "Theme, dark mode, wallpaper, icon shape, Liquid Glass",
         keywords = "appearance theme mode system light dark material you dynamic colour wallpaper accent palette icon shape liquid glass blur"
+    ),
+    StuffSettingsSearchEntry(
+        sectionName = SettingsSection.CONNECTIONS.name,
+        title = "Connections",
+        subtitle = "Hotspot, Wi-Fi, Bluetooth and proxy sharing",
+        keywords = "connections hotspot wifi wi-fi bluetooth proxy sharing internet androidshare"
     ),
     StuffSettingsSearchEntry(
         sectionName = SettingsSection.SUPERHUB.name,
@@ -504,6 +520,7 @@ internal fun searchStuffSettings(query: String): List<StuffSettingsSearchEntry> 
  */
 private object SettingsDeepIndex {
     private val terms: Map<SettingsSection, String> = mapOf(
+        SettingsSection.CONNECTIONS to "connections hotspot wifi wi-fi bluetooth proxy sharing internet androidshare name password",
         SettingsSection.APPEARANCE to "theme mode system light dark material you dynamic colour wallpaper accent palette paper ink cobalt racing green burnt ember oxblood aged brass squircle circle icon shape liquid glass blur clear solid transparency translucent",
         SettingsSection.HOME_DOCK to "dock home search widgets grid columns rows icon size badges notification bottom widget toggle layout",
         SettingsSection.SEARCH_SETTINGS to "search settings order arrange reorder apps superhub files notes",
@@ -547,6 +564,74 @@ fun StuffHubSettingsScreen(
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     val hubState by StuffHubPrefs.stateFlow.collectAsState()
+    var showShareThemeDialog by remember { mutableStateOf(false) }
+    var showImportThemeDialog by remember { mutableStateOf(false) }
+    var importThemeCode by remember { mutableStateOf("") }
+    val clipboard = androidx.compose.ui.platform.LocalClipboardManager.current
+    if (showShareThemeDialog) {
+        val code = remember { com.yilai.stuff.core.StuffProfileSync.sharedCode(context) }
+        val qr = remember(code) { com.eli.launcher.stuffThemeQrBitmap(code) }
+        AlertDialog(
+            onDismissRequest = { showShareThemeDialog = false },
+            title = { Text("Share this look") },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(10.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+                    if (qr != null) {
+                        Image(
+                            bitmap = qr.asImageBitmap(),
+                            contentDescription = "Theme QR code",
+                            modifier = Modifier.size(220.dp).clip(RoundedCornerShape(12.dp))
+                        )
+                    }
+                    Text(
+                        code,
+                        style = MaterialTheme.typography.labelSmall,
+                        maxLines = 4,
+                        overflow = TextOverflow.Ellipsis,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
+            },
+            confirmButton = {
+                TextButton(onClick = {
+                    clipboard.setText(androidx.compose.ui.text.AnnotatedString(code))
+                    android.widget.Toast.makeText(context, "Theme code copied", android.widget.Toast.LENGTH_SHORT).show()
+                    showShareThemeDialog = false
+                }) { Text("Copy code") }
+            },
+            dismissButton = { TextButton(onClick = { showShareThemeDialog = false }) { Text("Close") } }
+        )
+    }
+    if (showImportThemeDialog) {
+        AlertDialog(
+            onDismissRequest = { showImportThemeDialog = false },
+            title = { Text("Import a look") },
+            text = {
+                OutlinedTextField(
+                    value = importThemeCode,
+                    onValueChange = { importThemeCode = it },
+                    label = { Text("Theme code") },
+                    modifier = Modifier.fillMaxWidth(),
+                    minLines = 3
+                )
+            },
+            confirmButton = {
+                TextButton(onClick = {
+                    val ok = com.yilai.stuff.core.StuffProfileSync.applySharedCode(context, importThemeCode)
+                    android.widget.Toast.makeText(
+                        context,
+                        if (ok) "Look applied" else "That code is not a valid theme",
+                        android.widget.Toast.LENGTH_SHORT
+                    ).show()
+                    if (ok) {
+                        importThemeCode = ""
+                        showImportThemeDialog = false
+                    }
+                }) { Text("Apply") }
+            },
+            dismissButton = { TextButton(onClick = { showImportThemeDialog = false }) { Text("Cancel") } }
+        )
+    }
     val launcherSettings by viewModel.settings.collectAsState()
     val allApps by viewModel.allApps.collectAsState()
     val dockApps by viewModel.dockApps.collectAsState()
@@ -680,6 +765,14 @@ fun StuffHubSettingsScreen(
                 icon = Icons.Rounded.Palette,
                 badgeColor = Color(0xFF00897B),
                 keywords = "theme dark light system dynamic colour color wallpaper icon shape squircle"
+            ),
+            SettingsCategoryEntry(
+                section = SettingsSection.CONNECTIONS,
+                title = "Connections",
+                subtitle = "",
+                icon = Icons.Rounded.Wifi,
+                badgeColor = Color(0xFF5E35B1),
+                keywords = "connections hotspot wifi wi-fi bluetooth proxy sharing internet androidshare"
             ),
             SettingsCategoryEntry(
                 section = SettingsSection.HOME_DOCK,
@@ -1195,6 +1288,133 @@ fun StuffHubSettingsScreen(
                                                 )
                                             }
                                         }
+                                    }
+                                }
+                            }
+                            item {
+                                Card(
+                                    shape = RoundedCornerShape(20.dp),
+                                    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow)
+                                ) {
+                                    Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                                        Text("Share This Look", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
+                                        Text(
+                                            "Send your theme, wallpaper and icon shape to another phone as a QR code or a copyable code. New appearance settings are included automatically.",
+                                            style = MaterialTheme.typography.bodySmall,
+                                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                                        )
+                                        Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                                            OutlinedButton(onClick = { showShareThemeDialog = true }) { Text("Share") }
+                                            OutlinedButton(onClick = { showImportThemeDialog = true }) { Text("Import") }
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+
+                    SettingsSection.CONNECTIONS -> {
+                        LazyColumn(
+                            modifier = Modifier.fillMaxSize(),
+                            contentPadding = sectionPadding,
+                            verticalArrangement = Arrangement.spacedBy(16.dp)
+                        ) {
+                            item {
+                                Card(
+                                    shape = RoundedCornerShape(20.dp),
+                                    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow)
+                                ) {
+                                    Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
+                                        Text("Hotspot", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
+                                        var hotspotRunning by remember {
+                                            mutableStateOf(
+                                                runCatching {
+                                                    java.io.File(context.filesDir, "stuff_hotspot_state.txt").readText().trim() == "1"
+                                                }.getOrDefault(false)
+                                            )
+                                        }
+                                        DisposableEffect(context) {
+                                            val receiver = object : android.content.BroadcastReceiver() {
+                                                override fun onReceive(ctx: Context?, intent: Intent?) {
+                                                    if (intent?.action == "com.yilai.hotspot.STATE_CHANGED") {
+                                                        hotspotRunning = intent.getBooleanExtra("running", false)
+                                                    }
+                                                }
+                                            }
+                                            runCatching {
+                                                context.registerReceiver(
+                                                    receiver,
+                                                    android.content.IntentFilter("com.yilai.hotspot.STATE_CHANGED"),
+                                                    Context.RECEIVER_NOT_EXPORTED
+                                                )
+                                            }
+                                            onDispose { runCatching { context.unregisterReceiver(receiver) } }
+                                        }
+                                        Row(
+                                            modifier = Modifier.fillMaxWidth(),
+                                            verticalAlignment = Alignment.CenterVertically
+                                        ) {
+                                            Column(Modifier.weight(1f)) {
+                                                Text("Wi-Fi Hotspot & Proxy", style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.Medium)
+                                                Text(
+                                                    if (hotspotRunning) "Running, sharing internet through the Stuff proxy"
+                                                    else "Off. Other Stuff phones see your friendly name and password.",
+                                                    style = MaterialTheme.typography.bodySmall,
+                                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                                )
+                                            }
+                                            Spacer(Modifier.width(12.dp))
+                                            Switch(
+                                                checked = hotspotRunning,
+                                                onCheckedChange = { on ->
+                                                    val serviceIntent = Intent().setClassName(
+                                                        context.packageName,
+                                                        "com.eli.hotspot.HotspotForegroundService"
+                                                    ).apply {
+                                                        action = if (on) "com.yilai.hotspot.START" else "com.yilai.hotspot.STOP"
+                                                    }
+                                                    runCatching {
+                                                        if (on) androidx.core.content.ContextCompat.startForegroundService(context, serviceIntent)
+                                                        else context.startService(serviceIntent)
+                                                    }
+                                                }
+                                            )
+                                        }
+                                        OutlinedButton(onClick = {
+                                            com.yilai.stuff.core.MiniAppWindowLauncher.launch(context, "hotspot")
+                                        }) { Text("Open Hotspot app") }
+                                        Text(
+                                            "Friendly name, password and proxy details live in the Hotspot app.",
+                                            style = MaterialTheme.typography.bodySmall,
+                                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                                        )
+                                    }
+                                }
+                            }
+                            item {
+                                Card(
+                                    shape = RoundedCornerShape(20.dp),
+                                    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow)
+                                ) {
+                                    Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                                        Text("System connections", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
+                                        Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                                            OutlinedButton(onClick = {
+                                                runCatching {
+                                                    context.startActivity(Intent(android.provider.Settings.Panel.ACTION_WIFI))
+                                                }
+                                            }) { Text("Wi-Fi") }
+                                            OutlinedButton(onClick = {
+                                                runCatching {
+                                                    context.startActivity(Intent(android.provider.Settings.ACTION_BLUETOOTH_SETTINGS))
+                                                }
+                                            }) { Text("Bluetooth") }
+                                        }
+                                        OutlinedButton(onClick = {
+                                            runCatching {
+                                                context.startActivity(Intent(android.provider.Settings.ACTION_WIRELESS_SETTINGS))
+                                            }
+                                        }) { Text("More connection settings") }
                                     }
                                 }
                             }
@@ -2142,7 +2362,7 @@ fun StuffHubSettingsScreen(
                                                 .clickable {
                                                     if (!devOptionsUnlocked) {
                                                         devTapCount++
-                                                        if (devTapCount >= 7) {
+                                                        if (devTapCount >= 8) {
                                                             devOptionsUnlocked = true
                                                             devTapCount = 0
                                                             devStatusNotice = "Developer options enabled"
@@ -2151,7 +2371,7 @@ fun StuffHubSettingsScreen(
                                                             com.yilai.stuff.core.telemetry.StuffTelemetry
                                                                 .discoverEgg(context, "developer_options")
                                                         } else if (devTapCount >= 3) {
-                                                            devStatusNotice = "${7 - devTapCount} more taps to enable Developer options"
+                                                            devStatusNotice = "${8 - devTapCount} more taps to enable Developer options"
                                                         }
                                                     } else {
                                                         devTapCount++
@@ -2200,6 +2420,78 @@ fun StuffHubSettingsScreen(
                                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                                         modifier = Modifier.padding(16.dp)
                                     )
+                                }
+                            }
+                            item {
+                                Card(
+                                    shape = RoundedCornerShape(20.dp),
+                                    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow)
+                                ) {
+                                    Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                                        Text("Animation length", style = MaterialTheme.typography.titleSmall)
+                                        var animMenuOpen by remember { mutableStateOf(false) }
+                                        Box {
+                                            OutlinedButton(onClick = { animMenuOpen = true }) {
+                                                Text(
+                                                    if (hubState.animDurationScale == 1f) "1x (default)"
+                                                    else "${hubState.animDurationScale}x"
+                                                )
+                                                Icon(Icons.Rounded.ArrowDropDown, contentDescription = null)
+                                            }
+                                            DropdownMenu(
+                                                expanded = animMenuOpen,
+                                                onDismissRequest = { animMenuOpen = false }
+                                            ) {
+                                                listOf(0.25f, 0.5f, 1f, 1.25f, 1.5f, 2f).forEach { v ->
+                                                    DropdownMenuItem(
+                                                        text = { Text(if (v == 1f) "1x (default)" else "${v}x") },
+                                                        onClick = {
+                                                            StuffHubPrefs.setAnimDurationScale(context, v)
+                                                            animMenuOpen = false
+                                                        }
+                                                    )
+                                                }
+                                            }
+                                        }
+                                        Text(
+                                            "Multiplies how long hub and mini-app animations take.",
+                                            style = MaterialTheme.typography.bodySmall,
+                                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                                        )
+                                        HorizontalDivider()
+                                        Row(verticalAlignment = Alignment.CenterVertically) {
+                                            Column(Modifier.weight(1f)) {
+                                                Text("Open links in browser", style = MaterialTheme.typography.titleSmall)
+                                                Text(
+                                                    "Instead of the default app",
+                                                    style = MaterialTheme.typography.bodySmall,
+                                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                                )
+                                            }
+                                            Switch(
+                                                checked = hubState.openLinksInBrowser,
+                                                onCheckedChange = {
+                                                    StuffHubPrefs.setOpenLinksInBrowser(context, it)
+                                                    Toast.makeText(context, "Still in development", Toast.LENGTH_SHORT).show()
+                                                }
+                                            )
+                                        }
+                                        HorizontalDivider()
+                                        Row(verticalAlignment = Alignment.CenterVertically) {
+                                            Column(Modifier.weight(1f)) {
+                                                Text("Path-traced UI", style = MaterialTheme.typography.titleSmall)
+                                                Text(
+                                                    "Real Monte Carlo ray tracing behind the UI (AGSL). Heavy on purpose; expect low frame rates.",
+                                                    style = MaterialTheme.typography.bodySmall,
+                                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                                )
+                                            }
+                                            Switch(
+                                                checked = hubState.pathTracedUi,
+                                                onCheckedChange = { StuffHubPrefs.setPathTracedUi(context, it) }
+                                            )
+                                        }
+                                    }
                                 }
                             }
                             item {

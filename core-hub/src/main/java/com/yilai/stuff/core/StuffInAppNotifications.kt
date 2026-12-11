@@ -23,6 +23,8 @@ import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Surface
+import androidx.compose.ui.unit.sp
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -221,7 +223,7 @@ fun StuffBannerHost(modifier: Modifier = Modifier) {
         val context = androidx.compose.ui.platform.LocalContext.current
         val appDisplayName = MiniAppRegistry.byId(item.appId)?.name
             ?: item.appId.replaceFirstChar { it.uppercase() }.ifBlank { "Stuff" }
-        StuffLiquidGlassSurface(
+        Surface(
             modifier = Modifier
                 .statusBarsPadding()
                 .padding(horizontal = 14.dp, vertical = 8.dp)
@@ -237,8 +239,9 @@ fun StuffBannerHost(modifier: Modifier = Modifier) {
                         }
                     }
                 },
-            shape = RoundedCornerShape(24.dp),
-            variant = StuffGlassVariant.REGULAR
+            shape = RoundedCornerShape(20.dp),
+            color = MaterialTheme.colorScheme.surfaceContainerHigh,
+            shadowElevation = 6.dp
         ) {
             Column(
                 modifier = Modifier
@@ -249,6 +252,13 @@ fun StuffBannerHost(modifier: Modifier = Modifier) {
                     verticalAlignment = Alignment.CenterVertically,
                     modifier = Modifier.fillMaxWidth()
                 ) {
+                    StuffNotificationAppIcon(
+                        appId = item.appId,
+                        sourcePackage = "",
+                        isExternal = false,
+                        size = 16.dp
+                    )
+                    Spacer(Modifier.width(6.dp))
                     Text(
                         text = appDisplayName.uppercase(),
                         style = MaterialTheme.typography.labelSmall,

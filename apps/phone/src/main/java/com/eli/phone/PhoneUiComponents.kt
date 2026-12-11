@@ -14,7 +14,12 @@ import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.filled.Add
+import androidx.compose.material.icons.filled.Close
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -32,6 +37,7 @@ import androidx.compose.material.icons.filled.Call
 import androidx.compose.material.icons.filled.ContentCopy
 import androidx.compose.material.icons.filled.DeleteOutline
 import androidx.compose.material.icons.filled.Edit
+import androidx.compose.material.icons.filled.Email
 import androidx.compose.material.icons.filled.Person
 import androidx.compose.material.icons.filled.PersonAdd
 import androidx.compose.material.icons.filled.Star
@@ -448,6 +454,7 @@ fun ContactDetailBottomSheet(
     onCall: (String) -> Unit,
     onMessage: (String) -> Unit,
     onCopyNumber: (String) -> Unit,
+    onEmail: (String) -> Unit,
     onToggleFavorite: (PhoneContact) -> Unit,
     onEdit: (PhoneContact) -> Unit,
     onDeleteRequest: (PhoneContact) -> Unit
@@ -562,6 +569,46 @@ fun ContactDetailBottomSheet(
                 }
             }
 
+            if (contact.emails.isNotEmpty()) {
+                Spacer(Modifier.height(12.dp))
+                Text(
+                    text = "Email",
+                    style = MaterialTheme.typography.labelLarge,
+                    color = MaterialTheme.colorScheme.primary
+                )
+                Spacer(Modifier.height(8.dp))
+                contact.emails.forEach { addr ->
+                    Surface(
+                        shape = RoundedCornerShape(16.dp),
+                        color = MaterialTheme.colorScheme.surfaceContainerLow,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(vertical = 4.dp)
+                    ) {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp)
+                        ) {
+                            Text(
+                                text = addr,
+                                style = MaterialTheme.typography.bodyLarge,
+                                fontWeight = FontWeight.Medium,
+                                modifier = Modifier.weight(1f)
+                            )
+                            FilledTonalButton(
+                                onClick = {
+                                    onDismiss()
+                                    onEmail(addr)
+                                },
+                                contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp)
+                            ) {
+                                Icon(Icons.Default.Email, contentDescription = "Email", modifier = Modifier.size(16.dp))
+                            }
+                        }
+                    }
+                }
+            }
+
             Spacer(Modifier.height(16.dp))
             OutlinedButton(
                 onClick = {
@@ -583,18 +630,25 @@ fun ContactDetailBottomSheet(
 fun AddEditContactDialog(
     title: String,
     initialName: String,
-    initialPhone: String,
+    initialPhones: List<String>,
+    initialEmails: List<String>,
     onDismiss: () -> Unit,
-    onSave: (name: String, phone: String) -> Unit
+    onSave: (name: String, phones: List<String>, emails: List<String>) -> Unit
 ) {
     var name by remember { mutableStateOf(initialName) }
-    var number by remember { mutableStateOf(initialPhone) }
+    var phones by remember { mutableStateOf(initialPhones.ifEmpty { listOf("") }) }
+    var emails by remember { mutableStateOf(initialEmails) }
 
     AlertDialog(
         onDismissRequest = onDismiss,
         title = { Text(title, fontWeight = FontWeight.SemiBold) },
         text = {
-            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            Column(
+                verticalArrangement = Arrangement.spacedBy(10.dp),
+                modifier = Modifier
+                    .heightIn(max = 420.dp)
+                    .verticalScroll(rememberScrollState())
+            ) {
                 OutlinedTextField(
                     value = name,
                     onValueChange = { name = it },
@@ -603,20 +657,60 @@ fun AddEditContactDialog(
                     shape = RoundedCornerShape(14.dp),
                     modifier = Modifier.fillMaxWidth()
                 )
-                OutlinedTextField(
-                    value = number,
-                    onValueChange = { number = it },
-                    label = { Text("Phone number") },
-                    singleLine = true,
-                    shape = RoundedCornerShape(14.dp),
-                    modifier = Modifier.fillMaxWidth()
-                )
+                phones.forEachIndexed { idx, num ->
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        OutlinedTextField(
+                            value = num,
+                            onValueChange = { v -> phones = phones.toMutableList().also { it[idx] = v } },
+                            label = { Text(if (idx == 0) "Phone number" else "Phone number ${idx + 1}") },
+                            singleLine = true,
+                            shape = RoundedCornerShape(14.dp),
+                            modifier = Modifier.weight(1f)
+                        )
+                        if (phones.size > 1) {
+                            IconButton(onClick = { phones = phones.toMutableList().also { it.removeAt(idx) } }) {
+                                Icon(Icons.Default.Close, contentDescription = "Remove number")
+                            }
+                        }
+                    }
+                }
+                TextButton(onClick = { phones = phones + "" }) {
+                    Icon(Icons.Default.Add, contentDescription = null, modifier = Modifier.size(16.dp))
+                    Spacer(Modifier.width(6.dp))
+                    Text("Add number")
+                }
+                emails.forEachIndexed { idx, addr ->
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        OutlinedTextField(
+                            value = addr,
+                            onValueChange = { v -> emails = emails.toMutableList().also { it[idx] = v } },
+                            label = { Text("Email") },
+                            singleLine = true,
+                            shape = RoundedCornerShape(14.dp),
+                            modifier = Modifier.weight(1f)
+                        )
+                        IconButton(onClick = { emails = emails.toMutableList().also { it.removeAt(idx) } }) {
+                            Icon(Icons.Default.Close, contentDescription = "Remove email")
+                        }
+                    }
+                }
+                TextButton(onClick = { emails = emails + "" }) {
+                    Icon(Icons.Default.Add, contentDescription = null, modifier = Modifier.size(16.dp))
+                    Spacer(Modifier.width(6.dp))
+                    Text("Add email")
+                }
             }
         },
         confirmButton = {
             Button(
-                onClick = { onSave(name.trim(), number.trim()) },
-                enabled = name.isNotBlank() && number.isNotBlank()
+                onClick = {
+                    onSave(
+                        name.trim(),
+                        phones.map { it.trim() }.filter { it.isNotEmpty() },
+                        emails.map { it.trim() }.filter { it.isNotEmpty() }
+                    )
+                },
+                enabled = name.isNotBlank() && phones.any { it.isNotBlank() }
             ) {
                 Text("Save")
             }

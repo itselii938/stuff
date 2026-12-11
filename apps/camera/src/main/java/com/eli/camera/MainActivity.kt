@@ -5,6 +5,10 @@ import android.app.Activity
 import android.content.ContentValues
 import android.content.Context
 import android.content.ContextWrapper
+import android.content.ClipData
+import android.content.ClipboardManager
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.material.icons.filled.Close
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.graphics.Bitmap
@@ -104,6 +108,7 @@ import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.TextButton
 import androidx.compose.material3.Slider
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -135,6 +140,15 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.core.app.ActivityCompat
+import androidx.camera.core.ImageAnalysis
+import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.material.icons.filled.Description
+import com.google.zxing.BarcodeFormat
+import com.google.zxing.BinaryBitmap
+import com.google.zxing.DecodeHintType
+import com.google.zxing.MultiFormatReader
+import com.google.zxing.PlanarYUVLuminanceSource
+import com.google.zxing.common.HybridBinarizer
 import androidx.core.content.ContextCompat
 import androidx.core.content.edit
 import androidx.core.net.toUri
@@ -202,7 +216,7 @@ open class MainActivity : ComponentActivity() {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
         cameraExecutor = Executors.newSingleThreadExecutor()
-        showScanner = intent?.getStringExtra("stuff_start_mode") in setOf("qr", "pdf")
+        showScanner = intent?.getStringExtra("stuff_start_mode") == "pdf"
 
         setContent {
             CameraTheme {
@@ -224,7 +238,7 @@ open class MainActivity : ComponentActivity() {
         super.onNewIntent(intent)
         setIntent(intent)
         when (intent.getStringExtra("stuff_start_mode")) {
-            "qr", "pdf" -> showScanner = true
+            "pdf" -> showScanner = true
         }
     }
 
@@ -702,12 +716,18 @@ fun CameraContent(
 
     // Orientation Handling for both ImageCapture, VideoCapture, and rotating UI icons
     var currentRotation by remember { mutableIntStateOf(Surface.ROTATION_0) }
-    val targetIconRotationDeg = when (currentRotation) {
-        Surface.ROTATION_90 -> 90f
-        Surface.ROTATION_270 -> -90f
-        Surface.ROTATION_180 -> 180f
-        else -> 0f
-    }
+    // Icons are fixed to the control cluster; the whole cluster rotates with the sensor.
+    val targetIconRotationDeg = 0f
+    val clusterRotationDeg by animateFloatAsState(
+        targetValue = when (currentRotation) {
+            Surface.ROTATION_90 -> 90f
+            Surface.ROTATION_270 -> -90f
+            Surface.ROTATION_180 -> 180f
+            else -> 0f
+        },
+        animationSpec = tween(220),
+        label = "camera_cluster_rotation"
+    )
     val uiIconRotationDeg by animateFloatAsState(
         targetValue = targetIconRotationDeg,
         animationSpec = tween(220),
@@ -718,6 +738,26 @@ fun CameraContent(
     val availableMpTiers = remember(context) { detectHardwareMpTiers(context) }
     var selectedMpIndex by rememberSaveable { mutableIntStateOf(0) }
     val selectedMpLabel = availableMpTiers.getOrElse(selectedMpIndex) { 12 }
+
+    // Auto QR detection prompt (no separate scanner mode in the camera)
+    var qrPrompt by remember { mutableStateOf<String?>(null) }
+    var lastQrSeen by remember { mutableStateOf("") }
+    var lastQrSeenAt by remember { mutableLongStateOf(0L) }
+    LaunchedEffect(qrPrompt) {
+        if (qrPrompt != null) {
+            delay(8_000L)
+            qrPrompt = null
+        }
+    }
+
+    // Exposure slider only appears while the user is focusing/adjusting
+    var showExposureSlider by remember { mutableStateOf(false) }
+    LaunchedEffect(showExposureSlider, exposureIndex) {
+        if (showExposureSlider) {
+            delay(5_000L)
+            showExposureSlider = false
+        }
+    }
 
     // Tap-to-focus visual ring state
     var focusRingPos by remember { mutableStateOf<Offset?>(null) }
@@ -1024,6 +1064,60 @@ fun CameraContent(
             targetRotation = currentRotation
         }
 
+        // Auto QR detection on the live preview (throttled, silent when nothing is found)
+        val qrReader = MultiFormatReader().apply {
+            setHints(
+                mapOf(
+                    DecodeHintType.POSSIBLE_FORMATS to listOf(BarcodeFormat.QR_CODE),
+                    DecodeHintType.TRY_HARDER to true
+                )
+            )
+        }
+        var lastQrAnalysisAt = 0L
+        val qrAnalysis = ImageAnalysis.Builder()
+            .setBackpressureStrategy(ImageAnalysis.STRATEGY_KEEP_ONLY_LATEST)
+            .setTargetRotation(currentRotation)
+            .build()
+        qrAnalysis.setAnalyzer(cameraExecutor) { image ->
+            try {
+                val now = System.currentTimeMillis()
+                if (now - lastQrAnalysisAt < 500L) return@setAnalyzer
+                lastQrAnalysisAt = now
+                val buffer = image.planes[0].buffer
+                val bytes = ByteArray(buffer.remaining())
+                buffer.get(bytes)
+                var source = PlanarYUVLuminanceSource(
+                    bytes, image.width, image.height, 0, 0, image.width, image.height, false
+                )
+                var text: String? = null
+                for (attempt in 0 until 4) {
+                    text = runCatching {
+                        qrReader.decodeWithState(BinaryBitmap(HybridBinarizer(source)))?.text
+                    }.getOrNull()
+                    if (!text.isNullOrBlank()) break
+                    qrReader.reset()
+                    source = source.rotateCounterClockwise() as PlanarYUVLuminanceSource
+                }
+                if (!text.isNullOrBlank()) {
+                    val detected = text
+                    mainExecutor.execute {
+                        val nowMs = System.currentTimeMillis()
+                        if (detected != lastQrSeen || nowMs - lastQrSeenAt > 30_000L) {
+                            lastQrSeen = detected
+                            lastQrSeenAt = nowMs
+                            qrPrompt = detected
+                            haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                        }
+                    }
+                }
+            } catch (_: Exception) {
+                // No code in this frame
+            } finally {
+                qrReader.reset()
+                image.close()
+            }
+        }
+
         // Clear use-case & camera references before rebinding
         imageCapture = null
         videoCapture = null
@@ -1036,14 +1130,16 @@ fun CameraContent(
                     lifecycleOwner,
                     selector,
                     preview,
-                    newImageCapture
+                    newImageCapture,
+                    qrAnalysis
                 )
             } else {
                 cameraProvider.bindToLifecycle(
                     lifecycleOwner,
                     selector,
                     preview,
-                    newVideoCapture
+                    newVideoCapture,
+                    qrAnalysis
                 )
             }
         }
@@ -1229,6 +1325,7 @@ fun CameraContent(
                             if (sawMultiTouch || scaleDetector.isInProgress) return false
                             val cam = latestBoundCamera?.camera ?: return false
                             focusRingPos = Offset(e.x, e.y)
+                            showExposureSlider = true
                             val point = latestPreviewView.meteringPointFactory.createPoint(e.x, e.y)
                             val action = FocusMeteringAction.Builder(point).build()
                             cam.cameraControl.startFocusAndMetering(action)
@@ -1336,8 +1433,18 @@ fun CameraContent(
             }
         }
 
-        // Exposure Slider (Vertical on the right)
-        Box(
+        // Sensor-rotation layout: the control cluster turns with the device so the shutter
+        // and top controls stay under the same hands in landscape.
+        BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
+            val landscape = currentRotation == Surface.ROTATION_90 || currentRotation == Surface.ROTATION_270
+            Box(
+                modifier = Modifier
+                    .align(Alignment.Center)
+                    .then(if (landscape) Modifier.width(maxHeight).height(maxWidth) else Modifier.fillMaxSize())
+                    .graphicsLayer { rotationZ = clusterRotationDeg }
+            ) {
+        // Exposure Slider (Vertical on the right, only while focusing)
+        if (showExposureSlider) Box(
             modifier = Modifier
                 .fillMaxHeight()
                 .align(Alignment.CenterEnd)
@@ -1561,7 +1668,7 @@ fun CameraContent(
             contentAlignment = Alignment.BottomCenter
         ) {
             Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                // Liquid Glass Mode Toggle (Photo | Video | QR | PDF)
+                // Liquid Glass Mode Toggle (Photo | Video | Documents; QR is auto-detected)
                 com.yilai.stuff.core.StuffLiquidGlassSurface(
                     shape = RoundedCornerShape(24.dp),
                     variant = com.yilai.stuff.core.StuffGlassVariant.CLEAR
@@ -1613,8 +1720,8 @@ fun CameraContent(
                             onClick = { if (!isRecording) onOpenScanner() }
                         ) {
                             Icon(
-                                Icons.Default.QrCodeScanner,
-                                "Scan codes or pages",
+                                Icons.Default.Description,
+                                "Scan documents",
                                 tint = Color.White.copy(alpha = 0.8f),
                                 modifier = Modifier.rotate(uiIconRotationDeg)
                             )
@@ -1841,6 +1948,67 @@ fun CameraContent(
                 }
             }
         }
+            }
+        }
+
+        // Auto-detected QR prompt: action depends on what the code contains
+        qrPrompt?.let { code ->
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .statusBarsPadding()
+                    .padding(top = 64.dp, start = 24.dp, end = 24.dp),
+                contentAlignment = Alignment.TopCenter
+            ) {
+                androidx.compose.material3.Surface(
+                    shape = RoundedCornerShape(18.dp),
+                    color = Color.Black.copy(alpha = 0.72f)
+                ) {
+                    Row(
+                        modifier = Modifier.padding(horizontal = 14.dp, vertical = 8.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(10.dp)
+                    ) {
+                        Icon(
+                            Icons.Default.QrCodeScanner,
+                            contentDescription = null,
+                            tint = Color.White,
+                            modifier = Modifier.size(18.dp)
+                        )
+                        Column(Modifier.weight(1f, fill = false)) {
+                            Text(
+                                qrPromptTitle(code),
+                                color = Color.White,
+                                style = MaterialTheme.typography.labelMedium,
+                                fontWeight = FontWeight.SemiBold
+                            )
+                            Text(
+                                code.take(80),
+                                color = Color.White.copy(alpha = 0.7f),
+                                style = MaterialTheme.typography.labelSmall,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                        }
+                        TextButton(onClick = {
+                            handleQrAction(context, code)
+                            qrPrompt = null
+                        }) { Text(qrPromptAction(code)) }
+                        IconButton(
+                            onClick = { qrPrompt = null },
+                            modifier = Modifier.size(24.dp)
+                        ) {
+                            Icon(
+                                Icons.Default.Close,
+                                contentDescription = "Dismiss",
+                                tint = Color.White.copy(alpha = 0.8f),
+                                modifier = Modifier.size(16.dp)
+                            )
+                        }
+                    }
+                }
+            }
+        }
 
         // Shutter fade-to-black overlay
         Box(
@@ -2002,4 +2170,56 @@ private fun startRecording(
                 }
             }
         }
+}
+
+
+private fun qrPromptTitle(code: String): String = when {
+    code.startsWith("http://") || code.startsWith("https://") -> "Link detected"
+    code.startsWith("tel:") -> "Phone number"
+    code.startsWith("mailto:") -> "Email address"
+    code.startsWith("WIFI:") -> "Wi-Fi network"
+    code.startsWith("geo:") -> "Location"
+    else -> "QR code"
+}
+
+private fun qrPromptAction(code: String): String = when {
+    code.startsWith("http://") || code.startsWith("https://") -> "Open"
+    code.startsWith("tel:") -> "Call"
+    code.startsWith("mailto:") -> "Email"
+    code.startsWith("WIFI:") -> "Copy password"
+    code.startsWith("geo:") -> "Map"
+    else -> "Copy"
+}
+
+private fun handleQrAction(context: Context, code: String) {
+    runCatching {
+        when {
+            code.startsWith("http://") || code.startsWith("https://") ||
+                code.startsWith("geo:") || code.startsWith("tel:") || code.startsWith("mailto:") -> {
+                val uri = if (code.startsWith("http://") || code.startsWith("https://")) {
+                    Uri.parse(code)
+                } else {
+                    Uri.parse(code)
+                }
+                val intent = when {
+                    code.startsWith("tel:") -> Intent(Intent.ACTION_DIAL, uri)
+                    code.startsWith("mailto:") -> Intent(Intent.ACTION_SENDTO, uri)
+                    else -> Intent(Intent.ACTION_VIEW, uri)
+                }
+                intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                context.startActivity(intent)
+            }
+            code.startsWith("WIFI:") -> {
+                val password = Regex("P:(.*?);").find(code)?.groupValues?.get(1).orEmpty()
+                val clipboard = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
+                clipboard.setPrimaryClip(ClipData.newPlainText("Wi-Fi password", password))
+                android.widget.Toast.makeText(context, "Wi-Fi password copied", android.widget.Toast.LENGTH_SHORT).show()
+            }
+            else -> {
+                val clipboard = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
+                clipboard.setPrimaryClip(ClipData.newPlainText("QR code", code))
+                android.widget.Toast.makeText(context, "Copied", android.widget.Toast.LENGTH_SHORT).show()
+            }
+        }
+    }
 }

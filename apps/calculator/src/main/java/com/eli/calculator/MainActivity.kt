@@ -62,6 +62,8 @@ import com.yilai.stuff.core.StuffGlassHost
 import com.yilai.stuff.core.StuffGlassIconButton
 import com.yilai.stuff.core.StuffGlassSegmentTab
 import com.yilai.stuff.core.StuffLiquidGlassSurface
+import androidx.lifecycle.lifecycleScope
+import kotlinx.coroutines.launch
 
 private enum class CalcMode(val label: String) {
     STANDARD("Standard"),
@@ -73,6 +75,8 @@ open class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
+        // Warm every supported currency once at open, off the main thread; offline just keeps the cache.
+        lifecycleScope.launch { UnitConverterEngine.refreshLiveCurrencyRates(applicationContext) }
         setContent {
             CalculatorTheme {
                 CalculatorApp()
@@ -290,7 +294,8 @@ private fun UnitConverterPane(
 
     LaunchedEffect(category) {
         if (category == ConverterCategory.CURRENCY) {
-            currencyRates = UnitConverterEngine.refreshLiveCurrencyRates(context)
+            // Rates were prefetched at app open; just pick up whatever landed in the cache.
+            currencyRates = UnitConverterEngine.loadCachedRates(context)
         }
     }
 

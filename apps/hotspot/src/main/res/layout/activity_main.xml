@@ -140,6 +140,74 @@
                 android:animateLayoutChanges="true"
                 tools:visibility="visible">
 
+                <!-- Stuff identity (friendly name/password shown to other Stuff phones) -->
+                <com.google.android.material.card.MaterialCardView
+                    android:id="@+id/identityCard"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    app:cardCornerRadius="44dp"
+                    android:layout_marginBottom="12dp"
+                    app:strokeWidth="0dp"
+                    app:cardElevation="2dp">
+
+                    <LinearLayout
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:orientation="vertical"
+                        android:paddingHorizontal="24dp"
+                        android:paddingVertical="16dp">
+
+                        <TextView
+                            android:layout_width="wrap_content"
+                            android:layout_height="wrap_content"
+                            android:text="Stuff name &amp; password"
+                            android:textAppearance="@style/TextAppearance.Material3.TitleMedium"
+                            android:textColor="?attr/colorPrimary"/>
+
+                        <TextView
+                            android:layout_width="match_parent"
+                            android:layout_height="wrap_content"
+                            android:text="Other Stuff phones see this name and password instead of the AndroidShare ones."
+                            android:textAppearance="@style/TextAppearance.Material3.BodySmall"
+                            android:textColor="?attr/colorOnSurfaceVariant"
+                            android:layout_marginTop="4dp"/>
+
+                        <EditText
+                            android:id="@+id/friendlyNameInput"
+                            android:layout_width="match_parent"
+                            android:layout_height="wrap_content"
+                            android:hint="Hotspot name"
+                            android:inputType="text"
+                            android:maxLines="1"
+                            android:layout_marginTop="8dp"/>
+
+                        <EditText
+                            android:id="@+id/friendlyPassInput"
+                            android:layout_width="match_parent"
+                            android:layout_height="wrap_content"
+                            android:hint="Hotspot password"
+                            android:inputType="textVisiblePassword"
+                            android:maxLines="1"
+                            android:layout_marginTop="4dp"/>
+
+                        <com.google.android.material.button.MaterialButton
+                            android:id="@+id/saveIdentityBtn"
+                            style="@style/Widget.Material3.Button.TonalButton"
+                            android:layout_width="wrap_content"
+                            android:layout_height="wrap_content"
+                            android:text="Save"
+                            android:layout_marginTop="8dp"/>
+
+                        <TextView
+                            android:layout_width="match_parent"
+                            android:layout_height="wrap_content"
+                            android:text="Real AndroidShare credentials below cannot be changed; Stuff swaps your password for them automatically."
+                            android:textAppearance="@style/TextAppearance.Material3.BodySmall"
+                            android:textColor="?attr/colorOnSurfaceVariant"
+                            android:layout_marginTop="8dp"/>
+                    </LinearLayout>
+                </com.google.android.material.card.MaterialCardView>
+
                 <!-- WiFi Details Tile -->
                 <com.google.android.material.card.MaterialCardView
                     android:id="@+id/wifiDetailsCard"

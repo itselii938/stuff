@@ -39,6 +39,7 @@ open class StuffSettingsActivity : FragmentActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        StuffProfileSyncBridge.install(this)
         enableEdgeToEdge()
         StuffHubPrefs.refresh(this)
         viewModel.loadApps()

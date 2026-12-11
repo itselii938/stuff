@@ -285,6 +285,8 @@ fun SmsAppRoot(viewModel: SmsViewModel) {
                     onToggleReaction = { msg, emoji -> viewModel.toggleReaction(msg, emoji) },
                     onDeleteMessages = { msgs -> viewModel.deleteMessages(msgs) },
                     onForwardMessages = { addr, tid, body -> viewModel.forwardMessagesTo(addr, tid, body) },
+                    contactSuggestions = uiState.contactSuggestions,
+                    onSearchContacts = { viewModel.loadContactSuggestions(it) },
                     onScheduleMessage = { raw -> viewModel.scheduleMessage(activeRoute.threadId, activeRoute.recipients, raw) },
                     onCancelScheduled = { id -> viewModel.cancelScheduledMessage(id) },
                     onSendScheduledNow = { id -> viewModel.sendScheduledNow(id) },

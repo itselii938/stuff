@@ -1,6 +1,7 @@
 package com.yilai.stuff.core
 
 import android.content.Context
+import android.util.Base64
 import com.yilai.stuff.core.telemetry.StuffTelemetry
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -26,6 +27,38 @@ object StuffProfileSync {
     private var applyingRemote = false
 
     fun isApplyingRemote(): Boolean = applyingRemote
+
+    /**
+     * Launcher-owned appearance values (wallpaper, icon shape) live in a DataStore this module
+     * cannot see. The launcher registers these hooks so they ride along in the same blob and
+     * in shared theme codes, now and for any field added later.
+     */
+    @Volatile
+    var extrasProvider: (() -> JSONObject)? = null
+
+    @Volatile
+    var extrasApplier: ((JSONObject) -> Unit)? = null
+
+    /** Base64 of the full appearance blob, for QR / clipboard theme sharing. */
+    fun sharedCode(context: Context): String {
+        val json = appearanceJson(StuffHubPrefs.refresh(context))
+        return Base64.encodeToString(json.toString().toByteArray(StandardCharsets.UTF_8), Base64.NO_WRAP)
+    }
+
+    /** Applies a shared theme code. Returns false when the code is not a valid appearance blob. */
+    fun applySharedCode(context: Context, code: String): Boolean {
+        val json = runCatching {
+            JSONObject(String(Base64.decode(code.trim(), Base64.NO_WRAP), StandardCharsets.UTF_8))
+        }.getOrNull() ?: return false
+        if (!json.has("themeMode") && !json.has("accent")) return false
+        applyingRemote = true
+        try {
+            applyRemote(context, json)
+        } finally {
+            applyingRemote = false
+        }
+        return true
+    }
 
     fun pushAsync(context: Context) {
         val app = context.applicationContext
@@ -103,7 +136,10 @@ object StuffProfileSync {
         put("surfacePalette", state.surfacePalette.name)
         put("glassDarkness", state.glassDarkness.toDouble())
         put("glassBlurDp", state.glassBlurDp.toDouble())
-        put("v", 1)
+        extrasProvider?.invoke()?.let { extra ->
+            extra.keys().forEach { key -> put(key, extra.get(key)) }
+        }
+        put("v", 2)
     }
 
     private fun applyRemote(context: Context, remote: JSONObject) {
@@ -129,5 +165,6 @@ object StuffProfileSync {
         if (darkness != current.glassDarkness || blur != current.glassBlurDp) {
             StuffHubPrefs.setGlass(context, darkness.coerceIn(0f, 1f), blur.coerceIn(0f, 40f))
         }
+        runCatching { extrasApplier?.invoke(remote) }
     }
 }

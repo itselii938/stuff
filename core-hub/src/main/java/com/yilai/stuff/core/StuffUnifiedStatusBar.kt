@@ -128,6 +128,8 @@ import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.material3.Surface
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -1344,6 +1346,12 @@ private fun NotificationCenterPage(
                 }
             }
         } else {
+            val groups = remember(notifications) {
+                notifications
+                    .groupBy { if (!it.isExternal && it.appId.isNotBlank()) "app:${it.appId}" else "pkg:${it.sourcePackage}" }
+                    .toList()
+                    .sortedByDescending { (_, items) -> items.maxOf { it.timestampMs } }
+            }
             LazyColumn(
                 state = listState,
                 modifier = Modifier
@@ -1351,77 +1359,122 @@ private fun NotificationCenterPage(
                     .weight(1f),
                 verticalArrangement = Arrangement.spacedBy(10.dp)
             ) {
-                items(notifications, key = { it.id }) { item ->
-                    StuffLiquidGlassSurface(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .clickable {
-                                onDismiss()
-                                if (!item.isExternal && item.appId.isNotBlank()) {
-                                    MiniAppWindowLauncher.launch(context, item.appId) {
-                                        item.deepLinkAction?.let { action = it }
-                                        item.deepLinkData?.let { data = Uri.parse(it) }
-                                        addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP or Intent.FLAG_ACTIVITY_CLEAR_TOP)
-                                    }
-                                } else if (item.sourcePackage.isNotBlank()) {
-                                    runCatching {
-                                        context.packageManager.getLaunchIntentForPackage(item.sourcePackage)
-                                            ?.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-                                            ?.let { context.startActivity(it) }
-                                    }
-                                }
-                            },
-                        shape = RoundedCornerShape(22.dp),
-                        variant = StuffGlassVariant.REGULAR
-                    ) {
-                        Column(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .padding(14.dp)
+                groups.forEach { (groupKey, groupItems) ->
+                    item(key = "header_$groupKey") {
+                        val head = groupItems.first()
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            modifier = Modifier.fillMaxWidth().padding(top = 4.dp)
                         ) {
-                            Row(
-                                verticalAlignment = Alignment.CenterVertically,
-                                modifier = Modifier.fillMaxWidth()
-                            ) {
+                            StuffNotificationAppIcon(
+                                appId = head.appId,
+                                sourcePackage = head.sourcePackage,
+                                isExternal = head.isExternal,
+                                size = 18.dp
+                            )
+                            Spacer(Modifier.width(8.dp))
+                            Text(
+                                text = head.appName.ifBlank { head.sourcePackage },
+                                style = MaterialTheme.typography.labelMedium,
+                                fontWeight = FontWeight.SemiBold,
+                                color = Color.White.copy(alpha = 0.85f),
+                                modifier = Modifier.weight(1f)
+                            )
+                            if (groupItems.size > 1) {
                                 Text(
-                                    text = item.appName.uppercase(),
+                                    text = "${groupItems.size}",
                                     style = MaterialTheme.typography.labelSmall,
-                                    fontWeight = FontWeight.Bold,
-                                    color = MaterialTheme.colorScheme.primary
+                                    color = Color.White.copy(alpha = 0.6f)
                                 )
-                                Spacer(Modifier.weight(1f))
-                                Text(
-                                    text = SimpleDateFormat("HH:mm", Locale.getDefault()).format(Date(item.timestampMs)),
-                                    style = MaterialTheme.typography.labelSmall,
-                                    color = Color.White.copy(alpha = 0.72f)
-                                )
-                                Spacer(Modifier.width(6.dp))
-                                IconButton(
-                                    onClick = { StuffNotificationStore.dismiss(context, item) },
-                                    modifier = Modifier.size(22.dp)
+                                Spacer(Modifier.width(8.dp))
+                                TextButton(
+                                    onClick = { groupItems.forEach { StuffNotificationStore.dismiss(context, it) } },
+                                    contentPadding = PaddingValues(horizontal = 6.dp, vertical = 0.dp)
                                 ) {
-                                    Icon(Icons.Rounded.Close, contentDescription = "Dismiss", tint = Color.White.copy(alpha = 0.8f), modifier = Modifier.size(14.dp))
+                                    Text("Clear", fontSize = 11.sp, color = Color.White.copy(alpha = 0.7f))
                                 }
                             }
-                            if (item.title.isNotBlank()) {
-                                Text(
-                                    text = item.title,
-                                    style = MaterialTheme.typography.titleSmall,
-                                    fontWeight = FontWeight.SemiBold,
-                                    color = Color.White,
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis
-                                )
-                            }
-                            if (item.body.isNotBlank()) {
-                                Text(
-                                    text = item.body,
-                                    style = MaterialTheme.typography.bodySmall,
-                                    color = Color.White.copy(alpha = 0.8f),
-                                    maxLines = 3,
-                                    overflow = TextOverflow.Ellipsis,
-                                    modifier = Modifier.padding(top = 2.dp)
-                                )
+                        }
+                    }
+                    items(groupItems, key = { it.id }) { item ->
+                        Surface(
+                            modifier = Modifier.fillMaxWidth(),
+                            shape = RoundedCornerShape(18.dp),
+                            color = Color.White.copy(alpha = 0.10f)
+                        ) {
+                            Column(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .clickable {
+                                        onDismiss()
+                                        if (!item.isExternal && item.appId.isNotBlank()) {
+                                            MiniAppWindowLauncher.launch(context, item.appId) {
+                                                item.deepLinkAction?.let { action = it }
+                                                item.deepLinkData?.let { data = Uri.parse(it) }
+                                                addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP or Intent.FLAG_ACTIVITY_CLEAR_TOP)
+                                            }
+                                        } else if (item.sourcePackage.isNotBlank()) {
+                                            runCatching {
+                                                context.packageManager.getLaunchIntentForPackage(item.sourcePackage)
+                                                    ?.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                                                    ?.let { context.startActivity(it) }
+                                            }
+                                        }
+                                    }
+                                    .padding(14.dp)
+                            ) {
+                                Row(
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    modifier = Modifier.fillMaxWidth()
+                                ) {
+                                    StuffNotificationAppIcon(
+                                        appId = item.appId,
+                                        sourcePackage = item.sourcePackage,
+                                        isExternal = item.isExternal,
+                                        size = 16.dp
+                                    )
+                                    Spacer(Modifier.width(6.dp))
+                                    Text(
+                                        text = item.appName.uppercase(),
+                                        style = MaterialTheme.typography.labelSmall,
+                                        fontWeight = FontWeight.Bold,
+                                        color = MaterialTheme.colorScheme.primary
+                                    )
+                                    Spacer(Modifier.weight(1f))
+                                    Text(
+                                        text = SimpleDateFormat("HH:mm", Locale.getDefault()).format(Date(item.timestampMs)),
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = Color.White.copy(alpha = 0.72f)
+                                    )
+                                    Spacer(Modifier.width(6.dp))
+                                    IconButton(
+                                        onClick = { StuffNotificationStore.dismiss(context, item) },
+                                        modifier = Modifier.size(22.dp)
+                                    ) {
+                                        Icon(Icons.Rounded.Close, contentDescription = "Dismiss", tint = Color.White.copy(alpha = 0.8f), modifier = Modifier.size(14.dp))
+                                    }
+                                }
+                                if (item.title.isNotBlank()) {
+                                    Text(
+                                        text = item.title,
+                                        style = MaterialTheme.typography.titleSmall,
+                                        fontWeight = FontWeight.SemiBold,
+                                        color = Color.White,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis,
+                                        modifier = Modifier.padding(top = 4.dp)
+                                    )
+                                }
+                                if (item.body.isNotBlank()) {
+                                    Text(
+                                        text = item.body,
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = Color.White.copy(alpha = 0.8f),
+                                        maxLines = 3,
+                                        overflow = TextOverflow.Ellipsis,
+                                        modifier = Modifier.padding(top = 2.dp)
+                                    )
+                                }
                             }
                         }
                     }

@@ -60,19 +60,26 @@ object StuffRadii {
  * effect specs (color / opacity) never overshoot. Replaces the old single ease-in-out tween.
  */
 object StuffSprings {
+    // Dev-option animation length: spring settle time scales with 1/sqrt(stiffness), so an Nx
+    // duration multiplier means stiffness / N^2. 1x leaves the tuned values untouched.
+    private fun scaled(stiffness: Float): Float {
+        val n = StuffHubPrefs.stateFlow.value.animDurationScale.coerceIn(0.25f, 2f)
+        return stiffness / (n * n)
+    }
+
     fun <T> spatial() = spring<T>(
         dampingRatio = Spring.DampingRatioLowBouncy,
-        stiffness = Spring.StiffnessMediumLow
+        stiffness = scaled(Spring.StiffnessMediumLow)
     )
 
     fun <T> spatialFast() = spring<T>(
         dampingRatio = Spring.DampingRatioNoBouncy,
-        stiffness = Spring.StiffnessMedium
+        stiffness = scaled(Spring.StiffnessMedium)
     )
 
     fun <T> effect() = spring<T>(
         dampingRatio = Spring.DampingRatioNoBouncy,
-        stiffness = Spring.StiffnessMedium
+        stiffness = scaled(Spring.StiffnessMedium)
     )
 }
 
@@ -420,6 +427,9 @@ fun StuffThemeRoot(content: @Composable () -> Unit) {
                             modifier = Modifier.align(androidx.compose.ui.Alignment.TopCenter)
                         )
                     }
+                    StuffDynamicIsland(
+                        modifier = Modifier.align(androidx.compose.ui.Alignment.TopCenter)
+                    )
                 }
             }
         }

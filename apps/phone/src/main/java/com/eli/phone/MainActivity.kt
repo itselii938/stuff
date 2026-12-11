@@ -1,6 +1,10 @@
 package com.eli.phone
 
 import android.Manifest
+import android.net.Uri
+import androidx.compose.material3.RadioButton
+import androidx.compose.material.icons.filled.Shield
+import android.content.Context
 import android.content.Intent
 import android.media.AudioManager
 import android.media.ToneGenerator
@@ -194,6 +198,21 @@ fun PhoneAppRoot(initialDialNumber: String = "") {
 
     var overflowExpanded by remember { mutableStateOf(false) }
     var showAddDialog by remember { mutableStateOf(false) }
+    var showScreeningDialog by remember { mutableStateOf(false) }
+    var screeningMode by remember { mutableStateOf(readScreeningMode(context)) }
+    val roleManager = remember { context.getSystemService(android.app.role.RoleManager::class.java) }
+    val screeningRoleLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.StartActivityForResult()
+    ) {
+        screeningMode = readScreeningMode(context)
+        if (readScreeningMode(context) != "off" &&
+            roleManager?.isRoleHeld(android.app.role.RoleManager.ROLE_CALL_SCREENING) != true
+        ) {
+            writeScreeningMode(context, "off")
+            screeningMode = "off"
+            android.widget.Toast.makeText(context, "Call screening permission was not granted", android.widget.Toast.LENGTH_SHORT).show()
+        }
+    }
     var addDialogPrefillPhone by remember { mutableStateOf("") }
     var editingContact by remember { mutableStateOf<PhoneContact?>(null) }
     var deleteConfirmContact by remember { mutableStateOf<PhoneContact?>(null) }
@@ -361,6 +380,14 @@ fun PhoneAppRoot(initialDialNumber: String = "") {
                                 } else {
                                     showToast("No voicemail number configured on SIM")
                                 }
+                            }
+                        )
+                        DropdownMenuItem(
+                            text = { Text("Screen unknown callers") },
+                            leadingIcon = { Icon(Icons.Default.Shield, contentDescription = null) },
+                            onClick = {
+                                overflowExpanded = false
+                                showScreeningDialog = true
                             }
                         )
                         if (callLog.isNotEmpty()) {
@@ -595,6 +622,14 @@ fun PhoneAppRoot(initialDialNumber: String = "") {
                 copyToClipboard(context, "Phone number", num)
                 showToast("Number copied")
             },
+            onEmail = { addr ->
+                runCatching {
+                    context.startActivity(
+                        Intent(Intent.ACTION_SENDTO, Uri.parse("mailto:$addr"))
+                            .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                    )
+                }
+            },
             onToggleFavorite = { target ->
                 scope.launch {
                     val nextFav = !target.isFavorite
@@ -607,15 +642,63 @@ fun PhoneAppRoot(initialDialNumber: String = "") {
         )
     }
 
+    if (showScreeningDialog) {
+        AlertDialog(
+            onDismissRequest = { showScreeningDialog = false },
+            title = { Text("Screen unknown callers", fontWeight = FontWeight.SemiBold) },
+            text = {
+                Column {
+                    listOf(
+                        "off" to "Off",
+                        "silence" to "Silence unknown callers",
+                        "block" to "Block unknown callers"
+                    ).forEach { (mode, label) ->
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clickable {
+                                    writeScreeningMode(context, mode)
+                                    screeningMode = mode
+                                    if (mode != "off" &&
+                                        roleManager?.isRoleAvailable(android.app.role.RoleManager.ROLE_CALL_SCREENING) == true &&
+                                        roleManager.isRoleHeld(android.app.role.RoleManager.ROLE_CALL_SCREENING) != true
+                                    ) {
+                                        screeningRoleLauncher.launch(
+                                            roleManager.createRequestRoleIntent(android.app.role.RoleManager.ROLE_CALL_SCREENING)
+                                        )
+                                    }
+                                    showScreeningDialog = false
+                                }
+                                .padding(vertical = 10.dp)
+                        ) {
+                            RadioButton(selected = screeningMode == mode, onClick = null)
+                            Spacer(Modifier.width(10.dp))
+                            Text(label, style = MaterialTheme.typography.bodyLarge)
+                        }
+                    }
+                    Text(
+                        "Calls from numbers not in your contacts. Silence lets them ring without sound; block rejects them.",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.padding(top = 8.dp)
+                    )
+                }
+            },
+            confirmButton = { TextButton(onClick = { showScreeningDialog = false }) { Text("Done") } }
+        )
+    }
+
     if (showAddDialog) {
         AddEditContactDialog(
             title = "New contact",
             initialName = "",
-            initialPhone = addDialogPrefillPhone,
+            initialPhones = listOf(addDialogPrefillPhone).filter { it.isNotBlank() },
+            initialEmails = emptyList(),
             onDismiss = { showAddDialog = false },
-            onSave = { name, phone ->
+            onSave = { name, phones, emails ->
                 scope.launch {
-                    val ok = withContext(Dispatchers.IO) { repo.addContact(name, phone) }
+                    val ok = withContext(Dispatchers.IO) { repo.addContact(name, phones, emails) }
                     if (ok) {
                         showAddDialog = false
                         refreshDataAsync()
@@ -632,11 +715,12 @@ fun PhoneAppRoot(initialDialNumber: String = "") {
         AddEditContactDialog(
             title = "Edit contact",
             initialName = contact.displayName,
-            initialPhone = contact.primaryNumber,
+            initialPhones = contact.numbers,
+            initialEmails = contact.emails,
             onDismiss = { editingContact = null },
-            onSave = { name, phone ->
+            onSave = { name, phones, emails ->
                 scope.launch {
-                    val ok = withContext(Dispatchers.IO) { repo.updateContact(contact.id, name, phone) }
+                    val ok = withContext(Dispatchers.IO) { repo.updateContact(contact.id, name, phones, emails) }
                     if (ok) {
                         editingContact = null
                         refreshDataAsync()
@@ -1358,4 +1442,14 @@ private fun PhoneGlassPill(
             )
         }
     }
+}
+
+
+private fun readScreeningMode(context: Context): String =
+    context.getSharedPreferences("stuff_phone_settings", Context.MODE_PRIVATE)
+        .getString("unknown_caller_screening", "off") ?: "off"
+
+private fun writeScreeningMode(context: Context, mode: String) {
+    context.getSharedPreferences("stuff_phone_settings", Context.MODE_PRIVATE)
+        .edit().putString("unknown_caller_screening", mode).apply()
 }

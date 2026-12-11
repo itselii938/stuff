@@ -156,7 +156,10 @@ class BleManager(private val context: Context) {
                 if (currentListener != null) {
                     currentListener.onConnectionRequest(device) { allowed ->
                         if (allowed && hotspotInfo != null) {
-                            val response = "${hotspotInfo?.ssid}|${hotspotInfo?.passphrase}|${hotspotInfo?.ipAddress}".toByteArray()
+                            val response = (
+                                "${hotspotInfo?.ssid}|${hotspotInfo?.passphrase}|${hotspotInfo?.ipAddress}" +
+                                    "|${HotspotIdentity.name(context)}|${HotspotIdentity.password(context)}"
+                                ).toByteArray()
                             gattServer?.sendResponse(device, requestId, BluetoothGatt.GATT_SUCCESS, 0, response)
                         } else {
                             gattServer?.sendResponse(device, requestId, BluetoothGatt.GATT_FAILURE, 0, null)

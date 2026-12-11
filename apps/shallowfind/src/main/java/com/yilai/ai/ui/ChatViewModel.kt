@@ -1314,6 +1314,13 @@ class ChatViewModel(application: Application) : AndroidViewModel(application) {
     ) {
         val trimmed = text.trim()
         if (trimmed.isEmpty() && attachment == null) return
+        if (attachment == null && (trimmed.equals("/devmode enable", true) || trimmed.equals("/devmode disable", true))) {
+            val enable = trimmed.endsWith("enable", true)
+            com.yilai.stuff.core.StuffHubPrefs.setDevOptionsUnlocked(getApplication(), enable)
+            _notice.value = if (enable) "Developer options enabled" else "Developer options disabled"
+            onAccepted()
+            return
+        }
         val isTemp = _isTempChat.value
         val isLocal = transport === localClient
         val rawToken = authToken

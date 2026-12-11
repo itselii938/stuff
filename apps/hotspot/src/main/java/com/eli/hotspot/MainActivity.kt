@@ -9,6 +9,10 @@ import android.graphics.Bitmap
 import android.graphics.Canvas
 import android.graphics.Color
 import android.graphics.Paint
+import android.net.Uri
+import android.provider.Settings
+import android.widget.EditText
+import androidx.appcompat.app.AlertDialog
 import android.net.ConnectivityManager
 import android.net.Network
 import android.net.NetworkCapabilities
@@ -124,6 +128,19 @@ open class MainActivity : AppCompatActivity() {
         binding = ActivityMainBinding.inflate(layoutInflater)
         setContentView(binding.root)
 
+        binding.friendlyNameInput.setText(HotspotIdentity.name(this))
+        binding.friendlyPassInput.setText(HotspotIdentity.password(this))
+        binding.saveIdentityBtn.setOnClickListener {
+            HotspotIdentity.save(
+                this,
+                binding.friendlyNameInput.text.toString(),
+                binding.friendlyPassInput.text.toString()
+            )
+            binding.friendlyNameInput.setText(HotspotIdentity.name(this))
+            binding.friendlyPassInput.setText(HotspotIdentity.password(this))
+            Toast.makeText(this, "Stuff hotspot identity saved", Toast.LENGTH_SHORT).show()
+        }
+
         prefs = getSharedPreferences("hotspot_prefs", MODE_PRIVATE)
         bleManager = BleManager(this)
         // settings disabled as they had no backend effect
@@ -181,7 +198,10 @@ open class MainActivity : AppCompatActivity() {
                             if (parts.size >= 2) {
                                 val ssid = parts[0].trim()
                                 val pass = parts[1].trim()
-                                joinStuffHotspotWifi(ssid, pass)
+                                val hostIp = parts.getOrNull(2)?.trim().orEmpty()
+                                val friendlyName = parts.getOrNull(3)?.trim().orEmpty().ifBlank { ssid }
+                                val friendlyPass = parts.getOrNull(4)?.trim().orEmpty()
+                                joinStuffHotspotWifi(ssid, pass, hostIp, friendlyName, friendlyPass)
                             }
                         } else {
                             Toast.makeText(this, "Connection denied", Toast.LENGTH_SHORT).show()
@@ -205,7 +225,16 @@ open class MainActivity : AppCompatActivity() {
 
     private var activeWifiCallback: ConnectivityManager.NetworkCallback? = null
 
-    private fun joinStuffHotspotWifi(ssid: String, passphrase: String) {
+    private var proxyApplied = false
+
+    private fun joinStuffHotspotWifi(
+        ssid: String,
+        passphrase: String,
+        hostIp: String = "",
+        displayName: String = ssid,
+        friendlyPass: String = "",
+        allowRetry: Boolean = true
+    ) {
         val cm = getSystemService(Context.CONNECTIVITY_SERVICE) as? ConnectivityManager ?: return
         val specifier = WifiNetworkSpecifier.Builder()
             .setSsid(ssid)
@@ -219,25 +248,101 @@ open class MainActivity : AppCompatActivity() {
         val cb = object : ConnectivityManager.NetworkCallback() {
             override fun onAvailable(network: Network) {
                 cm.bindProcessToNetwork(network)
+                applyHotspotProxy(network, hostIp)
                 runOnUiThread {
-                    Toast.makeText(this@MainActivity, "Connected to $ssid!", Toast.LENGTH_LONG).show()
+                    Toast.makeText(this@MainActivity, "Connected to $displayName!", Toast.LENGTH_LONG).show()
                 }
+            }
+            override fun onLost(network: Network) {
+                clearHotspotProxy()
+                runCatching { cm.bindProcessToNetwork(null) }
             }
             override fun onUnavailable() {
                 runOnUiThread {
-                    val clip = getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
-                    clip.setPrimaryClip(ClipData.newPlainText("Hotspot Password", passphrase))
-                    Toast.makeText(this@MainActivity, "Could not auto-join $ssid (password copied)", Toast.LENGTH_LONG).show()
+                    if (allowRetry) {
+                        showManualJoinDialog(ssid, passphrase, hostIp, displayName, friendlyPass)
+                    } else {
+                        ClipboardGuard.copyPassword(this@MainActivity, "Hotspot Password", passphrase)
+                        Toast.makeText(this@MainActivity, "Could not auto-join $displayName (password copied)", Toast.LENGTH_LONG).show()
+                    }
                 }
             }
         }
         activeWifiCallback = cb
         runCatching {
             cm.requestNetwork(request, cb)
-            Toast.makeText(this, "Connecting to $ssid…", Toast.LENGTH_SHORT).show()
+            Toast.makeText(this, "Connecting to $displayName…", Toast.LENGTH_SHORT).show()
         }.onFailure {
-            Toast.makeText(this, "Received credentials for $ssid", Toast.LENGTH_LONG).show()
+            Toast.makeText(this, "Received credentials for $displayName", Toast.LENGTH_LONG).show()
         }
+    }
+
+    /** Manual join shows the friendly Stuff name; the friendly password is swapped for the real one. */
+    private fun showManualJoinDialog(
+        ssid: String,
+        realPass: String,
+        hostIp: String,
+        displayName: String,
+        friendlyPass: String
+    ) {
+        val input = EditText(this).apply {
+            hint = "Password"
+            inputType = android.text.InputType.TYPE_CLASS_TEXT or android.text.InputType.TYPE_TEXT_VARIATION_VISIBLE_PASSWORD
+            setSingleLine()
+        }
+        AlertDialog.Builder(this)
+            .setTitle("Join $displayName")
+            .setMessage("Auto-join failed. Enter the hotspot password to try again.")
+            .setView(input)
+            .setPositiveButton("Join") { _, _ ->
+                val entered = input.text.toString().trim()
+                val actual = if (friendlyPass.isNotBlank() && entered == friendlyPass) realPass else entered
+                joinStuffHotspotWifi(ssid, actual, hostIp, displayName, friendlyPass, allowRetry = false)
+            }
+            .setNegativeButton("Cancel", null)
+            .show()
+    }
+
+    /**
+     * LocalOnlyHotspot has no NAT, so internet on the joining phone goes through the host's
+     * proxy. Set the system HTTP proxy automatically while connected (needs "modify system
+     * settings", requested once) and clear it on disconnect.
+     */
+    private fun applyHotspotProxy(network: Network, hostIp: String) {
+        val cm = getSystemService(Context.CONNECTIVITY_SERVICE) as? ConnectivityManager ?: return
+        val ip = hostIp.ifBlank {
+            cm.getLinkProperties(network)?.routes
+                ?.firstOrNull { it.isDefaultRoute }?.gateway?.hostAddress.orEmpty()
+        }
+        if (ip.isBlank()) return
+        if (!Settings.System.canWrite(this)) {
+            runCatching {
+                startActivity(
+                    Intent(Settings.ACTION_MANAGE_WRITE_SETTINGS, Uri.parse("package:$packageName"))
+                        .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                )
+            }
+            Toast.makeText(this, "Allow \u201cmodify system settings\u201d to auto-set the proxy", Toast.LENGTH_LONG).show()
+            return
+        }
+        runCatching {
+            Settings.Global.putString(contentResolver, Settings.Global.HTTP_PROXY, "$ip:8080")
+            proxyApplied = true
+        }
+    }
+
+    private fun clearHotspotProxy() {
+        if (proxyApplied && Settings.System.canWrite(this)) {
+            runCatching {
+                Settings.Global.putString(contentResolver, Settings.Global.HTTP_PROXY, null)
+            }
+            proxyApplied = false
+        }
+    }
+
+    override fun onDestroy() {
+        clearHotspotProxy()
+        super.onDestroy()
     }
 
     private fun toggleDetails(showWifi: Boolean) {

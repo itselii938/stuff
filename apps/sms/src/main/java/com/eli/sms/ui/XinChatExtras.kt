@@ -200,7 +200,8 @@ val SMS_CHAT_COMMANDS = listOf(
     SmsChatCommand("/lock", "Lock with biometrics"),
     SmsChatCommand("/export", "Export transcript"),
     SmsChatCommand("/archive", "Archive chat"),
-    SmsChatCommand("/delete", "Move to Bin")
+    SmsChatCommand("/delete", "Move to Bin"),
+    SmsChatCommand("/devmode", "enable or disable developer options", takesArgs = true)
 )
 
 @Composable

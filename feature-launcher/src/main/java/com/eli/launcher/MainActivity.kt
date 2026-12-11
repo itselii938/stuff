@@ -31,6 +31,7 @@ open class MainActivity : FragmentActivity() {
         enableEdgeToEdge()
 
         StuffHubPrefs.refresh(this)
+        StuffProfileSyncBridge.install(this)
         viewModel.loadApps()
 
         setContent {

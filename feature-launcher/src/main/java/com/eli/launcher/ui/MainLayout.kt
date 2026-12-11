@@ -117,7 +117,9 @@ fun MainLayout(
                     .fillMaxSize()
                     .background(MaterialTheme.colorScheme.background)
             )
-            if (settings.useParticlesWallpaper) {
+            if (hubState.pathTracedUi) {
+                com.yilai.stuff.core.StuffPathTracedBackground(modifier = Modifier.fillMaxSize())
+            } else if (settings.useParticlesWallpaper) {
                 HomeParticlesWallpaper(
                     touchState = particlesTouch,
                     active = quickPanelProgress < 0.05f && !isDrawerExpanded

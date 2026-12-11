@@ -53,6 +53,9 @@ data class StuffHubState(
     val glassBlurDp: Float = 20f,
     val onboardingDone: Boolean = false,
     val devOptionsUnlocked: Boolean = false,
+    val animDurationScale: Float = 1f,
+    val openLinksInBrowser: Boolean = false,
+    val pathTracedUi: Boolean = false,
     val unifiedStatusBarEnabled: Boolean = true,
     val superHubEnabled: Boolean = true,
     val superHubOnLeft: Boolean = false,
@@ -191,6 +194,18 @@ class StuffHubProvider : ContentProvider() {
                 METHOD_SET_DEV_OPTIONS -> {
                     val unlocked = extras?.getBoolean(KEY_BOOL, true) ?: true
                     current.copy(devOptionsUnlocked = unlocked)
+                }
+                METHOD_SET_ANIM_SCALE -> {
+                    val scale = extras?.getFloat(KEY_FLOAT, 1f) ?: 1f
+                    current.copy(animDurationScale = scale.coerceIn(0.25f, 2f))
+                }
+                METHOD_SET_OPEN_LINKS_BROWSER -> {
+                    val enabled = extras?.getBoolean(KEY_BOOL, false) ?: false
+                    current.copy(openLinksInBrowser = enabled)
+                }
+                METHOD_SET_PATH_TRACED_UI -> {
+                    val enabled = extras?.getBoolean(KEY_BOOL, false) ?: false
+                    current.copy(pathTracedUi = enabled)
                 }
                 METHOD_SET_UNIFIED_STATUS_BAR -> {
                     val enabled = extras?.getBoolean(KEY_BOOL, true) ?: true
@@ -375,6 +390,9 @@ class StuffHubProvider : ContentProvider() {
         const val METHOD_SET_PALETTE = "set_palette"
         const val METHOD_SET_ACCENT = "set_accent"
         const val METHOD_SET_DEV_OPTIONS = "set_dev_options"
+        const val METHOD_SET_ANIM_SCALE = "set_anim_scale"
+        const val METHOD_SET_OPEN_LINKS_BROWSER = "set_open_links_browser"
+        const val METHOD_SET_PATH_TRACED_UI = "set_path_traced_ui"
         const val METHOD_SET_UNIFIED_STATUS_BAR = "set_unified_status_bar"
         const val METHOD_SET_SUPERHUB = "set_superhub"
         const val METHOD_SET_SUPERHUB_SIDE = "set_superhub_side"
@@ -404,6 +422,7 @@ class StuffHubProvider : ContentProvider() {
         const val METHOD_IS_ANY_FOREGROUND = "is_any_foreground"
         const val KEY_JSON = "json"
         const val KEY_BOOL = "bool"
+        const val KEY_FLOAT = "float"
         const val KEY_COUNT = "count"
         const val KEY_GROUP = "group"
         const val KEY_DECISION = "decision"
@@ -437,6 +456,9 @@ class StuffHubProvider : ContentProvider() {
             root.put("glassBlurDp", state.glassBlurDp.toDouble())
             root.put("onboardingDone", state.onboardingDone)
             root.put("devOptionsUnlocked", state.devOptionsUnlocked)
+            root.put("animDurationScale", state.animDurationScale.toDouble())
+            root.put("openLinksInBrowser", state.openLinksInBrowser)
+            root.put("pathTracedUi", state.pathTracedUi)
             root.put("unifiedStatusBarEnabled", state.unifiedStatusBarEnabled)
             root.put("superHubEnabled", state.superHubEnabled)
             root.put("superHubOnLeft", state.superHubOnLeft)
@@ -565,6 +587,9 @@ class StuffHubProvider : ContentProvider() {
                 glassBlurDp = root.optDouble("glassBlurDp", 20.0).toFloat().let { if (it == 14f) 20f else it }.coerceIn(0f, 30f),
                 onboardingDone = root.optBoolean("onboardingDone", false),
                 devOptionsUnlocked = root.optBoolean("devOptionsUnlocked", false),
+                animDurationScale = root.optDouble("animDurationScale", 1.0).toFloat().coerceIn(0.25f, 2f),
+                openLinksInBrowser = root.optBoolean("openLinksInBrowser", false),
+                pathTracedUi = root.optBoolean("pathTracedUi", false),
                 unifiedStatusBarEnabled = root.optBoolean("unifiedStatusBarEnabled", true),
                 superHubEnabled = root.optBoolean("superHubEnabled", true),
                 superHubOnLeft = root.optBoolean("superHubOnLeft", false),
@@ -729,6 +754,36 @@ object StuffHubPrefs {
         val extras = Bundle().apply { putBoolean(StuffHubProvider.KEY_BOOL, unlocked) }
         val bundle = runCatching {
             context.contentResolver.call(providerUri(context), StuffHubProvider.METHOD_SET_DEV_OPTIONS, null, extras)
+        }.getOrNull()
+        bundle?.getString(StuffHubProvider.KEY_JSON)?.let {
+            runCatching { StuffHubProvider.decodeState(it) }.getOrNull()?.let { s -> _state.value = s }
+        }
+    }
+
+    fun setAnimDurationScale(context: Context, scale: Float) {
+        val extras = Bundle().apply { putFloat(StuffHubProvider.KEY_FLOAT, scale) }
+        val bundle = runCatching {
+            context.contentResolver.call(providerUri(context), StuffHubProvider.METHOD_SET_ANIM_SCALE, null, extras)
+        }.getOrNull()
+        bundle?.getString(StuffHubProvider.KEY_JSON)?.let {
+            runCatching { StuffHubProvider.decodeState(it) }.getOrNull()?.let { s -> _state.value = s }
+        }
+    }
+
+    fun setOpenLinksInBrowser(context: Context, enabled: Boolean) {
+        val extras = Bundle().apply { putBoolean(StuffHubProvider.KEY_BOOL, enabled) }
+        val bundle = runCatching {
+            context.contentResolver.call(providerUri(context), StuffHubProvider.METHOD_SET_OPEN_LINKS_BROWSER, null, extras)
+        }.getOrNull()
+        bundle?.getString(StuffHubProvider.KEY_JSON)?.let {
+            runCatching { StuffHubProvider.decodeState(it) }.getOrNull()?.let { s -> _state.value = s }
+        }
+    }
+
+    fun setPathTracedUi(context: Context, enabled: Boolean) {
+        val extras = Bundle().apply { putBoolean(StuffHubProvider.KEY_BOOL, enabled) }
+        val bundle = runCatching {
+            context.contentResolver.call(providerUri(context), StuffHubProvider.METHOD_SET_PATH_TRACED_UI, null, extras)
         }.getOrNull()
         bundle?.getString(StuffHubProvider.KEY_JSON)?.let {
             runCatching { StuffHubProvider.decodeState(it) }.getOrNull()?.let { s -> _state.value = s }

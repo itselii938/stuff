@@ -41,6 +41,9 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.text.BasicTextField
+import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.material.icons.rounded.Search
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
@@ -321,6 +324,16 @@ fun StuffSuperHubDrawer(
 ) {
     val context = LocalContext.current
     var windowOffset by remember { mutableStateOf(Offset(0f, anchorOffsetY)) }
+    var hubQuery by remember { mutableStateOf("") }
+    val filteredItems = remember(items, hubQuery) {
+        val q = hubQuery.trim().lowercase()
+        if (q.isEmpty()) items else items.filter {
+            it.title.lowercase().contains(q) ||
+                it.text.lowercase().contains(q) ||
+                (it.uriString?.lowercase()?.contains(q) == true) ||
+                it.sourceAppId.lowercase().contains(q)
+        }
+    }
 
     LaunchedEffect(visible) {
         if (visible) {
@@ -457,6 +470,52 @@ fun StuffSuperHubDrawer(
                         )
                     }
 
+                    if (items.isNotEmpty()) {
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clip(RoundedCornerShape(14.dp))
+                                .background(Color.White.copy(alpha = 0.10f))
+                                .padding(horizontal = 12.dp, vertical = 8.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            Icon(
+                                imageVector = Icons.Rounded.Search,
+                                contentDescription = null,
+                                tint = Color.White.copy(alpha = 0.7f),
+                                modifier = Modifier.size(16.dp)
+                            )
+                            Box(modifier = Modifier.weight(1f)) {
+                                if (hubQuery.isEmpty()) {
+                                    Text(
+                                        text = "Search staged items",
+                                        style = MaterialTheme.typography.labelMedium,
+                                        color = Color.White.copy(alpha = 0.5f)
+                                    )
+                                }
+                                BasicTextField(
+                                    value = hubQuery,
+                                    onValueChange = { hubQuery = it },
+                                    singleLine = true,
+                                    textStyle = MaterialTheme.typography.labelMedium.copy(color = Color.White),
+                                    cursorBrush = SolidColor(Color.White),
+                                    modifier = Modifier.fillMaxWidth()
+                                )
+                            }
+                            if (hubQuery.isNotEmpty()) {
+                                IconButton(onClick = { hubQuery = "" }, modifier = Modifier.size(20.dp)) {
+                                    Icon(
+                                        Icons.Rounded.Close,
+                                        contentDescription = "Clear search",
+                                        tint = Color.White.copy(alpha = 0.7f),
+                                        modifier = Modifier.size(14.dp)
+                                    )
+                                }
+                            }
+                        }
+                    }
+
                     if (items.isEmpty()) {
                         Box(
                             modifier = Modifier
@@ -478,6 +537,19 @@ fun StuffSuperHubDrawer(
                                 )
                             }
                         }
+                    } else if (filteredItems.isEmpty()) {
+                        Box(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .height(90.dp),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Text(
+                                text = "No staged items match",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = Color.White.copy(alpha = 0.72f)
+                            )
+                        }
                     } else {
                         LazyColumn(
                             modifier = Modifier
@@ -485,7 +557,7 @@ fun StuffSuperHubDrawer(
                                 .weight(1f, fill = false),
                             verticalArrangement = Arrangement.spacedBy(8.dp)
                         ) {
-                            items(items, key = { it.id }) { item ->
+                            items(filteredItems, key = { it.id }) { item ->
                                 SuperHubItemCard(
                                     item = item,
                                     onCopy = {
