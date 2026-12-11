@@ -15,6 +15,7 @@ import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.border
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.gestures.detectDragGestures
 import androidx.compose.foundation.gestures.detectDragGesturesAfterLongPress
 import androidx.compose.foundation.isSystemInDarkTheme
@@ -124,6 +125,7 @@ import androidx.compose.foundation.Image
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.material3.AlertDialog
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
@@ -2489,6 +2491,76 @@ fun StuffHubSettingsScreen(
                                             Switch(
                                                 checked = hubState.pathTracedUi,
                                                 onCheckedChange = { StuffHubPrefs.setPathTracedUi(context, it) }
+                                            )
+                                        }
+                                        if (hubState.pathTracedUi) {
+                                            HorizontalDivider()
+                                            Text("Light source", style = MaterialTheme.typography.titleSmall)
+                                            Text(
+                                                "Drag on the preview to move the light. It stays put everywhere else.",
+                                                style = MaterialTheme.typography.bodySmall,
+                                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                                            )
+                                            var lx by remember { mutableStateOf(hubState.pathLightX) }
+                                            var ly by remember { mutableStateOf(hubState.pathLightY) }
+                                            var lz by remember { mutableStateOf(hubState.pathLightZ) }
+                                            val previewSlabs = remember {
+                                                listOf(
+                                                    com.yilai.stuff.core.StuffSlabSpec(0.07f, 0.08f, 0.55f, 0.18f, 0.010f, 0.05f, glass = true, color = 0xFF9AA6B8.toInt()),
+                                                    com.yilai.stuff.core.StuffSlabSpec(0.10f, 0.33f, 0.45f, 0.54f, 0.014f, 0.035f, glass = false, color = 0xFF2A2C34.toInt()),
+                                                    com.yilai.stuff.core.StuffSlabSpec(0.53f, 0.33f, 0.90f, 0.54f, 0.014f, 0.035f, glass = false, color = 0xFF232838.toInt()),
+                                                    com.yilai.stuff.core.StuffSlabSpec(0.13f, 0.80f, 0.87f, 0.91f, 0.006f, 0.09f, glass = true, color = 0xFF8E98A8.toInt())
+                                                )
+                                            }
+                                            Box(
+                                                Modifier
+                                                    .fillMaxWidth()
+                                                    .height(170.dp)
+                                                    .clip(RoundedCornerShape(14.dp))
+                                            ) {
+                                                com.yilai.stuff.core.StuffPathTracedBackground(
+                                                    modifier = Modifier.fillMaxSize(),
+                                                    lightOverride = floatArrayOf(lx, ly, lz),
+                                                    slabOverrides = previewSlabs
+                                                )
+                                                Canvas(Modifier.fillMaxSize()) {
+                                                    val cx = lx * size.width
+                                                    val cy = ly * size.height
+                                                    drawCircle(Color(0x55FFD9A0), radius = 46.dp.toPx(), center = Offset(cx, cy))
+                                                    drawCircle(Color(0xFFFFE2B0), radius = 13.dp.toPx(), center = Offset(cx, cy))
+                                                }
+                                                Box(
+                                                    Modifier
+                                                        .fillMaxSize()
+                                                        .pointerInput(Unit) {
+                                                            fun update(p: Offset) {
+                                                                lx = (p.x / size.width).coerceIn(0f, 1f)
+                                                                ly = (p.y / size.height).coerceIn(0f, 1f)
+                                                            }
+                                                            detectDragGestures(
+                                                                onDragStart = { update(it) },
+                                                                onDrag = { change, _ ->
+                                                                    change.consume()
+                                                                    update(change.position)
+                                                                },
+                                                                onDragEnd = {
+                                                                    com.yilai.stuff.core.StuffHubPrefs.setPathLight(context, lx, ly, lz)
+                                                                },
+                                                                onDragCancel = {
+                                                                    com.yilai.stuff.core.StuffHubPrefs.setPathLight(context, lx, ly, lz)
+                                                                }
+                                                            )
+                                                        }
+                                                )
+                                            }
+                                            Text("Light height", style = MaterialTheme.typography.titleSmall)
+                                            Slider(
+                                                value = lz,
+                                                onValueChange = { lz = it },
+                                                onValueChangeFinished = {
+                                                    com.yilai.stuff.core.StuffHubPrefs.setPathLight(context, lx, ly, lz)
+                                                },
+                                                valueRange = 0.15f..0.85f
                                             )
                                         }
                                     }

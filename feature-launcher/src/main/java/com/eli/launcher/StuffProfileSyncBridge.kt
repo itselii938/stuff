@@ -30,10 +30,14 @@ object StuffProfileSyncBridge {
         val repo = SettingsRepository(app)
         StuffProfileSync.extrasProvider = {
             val settings = runBlocking { repo.settingsFlow.first() }
+            val hub = com.yilai.stuff.core.StuffHubPrefs.stateFlow.value
             JSONObject().apply {
                 put("iconShape", settings.iconShape.name)
                 put("wallpaperUri", settings.wallpaperUri ?: JSONObject.NULL)
                 put("useParticlesWallpaper", settings.useParticlesWallpaper)
+                put("pathLightX", hub.pathLightX)
+                put("pathLightY", hub.pathLightY)
+                put("pathLightZ", hub.pathLightZ)
             }
         }
         StuffProfileSync.extrasApplier = { json ->
@@ -50,6 +54,15 @@ object StuffProfileSyncBridge {
                 }
                 if (json.has("useParticlesWallpaper")) {
                     repo.setUseParticlesWallpaper(json.optBoolean("useParticlesWallpaper"))
+                }
+                if (json.has("pathLightX")) {
+                    val hubNow = com.yilai.stuff.core.StuffHubPrefs.stateFlow.value
+                    com.yilai.stuff.core.StuffHubPrefs.setPathLight(
+                        app,
+                        json.optDouble("pathLightX", hubNow.pathLightX.toDouble()).toFloat(),
+                        json.optDouble("pathLightY", hubNow.pathLightY.toDouble()).toFloat(),
+                        json.optDouble("pathLightZ", hubNow.pathLightZ.toDouble()).toFloat()
+                    )
                 }
             }
         }

@@ -56,6 +56,9 @@ data class StuffHubState(
     val animDurationScale: Float = 1f,
     val openLinksInBrowser: Boolean = false,
     val pathTracedUi: Boolean = false,
+    val pathLightX: Float = 0.62f,
+    val pathLightY: Float = 0.18f,
+    val pathLightZ: Float = 0.40f,
     val unifiedStatusBarEnabled: Boolean = true,
     val superHubEnabled: Boolean = true,
     val superHubOnLeft: Boolean = false,
@@ -206,6 +209,16 @@ class StuffHubProvider : ContentProvider() {
                 METHOD_SET_PATH_TRACED_UI -> {
                     val enabled = extras?.getBoolean(KEY_BOOL, false) ?: false
                     current.copy(pathTracedUi = enabled)
+                }
+                METHOD_SET_PATH_LIGHT -> {
+                    val x = extras?.getFloat(KEY_LIGHT_X, current.pathLightX) ?: current.pathLightX
+                    val y = extras?.getFloat(KEY_LIGHT_Y, current.pathLightY) ?: current.pathLightY
+                    val z = extras?.getFloat(KEY_LIGHT_Z, current.pathLightZ) ?: current.pathLightZ
+                    current.copy(
+                        pathLightX = x.coerceIn(0f, 1f),
+                        pathLightY = y.coerceIn(0f, 1f),
+                        pathLightZ = z.coerceIn(0.12f, 0.85f)
+                    )
                 }
                 METHOD_SET_UNIFIED_STATUS_BAR -> {
                     val enabled = extras?.getBoolean(KEY_BOOL, true) ?: true
@@ -393,6 +406,7 @@ class StuffHubProvider : ContentProvider() {
         const val METHOD_SET_ANIM_SCALE = "set_anim_scale"
         const val METHOD_SET_OPEN_LINKS_BROWSER = "set_open_links_browser"
         const val METHOD_SET_PATH_TRACED_UI = "set_path_traced_ui"
+        const val METHOD_SET_PATH_LIGHT = "set_path_light"
         const val METHOD_SET_UNIFIED_STATUS_BAR = "set_unified_status_bar"
         const val METHOD_SET_SUPERHUB = "set_superhub"
         const val METHOD_SET_SUPERHUB_SIDE = "set_superhub_side"
@@ -429,6 +443,9 @@ class StuffHubProvider : ContentProvider() {
         const val KEY_THEME_MODE = "theme_mode"
         const val KEY_DYNAMIC_COLOR = "dynamic_color"
         const val KEY_GLASS_DARKNESS = "glass_darkness"
+        const val KEY_LIGHT_X = "light_x"
+        const val KEY_LIGHT_Y = "light_y"
+        const val KEY_LIGHT_Z = "light_z"
         const val KEY_GLASS_BLUR = "glass_blur"
 
         internal fun encodeState(state: StuffHubState): String {
@@ -459,6 +476,9 @@ class StuffHubProvider : ContentProvider() {
             root.put("animDurationScale", state.animDurationScale.toDouble())
             root.put("openLinksInBrowser", state.openLinksInBrowser)
             root.put("pathTracedUi", state.pathTracedUi)
+            root.put("pathLightX", state.pathLightX.toDouble())
+            root.put("pathLightY", state.pathLightY.toDouble())
+            root.put("pathLightZ", state.pathLightZ.toDouble())
             root.put("unifiedStatusBarEnabled", state.unifiedStatusBarEnabled)
             root.put("superHubEnabled", state.superHubEnabled)
             root.put("superHubOnLeft", state.superHubOnLeft)
@@ -590,6 +610,9 @@ class StuffHubProvider : ContentProvider() {
                 animDurationScale = root.optDouble("animDurationScale", 1.0).toFloat().coerceIn(0.25f, 2f),
                 openLinksInBrowser = root.optBoolean("openLinksInBrowser", false),
                 pathTracedUi = root.optBoolean("pathTracedUi", false),
+                pathLightX = root.optDouble("pathLightX", 0.62).toFloat().coerceIn(0f, 1f),
+                pathLightY = root.optDouble("pathLightY", 0.18).toFloat().coerceIn(0f, 1f),
+                pathLightZ = root.optDouble("pathLightZ", 0.40).toFloat().coerceIn(0.12f, 0.85f),
                 unifiedStatusBarEnabled = root.optBoolean("unifiedStatusBarEnabled", true),
                 superHubEnabled = root.optBoolean("superHubEnabled", true),
                 superHubOnLeft = root.optBoolean("superHubOnLeft", false),
@@ -784,6 +807,20 @@ object StuffHubPrefs {
         val extras = Bundle().apply { putBoolean(StuffHubProvider.KEY_BOOL, enabled) }
         val bundle = runCatching {
             context.contentResolver.call(providerUri(context), StuffHubProvider.METHOD_SET_PATH_TRACED_UI, null, extras)
+        }.getOrNull()
+        bundle?.getString(StuffHubProvider.KEY_JSON)?.let {
+            runCatching { StuffHubProvider.decodeState(it) }.getOrNull()?.let { s -> _state.value = s }
+        }
+    }
+
+    fun setPathLight(context: Context, x: Float, y: Float, z: Float) {
+        val extras = Bundle().apply {
+            putFloat(StuffHubProvider.KEY_LIGHT_X, x)
+            putFloat(StuffHubProvider.KEY_LIGHT_Y, y)
+            putFloat(StuffHubProvider.KEY_LIGHT_Z, z)
+        }
+        val bundle = runCatching {
+            context.contentResolver.call(providerUri(context), StuffHubProvider.METHOD_SET_PATH_LIGHT, null, extras)
         }.getOrNull()
         bundle?.getString(StuffHubProvider.KEY_JSON)?.let {
             runCatching { StuffHubProvider.decodeState(it) }.getOrNull()?.let { s -> _state.value = s }

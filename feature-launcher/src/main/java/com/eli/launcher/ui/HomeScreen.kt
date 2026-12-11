@@ -53,6 +53,7 @@ import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import com.yilai.stuff.core.StuffHandoffs
 import com.yilai.stuff.core.StuffLiveCardsSnapshot
+import com.yilai.stuff.core.uiSlab
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
@@ -295,6 +296,17 @@ fun HomeScreen(
                     ) { pageIndex ->
                         val pagePinnedApps = pinnedApps.filter { it.homeScreenPage == pageIndex }
                         val pageFolders = folders.filter { it.page == pageIndex }
+                        LaunchedEffect(pageFolders.map { it.id }) {
+                            com.yilai.stuff.core.StuffUiScene.removeStale(
+                                "folder:$pageIndex:",
+                                pageFolders.map { "folder:$pageIndex:${it.id}" }.toSet()
+                            )
+                        }
+                        DisposableEffect(pageIndex) {
+                            onDispose {
+                                com.yilai.stuff.core.StuffUiScene.removeStale("folder:$pageIndex:", emptySet())
+                            }
+                        }
 
                         BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
                             val cellWidth = maxWidth / columns
@@ -338,7 +350,8 @@ fun HomeScreen(
                                             .offset(
                                                 x = cellWidth * folder.col,
                                                 y = cellHeight * folder.row
-                                            ),
+                                            )
+                                            .uiSlab("folder:$pageIndex:${folder.id}", color = Color(0xFF26272E)),
                                         contentAlignment = Alignment.Center
                                     ) {
                                         val badgeSum = folder.apps.sumOf { notificationCounts[it.packageName] ?: 0 }
@@ -472,11 +485,18 @@ fun HomeScreen(
                     }
                 }
 
+                LaunchedEffect(settings.showDock) {
+                    if (!settings.showDock) {
+                        com.yilai.stuff.core.StuffUiScene.removeExact("dock")
+                    }
+                }
+
                 // Dock at the bottom (toggleable in Settings)
                 if (settings.showDock) {
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
+                            .uiSlab("dock", glass = true, color = Color(0xFF8E98A8), height = 0.006f, corner = 0.06f)
                             .onGloballyPositioned { dragController?.dockCoordinates = it }
                             .padding(horizontal = 16.dp, vertical = 12.dp),
                         horizontalArrangement = Arrangement.SpaceEvenly,
@@ -668,6 +688,18 @@ private fun HomeWidgetLayer(
         "notes" to IntOffset(1, 4)
     )
     val stored = settings.widgetPositions.associateBy { it.id }
+    val visibleWidgetIds = cards
+        .filter { (stored[it.appId]?.page ?: 0) == pageIndex }
+        .map { "widget:$pageIndex:${it.appId}" }
+        .toSet()
+    LaunchedEffect(visibleWidgetIds) {
+        com.yilai.stuff.core.StuffUiScene.removeStale("widget:$pageIndex:", visibleWidgetIds)
+    }
+    DisposableEffect(pageIndex) {
+        onDispose {
+            com.yilai.stuff.core.StuffUiScene.removeStale("widget:$pageIndex:", emptySet())
+        }
+    }
 
     cards.forEach { card ->
         val widgetPage = stored[card.appId]?.page ?: 0
@@ -696,6 +728,7 @@ private fun HomeWidgetLayer(
                     border = BorderStroke(1.dp, skin?.border ?: borderColor),
                     modifier = Modifier
                         .fillMaxWidth()
+                        .uiSlab("widget:$pageIndex:${card.appId}", color = skin?.start ?: containerColor, height = 0.014f)
                         .graphicsLayer {
                             alpha = if (isDragging) 0.45f else 1f
                             scaleX = if (isDragging) 0.94f else 1f
