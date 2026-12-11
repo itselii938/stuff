@@ -24,6 +24,7 @@ import android.net.Uri
 import android.net.wifi.WifiInfo
 import android.net.wifi.WifiManager
 import android.os.BatteryManager
+import android.os.PowerManager
 import android.os.Build
 import android.os.Handler
 import android.os.Looper
@@ -179,6 +180,9 @@ import kotlin.math.sin
 
 private val HarmonySpecularBorder = Color(0x38FFFFFF)
 
+// Battery saver tint. Warm amber rather than a pure #FFFF00, which reads as a hazard sign.
+private val PowerSaverAmber = Color(0xFFFFC24B)
+
 sealed class ShadeCommand {
     data class StartDrag(val page: Int) : ShadeCommand()
     data class DragBy(val deltaFraction: Float) : ShadeCommand()
@@ -324,6 +328,7 @@ fun StuffUnifiedStatusBar(
     var timeLabel by remember { mutableStateOf(SimpleDateFormat("HH:mm", Locale.getDefault()).format(Date())) }
     var batteryPct by remember { mutableIntStateOf(100) }
     var batteryCharging by remember { mutableStateOf(false) }
+    var powerSaverOn by remember { mutableStateOf(false) }
     var wifiOn by remember { mutableStateOf(false) }
     var wifiLevel by remember { mutableIntStateOf(4) }
     var simLevels by remember { mutableStateOf<List<Int>>(emptyList()) }
@@ -351,7 +356,12 @@ fun StuffUnifiedStatusBar(
             batteryCharging = status == BatteryManager.BATTERY_STATUS_CHARGING ||
                 status == BatteryManager.BATTERY_STATUS_FULL
         }
+        val powerManager = context.getSystemService(Context.POWER_SERVICE) as? PowerManager
+        fun updateSaver() {
+            powerSaverOn = runCatching { powerManager?.isPowerSaveMode == true }.getOrDefault(false)
+        }
         updateClock()
+        updateSaver()
         updateBatteryFromIntent(context.registerReceiver(null, IntentFilter(Intent.ACTION_BATTERY_CHANGED)))
 
         val receiver = object : BroadcastReceiver() {
@@ -361,6 +371,7 @@ fun StuffUnifiedStatusBar(
                     Intent.ACTION_TIME_CHANGED,
                     Intent.ACTION_TIMEZONE_CHANGED -> updateClock()
                     Intent.ACTION_BATTERY_CHANGED -> updateBatteryFromIntent(intent)
+                    PowerManager.ACTION_POWER_SAVE_MODE_CHANGED -> updateSaver()
                 }
             }
         }
@@ -369,6 +380,7 @@ fun StuffUnifiedStatusBar(
             addAction(Intent.ACTION_TIME_CHANGED)
             addAction(Intent.ACTION_TIMEZONE_CHANGED)
             addAction(Intent.ACTION_BATTERY_CHANGED)
+            addAction(PowerManager.ACTION_POWER_SAVE_MODE_CHANGED)
         }
         runCatching { context.registerReceiver(receiver, filter) }
         onDispose { runCatching { context.unregisterReceiver(receiver) } }
@@ -736,6 +748,9 @@ fun StuffUnifiedStatusBar(
                     .padding(horizontal = 4.dp, vertical = 2.dp)
             ) {
                 val fgColor = MaterialTheme.colorScheme.onSurface
+                // Each indicator stands on its own. Airplane mode only takes the radio away, so it
+                // hides the signal bars and nothing else: Wi-Fi survives it, and Wi-Fi does not
+                // swallow the bars while the radio is still registered.
                 if (airplaneOn) {
                     Icon(
                         imageVector = Icons.Rounded.AirplanemodeActive,
@@ -743,9 +758,13 @@ fun StuffUnifiedStatusBar(
                         tint = fgColor,
                         modifier = Modifier.size(14.dp)
                     )
-                } else if (wifiOn) {
+                }
+                if (wifiOn) {
                     StatusBarWifiIcon(level = wifiLevel, color = fgColor)
-                } else if (mobileDataOn && cellularBadge.isNotEmpty()) {
+                }
+                // The network type belongs to the mobile connection, so it only shows when mobile
+                // is actually carrying things. On Wi-Fi it would just be noise next to the bars.
+                if (!airplaneOn && !wifiOn && mobileDataOn && cellularBadge.isNotEmpty()) {
                     Box(
                         modifier = Modifier
                             .clip(RoundedCornerShape(3.5.dp))
@@ -768,6 +787,7 @@ fun StuffUnifiedStatusBar(
                 StatusBarPillBattery(
                     percent = batteryPct,
                     charging = batteryCharging,
+                    saver = powerSaverOn,
                     fgColor = fgColor,
                     surfaceColor = MaterialTheme.colorScheme.surface
                 )
@@ -905,15 +925,19 @@ private fun StatusBarCellularIcon(simLevels: List<Int>, color: Color) {
 private fun StatusBarPillBattery(
     percent: Int,
     charging: Boolean,
+    saver: Boolean,
     fgColor: Color,
     surfaceColor: Color
 ) {
     val fillFraction = (percent / 100f).coerceIn(0f, 1f)
     val fillColor = when {
         charging -> Color(0xFF34D399)
+        saver -> PowerSaverAmber
         percent <= 15 -> Color(0xFFF87171)
         else -> fgColor
     }
+    // The state colours are saturated, so they take dark text in both themes.
+    val onStateColor = charging || saver || percent <= 15
     Box(
         modifier = Modifier
             .width(30.dp)
@@ -934,7 +958,11 @@ private fun StatusBarPillBattery(
             fontSize = 9.5.sp,
             lineHeight = 10.sp,
             fontWeight = FontWeight.ExtraBold,
-            color = if (fillFraction >= 0.45f) surfaceColor else fgColor
+            color = when {
+                onStateColor -> Color(0xFF14160F)
+                fillFraction >= 0.45f -> surfaceColor
+                else -> fgColor
+            }
         )
     }
 }
