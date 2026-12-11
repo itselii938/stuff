@@ -188,10 +188,11 @@ private fun accentDark(accent: StuffAccent): ColorScheme = when (accent) {
 /** Neutral surfaces: warm porcelain in light, graphite in dark. No tinted backgrounds. */
 private fun neutralizeSurfaces(base: ColorScheme, dark: Boolean): ColorScheme = if (dark) {
     base.copy(
-        background = Color(0xFF0A0A0B),
-        surface = Color(0xFF0A0A0B),
+        // Pure black on OLED: if it looks black it must BE black, anything else just glows.
+        background = Color(0xFF000000),
+        surface = Color(0xFF000000),
         surfaceVariant = Color(0xFF2A2C31),
-        surfaceContainerLowest = Color(0xFF050506),
+        surfaceContainerLowest = Color(0xFF000000),
         surfaceContainerLow = Color(0xFF141518),
         surfaceContainer = Color(0xFF1E2023),
         surfaceContainerHigh = Color(0xFF26282D),
@@ -321,9 +322,15 @@ fun StuffThemeRoot(content: @Composable () -> Unit) {
                     }
                 }
                 is ShadeCommand.EndDrag -> {
-                    val target = if (cmd.lastDeltaPx > 10f) 1f
-                    else if (cmd.lastDeltaPx < -10f) 0f
-                    else if (shadeProgress.value > 0.30f) 1f else 0f
+                    // Only a decisive flick up, or a drag that genuinely reached the top, closes
+                    // the shade. Anything in between springs back open so it never rests
+                    // half-shut, where the content underneath would still scroll.
+                    val target = when {
+                        cmd.lastDeltaPx > 10f -> 1f
+                        cmd.lastDeltaPx < -24f -> 0f
+                        shadeProgress.value < 0.12f -> 0f
+                        else -> 1f
+                    }
                     shadeAnimJob?.cancel()
                     shadeAnimJob = scope.launch {
                         shadeProgress.animateTo(target, shadeSpring)
@@ -424,12 +431,17 @@ fun StuffThemeRoot(content: @Composable () -> Unit) {
                             onOpenShade = { page ->
                                 StuffOsShell.openShade(page)
                             },
-                            modifier = Modifier.align(androidx.compose.ui.Alignment.TopCenter)
+                            modifier = Modifier.align(androidx.compose.ui.Alignment.TopCenter),
+                            showLiveCapsules = !hubState.dynamicIslandEnabled
                         )
                     }
-                    StuffDynamicIsland(
-                        modifier = Modifier.align(androidx.compose.ui.Alignment.TopCenter)
-                    )
+                    if (hubState.dynamicIslandEnabled) {
+                        StuffDynamicIsland(
+                            modifier = Modifier.align(androidx.compose.ui.Alignment.TopCenter),
+                            offsetYdp = hubState.dynamicIslandOffsetY,
+                            widthScale = hubState.dynamicIslandWidthScale
+                        )
+                    }
                 }
             }
         }

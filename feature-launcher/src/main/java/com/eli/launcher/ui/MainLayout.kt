@@ -370,7 +370,14 @@ fun MainLayout(
                                     return@detectVerticalDragGestures
                                 }
                                 val target = when {
-                                    gestureZone == 1 && (sheetOffset.value > screenHeightPx * 0.25f || lastDelta > 16f) -> screenHeightPx
+                                    // Quick panel: only a flick up or a drag that genuinely
+                                    // reached the top closes it. Anything in between springs
+                                    // back open instead of resting half-shut.
+                                    gestureZone == 1 -> when {
+                                        sheetOffset.value < screenHeightPx * 0.12f -> 0f
+                                        lastDelta < -24f -> 0f
+                                        else -> screenHeightPx
+                                    }
                                     gestureZone == -1 && (sheetOffset.value < -screenHeightPx * 0.15f || lastDelta < -12f) -> -screenHeightPx
                                     else -> 0f
                                 }

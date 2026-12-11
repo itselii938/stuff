@@ -44,7 +44,11 @@ import kotlinx.coroutines.delay
  * the owning mini-app. Hides itself when nothing is running.
  */
 @Composable
-fun StuffDynamicIsland(modifier: Modifier = Modifier) {
+fun StuffDynamicIsland(
+    modifier: Modifier = Modifier,
+    offsetYdp: Float = 0f,
+    widthScale: Float = 1f
+) {
     val context = LocalContext.current
     var capsules by remember { mutableStateOf(StuffLiveCapsuleStore.readAll(context)) }
     DisposableEffect(context) {
@@ -79,7 +83,7 @@ fun StuffDynamicIsland(modifier: Modifier = Modifier) {
     Box(
         modifier = modifier
             .statusBarsPadding()
-            .padding(top = 44.dp),
+            .padding(top = 44.dp + offsetYdp.dp),
         contentAlignment = Alignment.TopCenter
     ) {
         Surface(
@@ -108,7 +112,7 @@ fun StuffDynamicIsland(modifier: Modifier = Modifier) {
                         color = Color.White,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
-                        modifier = Modifier.width(140.dp)
+                        modifier = Modifier.width((140f * widthScale).dp)
                     )
                     if (top.badgeText.isNotBlank()) {
                         Text(
@@ -121,7 +125,7 @@ fun StuffDynamicIsland(modifier: Modifier = Modifier) {
             } else {
                 Column(
                     modifier = Modifier
-                        .width(260.dp)
+                        .width((260f * widthScale).dp)
                         .padding(16.dp),
                     verticalArrangement = Arrangement.spacedBy(8.dp)
                 ) {

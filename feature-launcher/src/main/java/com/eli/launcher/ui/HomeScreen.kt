@@ -17,6 +17,8 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -309,8 +311,21 @@ fun HomeScreen(
                         }
 
                         BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
-                            val cellWidth = maxWidth / columns
-                            val cellHeight = maxHeight / rows
+                            val pageWidth = maxWidth
+                            val cellWidth = pageWidth / columns
+                            // Split-screen and freeform windows hand the launcher a sliver of a
+                            // screen. Keep the grid's cells at a usable size and let the page
+                            // scroll instead of crushing every icon and widget to fit.
+                            val minCellHeight = 88.dp
+                            val cellHeight = maxOf(maxHeight / rows, minCellHeight)
+                            val contentHeight = cellHeight * rows
+                            val pageScroll = rememberScrollState()
+                            Box(
+                                modifier = Modifier
+                                    .fillMaxSize()
+                                    .verticalScroll(pageScroll, enabled = contentHeight > maxHeight)
+                            ) {
+                            Box(modifier = Modifier.fillMaxWidth().height(contentHeight)) {
 
                             pagePinnedApps.forEach { app ->
                                 key(app.uniqueKey) {
@@ -350,10 +365,22 @@ fun HomeScreen(
                                             .offset(
                                                 x = cellWidth * folder.col,
                                                 y = cellHeight * folder.row
-                                            )
-                                            .uiSlab("folder:$pageIndex:${folder.id}", color = Color(0xFF26272E)),
+                                            ),
                                         contentAlignment = Alignment.Center
                                     ) {
+                                        // The traced plate has to hug the folder tile, not the whole
+                                        // cell, or the wall turns into a grid of big bright panels.
+                                        Box(
+                                            Modifier
+                                                .fillMaxSize()
+                                                .padding(horizontal = 12.dp, vertical = 16.dp)
+                                                .uiSlab(
+                                                    "folder:$pageIndex:${folder.id}",
+                                                    color = Color(0xFF26272E),
+                                                    height = 0.016f,
+                                                    corner = 0.055f
+                                                )
+                                        )
                                         val badgeSum = folder.apps.sumOf { notificationCounts[it.packageName] ?: 0 }
                                         FolderIcon(
                                             folder = folder,
@@ -377,14 +404,16 @@ fun HomeScreen(
 
                             HomeWidgetLayer(
                                 pageIndex = pageIndex,
-                                cellWidth = maxWidth / LauncherViewModel.WIDGET_COLUMNS,
-                                cellHeight = maxHeight / LauncherViewModel.WIDGET_ROWS,
+                                cellWidth = pageWidth / LauncherViewModel.WIDGET_COLUMNS,
+                                cellHeight = contentHeight / LauncherViewModel.WIDGET_ROWS,
                                 snapshot = liveCards,
                                 settings = settings,
                                 onMusicPlayPause = { viewModel.sendMusicWidgetAction("com.eli.music.ACTION_PLAY_PAUSE") },
                                 onMusicNext = { viewModel.sendMusicWidgetAction("com.eli.music.ACTION_NEXT") },
                                 onOpenMiniApp = { id -> StuffHandoffs.openMiniApp(context, id) }
                             )
+                            }
+                            }
                         }
                     }
 

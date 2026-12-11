@@ -59,6 +59,9 @@ data class StuffHubState(
     val pathLightX: Float = 0.62f,
     val pathLightY: Float = 0.18f,
     val pathLightZ: Float = 0.40f,
+    val dynamicIslandEnabled: Boolean = true,
+    val dynamicIslandOffsetY: Float = 0f,
+    val dynamicIslandWidthScale: Float = 1f,
     val unifiedStatusBarEnabled: Boolean = true,
     val superHubEnabled: Boolean = true,
     val superHubOnLeft: Boolean = false,
@@ -218,6 +221,20 @@ class StuffHubProvider : ContentProvider() {
                         pathLightX = x.coerceIn(0f, 1f),
                         pathLightY = y.coerceIn(0f, 1f),
                         pathLightZ = z.coerceIn(0.12f, 0.85f)
+                    )
+                }
+                METHOD_SET_DYNAMIC_ISLAND -> {
+                    val enabled = extras?.getBoolean(KEY_BOOL, true) ?: true
+                    current.copy(dynamicIslandEnabled = enabled)
+                }
+                METHOD_SET_DYNAMIC_ISLAND_GEOMETRY -> {
+                    val dy = extras?.getFloat("island_offset_y", current.dynamicIslandOffsetY)
+                        ?: current.dynamicIslandOffsetY
+                    val ws = extras?.getFloat("island_width_scale", current.dynamicIslandWidthScale)
+                        ?: current.dynamicIslandWidthScale
+                    current.copy(
+                        dynamicIslandOffsetY = dy.coerceIn(-24f, 80f),
+                        dynamicIslandWidthScale = ws.coerceIn(0.7f, 1.5f)
                     )
                 }
                 METHOD_SET_UNIFIED_STATUS_BAR -> {
@@ -407,6 +424,8 @@ class StuffHubProvider : ContentProvider() {
         const val METHOD_SET_OPEN_LINKS_BROWSER = "set_open_links_browser"
         const val METHOD_SET_PATH_TRACED_UI = "set_path_traced_ui"
         const val METHOD_SET_PATH_LIGHT = "set_path_light"
+        const val METHOD_SET_DYNAMIC_ISLAND = "set_dynamic_island"
+        const val METHOD_SET_DYNAMIC_ISLAND_GEOMETRY = "set_dynamic_island_geometry"
         const val METHOD_SET_UNIFIED_STATUS_BAR = "set_unified_status_bar"
         const val METHOD_SET_SUPERHUB = "set_superhub"
         const val METHOD_SET_SUPERHUB_SIDE = "set_superhub_side"
@@ -479,6 +498,9 @@ class StuffHubProvider : ContentProvider() {
             root.put("pathLightX", state.pathLightX.toDouble())
             root.put("pathLightY", state.pathLightY.toDouble())
             root.put("pathLightZ", state.pathLightZ.toDouble())
+            root.put("dynamicIslandEnabled", state.dynamicIslandEnabled)
+            root.put("dynamicIslandOffsetY", state.dynamicIslandOffsetY.toDouble())
+            root.put("dynamicIslandWidthScale", state.dynamicIslandWidthScale.toDouble())
             root.put("unifiedStatusBarEnabled", state.unifiedStatusBarEnabled)
             root.put("superHubEnabled", state.superHubEnabled)
             root.put("superHubOnLeft", state.superHubOnLeft)
@@ -613,6 +635,9 @@ class StuffHubProvider : ContentProvider() {
                 pathLightX = root.optDouble("pathLightX", 0.62).toFloat().coerceIn(0f, 1f),
                 pathLightY = root.optDouble("pathLightY", 0.18).toFloat().coerceIn(0f, 1f),
                 pathLightZ = root.optDouble("pathLightZ", 0.40).toFloat().coerceIn(0.12f, 0.85f),
+                dynamicIslandEnabled = root.optBoolean("dynamicIslandEnabled", true),
+                dynamicIslandOffsetY = root.optDouble("dynamicIslandOffsetY", 0.0).toFloat().coerceIn(-24f, 80f),
+                dynamicIslandWidthScale = root.optDouble("dynamicIslandWidthScale", 1.0).toFloat().coerceIn(0.7f, 1.5f),
                 unifiedStatusBarEnabled = root.optBoolean("unifiedStatusBarEnabled", true),
                 superHubEnabled = root.optBoolean("superHubEnabled", true),
                 superHubOnLeft = root.optBoolean("superHubOnLeft", false),
@@ -821,6 +846,29 @@ object StuffHubPrefs {
         }
         val bundle = runCatching {
             context.contentResolver.call(providerUri(context), StuffHubProvider.METHOD_SET_PATH_LIGHT, null, extras)
+        }.getOrNull()
+        bundle?.getString(StuffHubProvider.KEY_JSON)?.let {
+            runCatching { StuffHubProvider.decodeState(it) }.getOrNull()?.let { s -> _state.value = s }
+        }
+    }
+
+    fun setDynamicIsland(context: Context, enabled: Boolean) {
+        val extras = Bundle().apply { putBoolean(StuffHubProvider.KEY_BOOL, enabled) }
+        val bundle = runCatching {
+            context.contentResolver.call(providerUri(context), StuffHubProvider.METHOD_SET_DYNAMIC_ISLAND, null, extras)
+        }.getOrNull()
+        bundle?.getString(StuffHubProvider.KEY_JSON)?.let {
+            runCatching { StuffHubProvider.decodeState(it) }.getOrNull()?.let { s -> _state.value = s }
+        }
+    }
+
+    fun setDynamicIslandGeometry(context: Context, offsetY: Float, widthScale: Float) {
+        val extras = Bundle().apply {
+            putFloat("island_offset_y", offsetY)
+            putFloat("island_width_scale", widthScale)
+        }
+        val bundle = runCatching {
+            context.contentResolver.call(providerUri(context), StuffHubProvider.METHOD_SET_DYNAMIC_ISLAND_GEOMETRY, null, extras)
         }.getOrNull()
         bundle?.getString(StuffHubProvider.KEY_JSON)?.let {
             runCatching { StuffHubProvider.decodeState(it) }.getOrNull()?.let { s -> _state.value = s }

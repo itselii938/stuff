@@ -315,7 +315,9 @@ fun StuffUnifiedStatusBar(
     notificationCount: Int,
     onOpenLiveDeck: () -> Unit,
     onOpenShade: (initialPage: Int) -> Unit,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    // The island takes over live capsules when it's on, so they don't render twice.
+    showLiveCapsules: Boolean = true
 ) {
     val context = LocalContext.current
     val cutoutTop = WindowInsets.displayCutout.asPaddingValues().calculateTopPadding()
@@ -609,8 +611,8 @@ fun StuffUnifiedStatusBar(
         }
     }
 
-    val visibleCapsules = capsules.take(2)
-    val overflowCount = (capsules.size - 2).coerceAtLeast(0)
+    val visibleCapsules = if (showLiveCapsules) capsules.take(2) else emptyList()
+    val overflowCount = if (showLiveCapsules) (capsules.size - 2).coerceAtLeast(0) else 0
     val barHeight = maxOf(cutoutTop, 32.dp)
     val screenHeightPx = context.resources.displayMetrics.heightPixels.toFloat().coerceAtLeast(1f)
 
@@ -1188,6 +1190,9 @@ fun StuffSplitShadeOverlay(
     }
 
     val scrimAlpha = (revealProgress * 0.64f).coerceIn(0f, 0.64f)
+    // Content only takes touch once the shade has actually landed open, so nothing scrolls
+    // underneath a half-closed panel.
+    val settled = revealProgress > 0.97f
 
     Box(
         modifier = Modifier
@@ -1208,6 +1213,7 @@ fun StuffSplitShadeOverlay(
             if (page == 0) {
                 NotificationCenterPage(
                     notifications = notifications,
+                    settled = settled,
                     onDragDelta = onDragDelta,
                     onDragEnd = onDragEnd,
                     onDismiss = onDismiss
@@ -1215,6 +1221,7 @@ fun StuffSplitShadeOverlay(
             } else {
                 ControlCenterPage(
                     isVisible = revealProgress > 0.35f && pagerState.currentPage == 1,
+                    settled = settled,
                     onDragDelta = onDragDelta,
                     onDragEnd = onDragEnd,
                     onDismiss = onDismiss
@@ -1227,6 +1234,7 @@ fun StuffSplitShadeOverlay(
 @Composable
 private fun NotificationCenterPage(
     notifications: List<StuffNotificationItem>,
+    settled: Boolean,
     onDragDelta: (Float) -> Unit,
     onDragEnd: (Float) -> Unit,
     onDismiss: () -> Unit
@@ -1354,6 +1362,7 @@ private fun NotificationCenterPage(
             }
             LazyColumn(
                 state = listState,
+                userScrollEnabled = settled,
                 modifier = Modifier
                     .fillMaxWidth()
                     .weight(1f),
@@ -1487,6 +1496,7 @@ private fun NotificationCenterPage(
 @Composable
 private fun ControlCenterPage(
     isVisible: Boolean,
+    settled: Boolean,
     onDragDelta: (Float) -> Unit,
     onDragEnd: (Float) -> Unit,
     onDismiss: () -> Unit
@@ -1516,7 +1526,7 @@ private fun ControlCenterPage(
         val cur = runCatching {
             Settings.System.getInt(context.contentResolver, Settings.System.SCREEN_BRIGHTNESS)
         }.getOrDefault(128)
-        mutableFloatStateOf((cur / 255f).coerceIn(0.05f, 1f))
+        mutableFloatStateOf((cur / 255f).coerceIn(0f, 1f))
     }
 
     val cameraManager = remember { context.getSystemService(Context.CAMERA_SERVICE) as? CameraManager }
@@ -1620,14 +1630,14 @@ private fun ControlCenterPage(
     }
 
     fun setBrightness(fraction: Float) {
-        val f = fraction.coerceIn(0.05f, 1f)
+        val f = fraction.coerceIn(0f, 1f)
         brightnessFrac = f
         val act = context as? Activity
         act?.window?.attributes = act.window.attributes.apply { screenBrightness = f }
         if (Settings.System.canWrite(context)) {
             runCatching {
                 Settings.System.putInt(context.contentResolver, Settings.System.SCREEN_BRIGHTNESS_MODE, Settings.System.SCREEN_BRIGHTNESS_MODE_MANUAL)
-                Settings.System.putInt(context.contentResolver, Settings.System.SCREEN_BRIGHTNESS, (f * 255f).roundToInt().coerceIn(10, 255))
+                Settings.System.putInt(context.contentResolver, Settings.System.SCREEN_BRIGHTNESS, (f * 255f).roundToInt().coerceIn(0, 255))
             }
         }
     }
@@ -1824,7 +1834,7 @@ private fun ControlCenterPage(
                     onDragCancel = { onDragEnd(lastDelta) }
                 )
             }
-            .verticalScroll(scrollState)
+            .verticalScroll(scrollState, enabled = settled)
             .padding(top = 40.dp, start = 16.dp, end = 16.dp, bottom = 14.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {
@@ -2224,7 +2234,7 @@ private fun OsVerticalGlassSlider(
                 modifier = Modifier
                     .align(Alignment.BottomCenter)
                     .fillMaxWidth()
-                    .fillMaxHeight(value.coerceIn(0.06f, 1f))
+                    .fillMaxHeight(value.coerceIn(0f, 1f))
                     .background(accent.copy(alpha = 0.78f))
             )
             Column(
@@ -2279,7 +2289,7 @@ private fun OsHorizontalGlassSlider(
                 modifier = Modifier
                     .align(Alignment.CenterStart)
                     .fillMaxHeight()
-                    .fillMaxWidth(value.coerceIn(0.06f, 1f))
+                    .fillMaxWidth(value.coerceIn(0f, 1f))
                     .background(accent.copy(alpha = 0.72f))
             )
             Row(

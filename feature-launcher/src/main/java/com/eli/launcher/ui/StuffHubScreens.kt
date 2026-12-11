@@ -114,6 +114,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -227,7 +228,7 @@ fun StuffOnboardingScreen(onComplete: () -> Unit) {
             )
             Spacer(Modifier.height(4.dp))
             Text(
-                text = "All optional. Mini-apps still ask before using a permission.",
+                text = "All optional.",
                 style = MaterialTheme.typography.bodyMedium,
                 color = MaterialTheme.colorScheme.onSurfaceVariant
             )
@@ -344,7 +345,7 @@ fun StuffOnboardingScreen(onComplete: () -> Unit) {
                         ) {
                             Text("Usage insights", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
                             Text(
-                                "A weekly summary of opens, crashes and device specs. Anonymous, never used for training.",
+                                "Weekly summary of opens and crashes. Anonymous.",
                                 style = MaterialTheme.typography.bodySmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant
                             )
@@ -1182,7 +1183,7 @@ fun StuffHubSettingsScreen(
                                             Column(Modifier.weight(1f)) {
                                                 Text("Particles Live Wallpaper", style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.Medium)
                                                 Text(
-                                                    "Theme-colored fluid particles that react to touch on empty home space",
+                                                    "Particles that react to touch",
                                                     style = MaterialTheme.typography.bodySmall,
                                                     color = MaterialTheme.colorScheme.onSurfaceVariant
                                                 )
@@ -1226,7 +1227,7 @@ fun StuffHubSettingsScreen(
                                             Column(Modifier.weight(1f)) {
                                                 Text("Unified Status Bar & Live Capsules", style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.Medium)
                                                 Text(
-                                                    "Replaces the system status bar inside Stuff with Live Capsules and split Notification / Control Center",
+                                                    "Replaces the status bar with Live Capsules and a split shade",
                                                     style = MaterialTheme.typography.bodySmall,
                                                     color = MaterialTheme.colorScheme.onSurfaceVariant
                                                 )
@@ -1273,6 +1274,54 @@ fun StuffHubSettingsScreen(
                                         }
                                         HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.4f))
                                         Row(
+                                            modifier = Modifier.fillMaxWidth(),
+                                            verticalAlignment = Alignment.CenterVertically,
+                                            horizontalArrangement = Arrangement.SpaceBetween
+                                        ) {
+                                            Column(Modifier.weight(1f)) {
+                                                Text("Dynamic Island", style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.Medium)
+                                                Text(
+                                                    "Replaces the live capsules with a pill at the cutout",
+                                                    style = MaterialTheme.typography.bodySmall,
+                                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                                )
+                                            }
+                                            Spacer(Modifier.width(12.dp))
+                                            Switch(
+                                                checked = hubState.dynamicIslandEnabled,
+                                                onCheckedChange = { StuffHubPrefs.setDynamicIsland(context, it) }
+                                            )
+                                        }
+                                        if (hubState.dynamicIslandEnabled) {
+                                            var islandY by remember { mutableFloatStateOf(hubState.dynamicIslandOffsetY) }
+                                            var islandW by remember { mutableFloatStateOf(hubState.dynamicIslandWidthScale) }
+                                            Text("Fit to camera cutout", style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.Medium)
+                                            Text(
+                                                "Nudge the pill until it sits inside the cutout",
+                                                style = MaterialTheme.typography.bodySmall,
+                                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                                            )
+                                            Text("Down", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                            Slider(
+                                                value = islandY,
+                                                onValueChange = { islandY = it },
+                                                onValueChangeFinished = {
+                                                    StuffHubPrefs.setDynamicIslandGeometry(context, islandY, islandW)
+                                                },
+                                                valueRange = -24f..80f
+                                            )
+                                            Text("Width", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                            Slider(
+                                                value = islandW,
+                                                onValueChange = { islandW = it },
+                                                onValueChangeFinished = {
+                                                    StuffHubPrefs.setDynamicIslandGeometry(context, islandY, islandW)
+                                                },
+                                                valueRange = 0.7f..1.5f
+                                            )
+                                        }
+                                        HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.4f))
+                                        Row(
                                             modifier = Modifier
                                                 .fillMaxWidth()
                                                 .clickable { com.yilai.stuff.core.StuffNotificationStore.openNotificationAccessSettings(context) }
@@ -1301,7 +1350,7 @@ fun StuffHubSettingsScreen(
                                     Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                                         Text("Share This Look", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
                                         Text(
-                                            "Send your theme, wallpaper and icon shape to another phone as a QR code or a copyable code. New appearance settings are included automatically.",
+                                            "Send this look to another phone.",
                                             style = MaterialTheme.typography.bodySmall,
                                             color = MaterialTheme.colorScheme.onSurfaceVariant
                                         )
@@ -1386,7 +1435,7 @@ fun StuffHubSettingsScreen(
                                             com.yilai.stuff.core.MiniAppWindowLauncher.launch(context, "hotspot")
                                         }) { Text("Open Hotspot app") }
                                         Text(
-                                            "Friendly name, password and proxy details live in the Hotspot app.",
+                                            "Name, password and proxy are in the Hotspot app.",
                                             style = MaterialTheme.typography.bodySmall,
                                             color = MaterialTheme.colorScheme.onSurfaceVariant
                                         )
@@ -1961,7 +2010,7 @@ fun StuffHubSettingsScreen(
                         ) {
                                 item {
                                     Text(
-                                        "Isolated mini-apps run in their own :iso_<app> process so native crashes or OOMs won't affect other windows.",
+                                        "Each runs in its own process, so a crash can't take other windows down.",
                                         style = MaterialTheme.typography.bodySmall,
                                         color = MaterialTheme.colorScheme.onSurfaceVariant
                                     )
@@ -2028,7 +2077,7 @@ fun StuffHubSettingsScreen(
                             if (pending.isEmpty()) {
                                 item {
                                     Text(
-                                        "Nothing is waiting. Mini apps still ask before each use.",
+                                        "Nothing waiting.",
                                         style = MaterialTheme.typography.bodySmall,
                                         color = MaterialTheme.colorScheme.onSurfaceVariant
                                     )
@@ -2184,7 +2233,7 @@ fun StuffHubSettingsScreen(
 
                             item {
                                 Text(
-                                    "Permissions and enable switches for each mini app live in Storage.",
+                                    "Per-app switches are in Storage.",
                                     style = MaterialTheme.typography.bodySmall,
                                     color = MaterialTheme.colorScheme.onSurfaceVariant
                                 )
@@ -2204,7 +2253,7 @@ fun StuffHubSettingsScreen(
                                 SettingsSectionHeader("Mini apps")
                                 Spacer(Modifier.height(8.dp))
                                 Text(
-                                    "Off really means off: the app is removed from home, dock and the drawer, its services stop and its components are disabled so nothing can launch it or wake it in the background.",
+                                    "Removes it from home, dock and drawer, stops its services and disables its components.",
                                     style = MaterialTheme.typography.bodySmall,
                                     color = MaterialTheme.colorScheme.onSurfaceVariant
                                 )
@@ -2304,7 +2353,7 @@ fun StuffHubSettingsScreen(
                                                         }
                                                     }
                                                     Text(
-                                                        "Everything is denied until you allow it. Anything set to ask falls back to denied here.",
+                                                        "Everything is denied until you allow it.",
                                                         style = MaterialTheme.typography.bodySmall,
                                                         color = MaterialTheme.colorScheme.onSurfaceVariant
                                                     )
@@ -2417,7 +2466,7 @@ fun StuffHubSettingsScreen(
                                     colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow)
                                 ) {
                                     Text(
-                                        "Only change these if something's broken. They affect how Stuff runs under the hood.",
+                                        "Advanced. Leave alone unless something's broken.",
                                         style = MaterialTheme.typography.bodySmall,
                                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                                         modifier = Modifier.padding(16.dp)
@@ -2456,7 +2505,7 @@ fun StuffHubSettingsScreen(
                                             }
                                         }
                                         Text(
-                                            "Multiplies how long hub and mini-app animations take.",
+                                            "Scales hub and mini-app animations.",
                                             style = MaterialTheme.typography.bodySmall,
                                             color = MaterialTheme.colorScheme.onSurfaceVariant
                                         )
@@ -2483,7 +2532,7 @@ fun StuffHubSettingsScreen(
                                             Column(Modifier.weight(1f)) {
                                                 Text("Path-traced UI", style = MaterialTheme.typography.titleSmall)
                                                 Text(
-                                                    "Real Monte Carlo ray tracing behind the UI (AGSL). Heavy on purpose; expect low frame rates.",
+                                                    "Real ray tracing behind the UI. Slow on purpose.",
                                                     style = MaterialTheme.typography.bodySmall,
                                                     color = MaterialTheme.colorScheme.onSurfaceVariant
                                                 )
@@ -2497,7 +2546,7 @@ fun StuffHubSettingsScreen(
                                             HorizontalDivider()
                                             Text("Light source", style = MaterialTheme.typography.titleSmall)
                                             Text(
-                                                "Drag on the preview to move the light. It stays put everywhere else.",
+                                                "Drag to move the light.",
                                                 style = MaterialTheme.typography.bodySmall,
                                                 color = MaterialTheme.colorScheme.onSurfaceVariant
                                             )
@@ -2506,52 +2555,68 @@ fun StuffHubSettingsScreen(
                                             var lz by remember { mutableStateOf(hubState.pathLightZ) }
                                             val previewSlabs = remember {
                                                 listOf(
-                                                    com.yilai.stuff.core.StuffSlabSpec(0.07f, 0.08f, 0.55f, 0.18f, 0.010f, 0.05f, glass = true, color = 0xFF9AA6B8.toInt()),
-                                                    com.yilai.stuff.core.StuffSlabSpec(0.10f, 0.33f, 0.45f, 0.54f, 0.014f, 0.035f, glass = false, color = 0xFF2A2C34.toInt()),
-                                                    com.yilai.stuff.core.StuffSlabSpec(0.53f, 0.33f, 0.90f, 0.54f, 0.014f, 0.035f, glass = false, color = 0xFF232838.toInt()),
-                                                    com.yilai.stuff.core.StuffSlabSpec(0.13f, 0.80f, 0.87f, 0.91f, 0.006f, 0.09f, glass = true, color = 0xFF8E98A8.toInt())
+                                                    // Folder row, then the second-row folder.
+                                                    com.yilai.stuff.core.StuffSlabSpec(0.06f, 0.075f, 0.20f, 0.145f, 0.012f, 0.030f, glass = false, color = 0xFF26272E.toInt()),
+                                                    com.yilai.stuff.core.StuffSlabSpec(0.31f, 0.075f, 0.45f, 0.145f, 0.012f, 0.030f, glass = false, color = 0xFF26272E.toInt()),
+                                                    com.yilai.stuff.core.StuffSlabSpec(0.56f, 0.075f, 0.70f, 0.145f, 0.012f, 0.030f, glass = false, color = 0xFF26272E.toInt()),
+                                                    com.yilai.stuff.core.StuffSlabSpec(0.81f, 0.075f, 0.95f, 0.145f, 0.012f, 0.030f, glass = false, color = 0xFF26272E.toInt()),
+                                                    com.yilai.stuff.core.StuffSlabSpec(0.06f, 0.235f, 0.20f, 0.305f, 0.012f, 0.030f, glass = false, color = 0xFF26272E.toInt()),
+                                                    // Two rows of widgets.
+                                                    com.yilai.stuff.core.StuffSlabSpec(0.02f, 0.545f, 0.48f, 0.635f, 0.016f, 0.022f, glass = false, color = 0xFF1B1C22.toInt()),
+                                                    com.yilai.stuff.core.StuffSlabSpec(0.52f, 0.545f, 0.98f, 0.635f, 0.016f, 0.022f, glass = false, color = 0xFF1B1C22.toInt()),
+                                                    com.yilai.stuff.core.StuffSlabSpec(0.02f, 0.715f, 0.48f, 0.805f, 0.016f, 0.022f, glass = false, color = 0xFF1B1C22.toInt()),
+                                                    com.yilai.stuff.core.StuffSlabSpec(0.52f, 0.715f, 0.98f, 0.805f, 0.016f, 0.022f, glass = false, color = 0xFF1B1C22.toInt()),
+                                                    // Liquid Glass dock.
+                                                    com.yilai.stuff.core.StuffSlabSpec(0.04f, 0.868f, 0.96f, 0.962f, 0.006f, 0.060f, glass = true, color = 0xFF8E98A8.toInt())
                                                 )
                                             }
                                             Box(
                                                 Modifier
                                                     .fillMaxWidth()
-                                                    .height(170.dp)
-                                                    .clip(RoundedCornerShape(14.dp))
+                                                    .height(430.dp),
+                                                contentAlignment = Alignment.Center
                                             ) {
-                                                com.yilai.stuff.core.StuffPathTracedBackground(
-                                                    modifier = Modifier.fillMaxSize(),
-                                                    lightOverride = floatArrayOf(lx, ly, lz),
-                                                    slabOverrides = previewSlabs
-                                                )
-                                                Canvas(Modifier.fillMaxSize()) {
-                                                    val cx = lx * size.width
-                                                    val cy = ly * size.height
-                                                    drawCircle(Color(0x55FFD9A0), radius = 46.dp.toPx(), center = Offset(cx, cy))
-                                                    drawCircle(Color(0xFFFFE2B0), radius = 13.dp.toPx(), center = Offset(cx, cy))
-                                                }
                                                 Box(
                                                     Modifier
-                                                        .fillMaxSize()
-                                                        .pointerInput(Unit) {
-                                                            fun update(p: Offset) {
-                                                                lx = (p.x / size.width).coerceIn(0f, 1f)
-                                                                ly = (p.y / size.height).coerceIn(0f, 1f)
-                                                            }
-                                                            detectDragGestures(
-                                                                onDragStart = { update(it) },
-                                                                onDrag = { change, _ ->
-                                                                    change.consume()
-                                                                    update(change.position)
-                                                                },
-                                                                onDragEnd = {
-                                                                    com.yilai.stuff.core.StuffHubPrefs.setPathLight(context, lx, ly, lz)
-                                                                },
-                                                                onDragCancel = {
-                                                                    com.yilai.stuff.core.StuffHubPrefs.setPathLight(context, lx, ly, lz)
+                                                        .width(200.dp)
+                                                        .height(430.dp)
+                                                        .clip(RoundedCornerShape(20.dp))
+                                                ) {
+                                                    com.yilai.stuff.core.StuffPathTracedBackground(
+                                                        modifier = Modifier.fillMaxSize(),
+                                                        lightOverride = floatArrayOf(lx, ly, lz),
+                                                        slabOverrides = previewSlabs
+                                                    )
+                                                    Canvas(Modifier.fillMaxSize()) {
+                                                        val cx = lx * size.width
+                                                        val cy = ly * size.height
+                                                        drawCircle(Color(0x55FFD9A0), radius = 34.dp.toPx(), center = Offset(cx, cy))
+                                                        drawCircle(Color(0xFFFFE2B0), radius = 10.dp.toPx(), center = Offset(cx, cy))
+                                                    }
+                                                    Box(
+                                                        Modifier
+                                                            .fillMaxSize()
+                                                            .pointerInput(Unit) {
+                                                                fun update(p: Offset) {
+                                                                    lx = (p.x / size.width).coerceIn(0f, 1f)
+                                                                    ly = (p.y / size.height).coerceIn(0f, 1f)
                                                                 }
-                                                            )
-                                                        }
-                                                )
+                                                                detectDragGestures(
+                                                                    onDragStart = { update(it) },
+                                                                    onDrag = { change, _ ->
+                                                                        change.consume()
+                                                                        update(change.position)
+                                                                    },
+                                                                    onDragEnd = {
+                                                                        com.yilai.stuff.core.StuffHubPrefs.setPathLight(context, lx, ly, lz)
+                                                                    },
+                                                                    onDragCancel = {
+                                                                        com.yilai.stuff.core.StuffHubPrefs.setPathLight(context, lx, ly, lz)
+                                                                    }
+                                                                )
+                                                            }
+                                                    )
+                                                }
                                             }
                                             Text("Light height", style = MaterialTheme.typography.titleSmall)
                                             Slider(
@@ -2881,7 +2946,7 @@ private fun SearchSettingsSubmenu(
                 horizontalArrangement = Arrangement.SpaceBetween
             ) {
                 Text(
-                    "Hold and drag the handle on the right to reorder search results (top item appears closest to the search bar).",
+                    "Drag the handle to reorder.",
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     modifier = Modifier.weight(1f)
@@ -3381,7 +3446,7 @@ private fun StuffAccountSubmenu(
                                 fontWeight = FontWeight.SemiBold
                             )
                             Text(
-                                "Save this somewhere off the phone. It is the only way back into the account if you lose the password, and it will not be shown again.",
+                                "Save this off the phone. It's the only way back in and won't be shown again.",
                                 style = MaterialTheme.typography.bodySmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant
                             )
@@ -3540,7 +3605,7 @@ private fun StuffAccountSubmenu(
                         var confirmSignOutAll by remember { mutableStateOf(false) }
                         if (confirmSignOutAll) {
                             Text(
-                                "This revokes every device token on @$signedInUser, including this phone.",
+                                "Revokes every device on @$signedInUser, including this phone.",
                                 style = MaterialTheme.typography.bodySmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant
                             )
@@ -3996,7 +4061,7 @@ private fun LiquidGlassSettingsCard(
         Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
             Text("Liquid Glass", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
             Text(
-                "Applies to every floating bar, search field and nav pill in the mini apps.",
+                "Applies to bars, fields and pills in mini apps.",
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant
             )
@@ -4083,7 +4148,7 @@ private fun LegacyStandaloneCleanupCard() {
                 )
             } else {
                 Text(
-                    "Uninstall legacy standalone apps so Stuff is the single copy on your phone:",
+                    "Uninstall the old standalone apps:",
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )

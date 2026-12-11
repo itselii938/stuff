@@ -164,14 +164,6 @@
                             android:textAppearance="@style/TextAppearance.Material3.TitleMedium"
                             android:textColor="?attr/colorPrimary"/>
 
-                        <TextView
-                            android:layout_width="match_parent"
-                            android:layout_height="wrap_content"
-                            android:text="Other Stuff phones see this name and password instead of the AndroidShare ones."
-                            android:textAppearance="@style/TextAppearance.Material3.BodySmall"
-                            android:textColor="?attr/colorOnSurfaceVariant"
-                            android:layout_marginTop="4dp"/>
-
                         <EditText
                             android:id="@+id/friendlyNameInput"
                             android:layout_width="match_parent"
@@ -198,13 +190,6 @@
                             android:text="Save"
                             android:layout_marginTop="8dp"/>
 
-                        <TextView
-                            android:layout_width="match_parent"
-                            android:layout_height="wrap_content"
-                            android:text="Real AndroidShare credentials below cannot be changed; Stuff swaps your password for them automatically."
-                            android:textAppearance="@style/TextAppearance.Material3.BodySmall"
-                            android:textColor="?attr/colorOnSurfaceVariant"
-                            android:layout_marginTop="8dp"/>
                     </LinearLayout>
                 </com.google.android.material.card.MaterialCardView>
 

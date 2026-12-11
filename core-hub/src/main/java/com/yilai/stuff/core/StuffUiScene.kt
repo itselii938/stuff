@@ -29,7 +29,7 @@ data class StuffSlabSpec(
  * actual UI is the content of the traced scene instead of a made-up demo.
  */
 object StuffUiScene {
-    const val MAX_SLABS = 20
+    const val MAX_SLABS = 12
 
     private class Slot {
         var id: String = ""

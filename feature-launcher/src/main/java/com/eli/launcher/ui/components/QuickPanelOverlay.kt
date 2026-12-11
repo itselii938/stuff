@@ -179,7 +179,7 @@ fun QuickPanelOverlay(
             val cur = runCatching {
                 Settings.System.getInt(context.contentResolver, Settings.System.SCREEN_BRIGHTNESS)
             }.getOrDefault(128)
-            mutableFloatStateOf((cur / 255f).coerceIn(0.05f, 1f))
+            mutableFloatStateOf((cur / 255f).coerceIn(0f, 1f))
         }
 
         // Camera torch callback
@@ -299,7 +299,7 @@ fun QuickPanelOverlay(
         }
 
         fun setBrightness(fraction: Float) {
-            val f = fraction.coerceIn(0.05f, 1f)
+            val f = fraction.coerceIn(0f, 1f)
             brightnessFrac = f
             val act = context as? Activity
             act?.window?.attributes = act?.window?.attributes?.apply { screenBrightness = f }
@@ -313,7 +313,7 @@ fun QuickPanelOverlay(
                     Settings.System.putInt(
                         context.contentResolver,
                         Settings.System.SCREEN_BRIGHTNESS,
-                        (f * 255f).roundToInt().coerceIn(10, 255)
+                        (f * 255f).roundToInt().coerceIn(0, 255)
                     )
                 }
             }
@@ -509,7 +509,7 @@ fun QuickPanelOverlay(
                     .statusBarsPadding()
                     .navigationBarsPadding()
                     .padding(horizontal = 16.dp, vertical = 12.dp)
-                    .verticalScroll(rememberScrollState())
+                    .verticalScroll(rememberScrollState(), enabled = revealProgress > 0.97f)
                     .clickable(
                         interactionSource = remember { androidx.compose.foundation.interaction.MutableInteractionSource() },
                         indication = null,
@@ -914,7 +914,7 @@ private fun VerticalGlassSlider(
                 modifier = Modifier
                     .align(Alignment.BottomCenter)
                     .fillMaxWidth()
-                    .fillMaxHeight(value.coerceIn(0.06f, 1f))
+                    .fillMaxHeight(value.coerceIn(0f, 1f))
                     .background(accent.copy(alpha = 0.78f))
             )
             Column(
@@ -976,7 +976,7 @@ private fun HorizontalGlassSlider(
                 modifier = Modifier
                     .align(Alignment.CenterStart)
                     .fillMaxHeight()
-                    .fillMaxWidth(value.coerceIn(0.06f, 1f))
+                    .fillMaxWidth(value.coerceIn(0f, 1f))
                     .background(accent.copy(alpha = 0.72f))
             )
             Row(
