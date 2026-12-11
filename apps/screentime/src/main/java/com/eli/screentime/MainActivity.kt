@@ -73,7 +73,7 @@ private enum class TopTab(val route: String, val label: String, val icon: ImageV
 
 open class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
-        super.onCreate(savedInstanceState)
+        super.onCreate(com.yilai.stuff.core.StuffResume.inject(this, savedInstanceState))
         enableEdgeToEdge()
         setContent {
             ScreenTimeTheme(dynamicColor = true) {

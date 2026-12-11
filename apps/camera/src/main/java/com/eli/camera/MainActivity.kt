@@ -213,7 +213,7 @@ open class MainActivity : ComponentActivity() {
     private var showScanner by mutableStateOf(false)
 
     override fun onCreate(savedInstanceState: Bundle?) {
-        super.onCreate(savedInstanceState)
+        super.onCreate(com.yilai.stuff.core.StuffResume.inject(this, savedInstanceState))
         enableEdgeToEdge()
         cameraExecutor = Executors.newSingleThreadExecutor()
         showScanner = intent?.getStringExtra("stuff_start_mode") == "pdf"

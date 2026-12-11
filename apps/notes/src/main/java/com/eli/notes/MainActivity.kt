@@ -27,7 +27,7 @@ import kotlinx.coroutines.launch
 
 open class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
-        super.onCreate(savedInstanceState)
+        super.onCreate(com.yilai.stuff.core.StuffResume.inject(this, savedInstanceState))
         enableEdgeToEdge()
         // A note handed over by the assistant arrives as an intent extra. Only read it on a
         // cold start, otherwise rotating the phone would open a second draft of the same note.

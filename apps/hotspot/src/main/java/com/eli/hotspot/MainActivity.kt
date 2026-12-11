@@ -118,7 +118,7 @@ open class MainActivity : AppCompatActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         setTheme(R.style.Theme_Hotspot)
-        super.onCreate(savedInstanceState)
+        super.onCreate(com.yilai.stuff.core.StuffResume.inject(this, savedInstanceState))
         val nightMode = (resources.configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK) ==
             Configuration.UI_MODE_NIGHT_YES
         WindowCompat.getInsetsController(window, window.decorView).apply {

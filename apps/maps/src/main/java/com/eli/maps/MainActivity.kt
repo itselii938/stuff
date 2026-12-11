@@ -90,7 +90,7 @@ import kotlin.math.roundToInt
 
 open class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
-        super.onCreate(savedInstanceState)
+        super.onCreate(com.yilai.stuff.core.StuffResume.inject(this, savedInstanceState))
         enableEdgeToEdge()
         Configuration.getInstance().load(applicationContext, PreferenceManager.getDefaultSharedPreferences(applicationContext))
         Configuration.getInstance().userAgentValue = "StuffSuperApp/1.6"

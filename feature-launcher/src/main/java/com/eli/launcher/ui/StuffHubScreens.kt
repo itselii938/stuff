@@ -100,6 +100,7 @@ import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.zIndex
+import com.yilai.stuff.core.StuffHandoffs
 import com.yilai.stuff.core.StuffFloatingSearchBar
 import com.yilai.stuff.core.StuffLiquidGlassSurface
 import com.yilai.stuff.core.StuffMotion
@@ -135,6 +136,8 @@ import androidx.compose.ui.unit.dp
 import com.eli.launcher.LauncherViewModel
 import com.eli.launcher.data.IconShape
 import com.eli.launcher.ui.shapes.getIconShape
+import com.eli.launcher.ui.components.AppIcon
+import androidx.compose.ui.res.painterResource
 import com.yilai.stuff.core.InternalPermissionDecision
 import com.yilai.stuff.core.MiniAppController
 import com.yilai.stuff.core.MiniAppRegistry
@@ -843,15 +846,22 @@ fun StuffHubSettingsScreen(
 
     if (activeSection == SettingsSection.MAIN) {
         val q = searchQuery.trim()
-        val visibleEntries = if (q.isBlank()) {
-            allEntries
-        } else {
-            allEntries.filter { entry ->
-                entry.title.contains(q, ignoreCase = true) ||
-                    entry.subtitle.contains(q, ignoreCase = true) ||
-                    entry.keywords.contains(q, ignoreCase = true) ||
-                    SettingsDeepIndex.matches(entry.section, q)
+        val installedApps by viewModel.allApps.collectAsState()
+        val appHits = remember(q, installedApps) {
+            if (q.isBlank()) {
+                emptyList()
+            } else {
+                installedApps
+                    .filter { it.label.contains(q, ignoreCase = true) }
+                    .sortedWith(
+                        compareBy<com.eli.launcher.model.AppInfo> {
+                            !it.label.startsWith(q, ignoreCase = true)
+                        }.thenBy { it.label.lowercase() }
+                    )
             }
+        }
+        val launchFirstHit: () -> Unit = {
+            appHits.firstOrNull()?.let { viewModel.launchApp(context, it) }
         }
 
         val topInset = androidx.compose.foundation.layout.WindowInsets.statusBars
@@ -895,12 +905,19 @@ fun StuffHubSettingsScreen(
                         StuffFloatingSearchBar(
                             query = searchQuery,
                             onQueryChange = { searchQuery = it },
-                            placeholder = "Search settings",
+                            placeholder = "Search apps",
                             modifier = Modifier
                                 .align(Alignment.BottomCenter)
                                 .fillMaxWidth(settingsSearchWidth)
                                 .padding(horizontal = 20.dp, vertical = 14.dp)
-                                .onFocusChanged { isSearchBarFocused = it.isFocused }
+                                .onFocusChanged { isSearchBarFocused = it.isFocused },
+                            keyboardOptions = androidx.compose.foundation.text.KeyboardOptions(
+                                imeAction = androidx.compose.ui.text.input.ImeAction.Search
+                            ),
+                            keyboardActions = androidx.compose.foundation.text.KeyboardActions(
+                                onSearch = { launchFirstHit() },
+                                onDone = { launchFirstHit() }
+                            )
                         )
                     }
                 }
@@ -927,24 +944,42 @@ fun StuffHubSettingsScreen(
                             )
                         }
                     }
-                    if (visibleEntries.isEmpty()) {
+                    if (q.isBlank()) {
+                        items(allEntries) { entry ->
+                            SettingsEntryCard(
+                                entry = entry,
+                                onSelect = { activeSectionName = entry.section.name }
+                            )
+                        }
+                    } else if (appHits.isEmpty()) {
                         item {
                             Box(
                                 modifier = Modifier.fillMaxWidth().padding(vertical = 32.dp),
                                 contentAlignment = Alignment.Center
                             ) {
                                 Text(
-                                    "No matching settings",
+                                    "No apps match",
                                     style = MaterialTheme.typography.bodyMedium,
                                     color = MaterialTheme.colorScheme.onSurfaceVariant
                                 )
                             }
                         }
                     } else {
-                        items(visibleEntries) { entry ->
-                            SettingsEntryCard(
-                                entry = entry,
-                                onSelect = { activeSectionName = entry.section.name }
+                        items(appHits, key = { "app:" + it.uniqueKey }) { app ->
+                            HubSearchResultRow(
+                                label = app.label,
+                                kind = null,
+                                onClick = { viewModel.launchApp(context, app) },
+                                icon = {
+                                    AppIcon(
+                                        app = app,
+                                        modifier = Modifier.size(36.dp),
+                                        iconShape = launcherSettings.iconShape,
+                                        showLabel = false,
+                                        enableDrag = false,
+                                        onClick = {}
+                                    )
+                                }
                             )
                         }
                     }
@@ -1295,9 +1330,10 @@ fun StuffHubSettingsScreen(
                                         if (hubState.dynamicIslandEnabled) {
                                             var islandY by remember { mutableFloatStateOf(hubState.dynamicIslandOffsetY) }
                                             var islandW by remember { mutableFloatStateOf(hubState.dynamicIslandWidthScale) }
-                                            Text("Fit to camera cutout", style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.Medium)
+                                            var islandH by remember { mutableFloatStateOf(hubState.dynamicIslandHeightDp) }
+                                            Text("Size and fit", style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.Medium)
                                             Text(
-                                                "Nudge the pill until it sits inside the cutout",
+                                                "Down for fit, width and height to shape it. Wide and tall makes a pill.",
                                                 style = MaterialTheme.typography.bodySmall,
                                                 color = MaterialTheme.colorScheme.onSurfaceVariant
                                             )
@@ -1306,7 +1342,7 @@ fun StuffHubSettingsScreen(
                                                 value = islandY,
                                                 onValueChange = { islandY = it },
                                                 onValueChangeFinished = {
-                                                    StuffHubPrefs.setDynamicIslandGeometry(context, islandY, islandW)
+                                                    StuffHubPrefs.setDynamicIslandGeometry(context, islandY, islandW, islandH)
                                                 },
                                                 valueRange = -24f..80f
                                             )
@@ -1315,12 +1351,40 @@ fun StuffHubSettingsScreen(
                                                 value = islandW,
                                                 onValueChange = { islandW = it },
                                                 onValueChangeFinished = {
-                                                    StuffHubPrefs.setDynamicIslandGeometry(context, islandY, islandW)
+                                                    StuffHubPrefs.setDynamicIslandGeometry(context, islandY, islandW, islandH)
                                                 },
                                                 valueRange = 0.7f..1.5f
                                             )
+                                            Text("Height", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                            Slider(
+                                                value = islandH,
+                                                onValueChange = { islandH = it },
+                                                onValueChangeFinished = {
+                                                    StuffHubPrefs.setDynamicIslandGeometry(context, islandY, islandW, islandH)
+                                                },
+                                                valueRange = 20f..60f
+                                            )
                                         }
                                         HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.4f))
+                                        Row(
+                                            modifier = Modifier.fillMaxWidth(),
+                                            verticalAlignment = Alignment.CenterVertically
+                                        ) {
+                                            Column(modifier = Modifier.weight(1f)) {
+                                                Text("Resume where you left off", style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.Medium)
+                                                Text(
+                                                    "Two backs in a row and the app reopens on that screen",
+                                                    style = MaterialTheme.typography.bodySmall,
+                                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                                )
+                                            }
+                                            Spacer(Modifier.width(12.dp))
+                                            Switch(
+                                                checked = hubState.resumeWhereYouLeftOff,
+                                                onCheckedChange = { StuffHubPrefs.setResumeWhereYouLeftOff(context, it) }
+                                            )
+                                        }
+
                                         Row(
                                             modifier = Modifier
                                                 .fillMaxWidth()
@@ -4175,6 +4239,47 @@ private fun LegacyStandaloneCleanupCard() {
                         }
                     }
                 }
+            }
+        }
+    }
+}
+
+
+/**
+ * One row in the settings search list. Kept as a plain glass row so the bar stays the only
+ * chrome on screen.
+ */
+@Composable
+private fun HubSearchResultRow(
+    label: String,
+    kind: String?,
+    onClick: () -> Unit,
+    icon: @Composable () -> Unit
+) {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(16.dp))
+            .clickable(onClick = onClick)
+            .padding(horizontal = 14.dp, vertical = 10.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(14.dp)
+    ) {
+        icon()
+        Column(modifier = Modifier.weight(1f)) {
+            Text(
+                text = label,
+                style = MaterialTheme.typography.bodyLarge,
+                fontWeight = FontWeight.Medium,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
+            )
+            if (kind != null) {
+                Text(
+                    text = kind,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
             }
         }
     }

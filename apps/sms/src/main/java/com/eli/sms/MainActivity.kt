@@ -17,7 +17,7 @@ open class MainActivity : FragmentActivity() {
     private lateinit var smsViewModel: SmsViewModel
 
     override fun onCreate(savedInstanceState: Bundle?) {
-        super.onCreate(savedInstanceState)
+        super.onCreate(com.yilai.stuff.core.StuffResume.inject(this, savedInstanceState))
         enableEdgeToEdge()
         smsViewModel = ViewModelProvider(
             this,

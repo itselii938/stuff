@@ -376,7 +376,7 @@ class SmsViewModel(
         val normal = ArrayList<SmsMmsMessage>(raw.size)
         val tapbacks = ArrayList<Pair<SmsMmsMessage, SmsFormatting.SmsTapback>>()
         for (msg in raw) {
-            val tb = if (!msg.isOutgoing) SmsFormatting.parseTapback(msg.body) else null
+            val tb = SmsFormatting.parseTapback(msg.body)
             if (tb != null) tapbacks.add(msg to tb) else normal.add(msg)
         }
         if (tapbacks.isNotEmpty()) {
@@ -700,6 +700,30 @@ class SmsViewModel(
         val key = SmsFormatting.messageReactionKey(message.isMms, message.id)
         val updated = localStateStore.toggleReaction(key, emoji)
         _uiState.update { it.copy(messageReactions = updated) }
+    }
+
+    /**
+     * Double tap on a bubble. Toggles the heart locally and sends the matching tapback text so
+     * the other side sees a real reaction on Stuff and plain text everywhere else.
+     */
+    fun heartMessage(message: SmsMmsMessage) {
+        val key = SmsFormatting.messageReactionKey(message.isMms, message.id)
+        val had = localStateStore.getReactionsMap()[key].orEmpty().contains("❤️")
+        val updated = localStateStore.toggleReaction(key, "❤️")
+        _uiState.update { it.copy(messageReactions = updated) }
+
+        val route = _route.value as? SmsRoute.Thread ?: return
+        if (!repository.isDefaultSmsApp()) return
+        if (message.body.isBlank()) return
+        val body = SmsFormatting.formatTapback("❤️", message.body, removed = had)
+        viewModelScope.launch {
+            smsGateway.sendSms(
+                recipients = route.recipients,
+                body = body,
+                subId = _uiState.value.selectedSubscriptionId,
+                existingThreadId = route.threadId
+            )
+        }
     }
 
     fun scheduleMessage(threadId: Long?, recipients: List<String>, rawArgs: String): Boolean {

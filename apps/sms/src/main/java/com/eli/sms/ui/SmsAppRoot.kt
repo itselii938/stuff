@@ -283,6 +283,7 @@ fun SmsAppRoot(viewModel: SmsViewModel) {
                         }
                     },
                     onToggleReaction = { msg, emoji -> viewModel.toggleReaction(msg, emoji) },
+                    onHeartMessage = { msg -> viewModel.heartMessage(msg) },
                     onDeleteMessages = { msgs -> viewModel.deleteMessages(msgs) },
                     onForwardMessages = { addr, tid, body -> viewModel.forwardMessagesTo(addr, tid, body) },
                     contactSuggestions = uiState.contactSuggestions,

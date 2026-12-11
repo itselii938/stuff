@@ -112,6 +112,8 @@ import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.RowScope
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.lerp
 import androidx.compose.ui.unit.sp
@@ -273,59 +275,68 @@ fun ConversationListScreen(
             },
             bottomBar = if (inSelectionMode) {
                 {
-                    StuffFloatingPillRow {
-                        StuffGlassIconButton(
-                            icon = Icons.Default.PushPin,
-                            contentDescription = "Pin or unpin",
-                            onClick = {
-                                performSmsHaptic(context, vibrations)
-                                selectedThreadIds.forEach { onTogglePin(it) }
-                                selectedThreadIds = emptySet()
-                            },
-                            size = 40.dp,
-                            iconSize = 18.dp
-                        )
-                        if (state.activeFilter != ConversationFilter.BIN) {
-                            StuffGlassIconButton(
-                                icon = if (state.activeFilter == ConversationFilter.ARCHIVED) {
-                                    Icons.Default.Unarchive
-                                } else {
-                                    Icons.Default.Archive
-                                },
-                                contentDescription = "Archive or unarchive",
-                                onClick = {
-                                    performSmsHaptic(context, vibrations)
-                                    val nextArchive = state.activeFilter != ConversationFilter.ARCHIVED
-                                    selectedThreadIds.forEach { onToggleArchive(it, nextArchive) }
-                                    selectedThreadIds = emptySet()
-                                },
-                                size = 40.dp,
-                                iconSize = 18.dp
-                            )
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 16.dp, vertical = 10.dp)
+                            .navigationBarsPadding()
+                    ) {
+                        StuffLiquidGlassSurface(
+                            shape = RoundedCornerShape(26.dp),
+                            elevation = 6.dp
+                        ) {
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(horizontal = 6.dp, vertical = 4.dp),
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                SelectionAction(
+                                    icon = Icons.Default.PushPin,
+                                    label = if (state.activeFilter == ConversationFilter.BIN) "Pin" else "Pin",
+                                    onClick = {
+                                        performSmsHaptic(context, vibrations)
+                                        selectedThreadIds.forEach { onTogglePin(it) }
+                                        selectedThreadIds = emptySet()
+                                    }
+                                )
+                                if (state.activeFilter != ConversationFilter.BIN) {
+                                    SelectionAction(
+                                        icon = if (state.activeFilter == ConversationFilter.ARCHIVED) {
+                                            Icons.Default.Unarchive
+                                        } else {
+                                            Icons.Default.Archive
+                                        },
+                                        label = if (state.activeFilter == ConversationFilter.ARCHIVED) "Unarchive" else "Archive",
+                                        onClick = {
+                                            performSmsHaptic(context, vibrations)
+                                            val nextArchive = state.activeFilter != ConversationFilter.ARCHIVED
+                                            selectedThreadIds.forEach { onToggleArchive(it, nextArchive) }
+                                            selectedThreadIds = emptySet()
+                                        }
+                                    )
+                                }
+                                SelectionAction(
+                                    icon = Icons.Default.MarkChatRead,
+                                    label = "Read",
+                                    onClick = {
+                                        performSmsHaptic(context, vibrations)
+                                        selectedThreadIds.forEach { onMarkRead(it, true) }
+                                        selectedThreadIds = emptySet()
+                                    }
+                                )
+                                SelectionAction(
+                                    icon = Icons.Default.Delete,
+                                    label = "Delete",
+                                    tint = MaterialTheme.colorScheme.error,
+                                    onClick = {
+                                        performSmsHaptic(context, vibrations, heavy = true)
+                                        selectedThreadIds.forEach { onDeleteThread(it) }
+                                        selectedThreadIds = emptySet()
+                                    }
+                                )
+                            }
                         }
-                        StuffGlassIconButton(
-                            icon = Icons.Default.MarkChatRead,
-                            contentDescription = "Mark read",
-                            onClick = {
-                                performSmsHaptic(context, vibrations)
-                                selectedThreadIds.forEach { onMarkRead(it, true) }
-                                selectedThreadIds = emptySet()
-                            },
-                            size = 40.dp,
-                            iconSize = 18.dp
-                        )
-                        StuffGlassIconButton(
-                            icon = Icons.Default.Delete,
-                            contentDescription = "Delete selected",
-                            onClick = {
-                                performSmsHaptic(context, vibrations, heavy = true)
-                                selectedThreadIds.forEach { onDeleteThread(it) }
-                                selectedThreadIds = emptySet()
-                            },
-                            size = 40.dp,
-                            iconSize = 18.dp,
-                            tint = MaterialTheme.colorScheme.error
-                        )
                     }
                 }
             } else {
@@ -935,6 +946,37 @@ private fun ConversationRowItem(
                 }
             }
         }
+    }
+}
+
+@Composable
+private fun RowScope.SelectionAction(
+    icon: androidx.compose.ui.graphics.vector.ImageVector,
+    label: String,
+    tint: Color = MaterialTheme.colorScheme.onSurface,
+    onClick: () -> Unit
+) {
+    Column(
+        modifier = Modifier
+            .weight(1f)
+            .clip(RoundedCornerShape(20.dp))
+            .clickable(onClick = onClick)
+            .padding(vertical = 9.dp),
+        horizontalAlignment = Alignment.CenterHorizontally
+    ) {
+        Icon(
+            imageVector = icon,
+            contentDescription = label,
+            tint = tint,
+            modifier = Modifier.size(22.dp)
+        )
+        Spacer(Modifier.height(5.dp))
+        Text(
+            text = label,
+            style = MaterialTheme.typography.labelSmall,
+            color = tint,
+            maxLines = 1
+        )
     }
 }
 

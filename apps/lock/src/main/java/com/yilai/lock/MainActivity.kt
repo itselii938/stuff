@@ -50,7 +50,7 @@ open class MainActivity : FragmentActivity() {
     private var expectingExternalSettingsReturn = false
 
     override fun onCreate(savedInstanceState: Bundle?) {
-        super.onCreate(savedInstanceState)
+        super.onCreate(com.yilai.stuff.core.StuffResume.inject(this, savedInstanceState))
         enableEdgeToEdge()
         preferences = LockPreferences.getInstance(this)
         setupBiometricPrompt()

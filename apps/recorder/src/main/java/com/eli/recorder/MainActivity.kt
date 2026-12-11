@@ -92,7 +92,7 @@ import java.util.Locale
 
 open class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
-        super.onCreate(savedInstanceState)
+        super.onCreate(com.yilai.stuff.core.StuffResume.inject(this, savedInstanceState))
         enableEdgeToEdge()
         setContent {
             val scheme = com.yilai.stuff.core.rememberStuffColorScheme(this)

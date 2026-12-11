@@ -25,6 +25,9 @@ import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
+import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.foundation.interaction.PressInteraction
 import androidx.compose.foundation.draganddrop.dragAndDropTarget
 import androidx.compose.ui.draganddrop.DragAndDropEvent
 import androidx.compose.ui.draganddrop.DragAndDropTarget
@@ -223,6 +226,7 @@ fun ThreadScreen(
     onToggleLock: () -> Unit = {},
     onToggleArchive: () -> Unit = {},
     onToggleReaction: (SmsMmsMessage, String) -> Unit = { _, _ -> },
+    onHeartMessage: (SmsMmsMessage) -> Unit = {},
     onDeleteMessages: (List<SmsMmsMessage>) -> Unit = { list -> list.forEach(onDeleteMessage) },
     onForwardMessages: (targetAddress: String, targetThreadId: Long?, combinedBody: String) -> Unit = { _, _, _ -> },
     onScheduleMessage: (String) -> Unit = {},
@@ -1045,6 +1049,7 @@ fun ThreadScreen(
                                         selectedMessageIds + msg.id
                                     }
                                 },
+                                onBubbleDoubleClick = { onHeartMessage(msg) },
                                 onReactionRowClick = { reactingTarget = msg },
                                 onImageClick = { uri -> fullscreenImageUri = uri },
                                 onAttachmentClick = { att ->
@@ -1319,6 +1324,7 @@ private fun MessageBubbleItem(
     isSearchMatch: Boolean,
     reactions: List<String>,
     onBubbleClick: () -> Unit,
+    onBubbleDoubleClick: () -> Unit,
     onBubbleLongClick: () -> Unit,
     onReactionRowClick: () -> Unit,
     onImageClick: (String) -> Unit,
@@ -1398,6 +1404,10 @@ private fun MessageBubbleItem(
                     interactionSource = interaction,
                     indication = androidx.compose.foundation.LocalIndication.current,
                     onClick = onBubbleClick,
+                    onDoubleClick = {
+                        performSmsHaptic(context, vibrations, heavy = true)
+                        onBubbleDoubleClick()
+                    },
                     onLongClick = {
                         performSmsHaptic(context, vibrations, heavy = true)
                         haptics.performHapticFeedback(HapticFeedbackType.LongPress)

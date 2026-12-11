@@ -62,6 +62,8 @@ data class StuffHubState(
     val dynamicIslandEnabled: Boolean = true,
     val dynamicIslandOffsetY: Float = 0f,
     val dynamicIslandWidthScale: Float = 1f,
+    val dynamicIslandHeightDp: Float = 34f,
+    val resumeWhereYouLeftOff: Boolean = false,
     val unifiedStatusBarEnabled: Boolean = true,
     val superHubEnabled: Boolean = true,
     val superHubOnLeft: Boolean = false,
@@ -223,6 +225,10 @@ class StuffHubProvider : ContentProvider() {
                         pathLightZ = z.coerceIn(0.12f, 0.85f)
                     )
                 }
+                METHOD_SET_RESUME_RESTORE -> {
+                    val enabled = extras?.getBoolean(KEY_BOOL, false) ?: false
+                    current.copy(resumeWhereYouLeftOff = enabled)
+                }
                 METHOD_SET_DYNAMIC_ISLAND -> {
                     val enabled = extras?.getBoolean(KEY_BOOL, true) ?: true
                     current.copy(dynamicIslandEnabled = enabled)
@@ -232,9 +238,12 @@ class StuffHubProvider : ContentProvider() {
                         ?: current.dynamicIslandOffsetY
                     val ws = extras?.getFloat("island_width_scale", current.dynamicIslandWidthScale)
                         ?: current.dynamicIslandWidthScale
+                    val hs = extras?.getFloat("island_height_dp", current.dynamicIslandHeightDp)
+                        ?: current.dynamicIslandHeightDp
                     current.copy(
                         dynamicIslandOffsetY = dy.coerceIn(-24f, 80f),
-                        dynamicIslandWidthScale = ws.coerceIn(0.7f, 1.5f)
+                        dynamicIslandWidthScale = ws.coerceIn(0.7f, 1.5f),
+                        dynamicIslandHeightDp = hs.coerceIn(20f, 60f)
                     )
                 }
                 METHOD_SET_UNIFIED_STATUS_BAR -> {
@@ -424,6 +433,7 @@ class StuffHubProvider : ContentProvider() {
         const val METHOD_SET_OPEN_LINKS_BROWSER = "set_open_links_browser"
         const val METHOD_SET_PATH_TRACED_UI = "set_path_traced_ui"
         const val METHOD_SET_PATH_LIGHT = "set_path_light"
+        const val METHOD_SET_RESUME_RESTORE = "set_resume_restore"
         const val METHOD_SET_DYNAMIC_ISLAND = "set_dynamic_island"
         const val METHOD_SET_DYNAMIC_ISLAND_GEOMETRY = "set_dynamic_island_geometry"
         const val METHOD_SET_UNIFIED_STATUS_BAR = "set_unified_status_bar"
@@ -501,6 +511,8 @@ class StuffHubProvider : ContentProvider() {
             root.put("dynamicIslandEnabled", state.dynamicIslandEnabled)
             root.put("dynamicIslandOffsetY", state.dynamicIslandOffsetY.toDouble())
             root.put("dynamicIslandWidthScale", state.dynamicIslandWidthScale.toDouble())
+            root.put("dynamicIslandHeightDp", state.dynamicIslandHeightDp.toDouble())
+            root.put("resumeWhereYouLeftOff", state.resumeWhereYouLeftOff)
             root.put("unifiedStatusBarEnabled", state.unifiedStatusBarEnabled)
             root.put("superHubEnabled", state.superHubEnabled)
             root.put("superHubOnLeft", state.superHubOnLeft)
@@ -638,6 +650,8 @@ class StuffHubProvider : ContentProvider() {
                 dynamicIslandEnabled = root.optBoolean("dynamicIslandEnabled", true),
                 dynamicIslandOffsetY = root.optDouble("dynamicIslandOffsetY", 0.0).toFloat().coerceIn(-24f, 80f),
                 dynamicIslandWidthScale = root.optDouble("dynamicIslandWidthScale", 1.0).toFloat().coerceIn(0.7f, 1.5f),
+                dynamicIslandHeightDp = root.optDouble("dynamicIslandHeightDp", 34.0).toFloat().coerceIn(20f, 60f),
+                resumeWhereYouLeftOff = root.optBoolean("resumeWhereYouLeftOff", false),
                 unifiedStatusBarEnabled = root.optBoolean("unifiedStatusBarEnabled", true),
                 superHubEnabled = root.optBoolean("superHubEnabled", true),
                 superHubOnLeft = root.optBoolean("superHubOnLeft", false),
@@ -852,6 +866,18 @@ object StuffHubPrefs {
         }
     }
 
+    fun setResumeWhereYouLeftOff(context: Context, enabled: Boolean) {
+        val extras = Bundle().apply { putBoolean(StuffHubProvider.KEY_BOOL, enabled) }
+        val bundle = runCatching {
+            context.contentResolver.call(
+                providerUri(context), StuffHubProvider.METHOD_SET_RESUME_RESTORE, null, extras
+            )
+        }.getOrNull()
+        bundle?.getString(StuffHubProvider.KEY_JSON)?.let {
+            runCatching { StuffHubProvider.decodeState(it) }.getOrNull()?.let { s -> _state.value = s }
+        }
+    }
+
     fun setDynamicIsland(context: Context, enabled: Boolean) {
         val extras = Bundle().apply { putBoolean(StuffHubProvider.KEY_BOOL, enabled) }
         val bundle = runCatching {
@@ -862,10 +888,16 @@ object StuffHubPrefs {
         }
     }
 
-    fun setDynamicIslandGeometry(context: Context, offsetY: Float, widthScale: Float) {
+    fun setDynamicIslandGeometry(
+        context: Context,
+        offsetY: Float,
+        widthScale: Float,
+        heightDp: Float = _state.value.dynamicIslandHeightDp
+    ) {
         val extras = Bundle().apply {
             putFloat("island_offset_y", offsetY)
             putFloat("island_width_scale", widthScale)
+            putFloat("island_height_dp", heightDp)
         }
         val bundle = runCatching {
             context.contentResolver.call(providerUri(context), StuffHubProvider.METHOD_SET_DYNAMIC_ISLAND_GEOMETRY, null, extras)

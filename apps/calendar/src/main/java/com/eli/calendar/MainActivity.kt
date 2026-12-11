@@ -12,7 +12,7 @@ import com.yilai.stuff.core.StuffThemeRoot
  */
 open class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
-        super.onCreate(savedInstanceState)
+        super.onCreate(com.yilai.stuff.core.StuffResume.inject(this, savedInstanceState))
         enableEdgeToEdge()
         setContent {
             StuffThemeRoot {

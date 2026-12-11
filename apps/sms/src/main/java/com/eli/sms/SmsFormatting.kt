@@ -298,6 +298,21 @@ object SmsFormatting {
     }
 
     /**
+     * Inverse of [parseTapback]. Goes out as a normal SMS so non-Stuff recipients read it as
+     * text, while other Stuff phones turn it back into a reaction on the quoted message.
+     */
+    fun formatTapback(emoji: String, quotedText: String, removed: Boolean = false): String {
+        val verb = TAPBACK_VERBS.entries.firstOrNull { it.value == emoji }?.key ?: "liked"
+        val noun = TAPBACK_REMOVE_NOUNS.entries.firstOrNull { it.value == emoji }?.key ?: "like"
+        val quote = quotedText.trim().ifBlank { "message" }
+        return if (removed) {
+            "Removed a $noun from \u201C$quote\u201D"
+        } else {
+            verb.replaceFirstChar { it.uppercase() } + " \u201C$quote\u201D"
+        }
+    }
+
+    /**
      * Parses `/schedule` arguments like `"17:30 Pick up milk"`, `"25m Check in"`, or `"2h Call back"`.
      * Returns pair of (targetEpochMs, messageBody), or null if invalid.
      */

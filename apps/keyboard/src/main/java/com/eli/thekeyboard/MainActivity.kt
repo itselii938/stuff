@@ -49,7 +49,7 @@ open class MainActivity : ComponentActivity() {
 
     @OptIn(ExperimentalMaterial3Api::class)
     override fun onCreate(savedInstanceState: Bundle?) {
-        super.onCreate(savedInstanceState)
+        super.onCreate(com.yilai.stuff.core.StuffResume.inject(this, savedInstanceState))
         keyboardSettings = KeyboardSettings(this)
         enableEdgeToEdge()
         setContent {

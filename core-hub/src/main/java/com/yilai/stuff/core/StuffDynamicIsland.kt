@@ -12,6 +12,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
@@ -47,7 +48,8 @@ import kotlinx.coroutines.delay
 fun StuffDynamicIsland(
     modifier: Modifier = Modifier,
     offsetYdp: Float = 0f,
-    widthScale: Float = 1f
+    widthScale: Float = 1f,
+    idleHeightDp: Float = 34f
 ) {
     val context = LocalContext.current
     var capsules by remember { mutableStateOf(StuffLiveCapsuleStore.readAll(context)) }
@@ -75,27 +77,46 @@ fun StuffDynamicIsland(
             expanded = false
         }
     }
+    val islandHeight = idleHeightDp.dp
     if (top == null) {
+        // Nothing live. The island still sits there as a bare pill so the cutout looks deliberate,
+        // and its size is whatever the user dialled in.
         expanded = false
+        Box(
+            modifier = modifier
+                .padding(top = 6.dp + offsetYdp.dp),
+            contentAlignment = Alignment.TopCenter
+        ) {
+            Surface(
+                shape = RoundedCornerShape(50),
+                color = Color.Black,
+                modifier = Modifier.size(
+                    width = (86f * widthScale).dp,
+                    height = islandHeight
+                )
+            ) {}
+        }
         return
     }
 
     Box(
         modifier = modifier
-            .statusBarsPadding()
-            .padding(top = 44.dp + offsetYdp.dp),
+            .padding(top = 6.dp + offsetYdp.dp),
         contentAlignment = Alignment.TopCenter
     ) {
         Surface(
             shape = RoundedCornerShape(if (expanded) 24.dp else 50.dp),
-            color = Color.Black.copy(alpha = 0.88f),
+            color = Color.Black,
             modifier = Modifier
                 .animateContentSize()
+                .heightIn(min = islandHeight)
                 .clickable { expanded = !expanded }
         ) {
             if (!expanded) {
                 Row(
-                    modifier = Modifier.padding(horizontal = 14.dp, vertical = 8.dp),
+                    modifier = Modifier
+                        .heightIn(min = islandHeight)
+                        .padding(horizontal = 14.dp, vertical = 8.dp),
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(8.dp)
                 ) {

@@ -112,7 +112,12 @@ data class StuffOtaRelease(
     val sha256: String = "",
     val fileSize: Long = 0L,
     val source: String = "",
-    val relayUrl: String = ""
+    val relayUrl: String = "",
+    val apkSha256: String = "",
+    val deltaUrl: String = "",
+    val deltaFromVersionCode: Int = 0,
+    val deltaSha256: String = "",
+    val deltaSize: Long = 0L
 ) {
     internal fun fingerprint(): String =
         "$versionCode:${sha256.ifBlank { "size-$fileSize" }}"
@@ -193,7 +198,14 @@ object StuffOtaUpdater {
                 sha256 = json.optString("sha256", ""),
                 fileSize = json.optLong("fileSize", 0L),
                 source = source.label,
-                relayUrl = "$proxyBase/apk/$pkg/latest?relay=1&source=appstore"
+                relayUrl = "$proxyBase/apk/$pkg/latest?relay=1&source=appstore",
+                apkSha256 = json.optString("apkSha256", ""),
+                deltaUrl = json.optJSONObject("delta")?.let { d ->
+                    resolveUrl(d.optString("url", ""), source.base)
+                }.orEmpty(),
+                deltaFromVersionCode = json.optJSONObject("delta")?.optInt("fromVersionCode", 0) ?: 0,
+                deltaSha256 = json.optJSONObject("delta")?.optString("sha256", "").orEmpty(),
+                deltaSize = json.optJSONObject("delta")?.optLong("size", 0L) ?: 0L
             )
         }
     }
@@ -263,7 +275,8 @@ object StuffOtaUpdater {
                 apkFile.isFile && apkFile.length() > 0L
             if (!cached) {
                 markerFile.delete()
-                downloadArchive(release, updatesDir, apkFile, {}, { _, _ -> })
+                val viaDelta = tryDelta(context, release, updatesDir, apkFile, {}, { _, _ -> })
+                if (!viaDelta) downloadArchive(release, updatesDir, apkFile, {}, { _, _ -> })
                 markerFile.writeText(release.fingerprint())
             }
             apkFile
@@ -300,7 +313,8 @@ object StuffOtaUpdater {
                     apkFile.isFile && apkFile.length() > 0L
                 if (!cached) {
                     markerFile.delete()
-                    downloadArchive(release, updatesDir, apkFile, onProgress, onBytes)
+                    val viaDelta = tryDelta(context, release, updatesDir, apkFile, onProgress, onBytes)
+                    if (!viaDelta) downloadArchive(release, updatesDir, apkFile, onProgress, onBytes)
                     markerFile.writeText(release.fingerprint())
                 } else {
                     onProgress(1f)
@@ -329,6 +343,71 @@ object StuffOtaUpdater {
 
     private fun appLabel(context: Context): CharSequence =
         runCatching { context.applicationInfo.loadLabel(context.packageManager) }.getOrDefault("Stuff")
+
+    /**
+     * Try the delta path first. Returns true when it produced a verified APK, false whenever the
+     * patch is missing or anything does not line up, in which case the caller falls back to the
+     * full archive.
+     */
+    internal fun tryDelta(
+        context: Context,
+        release: StuffOtaRelease,
+        updatesDir: File,
+        apkFile: File,
+        onProgress: (Float) -> Unit,
+        onBytes: (Long, Long) -> Unit
+    ): Boolean {
+        if (release.deltaUrl.isBlank() || release.deltaFromVersionCode <= 0) return false
+        val currentCode = runCatching {
+            context.packageManager.getPackageInfo(context.packageName, 0).longVersionCode.toInt()
+        }.getOrNull() ?: return false
+        if (currentCode != release.deltaFromVersionCode) return false
+        val installed = File(context.applicationInfo.publicSourceDir)
+        if (!installed.isFile || installed.length() <= 0L) return false
+
+        val patchFile = File(updatesDir, "stuff-${release.versionCode}.patch")
+        val builtFile = File(updatesDir, "stuff-${release.versionCode}.delta.apk")
+        return try {
+            patchFile.delete()
+            builtFile.delete()
+            downloadFile(release.deltaUrl, patchFile, release, onProgress, onBytes)
+            if (release.deltaSha256.isNotBlank()) {
+                val actual = sha256Hex(patchFile)
+                if (!actual.equals(release.deltaSha256, ignoreCase = true)) error("Delta checksum mismatch")
+            }
+            StuffDelta.apply(installed, patchFile, builtFile)
+            if (release.apkSha256.isNotBlank()) {
+                val actual = sha256Hex(builtFile)
+                if (!actual.equals(release.apkSha256, ignoreCase = true)) error("Patched APK checksum mismatch")
+            }
+            if (!isApkArchive(builtFile)) error("Patched file is not an APK")
+            if (apkFile.exists()) apkFile.delete()
+            if (!builtFile.renameTo(apkFile)) error("Could not place the patched APK")
+            patchFile.delete()
+            true
+        } catch (cancel: kotlinx.coroutines.CancellationException) {
+            throw cancel
+        } catch (t: Throwable) {
+            patchFile.delete()
+            builtFile.delete()
+            onBytes(0L, release.fileSize)
+            onProgress(0f)
+            false
+        }
+    }
+
+    internal fun sha256Hex(file: File): String {
+        val digest = MessageDigest.getInstance("SHA-256")
+        file.inputStream().use { input ->
+            val buffer = ByteArray(64 * 1024)
+            while (true) {
+                val read = input.read(buffer)
+                if (read <= 0) break
+                digest.update(buffer, 0, read)
+            }
+        }
+        return digest.digest().joinToString("") { "%02x".format(it) }
+    }
 
     private fun downloadArchive(
         release: StuffOtaRelease,

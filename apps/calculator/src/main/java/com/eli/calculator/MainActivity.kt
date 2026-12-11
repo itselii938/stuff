@@ -73,7 +73,7 @@ private enum class CalcMode(val label: String) {
 
 open class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
-        super.onCreate(savedInstanceState)
+        super.onCreate(com.yilai.stuff.core.StuffResume.inject(this, savedInstanceState))
         enableEdgeToEdge()
         // Warm every supported currency once at open, off the main thread; offline just keeps the cache.
         lifecycleScope.launch { UnitConverterEngine.refreshLiveCurrencyRates(applicationContext) }
