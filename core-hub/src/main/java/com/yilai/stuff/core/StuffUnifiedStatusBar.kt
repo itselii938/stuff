@@ -122,6 +122,7 @@ import androidx.compose.material.icons.rounded.SwapVert
 import androidx.compose.material.icons.rounded.Timer
 import androidx.compose.material.icons.rounded.Wifi
 import androidx.compose.material.icons.rounded.WifiTethering
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
@@ -2253,6 +2254,230 @@ private fun ControlCenterPage(
                                 tint = Color.White
                             )
                         }
+                    }
+                }
+            }
+
+            StuffHotspotNearbyCard()
+        }
+    }
+}
+
+/**
+ * Join a nearby Stuff hotspot straight from the control centre, no Hotspot app needed.
+ * Scan is user-initiated and stops as soon as the panel goes away.
+ */
+@Composable
+private fun StuffHotspotNearbyCard() {
+    val context = LocalContext.current
+    val accent = MaterialTheme.colorScheme.primary
+    var scanning by remember { mutableStateOf(false) }
+    var hosts by remember { mutableStateOf(listOf<StuffHotspotLink.Host>()) }
+    var selected by remember { mutableStateOf<StuffHotspotLink.Host?>(null) }
+    var passText by remember { mutableStateOf("") }
+    var busy by remember { mutableStateOf(false) }
+    var connectedName by remember { mutableStateOf<String?>(null) }
+    var errorText by remember { mutableStateOf<String?>(null) }
+
+    DisposableEffect(Unit) {
+        onDispose { StuffHotspotLink.stopScan(context) }
+    }
+
+    fun beginScan() {
+        errorText = null
+        if (!StuffHotspotLink.hasPermissions(context)) {
+            val activity = context as? Activity
+            val perms = if (android.os.Build.VERSION.SDK_INT >= 31) {
+                arrayOf(android.Manifest.permission.BLUETOOTH_SCAN, android.Manifest.permission.BLUETOOTH_CONNECT)
+            } else {
+                arrayOf(android.Manifest.permission.ACCESS_FINE_LOCATION)
+            }
+            if (activity != null) {
+                requestStuffPermissionsDialog(
+                    activity = activity,
+                    miniAppId = "hotspot",
+                    permissions = perms,
+                    requestCode = 9004,
+                    onGranted = {
+                        hosts = emptyList()
+                        scanning = StuffHotspotLink.startScan(context) { host ->
+                            hosts = (hosts.filterNot { it.device.address == host.device.address } + host)
+                        }
+                        if (!scanning) errorText = "Turn on Bluetooth to find Stuff hotspots"
+                    },
+                    onDenied = { errorText = "Bluetooth permission needed" }
+                )
+            } else {
+                errorText = "Bluetooth permission needed"
+            }
+            return
+        }
+        hosts = emptyList()
+        scanning = StuffHotspotLink.startScan(context) { host ->
+            hosts = hosts.filterNot { it.device.address == host.device.address } + host
+        }
+        if (!scanning) errorText = "Turn on Bluetooth to find Stuff hotspots"
+    }
+
+    fun connect() {
+        val host = selected ?: return
+        if (passText.isBlank() || busy) return
+        busy = true
+        errorText = null
+        StuffHotspotLink.stopScan(context)
+        scanning = false
+        StuffHotspotLink.requestCredentials(context, host.device, passText.trim()) { creds ->
+            if (creds == null) {
+                busy = false
+                errorText = "Wrong password or host unavailable"
+            } else {
+                StuffHotspotLink.join(context, creds) { status ->
+                    busy = false
+                    if (status.startsWith("Connected")) {
+                        connectedName = creds.name
+                        selected = null
+                        passText = ""
+                        errorText = null
+                    } else if (status.startsWith("Could not")) {
+                        errorText = status
+                    }
+                }
+            }
+        }
+    }
+
+    StuffLiquidGlassSurface(
+        modifier = Modifier.fillMaxWidth(),
+        shape = RoundedCornerShape(24.dp),
+        variant = StuffGlassVariant.REGULAR
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 16.dp, vertical = 12.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp)
+        ) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Icon(
+                    imageVector = Icons.Rounded.WifiTethering,
+                    contentDescription = null,
+                    tint = if (connectedName != null) accent else Color.White.copy(alpha = 0.8f),
+                    modifier = Modifier.size(20.dp)
+                )
+                Spacer(Modifier.width(10.dp))
+                Column(modifier = Modifier.weight(1f)) {
+                    Text(
+                        text = connectedName?.let { "Connected to $it" } ?: "Stuff hotspot",
+                        style = MaterialTheme.typography.titleSmall,
+                        fontWeight = FontWeight.SemiBold,
+                        color = Color.White,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                    Text(
+                        text = when {
+                            connectedName != null -> "Internet through the host phone"
+                            busy -> "Connecting…"
+                            scanning -> "Looking nearby…"
+                            else -> "Join a nearby Stuff phone"
+                        },
+                        style = MaterialTheme.typography.bodySmall,
+                        color = Color.White.copy(alpha = 0.6f),
+                        maxLines = 1
+                    )
+                }
+                when {
+                    connectedName != null -> TextButton(onClick = {
+                        StuffHotspotLink.leave(context)
+                        connectedName = null
+                    }) { Text("Leave", color = Color.White.copy(alpha = 0.8f)) }
+                    busy || scanning -> CircularProgressIndicator(
+                        modifier = Modifier.size(18.dp),
+                        color = accent,
+                        strokeWidth = 2.dp
+                    )
+                    else -> TextButton(onClick = ::beginScan) { Text("Find", color = accent) }
+                }
+            }
+
+            if (errorText != null) {
+                Text(
+                    text = errorText.orEmpty(),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = Color(0xFFFF8A80)
+                )
+            }
+
+            hosts.forEach { host ->
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clip(RoundedCornerShape(14.dp))
+                        .background(Color.White.copy(alpha = if (selected?.device?.address == host.device.address) 0.14f else 0.07f))
+                        .clickable {
+                            selected = host
+                            errorText = null
+                            StuffHotspotLink.stopScan(context)
+                            scanning = false
+                        }
+                        .padding(horizontal = 12.dp, vertical = 10.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Text(
+                        text = host.name,
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = Color.White,
+                        modifier = Modifier.weight(1f),
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                    if (selected?.device?.address == host.device.address) {
+                        Icon(
+                            imageVector = Icons.Rounded.Check,
+                            contentDescription = null,
+                            tint = accent,
+                            modifier = Modifier.size(16.dp)
+                        )
+                    }
+                }
+            }
+
+            if (selected != null && connectedName == null) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clip(RoundedCornerShape(14.dp))
+                        .background(Color.White.copy(alpha = 0.12f))
+                        .padding(start = 12.dp, end = 4.dp, top = 4.dp, bottom = 4.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    BasicTextField(
+                        value = passText,
+                        onValueChange = { passText = it },
+                        modifier = Modifier.weight(1f),
+                        singleLine = true,
+                        textStyle = TextStyle(color = Color.White, fontSize = 14.sp),
+                        cursorBrush = SolidColor(accent),
+                        keyboardOptions = KeyboardOptions(imeAction = ImeAction.Go),
+                        keyboardActions = KeyboardActions(onGo = { connect() }),
+                        decorationBox = { inner ->
+                            if (passText.isEmpty()) {
+                                Text(
+                                    text = "Stuff password",
+                                    style = MaterialTheme.typography.bodyMedium,
+                                    color = Color.White.copy(alpha = 0.5f)
+                                )
+                            }
+                            inner()
+                        }
+                    )
+                    IconButton(onClick = ::connect, modifier = Modifier.size(32.dp)) {
+                        Icon(
+                            imageVector = Icons.Rounded.Send,
+                            contentDescription = "Connect",
+                            tint = if (passText.isBlank() || busy) Color.White.copy(alpha = 0.4f) else accent,
+                            modifier = Modifier.size(18.dp)
+                        )
                     }
                 }
             }

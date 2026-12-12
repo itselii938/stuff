@@ -50,10 +50,17 @@ class BleManager(private val context: Context) {
 
             val data = AdvertiseData.Builder()
                 .addServiceUuid(ParcelUuid(serviceUuid))
-                .setIncludeDeviceName(true)
+                .setIncludeDeviceName(false)
                 .build()
 
-            advertiser?.startAdvertising(settings, data, advertiseCallback)
+            // Friendly Stuff name rides in the scan response so joiners see it before auth.
+            // 128-bit service data leaves ~13 bytes in the 31-byte packet; truncate to fit.
+            val friendly = HotspotIdentity.name(context).toByteArray(Charsets.UTF_8)
+            val scanResponse = AdvertiseData.Builder()
+                .addServiceData(ParcelUuid(serviceUuid), friendly.copyOf(minOf(friendly.size, 13)))
+                .build()
+
+            advertiser?.startAdvertising(settings, data, scanResponse, advertiseCallback)
             startGattServer()
         } catch (e: SecurityException) {
             Log.e("BleManager", "SecurityException starting advertising", e)
@@ -122,7 +129,9 @@ class BleManager(private val context: Context) {
 
     private val scanCallback = object : ScanCallback() {
         override fun onScanResult(callbackType: Int, result: ScanResult) {
-            listener?.onHostFound(result.device, result.device.name)
+            val serviceData = result.scanRecord?.getServiceData(ParcelUuid(serviceUuid))
+            val friendly = serviceData?.toString(Charsets.UTF_8)?.takeIf { it.isNotBlank() }
+            listener?.onHostFound(result.device, friendly ?: result.device.name)
         }
     }
 
@@ -139,6 +148,8 @@ class BleManager(private val context: Context) {
         gattServer?.addService(service)
     }
 
+    private val pendingResponses = java.util.concurrent.ConcurrentHashMap<String, ByteArray>()
+
     private val gattServerCallback = object : BluetoothGattServerCallback() {
         override fun onCharacteristicWriteRequest(
             device: BluetoothDevice,
@@ -150,31 +161,48 @@ class BleManager(private val context: Context) {
             value: ByteArray
         ) {
             super.onCharacteristicWriteRequest(device, requestId, characteristic, preparedWrite, responseNeeded, offset, value)
-            
-            if (String(value) == "REQUEST") {
-                val currentListener = listener
-                if (currentListener != null) {
-                    currentListener.onConnectionRequest(device) { allowed ->
-                        if (allowed && hotspotInfo != null) {
-                            val response = (
-                                "${hotspotInfo?.ssid}|${hotspotInfo?.passphrase}|${hotspotInfo?.ipAddress}" +
-                                    "|${HotspotIdentity.name(context)}|${HotspotIdentity.password(context)}"
-                                ).toByteArray()
-                            gattServer?.sendResponse(device, requestId, BluetoothGatt.GATT_SUCCESS, 0, response)
-                        } else {
-                            gattServer?.sendResponse(device, requestId, BluetoothGatt.GATT_FAILURE, 0, null)
-                        }
-                    }
-                } else {
+
+            val request = String(value)
+            // Joiners prove knowledge of the friendly Stuff password; a correct password is
+            // the approval, so no host-side tap is needed. Bare "REQUEST" (old builds) is denied.
+            if (request.startsWith("REQUEST:") &&
+                request.removePrefix("REQUEST:") == HotspotIdentity.password(context) &&
+                hotspotInfo != null
+            ) {
+                val info = hotspotInfo!!
+                pendingResponses[device.address] = (
+                    "${info.ssid}|${info.passphrase}|${info.ipAddress}" +
+                        "|${HotspotIdentity.name(context)}|${HotspotIdentity.password(context)}"
+                    ).toByteArray()
+                if (responseNeeded) {
+                    gattServer?.sendResponse(device, requestId, BluetoothGatt.GATT_SUCCESS, 0, null)
+                }
+            } else {
+                pendingResponses.remove(device.address)
+                if (responseNeeded) {
                     gattServer?.sendResponse(device, requestId, BluetoothGatt.GATT_FAILURE, 0, null)
                 }
+            }
+        }
+
+        override fun onCharacteristicReadRequest(
+            device: BluetoothDevice,
+            requestId: Int,
+            offset: Int,
+            characteristic: BluetoothGattCharacteristic
+        ) {
+            super.onCharacteristicReadRequest(device, requestId, offset, characteristic)
+            val response = pendingResponses.remove(device.address)
+            if (response != null && characteristic.uuid == characteristicUuid) {
+                val slice = if (offset > 0 && offset < response.size) response.copyOfRange(offset, response.size) else if (offset == 0) response else ByteArray(0)
+                gattServer?.sendResponse(device, requestId, BluetoothGatt.GATT_SUCCESS, offset, slice)
             } else {
                 gattServer?.sendResponse(device, requestId, BluetoothGatt.GATT_FAILURE, 0, null)
             }
         }
     }
 
-    fun requestConnection(device: BluetoothDevice, onResult: (String?) -> Unit) {
+    fun requestConnection(device: BluetoothDevice, password: String, onResult: (String?) -> Unit) {
         val callback = object : BluetoothGattCallback() {
             override fun onConnectionStateChange(gatt: BluetoothGatt, status: Int, newState: Int) {
                 if (newState == BluetoothProfile.STATE_CONNECTED) {
@@ -185,17 +213,30 @@ class BleManager(private val context: Context) {
             }
 
             override fun onServicesDiscovered(gatt: BluetoothGatt, status: Int) {
+                // Credentials exceed the default 23-byte ATT MTU; negotiate before writing.
+                if (!gatt.requestMtu(256)) writeRequest(gatt)
+            }
+
+            override fun onMtuChanged(gatt: BluetoothGatt, mtu: Int, status: Int) {
+                writeRequest(gatt)
+            }
+
+            private fun writeRequest(gatt: BluetoothGatt) {
                 val service = gatt.getService(serviceUuid)
                 val char = service?.getCharacteristic(characteristicUuid)
                 if (char != null) {
+                    val payload = "REQUEST:$password".toByteArray()
                     if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
-                        gatt.writeCharacteristic(char, "REQUEST".toByteArray(), BluetoothGattCharacteristic.WRITE_TYPE_DEFAULT)
+                        gatt.writeCharacteristic(char, payload, BluetoothGattCharacteristic.WRITE_TYPE_DEFAULT)
                     } else {
                         @Suppress("DEPRECATION")
-                        char.value = "REQUEST".toByteArray()
+                        char.value = payload
                         @Suppress("DEPRECATION")
                         gatt.writeCharacteristic(char)
                     }
+                } else {
+                    onResult(null)
+                    gatt.disconnect()
                 }
             }
 

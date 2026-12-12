@@ -188,27 +188,39 @@ open class MainActivity : AppCompatActivity() {
         }
 
         binding.connectNearbyBtn.setOnClickListener {
-            val device = it.tag as? BluetoothDevice
-            if (device != null) {
-                Toast.makeText(this, "Requesting Stuff hotspot credentials…", Toast.LENGTH_SHORT).show()
-                bleManager.requestConnection(device) { result ->
-                    runOnUiThread {
-                        if (result != null) {
-                            val parts = result.split("|")
-                            if (parts.size >= 2) {
-                                val ssid = parts[0].trim()
-                                val pass = parts[1].trim()
-                                val hostIp = parts.getOrNull(2)?.trim().orEmpty()
-                                val friendlyName = parts.getOrNull(3)?.trim().orEmpty().ifBlank { ssid }
-                                val friendlyPass = parts.getOrNull(4)?.trim().orEmpty()
-                                joinStuffHotspotWifi(ssid, pass, hostIp, friendlyName, friendlyPass)
+            val device = it.tag as? BluetoothDevice ?: return@setOnClickListener
+            val input = EditText(this).apply {
+                hint = "Stuff password"
+                inputType = android.text.InputType.TYPE_CLASS_TEXT or android.text.InputType.TYPE_TEXT_VARIATION_VISIBLE_PASSWORD
+                setSingleLine()
+            }
+            AlertDialog.Builder(this)
+                .setTitle("Join Stuff hotspot")
+                .setMessage("Enter the Stuff password set on the host phone.")
+                .setView(input)
+                .setPositiveButton("Connect") { _, _ ->
+                    val pass = input.text.toString().trim()
+                    Toast.makeText(this, "Requesting Stuff hotspot credentials…", Toast.LENGTH_SHORT).show()
+                    bleManager.requestConnection(device, pass) { result ->
+                        runOnUiThread {
+                            if (result != null) {
+                                val parts = result.split("|")
+                                if (parts.size >= 2) {
+                                    val ssid = parts[0].trim()
+                                    val realPass = parts[1].trim()
+                                    val hostIp = parts.getOrNull(2)?.trim().orEmpty()
+                                    val friendlyName = parts.getOrNull(3)?.trim().orEmpty().ifBlank { ssid }
+                                    val friendlyPass = parts.getOrNull(4)?.trim().orEmpty()
+                                    joinStuffHotspotWifi(ssid, realPass, hostIp, friendlyName, friendlyPass)
+                                }
+                            } else {
+                                Toast.makeText(this, "Wrong password or host unavailable", Toast.LENGTH_SHORT).show()
                             }
-                        } else {
-                            Toast.makeText(this, "Connection denied", Toast.LENGTH_SHORT).show()
                         }
                     }
                 }
-            }
+                .setNegativeButton("Cancel", null)
+                .show()
         }
 
         lifecycleScope.launch {
