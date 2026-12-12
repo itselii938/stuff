@@ -101,7 +101,6 @@ class StuffTaskBrandingCallback : Application.ActivityLifecycleCallbacks {
     }
 
     override fun onActivityPaused(activity: Activity) {
-        StuffResume.cancelPending()
         runCatching {
             originalWindows.remove(activity)?.let { activity.window.callback = it }
         }

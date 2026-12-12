@@ -3,8 +3,6 @@ package com.yilai.stuff.core
 import android.app.Activity
 import android.content.Context
 import android.os.Bundle
-import android.os.Handler
-import android.os.Looper
 import android.os.Parcel
 import androidx.activity.OnBackPressedDispatcher
 import java.io.File
@@ -13,12 +11,12 @@ import java.io.File
  * "Resume where you left off": two back presses in a row leave the mini-app but keep the screen it
  * was on, so opening it again lands there instead of the start menu. Off by default.
  *
- * How it works: the first press is held for a beat. If a second one lands inside that beat the task
- * is pushed to the back instead of being finished, which keeps the live activity (and every
- * ViewModel behind it) exactly as it was. Nothing has to be replayed on the way back in.
+ * How it works: every press goes through immediately, because a single back has to feel like a
+ * single back. If a second press lands inside the window the task is pushed to the back instead of
+ * being finished, which keeps the live activity and every ViewModel behind it exactly as it was.
  *
- * The saved instance bundle is still written as a fallback for when the system kills the parked
- * task, so apps that keep their screen in rememberSaveable come back too.
+ * The saved instance bundle is still written on that park as a fallback for when the system kills
+ * the parked task, so apps that keep their screen in rememberSaveable come back too.
  */
 object StuffResume {
 
@@ -26,9 +24,7 @@ object StuffResume {
     private const val TTL_MS = 24L * 60L * 60L * 1_000L
     private const val DIR = "resume"
 
-    private val handler = Handler(Looper.getMainLooper())
     private val lastBackAt = HashMap<String, Long>()
-    private var pendingPop: Runnable? = null
 
     // onSaveInstanceState is protected, but it is the only way to pull Compose saveable state out
     // of a live activity. Called on the activity instance so the ComponentActivity override runs.
@@ -49,8 +45,8 @@ object StuffResume {
     }
 
     /**
-     * One back press inside a mini-app. Holds briefly; a second press inside the hold parks the
-     * task on the current screen, otherwise the held press goes through as a normal back.
+     * One back press inside a mini-app. It always goes through straight away. A second press inside
+     * the window parks the task on the current screen instead of finishing it.
      */
     fun pressBack(activity: Activity, dispatcher: OnBackPressedDispatcher) {
         if (!enabled(activity)) {
@@ -62,28 +58,14 @@ object StuffResume {
         val last = lastBackAt[cls] ?: 0L
         if (now - last <= HOLD_MS) {
             lastBackAt.remove(cls)
-            cancelPending()
+            // Snapshotting a live activity pushes it out of RESUMED, so the bundle is written on
+            // the park path only, immediately before the task goes to the back.
             save(activity, cls, confirmed = true)
             activity.moveTaskToBack(true)
             return
         }
         lastBackAt[cls] = now
-        // Snapshotting a live activity here would push it out of RESUMED, which kills the held pop,
-        // so the bundle is only written on the park path and when the system saves on its own.
-        cancelPending()
-        val runnable = Runnable {
-            pendingPop = null
-            if (activity.isFinishing || activity.isDestroyed) return@Runnable
-            dispatcher.onBackPressed()
-        }
-        pendingPop = runnable
-        handler.postDelayed(runnable, HOLD_MS)
-    }
-
-    /** The activity went away on its own, so a held press must not fire into a dead window. */
-    fun cancelPending() {
-        pendingPop?.let { handler.removeCallbacks(it) }
-        pendingPop = null
+        dispatcher.onBackPressed()
     }
 
     /** Leaving through home or recents already gives us the real saved state. */

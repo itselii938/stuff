@@ -230,7 +230,7 @@ fun AppDrawer(
     StuffGlassHost(
         modifier = modifier
             .fillMaxSize()
-            .background(MaterialTheme.colorScheme.surface),
+            .background(MaterialTheme.colorScheme.surface.copy(alpha = 0.94f)),
         overlay = {
             Box(
                 modifier = Modifier

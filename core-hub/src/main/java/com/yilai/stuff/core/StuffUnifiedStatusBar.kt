@@ -137,13 +137,16 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.draw.shadow
+import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.geometry.RoundRect
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.BlendMode
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Paint
+import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.drawIntoCanvas
@@ -798,21 +801,32 @@ fun StuffUnifiedStatusBar(
 
 
 /**
- * A fade that belongs to the element above it, not to the bar. The vertical surface gradient
- * is cut down to this element's own bounds by a horizontal alpha ramp, so the corners melt
- * into whatever is behind them and the space between elements stays completely clear.
+ * A fade that belongs to the element above it, not to the bar. It is drawn as a capsule whose
+ * top corners follow the pill and whose bottom corners are half the width, so the bloom ends in
+ * a curve instead of a hard edge, and the space between elements stays completely clear.
  */
 private fun Modifier.statusElementFade(color: Color): Modifier = drawBehind {
-    val feather = 16.dp.toPx()
     val above = 10.dp.toPx()
     val below = 20.dp.toPx()
-    val left = -feather
-    val drawWidth = size.width + feather * 2f
-    val drawHeight = size.height + above + below
     val top = -above
-    val featherFraction = (feather / drawWidth).coerceIn(0f, 0.4f)
+    val drawHeight = size.height + above + below
+    val drawWidth = size.width
+    val topRadius = 14.dp.toPx().coerceAtMost(drawWidth / 2f)
+    val bottomRadius = minOf(drawWidth, drawHeight) / 2f
     drawIntoCanvas { canvas ->
-        canvas.saveLayer(Rect(left, top, left + drawWidth, top + drawHeight), Paint())
+        val path = Path().apply {
+            addRoundRect(
+                RoundRect(
+                    Rect(0f, top, drawWidth, top + drawHeight),
+                    topLeft = CornerRadius(topRadius),
+                    topRight = CornerRadius(topRadius),
+                    bottomRight = CornerRadius(bottomRadius),
+                    bottomLeft = CornerRadius(bottomRadius)
+                )
+            )
+        }
+        canvas.save()
+        canvas.clipPath(path)
         drawRect(
             brush = Brush.verticalGradient(
                 colors = listOf(
@@ -823,19 +837,8 @@ private fun Modifier.statusElementFade(color: Color): Modifier = drawBehind {
                 startY = top,
                 endY = top + drawHeight
             ),
-            topLeft = Offset(left, top),
+            topLeft = Offset(0f, top),
             size = Size(drawWidth, drawHeight)
-        )
-        drawRect(
-            brush = Brush.horizontalGradient(
-                0f to Color.Transparent,
-                featherFraction to Color.Black,
-                1f - featherFraction to Color.Black,
-                1f to Color.Transparent
-            ),
-            topLeft = Offset(left, top),
-            size = Size(drawWidth, drawHeight),
-            blendMode = BlendMode.DstIn
         )
         canvas.restore()
     }
