@@ -235,6 +235,13 @@ class MusicPlaybackService : Service() {
                 isRunning = isPlaying,
                 actions = listOf(
                     com.yilai.stuff.core.StuffCapsuleAction(
+                        id = "prev",
+                        label = "Previous",
+                        iconKey = "prev",
+                        serviceClass = MusicPlaybackService::class.java.name,
+                        action = ACTION_PREV
+                    ),
+                    com.yilai.stuff.core.StuffCapsuleAction(
                         id = "play_pause",
                         label = if (isPlaying) "Pause" else "Play",
                         iconKey = if (isPlaying) "pause" else "play",

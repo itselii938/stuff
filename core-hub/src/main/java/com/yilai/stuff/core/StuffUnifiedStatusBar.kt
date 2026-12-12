@@ -43,6 +43,12 @@ import androidx.compose.animation.fadeOut
 import androidx.compose.animation.scaleIn
 import androidx.compose.animation.scaleOut
 import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.text.BasicTextField
+import androidx.compose.foundation.text.KeyboardActions
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -89,6 +95,7 @@ import androidx.compose.material.icons.rounded.BatteryStd
 import androidx.compose.material.icons.rounded.Bluetooth
 import androidx.compose.material.icons.rounded.BrightnessHigh
 import androidx.compose.material.icons.rounded.Check
+import androidx.compose.material.icons.rounded.ChatBubble
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.DoNotDisturbOn
 import androidx.compose.material.icons.rounded.Edit
@@ -103,6 +110,9 @@ import androidx.compose.material.icons.rounded.Pause
 import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material.icons.rounded.QrCodeScanner
 import androidx.compose.material.icons.rounded.Refresh
+import androidx.compose.material.icons.rounded.Reply
+import androidx.compose.material.icons.rounded.Send
+import androidx.compose.material.icons.rounded.SkipPrevious
 import androidx.compose.material.icons.rounded.ScreenRotation
 import androidx.compose.material.icons.rounded.Settings
 import androidx.compose.material.icons.rounded.SignalCellularAlt
@@ -1025,8 +1035,17 @@ fun StuffLiveDeckOverlay(
 ) {
     val context = LocalContext.current
     var nowMs by remember { mutableLongStateOf(System.currentTimeMillis()) }
+    var replyCapsuleId by remember { mutableStateOf<String?>(null) }
+    var replyText by remember { mutableStateOf("") }
 
     BackHandler(enabled = visible) { onDismiss() }
+
+    LaunchedEffect(visible) {
+        if (!visible) {
+            replyCapsuleId = null
+            replyText = ""
+        }
+    }
 
     LaunchedEffect(visible, capsules) {
         if (!visible) return@LaunchedEffect
@@ -1123,18 +1142,41 @@ fun StuffLiveDeckOverlay(
                                         horizontalArrangement = Arrangement.spacedBy(10.dp)
                                     ) {
                                         Box(
-                                            modifier = Modifier
-                                                .size(36.dp)
-                                                .clip(CircleShape)
-                                                .background(accent.copy(alpha = 0.24f)),
+                                            modifier = Modifier.size(36.dp),
                                             contentAlignment = Alignment.Center
                                         ) {
-                                            Icon(
-                                                imageVector = capsuleIcon(capsule.iconKey),
-                                                contentDescription = null,
-                                                tint = accent,
-                                                modifier = Modifier.size(20.dp)
-                                            )
+                                            Box(
+                                                modifier = Modifier
+                                                    .size(30.dp)
+                                                    .clip(CircleShape)
+                                                    .background(accent.copy(alpha = 0.24f)),
+                                                contentAlignment = Alignment.Center
+                                            ) {
+                                                Icon(
+                                                    imageVector = capsuleIcon(capsule.iconKey),
+                                                    contentDescription = null,
+                                                    tint = accent,
+                                                    modifier = Modifier.size(17.dp)
+                                                )
+                                            }
+                                            capsule.progress?.let { p ->
+                                                Canvas(modifier = Modifier.size(36.dp)) {
+                                                    drawArc(
+                                                        color = Color.White.copy(alpha = 0.16f),
+                                                        startAngle = -90f,
+                                                        sweepAngle = 360f,
+                                                        useCenter = false,
+                                                        style = Stroke(width = 2.5.dp.toPx())
+                                                    )
+                                                    drawArc(
+                                                        color = accent,
+                                                        startAngle = -90f,
+                                                        sweepAngle = 360f * p.coerceIn(0f, 1f),
+                                                        useCenter = false,
+                                                        style = Stroke(width = 2.5.dp.toPx(), cap = StrokeCap.Round)
+                                                    )
+                                                }
+                                            }
                                         }
                                         Column(modifier = Modifier.weight(1f)) {
                                             Text(
@@ -1161,11 +1203,28 @@ fun StuffLiveDeckOverlay(
                                         }
                                         capsule.actions.forEach { action ->
                                             IconButton(
-                                                onClick = { StuffLiveCapsuleStore.invokeAction(context, action) },
+                                                onClick = {
+                                                    if (action.inputLabel != null) {
+                                                        replyCapsuleId =
+                                                            if (replyCapsuleId == capsule.id) null else capsule.id
+                                                        replyText = ""
+                                                    } else {
+                                                        StuffLiveCapsuleStore.invokeAction(context, action)
+                                                        if (action.removesCapsule) {
+                                                            StuffLiveCapsuleStore.remove(context, capsule.id)
+                                                        }
+                                                    }
+                                                },
                                                 modifier = Modifier
                                                     .size(34.dp)
                                                     .clip(CircleShape)
-                                                    .background(Color.White.copy(alpha = 0.16f))
+                                                    .background(
+                                                        if (action.inputLabel != null && replyCapsuleId == capsule.id) {
+                                                            accent.copy(alpha = 0.5f)
+                                                        } else {
+                                                            Color.White.copy(alpha = 0.16f)
+                                                        }
+                                                    )
                                             ) {
                                                 Icon(
                                                     imageVector = capsuleActionIcon(action.iconKey),
@@ -1176,16 +1235,62 @@ fun StuffLiveDeckOverlay(
                                             }
                                         }
                                     }
-                                    capsule.progress?.let { p ->
-                                        LinearProgressIndicator(
-                                            progress = { p.coerceIn(0f, 1f) },
-                                            color = accent,
-                                            trackColor = Color.White.copy(alpha = 0.18f),
+                                    val replyAction = capsule.actions.firstOrNull { it.inputLabel != null }
+                                    if (replyCapsuleId == capsule.id && replyAction != null) {
+                                        val sendReply = {
+                                            val text = replyText.trim()
+                                            if (text.isNotEmpty()) {
+                                                StuffLiveCapsuleStore.invokeAction(context, replyAction, text)
+                                                if (replyAction.removesCapsule) {
+                                                    StuffLiveCapsuleStore.remove(context, capsule.id)
+                                                }
+                                                replyCapsuleId = null
+                                                replyText = ""
+                                            }
+                                        }
+                                        Row(
                                             modifier = Modifier
                                                 .fillMaxWidth()
-                                                .height(4.dp)
-                                                .clip(RoundedCornerShape(2.dp))
-                                        )
+                                                .clip(RoundedCornerShape(14.dp))
+                                                .background(Color.White.copy(alpha = 0.12f))
+                                                .padding(start = 12.dp, end = 4.dp, top = 4.dp, bottom = 4.dp),
+                                            verticalAlignment = Alignment.CenterVertically
+                                        ) {
+                                            BasicTextField(
+                                                value = replyText,
+                                                onValueChange = { replyText = it },
+                                                modifier = Modifier.weight(1f),
+                                                singleLine = true,
+                                                textStyle = TextStyle(
+                                                    color = Color.White,
+                                                    fontSize = 14.sp
+                                                ),
+                                                cursorBrush = SolidColor(accent),
+                                                keyboardOptions = KeyboardOptions(imeAction = ImeAction.Send),
+                                                keyboardActions = KeyboardActions(onSend = { sendReply() }),
+                                                decorationBox = { inner ->
+                                                    if (replyText.isEmpty()) {
+                                                        Text(
+                                                            text = replyAction.inputLabel.orEmpty(),
+                                                            style = MaterialTheme.typography.bodyMedium,
+                                                            color = Color.White.copy(alpha = 0.5f)
+                                                        )
+                                                    }
+                                                    inner()
+                                                }
+                                            )
+                                            IconButton(
+                                                onClick = sendReply,
+                                                modifier = Modifier.size(32.dp)
+                                            ) {
+                                                Icon(
+                                                    imageVector = Icons.Rounded.Send,
+                                                    contentDescription = "Send",
+                                                    tint = if (replyText.isBlank()) Color.White.copy(alpha = 0.4f) else accent,
+                                                    modifier = Modifier.size(18.dp)
+                                                )
+                                            }
+                                        }
                                     }
                                 }
                             }
@@ -2540,6 +2645,7 @@ private fun capsuleIcon(key: String): ImageVector = when (key) {
     "mic" -> Icons.Rounded.Mic
     "transfer" -> Icons.Rounded.SwapVert
     "hotspot" -> Icons.Rounded.WifiTethering
+    "message" -> Icons.Rounded.ChatBubble
     else -> Icons.Rounded.Notifications
 }
 
@@ -2547,7 +2653,11 @@ private fun capsuleActionIcon(key: String): ImageVector = when (key) {
     "play" -> Icons.Rounded.PlayArrow
     "pause" -> Icons.Rounded.Pause
     "next" -> Icons.Rounded.SkipNext
+    "prev" -> Icons.Rounded.SkipPrevious
     "stop" -> Icons.Rounded.Stop
     "reset" -> Icons.Rounded.Refresh
+    "reply" -> Icons.Rounded.Reply
+    "send" -> Icons.Rounded.Send
+    "check" -> Icons.Rounded.Check
     else -> Icons.Rounded.PlayArrow
 }

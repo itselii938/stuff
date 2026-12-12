@@ -59,6 +59,45 @@ object SmsNotificationHelper {
             return
         }
         val displayBody = if (settings.showNotificationPreview) messageBody else "New message"
+        // Live capsule with inline reply, shown in the live deck regardless of foreground state.
+        com.yilai.stuff.core.StuffLiveCapsuleStore.upsert(
+            context,
+            com.yilai.stuff.core.StuffLiveCapsule(
+                id = "sms_$threadId",
+                appId = "sms",
+                priority = 90,
+                title = senderDisplayName.ifBlank { senderAddress },
+                subtitle = displayBody,
+                iconKey = "message",
+                accentArgb = 0xFF4F8BFF,
+                actions = listOf(
+                    com.yilai.stuff.core.StuffCapsuleAction(
+                        id = "reply",
+                        label = "Reply",
+                        iconKey = "reply",
+                        receiverClass = SmsActionReceiver::class.java.name,
+                        action = ACTION_INLINE_REPLY,
+                        inputLabel = "Reply",
+                        inputExtraKey = KEY_TEXT_REPLY,
+                        extras = mapOf(
+                            EXTRA_THREAD_ID to threadId.toString(),
+                            EXTRA_ADDRESS to senderAddress,
+                            EXTRA_SUB_ID to subId.toString()
+                        ),
+                        removesCapsule = true
+                    ),
+                    com.yilai.stuff.core.StuffCapsuleAction(
+                        id = "read",
+                        label = "Mark read",
+                        iconKey = "check",
+                        receiverClass = SmsActionReceiver::class.java.name,
+                        action = ACTION_MARK_READ,
+                        extras = mapOf(EXTRA_THREAD_ID to threadId.toString()),
+                        removesCapsule = true
+                    )
+                )
+            )
+        )
         if (com.yilai.stuff.core.StuffForeground.isAnyStuffForeground(context)) {
             val extras = android.os.Bundle().apply {
                 putLong(EXTRA_THREAD_ID, threadId)
@@ -171,6 +210,7 @@ object SmsNotificationHelper {
     fun cancelThreadNotification(context: Context, threadId: Long) {
         val nm = context.getSystemService(NotificationManager::class.java) ?: return
         nm.cancel(threadIdToNotificationId(threadId))
+        com.yilai.stuff.core.StuffLiveCapsuleStore.remove(context, "sms_$threadId")
     }
 
     private fun threadIdToNotificationId(threadId: Long): Int =

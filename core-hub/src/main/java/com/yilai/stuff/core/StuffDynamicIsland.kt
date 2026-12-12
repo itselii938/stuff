@@ -182,9 +182,12 @@ fun StuffDynamicIsland(
                         modifier = Modifier.fillMaxWidth(),
                         horizontalArrangement = Arrangement.spacedBy(4.dp)
                     ) {
-                        top.actions.take(2).forEach { action ->
+                        top.actions.filter { it.inputLabel == null }.take(2).forEach { action ->
                             TextButton(onClick = {
                                 StuffLiveCapsuleStore.invokeAction(context, action)
+                                if (action.removesCapsule) {
+                                    StuffLiveCapsuleStore.remove(context, top.id)
+                                }
                                 capsules = StuffLiveCapsuleStore.readAll(context)
                             }) {
                                 Text(action.label, fontSize = 12.sp, color = Color(top.accentArgb))

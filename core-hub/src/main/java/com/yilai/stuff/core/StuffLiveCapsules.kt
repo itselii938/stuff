@@ -14,7 +14,15 @@ data class StuffCapsuleAction(
     val iconKey: String,
     val serviceClass: String? = null,
     val action: String,
-    val foregroundService: Boolean = false
+    val foregroundService: Boolean = false,
+    // Explicit broadcast receiver inside this app (used when the receiver has no intent filter).
+    val receiverClass: String? = null,
+    // Non-null label turns this action into an inline text input in the live deck.
+    val inputLabel: String? = null,
+    val inputExtraKey: String? = null,
+    val extras: Map<String, String> = emptyMap(),
+    // Remove the capsule after this action fires (e.g. reply or mark read).
+    val removesCapsule: Boolean = false
 )
 
 data class StuffLiveCapsule(
@@ -93,12 +101,15 @@ object StuffLiveCapsuleStore {
         notifyChanged(appCtx)
     }
 
-    fun invokeAction(context: Context, action: StuffCapsuleAction) {
+    fun invokeAction(context: Context, action: StuffCapsuleAction, inputText: String? = null) {
         val appCtx = context.applicationContext
+        val intent = Intent(action.action)
+        action.extras.forEach { (k, v) -> intent.putExtra(k, v) }
+        if (inputText != null && action.inputExtraKey != null) {
+            intent.putExtra(action.inputExtraKey, inputText)
+        }
         if (!action.serviceClass.isNullOrBlank()) {
-            val intent = Intent(action.action).apply {
-                component = ComponentName(appCtx.packageName, action.serviceClass)
-            }
+            intent.component = ComponentName(appCtx.packageName, action.serviceClass)
             runCatching {
                 if (action.foregroundService) {
                     ContextCompat.startForegroundService(appCtx, intent)
@@ -107,8 +118,10 @@ object StuffLiveCapsuleStore {
                 }
             }
         } else {
-            val intent = Intent(action.action).apply {
-                setPackage(appCtx.packageName)
+            if (!action.receiverClass.isNullOrBlank()) {
+                intent.component = ComponentName(appCtx.packageName, action.receiverClass)
+            } else {
+                intent.setPackage(appCtx.packageName)
             }
             runCatching { appCtx.sendBroadcast(intent) }
         }
@@ -162,6 +175,13 @@ object StuffLiveCapsuleStore {
                     if (act.serviceClass != null) put("serviceClass", act.serviceClass)
                     put("action", act.action)
                     put("foregroundService", act.foregroundService)
+                    if (act.receiverClass != null) put("receiverClass", act.receiverClass)
+                    if (act.inputLabel != null) put("inputLabel", act.inputLabel)
+                    if (act.inputExtraKey != null) put("inputExtraKey", act.inputExtraKey)
+                    if (act.extras.isNotEmpty()) {
+                        put("extras", JSONObject().apply { act.extras.forEach { (k, v) -> put(k, v) } })
+                    }
+                    put("removesCapsule", act.removesCapsule)
                 }
             )
         }
@@ -173,6 +193,12 @@ object StuffLiveCapsuleStore {
         val actions = buildList {
             for (i in 0 until actArr.length()) {
                 val a = actArr.optJSONObject(i) ?: continue
+                val extrasObj = a.optJSONObject("extras")
+                val extras = buildMap {
+                    if (extrasObj != null) {
+                        extrasObj.keys().forEach { k -> put(k, extrasObj.optString(k)) }
+                    }
+                }
                 add(
                     StuffCapsuleAction(
                         id = a.optString("id"),
@@ -180,7 +206,12 @@ object StuffLiveCapsuleStore {
                         iconKey = a.optString("iconKey"),
                         serviceClass = a.optString("serviceClass").takeIf { it.isNotBlank() },
                         action = a.optString("action"),
-                        foregroundService = a.optBoolean("foregroundService", false)
+                        foregroundService = a.optBoolean("foregroundService", false),
+                        receiverClass = a.optString("receiverClass").takeIf { it.isNotBlank() },
+                        inputLabel = a.optString("inputLabel").takeIf { it.isNotBlank() },
+                        inputExtraKey = a.optString("inputExtraKey").takeIf { it.isNotBlank() },
+                        extras = extras,
+                        removesCapsule = a.optBoolean("removesCapsule", false)
                     )
                 )
             }

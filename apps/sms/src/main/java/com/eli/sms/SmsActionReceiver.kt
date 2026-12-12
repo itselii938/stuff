@@ -13,7 +13,11 @@ class SmsActionReceiver : BroadcastReceiver() {
     override fun onReceive(context: Context?, intent: Intent?) {
         if (context == null || intent == null) return
         val action = intent.action ?: return
-        val threadId = intent.getLongExtra(SmsNotificationHelper.EXTRA_THREAD_ID, -1L)
+        // Capsule actions deliver extras as strings; system RemoteInput uses typed extras.
+        val threadId = intent.getLongExtra(
+            SmsNotificationHelper.EXTRA_THREAD_ID,
+            intent.getStringExtra(SmsNotificationHelper.EXTRA_THREAD_ID)?.toLongOrNull() ?: -1L
+        )
         if (threadId <= 0L) return
 
         val pendingResult = goAsync()
@@ -31,12 +35,17 @@ class SmsActionReceiver : BroadcastReceiver() {
                     }
 
                     SmsNotificationHelper.ACTION_INLINE_REPLY -> {
-                        val replyText = RemoteInput.getResultsFromIntent(intent)
-                            ?.getCharSequence(SmsNotificationHelper.KEY_TEXT_REPLY)
-                            ?.toString()
-                            ?.trim()
+                        val replyText = (
+                            RemoteInput.getResultsFromIntent(intent)
+                                ?.getCharSequence(SmsNotificationHelper.KEY_TEXT_REPLY)
+                                ?.toString()
+                                ?: intent.getStringExtra(SmsNotificationHelper.KEY_TEXT_REPLY)
+                            )?.trim()
                         val address = intent.getStringExtra(SmsNotificationHelper.EXTRA_ADDRESS)
-                        val subId = intent.getIntExtra(SmsNotificationHelper.EXTRA_SUB_ID, -1)
+                        val subId = intent.getIntExtra(
+                            SmsNotificationHelper.EXTRA_SUB_ID,
+                            intent.getStringExtra(SmsNotificationHelper.EXTRA_SUB_ID)?.toIntOrNull() ?: -1
+                        )
 
                         if (!replyText.isNullOrBlank() && !address.isNullOrBlank()) {
                             val sender = SmsSender(appContext, repo)
