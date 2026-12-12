@@ -476,6 +476,15 @@ fun CameraContent(
 
     val previewView = remember { PreviewView(context) }
 
+    // Use cases are independent of which physical lens is bound. Keep them across lens
+    // switches so a switch is a rebind only (open target camera), not a full pipeline
+    // teardown and rebuild. They are rebuilt only when capture config actually changes.
+    var cachedUseCaseKey by remember { mutableStateOf<Any?>(null) }
+    var cachedPreview by remember { mutableStateOf<Preview?>(null) }
+    var cachedImageCapture by remember { mutableStateOf<ImageCapture?>(null) }
+    var cachedVideoCapture by remember { mutableStateOf<VideoCapture<Recorder>?>(null) }
+    var cachedQrAnalysis by remember { mutableStateOf<ImageAnalysis?>(null) }
+
     // Microphone permission state (optional: never blocks Photo or muted Video)
     var micGrantedOnceInSession by rememberSaveable { mutableStateOf(false) }
     var micPromptedThisSession by rememberSaveable { mutableStateOf(false) }
@@ -1033,12 +1042,24 @@ fun CameraContent(
             .setResolutionStrategy(ResolutionStrategy.HIGHEST_AVAILABLE_STRATEGY)
             .build()
 
-        val preview = Preview.Builder()
+        val useCaseKey = Triple(cameraMode, aspectRatio, requestedExtension)
+        val reusable = cachedPreview != null && cachedUseCaseKey == useCaseKey
+        val preview: Preview
+        val newImageCapture: ImageCapture
+        val newVideoCapture: VideoCapture<Recorder>
+        val qrAnalysis: ImageAnalysis
+        if (reusable) {
+            preview = cachedPreview!!
+            newImageCapture = cachedImageCapture!!
+            newVideoCapture = cachedVideoCapture!!
+            qrAnalysis = cachedQrAnalysis!!
+        } else {
+        preview = Preview.Builder()
             .setResolutionSelector(previewResSelector)
             .build()
             .also { it.surfaceProvider = previewView.surfaceProvider }
 
-        val newImageCapture = ImageCapture.Builder()
+        newImageCapture = ImageCapture.Builder()
             .setResolutionSelector(captureResSelector)
             .setCaptureMode(
                 if (qualityConfig.maximizeImageQuality) {
@@ -1060,7 +1081,7 @@ fun CameraContent(
                 )
             )
             .build()
-        val newVideoCapture = VideoCapture.withOutput(recorder).apply {
+        newVideoCapture = VideoCapture.withOutput(recorder).apply {
             targetRotation = currentRotation
         }
 
@@ -1074,7 +1095,7 @@ fun CameraContent(
             )
         }
         var lastQrAnalysisAt = 0L
-        val qrAnalysis = ImageAnalysis.Builder()
+        qrAnalysis = ImageAnalysis.Builder()
             .setBackpressureStrategy(ImageAnalysis.STRATEGY_KEEP_ONLY_LATEST)
             .setTargetRotation(currentRotation)
             .build()
@@ -1116,6 +1137,13 @@ fun CameraContent(
                 qrReader.reset()
                 image.close()
             }
+        }
+
+        cachedUseCaseKey = useCaseKey
+        cachedPreview = preview
+        cachedImageCapture = newImageCapture
+        cachedVideoCapture = newVideoCapture
+        cachedQrAnalysis = qrAnalysis
         }
 
         // Clear use-case & camera references before rebinding
