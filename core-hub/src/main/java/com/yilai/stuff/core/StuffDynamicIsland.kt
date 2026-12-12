@@ -49,7 +49,8 @@ fun StuffDynamicIsland(
     modifier: Modifier = Modifier,
     offsetYdp: Float = 0f,
     widthScale: Float = 1f,
-    idleHeightDp: Float = 34f
+    idleHeightDp: Float = 34f,
+    idlePill: Boolean = true
 ) {
     val context = LocalContext.current
     var capsules by remember { mutableStateOf(StuffLiveCapsuleStore.readAll(context)) }
@@ -79,8 +80,8 @@ fun StuffDynamicIsland(
     }
     val islandHeight = idleHeightDp.dp
     if (top == null) {
-        // Nothing live. The island still sits there as a bare pill so the cutout looks deliberate,
-        // and its size is whatever the user dialled in.
+        // Nothing live. The idle shape is the user's choice: a bare pill so the cutout looks
+        // deliberate, or a cutout-sized black disc that reads as part of the camera hole.
         expanded = false
         Box(
             modifier = modifier
@@ -91,7 +92,7 @@ fun StuffDynamicIsland(
                 shape = RoundedCornerShape(50),
                 color = Color.Black,
                 modifier = Modifier.size(
-                    width = (86f * widthScale).dp,
+                    width = if (idlePill) (86f * widthScale).dp else islandHeight,
                     height = islandHeight
                 )
             ) {}

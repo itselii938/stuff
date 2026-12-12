@@ -440,7 +440,8 @@ fun StuffThemeRoot(content: @Composable () -> Unit) {
                             modifier = Modifier.align(androidx.compose.ui.Alignment.TopCenter),
                             offsetYdp = hubState.dynamicIslandOffsetY,
                             widthScale = hubState.dynamicIslandWidthScale,
-                            idleHeightDp = hubState.dynamicIslandHeightDp
+                            idleHeightDp = hubState.dynamicIslandHeightDp,
+                            idlePill = hubState.dynamicIslandIdlePill
                         )
                     }
                 }

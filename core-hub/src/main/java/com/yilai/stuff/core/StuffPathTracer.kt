@@ -557,8 +557,8 @@ private fun drawFrame(
 /**
  * Renders the path-traced background. [lightOverride] and [slabOverrides] drive the dev-options
  * preview pad; by default the home scene ([StuffUiScene]) and the saved light position are used.
- * Interactive changes render fast (2 spp, no GI) and a quiet moment refines to full quality
- * (10 spp, two GI bounces) without ever animating: the sampling is stable, so a finished frame
+ * Interactive changes render fast (3 spp, no GI) and a quiet moment refines to full quality
+ * (16 spp, two GI bounces) without ever animating: the sampling is stable, so a finished frame
  * simply stays put until something moves. Any failure disables the feature instead of taking
  * the launcher down.
  */
@@ -624,7 +624,7 @@ fun StuffPathTracedBackground(
                     refined = false
                     val bmp = withContext(Dispatchers.Default) {
                         runCatching {
-                            drawFrame(shader, target, paint, l, latestSlabs, spp = 2, giBounces = false)
+                            drawFrame(shader, target, paint, l, latestSlabs, spp = 3, giBounces = false)
                         }.getOrElse {
                             android.util.Log.e("StuffPathTracer", "frame failed", it); null
                         }
@@ -645,7 +645,7 @@ fun StuffPathTracedBackground(
                     refined = true
                     val bmp = withContext(Dispatchers.Default) {
                         runCatching {
-                            drawFrame(shader, target, paint, l, latestSlabs, spp = 10, giBounces = true)
+                            drawFrame(shader, target, paint, l, latestSlabs, spp = 16, giBounces = true)
                         }.getOrElse {
                             android.util.Log.e("StuffPathTracer", "refine failed", it); null
                         }

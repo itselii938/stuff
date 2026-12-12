@@ -1331,6 +1331,22 @@ fun StuffHubSettingsScreen(
                                             var islandY by remember { mutableFloatStateOf(hubState.dynamicIslandOffsetY) }
                                             var islandW by remember { mutableFloatStateOf(hubState.dynamicIslandWidthScale) }
                                             var islandH by remember { mutableFloatStateOf(hubState.dynamicIslandHeightDp) }
+                                            Text("Idle look", style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.Medium)
+                                            Row(
+                                                modifier = Modifier.fillMaxWidth(),
+                                                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                                            ) {
+                                                FilterChip(
+                                                    selected = !hubState.dynamicIslandIdlePill,
+                                                    onClick = { StuffHubPrefs.setDynamicIslandIdlePill(context, false) },
+                                                    label = { Text("Cutout") }
+                                                )
+                                                FilterChip(
+                                                    selected = hubState.dynamicIslandIdlePill,
+                                                    onClick = { StuffHubPrefs.setDynamicIslandIdlePill(context, true) },
+                                                    label = { Text("Pill") }
+                                                )
+                                            }
                                             Text("Size and fit", style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.Medium)
                                             Text(
                                                 "Down for fit, width and height to shape it. Wide and tall makes a pill.",
