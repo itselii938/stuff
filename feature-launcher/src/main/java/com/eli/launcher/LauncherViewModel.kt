@@ -728,7 +728,18 @@ class LauncherViewModel(context: Context) : ViewModel() {
     }
 
     fun addAppWidget(appWidgetId: Int) {
-        viewModelScope.launch { repository.addAppWidget("aw:$appWidgetId") }
+        viewModelScope.launch {
+            val placed = repository.addAppWidget("aw:$appWidgetId")
+            if (!placed) {
+                // No free two-row band on any page: drop the binding instead of leaking it.
+                com.eli.launcher.AppWidgetBridge.deleteId(appContext, appWidgetId)
+                android.widget.Toast.makeText(
+                    appContext,
+                    "No room on the home screen for this widget",
+                    android.widget.Toast.LENGTH_LONG
+                ).show()
+            }
+        }
     }
 
     fun removeAppWidget(appWidgetId: Int) {

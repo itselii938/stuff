@@ -466,17 +466,16 @@ class SettingsRepository(private val context: Context) {
             setOf(col to row)
         }
 
-    /** Place a freshly added third-party widget at the first free 2-row slot on the page. */
+    /**
+     * Place a freshly added third-party widget at the first free two-row band. The widget spans
+     * the full icon width, so a band is free only when no folder, app icon or other widget sits in
+     * either of its two rows. Prefers the requested page, then any other existing page.
+     */
     suspend fun addAppWidget(widgetId: String, page: Int = 0): Boolean {
         var placed = false
         context.dataStore.edit { preferences ->
-            val targetPage = page.coerceIn(0, 5)
             val current = decodeWidgetPositions(preferences[WIDGET_POSITIONS].orEmpty())
             if (current.any { it.id == widgetId }) return@edit
-            val occupied = current
-                .filter { it.page == targetPage }
-                .flatMap { widgetFootprint(it.id, it.col, it.row, 2) }
-                .toMutableSet()
             val defaults = mapOf(
                 "weather" to Triple(0, 3, 0),
                 "music" to Triple(1, 3, 0),
@@ -489,22 +488,43 @@ class SettingsRepository(private val context: Context) {
                 if (preferences[SHOW_CALENDAR_WIDGET] ?: true) add("calendar")
                 if (preferences[SHOW_NOTES_WIDGET] ?: true) add("notes")
             }
-            visibleIds.filter { current.none { p -> p.id == it && p.page == targetPage } }
-                .forEach { id ->
-                    defaults[id]?.let { (c, r, p) ->
-                        if (p == targetPage) occupied += widgetFootprint(id, c, r, 2)
-                    }
-                }
             val foldersNow = decodeFolders(preferences[FOLDERS].orEmpty())
-            foldersNow.filter { it.page == targetPage }.forEach { occupied += (it.col to it.row) }
-            for (row in 0..3) {
-                val cells = (0 until 2).flatMap { cx -> listOf(cx to row, cx to (row + 1)) }.toSet()
-                if (cells.none { it in occupied }) {
-                    preferences[WIDGET_POSITIONS] = encodeWidgetPositions(
-                        current + WidgetPosition(widgetId, 0, row, targetPage)
-                    )
-                    placed = true
-                    return@edit
+            val pinnedNow = decodePinnedApps(preferences[PINNED_APPS].orEmpty())
+            val pageCount = (preferences[HOME_PAGE_COUNT] ?: 1).coerceIn(1, 6)
+            val targetPage = page.coerceIn(0, 5)
+            // Prefer the page the user picked, then any other page with a free two-row band,
+            // then a brand new page appended at the end.
+            val pageOrder = listOf(targetPage) + (0 until pageCount).filter { it != targetPage } +
+                if (pageCount < 6) listOf(pageCount) else emptyList()
+
+            fun blockedRows(targetPage: Int): Set<Int> {
+                val rows = mutableSetOf<Int>()
+                current.filter { it.page == targetPage }.forEach { w ->
+                    rows += w.row
+                    if (w.id.startsWith("aw:")) rows += w.row + 1
+                }
+                visibleIds.filter { id -> current.none { p -> p.id == id && p.page == targetPage } }
+                    .forEach { id ->
+                        defaults[id]?.let { (_, r, p) -> if (p == targetPage) rows += r }
+                    }
+                foldersNow.filter { it.page == targetPage }.forEach { rows += it.row }
+                pinnedNow.filter { it.page == targetPage }.forEach { rows += it.row }
+                return rows
+            }
+
+            for (candidatePage in pageOrder) {
+                val blocked = blockedRows(candidatePage)
+                for (row in 0..3) {
+                    if (row !in blocked && (row + 1) !in blocked) {
+                        preferences[WIDGET_POSITIONS] = encodeWidgetPositions(
+                            current + WidgetPosition(widgetId, 0, row, candidatePage)
+                        )
+                        if (candidatePage >= pageCount) {
+                            preferences[HOME_PAGE_COUNT] = pageCount + 1
+                        }
+                        placed = true
+                        return@edit
+                    }
                 }
             }
         }

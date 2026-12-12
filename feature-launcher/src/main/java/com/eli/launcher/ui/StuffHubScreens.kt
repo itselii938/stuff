@@ -714,45 +714,54 @@ fun StuffHubSettingsScreen(
     // Third-party home widgets: pick a provider, bind (system confirmation if needed),
     // run the provider's configure screen, then place it on the home grid.
     var showWidgetPicker by remember { mutableStateOf(false) }
-    var pendingWidgetId by remember { mutableStateOf(-1) }
+    // The id is kept in AppWidgetBridge (process scoped) because the settings activity can be
+    // destroyed and recreated while the system bind dialog is in front, which used to drop the
+    // whole result and leave a bound widget that never reached the home screen.
+    fun widgetResultId(result: androidx.activity.result.ActivityResult): Int {
+        val fromIntent = result.data
+            ?.getIntExtra(android.appwidget.AppWidgetManager.EXTRA_APPWIDGET_ID, -1) ?: -1
+        return if (fromIntent >= 0) fromIntent else com.eli.launcher.AppWidgetBridge.pendingAddId
+    }
     val widgetConfigureLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.StartActivityForResult()
     ) { result ->
-        val id = pendingWidgetId
+        val id = widgetResultId(result)
+        com.eli.launcher.AppWidgetBridge.pendingAddId = -1
         if (result.resultCode == android.app.Activity.RESULT_OK && id >= 0) {
             viewModel.addAppWidget(id)
         } else if (id >= 0) {
             com.eli.launcher.AppWidgetBridge.deleteId(context, id)
         }
-        pendingWidgetId = -1
     }
     val widgetBindLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.StartActivityForResult()
     ) { result ->
-        val id = pendingWidgetId
+        val id = widgetResultId(result)
         if (result.resultCode == android.app.Activity.RESULT_OK && id >= 0) {
+            com.eli.launcher.AppWidgetBridge.pendingAddId = id
             val configure = com.eli.launcher.AppWidgetBridge.configureIntent(context, id)
             if (configure != null) widgetConfigureLauncher.launch(configure)
             else {
+                com.eli.launcher.AppWidgetBridge.pendingAddId = -1
                 viewModel.addAppWidget(id)
-                pendingWidgetId = -1
             }
         } else if (id >= 0) {
+            com.eli.launcher.AppWidgetBridge.pendingAddId = -1
             com.eli.launcher.AppWidgetBridge.deleteId(context, id)
-            pendingWidgetId = -1
         }
     }
 
     fun startAddWidget(provider: android.content.ComponentName) {
         showWidgetPicker = false
         val id = com.eli.launcher.AppWidgetBridge.allocateId(context)
-        pendingWidgetId = id
-        if (com.eli.launcher.AppWidgetBridge.bindAllowed(context, id, provider)) {
-            val configure = com.eli.launcher.AppWidgetBridge.configureIntent(context, id)
+        com.eli.launcher.AppWidgetBridge.pendingAddId = id
+        val allowed = com.eli.launcher.AppWidgetBridge.bindAllowed(context, id, provider)
+        val configure = com.eli.launcher.AppWidgetBridge.configureIntent(context, id)
+        if (allowed) {
             if (configure != null) widgetConfigureLauncher.launch(configure)
             else {
+                com.eli.launcher.AppWidgetBridge.pendingAddId = -1
                 viewModel.addAppWidget(id)
-                pendingWidgetId = -1
             }
         } else {
             widgetBindLauncher.launch(com.eli.launcher.AppWidgetBridge.bindIntent(id, provider))

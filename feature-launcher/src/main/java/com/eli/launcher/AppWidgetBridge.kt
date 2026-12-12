@@ -17,6 +17,13 @@ import android.os.Bundle
 object AppWidgetBridge {
     private const val HOST_ID = 0x53545546 // "STUF"
 
+    /**
+     * App widget id whose bind/configure round trip is still open. Lives outside any activity so
+     * the id survives the settings screen being destroyed behind the system's bind dialog.
+     */
+    @Volatile
+    var pendingAddId: Int = -1
+
     private var host: AppWidgetHost? = null
 
     private fun host(context: Context): AppWidgetHost {
