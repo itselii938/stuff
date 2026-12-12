@@ -1375,9 +1375,9 @@ fun CameraContent(
             Canvas(modifier = Modifier.fillMaxSize()) {
                 drawCircle(
                     color = Color(0xFFFACC15),
-                    radius = 34.dp.toPx(),
+                    radius = 22.dp.toPx(),
                     center = pos,
-                    style = Stroke(width = 2.dp.toPx())
+                    style = Stroke(width = 1.5.dp.toPx())
                 )
             }
         }
@@ -1456,15 +1456,15 @@ fun CameraContent(
                 Column(
                     horizontalAlignment = Alignment.CenterHorizontally,
                     modifier = Modifier
-                        .clip(RoundedCornerShape(24.dp))
+                        .clip(RoundedCornerShape(18.dp))
                         .background(Color.Black.copy(alpha = 0.38f))
-                        .padding(horizontal = 6.dp, vertical = 10.dp)
+                        .padding(horizontal = 4.dp, vertical = 8.dp)
                 ) {
                     Text("Exp", color = Color.White, style = MaterialTheme.typography.labelSmall)
                     Box(
                         modifier = Modifier
-                            .width(40.dp)
-                            .height(190.dp),
+                            .width(32.dp)
+                            .height(128.dp),
                         contentAlignment = Alignment.Center
                     ) {
                         Slider(
@@ -1472,8 +1472,8 @@ fun CameraContent(
                             onValueChange = { exposureIndex = it },
                             valueRange = exposureRange.lower.toFloat()..exposureRange.upper.toFloat(),
                             modifier = Modifier
-                                .width(190.dp)
-                                .height(40.dp)
+                                .width(128.dp)
+                                .height(32.dp)
                                 .graphicsLayer(rotationZ = -90f)
                         )
                     }

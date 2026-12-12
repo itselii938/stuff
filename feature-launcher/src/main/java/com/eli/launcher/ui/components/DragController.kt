@@ -96,6 +96,29 @@ class DragController(private val touchSlopPx: Float) {
     var dockCoordinates: LayoutCoordinates? = null
     var currentHomePage by mutableStateOf(0)
 
+    // Folder-merge dwell tracking. Dropping an app onto an occupied cell only merges
+    // into a folder once the pointer has rested over that cell for a moment; a quick
+    // drop is treated as a plain reorder instead so reordering never spawns folders.
+    private var hoverCellId: String? = null
+    private var hoverStartMs: Long = 0L
+
+    fun onDragHoverCell(cellId: String?, occupied: Boolean) {
+        if (cellId == null || !occupied) {
+            hoverCellId = null
+            return
+        }
+        if (hoverCellId != cellId) {
+            hoverCellId = cellId
+            hoverStartMs = System.currentTimeMillis()
+        }
+    }
+
+    fun hoverElapsedMs(): Long =
+        if (hoverCellId == null) 0L else System.currentTimeMillis() - hoverStartMs
+
+    fun isDwelled(cellId: String, thresholdMs: Long): Boolean =
+        hoverCellId == cellId && hoverElapsedMs() >= thresholdMs
+
     private var lastTouchDownOffset: Offset? = null
     private var initialPointerOffset: Offset? = null
 
@@ -109,6 +132,7 @@ class DragController(private val touchSlopPx: Float) {
         activePayload = payload
         hasMovedBeyondSlop = false
         initialPointerOffset = lastTouchDownOffset
+        hoverCellId = null
     }
 
     fun onDragMoved(x: Float, y: Float) {

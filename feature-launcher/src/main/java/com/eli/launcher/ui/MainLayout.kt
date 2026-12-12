@@ -22,6 +22,7 @@ import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draganddrop.DragAndDropEvent
@@ -64,6 +65,9 @@ enum class DrawerState {
     Expanded
 }
 
+// How long an app must rest over another app icon before the drop merges them into a folder.
+private const val FOLDER_MERGE_DWELL_MS = 550L
+
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
 fun MainLayout(
@@ -78,6 +82,10 @@ fun MainLayout(
     val settings by viewModel.settings.collectAsState()
     val hubState by com.yilai.stuff.core.StuffHubPrefs.stateFlow.collectAsState()
     val liveCards by viewModel.liveCards.collectAsState()
+    val pinnedApps by viewModel.pinnedApps.collectAsState()
+    val folders by viewModel.folders.collectAsState()
+    val latestPinnedApps by rememberUpdatedState(pinnedApps)
+    val latestFolders by rememberUpdatedState(folders)
 
     var isSearchFocused by remember { mutableStateOf(false) }
     // Unified vertical sheet offset:
@@ -215,6 +223,36 @@ fun MainLayout(
                         dragController.onDragEnded(event.toAndroidDragEvent().result)
                     }
 
+                    override fun onMoved(event: DragAndDropEvent) {
+                        val de = event.toAndroidDragEvent()
+                        val coords = dragController.homeGridCoordinates
+                        if (coords == null || !coords.isAttached ||
+                            coords.size.width <= 0 || coords.size.height <= 0
+                        ) {
+                            dragController.onDragHoverCell(null, false)
+                            return
+                        }
+                        val local = coords.localPositionOf(coords.findRootCoordinates(), Offset(de.x, de.y))
+                        if (local.x !in 0f..coords.size.width.toFloat() ||
+                            local.y !in 0f..coords.size.height.toFloat()
+                        ) {
+                            dragController.onDragHoverCell(null, false)
+                            return
+                        }
+                        val cols = LauncherViewModel.HOME_COLUMNS
+                        val rows = LauncherViewModel.HOME_ROWS
+                        val c = (local.x / (coords.size.width.toFloat() / cols)).toInt().coerceIn(0, cols - 1)
+                        val r = (local.y / (coords.size.height.toFloat() / rows)).toInt().coerceIn(0, rows - 1)
+                        val page = dragController.currentHomePage
+                        val draggedId = dragController.activePayload?.appId
+                        val occupied = latestPinnedApps.any {
+                            it.homeScreenPage == page &&
+                                it.homeScreenPos?.x == c && it.homeScreenPos?.y == r &&
+                                it.appId != draggedId && it.packageName != draggedId
+                        } || latestFolders.any { it.page == page && it.col == c && it.row == r }
+                        dragController.onDragHoverCell("$page:$c:$r", occupied)
+                    }
+
                     override fun onDrop(event: DragAndDropEvent): Boolean {
                         if (settings.isHighSecurityMode) return false
                         if (sheetOffset.value < -lastScreenHeightPx * 0.5f) return false
@@ -279,7 +317,20 @@ fun MainLayout(
                                 when (payload) {
                                     is DragPayload.HomeFolder -> viewModel.moveFolder(payload.folderId, IntOffset(col, row), page = targetPage)
                                     is DragPayload.FolderApp -> viewModel.moveAppOutOfFolder(payload.folderId, payload.appId, IntOffset(col, row))
-                                    else -> viewModel.pinApp(payload.appId, IntOffset(col, row), page = targetPage)
+                                    else -> {
+                                        // Only merge into a folder when the drag rested over the
+                                        // target icon long enough; a quick drop just reorders.
+                                        val dwelled = dragController.isDwelled(
+                                            "$targetPage:$col:$row",
+                                            FOLDER_MERGE_DWELL_MS
+                                        )
+                                        viewModel.pinApp(
+                                            payload.appId,
+                                            IntOffset(col, row),
+                                            mergeIntoFolder = dwelled,
+                                            page = targetPage
+                                        )
+                                    }
                                 }
                                 return true
                             }
