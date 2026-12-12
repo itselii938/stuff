@@ -61,4 +61,14 @@ open class MainActivity : FragmentActivity() {
         StuffHubPrefs.refresh(this)
         com.yilai.stuff.core.telemetry.StuffTelemetry.recordReturnFromApp(this)
     }
+
+    override fun onStart() {
+        super.onStart()
+        AppWidgetBridge.startListening(this)
+    }
+
+    override fun onStop() {
+        AppWidgetBridge.stopListening(this)
+        super.onStop()
+    }
 }

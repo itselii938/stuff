@@ -37,6 +37,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -708,6 +709,95 @@ fun StuffHubSettingsScreen(
             viewModel.savePickedWallpaper(it)
             Toast.makeText(context, "Wallpaper updated", Toast.LENGTH_SHORT).show()
         }
+    }
+
+    // Third-party home widgets: pick a provider, bind (system confirmation if needed),
+    // run the provider's configure screen, then place it on the home grid.
+    var showWidgetPicker by remember { mutableStateOf(false) }
+    var pendingWidgetId by remember { mutableStateOf(-1) }
+    val widgetConfigureLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.StartActivityForResult()
+    ) { result ->
+        val id = pendingWidgetId
+        if (result.resultCode == android.app.Activity.RESULT_OK && id >= 0) {
+            viewModel.addAppWidget(id)
+        } else if (id >= 0) {
+            com.eli.launcher.AppWidgetBridge.deleteId(context, id)
+        }
+        pendingWidgetId = -1
+    }
+    val widgetBindLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.StartActivityForResult()
+    ) { result ->
+        val id = pendingWidgetId
+        if (result.resultCode == android.app.Activity.RESULT_OK && id >= 0) {
+            val configure = com.eli.launcher.AppWidgetBridge.configureIntent(context, id)
+            if (configure != null) widgetConfigureLauncher.launch(configure)
+            else {
+                viewModel.addAppWidget(id)
+                pendingWidgetId = -1
+            }
+        } else if (id >= 0) {
+            com.eli.launcher.AppWidgetBridge.deleteId(context, id)
+            pendingWidgetId = -1
+        }
+    }
+
+    fun startAddWidget(provider: android.content.ComponentName) {
+        showWidgetPicker = false
+        val id = com.eli.launcher.AppWidgetBridge.allocateId(context)
+        pendingWidgetId = id
+        if (com.eli.launcher.AppWidgetBridge.bindAllowed(context, id, provider)) {
+            val configure = com.eli.launcher.AppWidgetBridge.configureIntent(context, id)
+            if (configure != null) widgetConfigureLauncher.launch(configure)
+            else {
+                viewModel.addAppWidget(id)
+                pendingWidgetId = -1
+            }
+        } else {
+            widgetBindLauncher.launch(com.eli.launcher.AppWidgetBridge.bindIntent(id, provider))
+        }
+    }
+
+    if (showWidgetPicker) {
+        val providers = remember {
+            com.eli.launcher.AppWidgetBridge.installedProviders(context)
+        }
+        AlertDialog(
+            onDismissRequest = { showWidgetPicker = false },
+            title = { Text("Add widget") },
+            text = {
+                androidx.compose.foundation.lazy.LazyColumn(
+                    modifier = Modifier.heightIn(max = 420.dp)
+                ) {
+                    items(providers.size) { index ->
+                        val info = providers[index]
+                        val label = info.loadLabel(context.packageManager).toString()
+                            .ifBlank { info.provider.shortClassName }
+                        val appLabel = runCatching {
+                            context.packageManager.getApplicationLabel(
+                                context.packageManager.getApplicationInfo(info.provider.packageName, 0)
+                            ).toString()
+                        }.getOrDefault(info.provider.packageName)
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clickable { startAddWidget(info.provider) }
+                                .padding(vertical = 10.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Column(Modifier.weight(1f)) {
+                                Text(label, style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.Medium)
+                                Text(appLabel, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            }
+                        }
+                    }
+                }
+            },
+            confirmButton = {
+                TextButton(onClick = { showWidgetPicker = false }) { Text("Close") }
+            }
+        )
     }
 
     val listState = androidx.compose.foundation.lazy.rememberLazyListState(
@@ -1784,6 +1874,52 @@ fun StuffHubSettingsScreen(
                                             checked = launcherSettings.showNotesWidget,
                                             onCheckedChange = { viewModel.setWidgetVisibility("notes", it) }
                                         )
+                                        HorizontalDivider()
+                                        val thirdPartyWidgets = launcherSettings.widgetPositions
+                                            .filter { it.id.startsWith("aw:") }
+                                        Row(
+                                            modifier = Modifier.fillMaxWidth(),
+                                            verticalAlignment = Alignment.CenterVertically,
+                                            horizontalArrangement = Arrangement.SpaceBetween
+                                        ) {
+                                            Column(Modifier.weight(1f)) {
+                                                Text(
+                                                    "App Widgets",
+                                                    style = MaterialTheme.typography.bodyMedium,
+                                                    fontWeight = FontWeight.Medium
+                                                )
+                                                Text(
+                                                    if (thirdPartyWidgets.isEmpty()) "Widgets from other apps"
+                                                    else "${thirdPartyWidgets.size} on the home screen",
+                                                    style = MaterialTheme.typography.bodySmall,
+                                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                                )
+                                            }
+                                            Spacer(Modifier.width(12.dp))
+                                            TextButton(onClick = { showWidgetPicker = true }) {
+                                                Text("Add widget")
+                                            }
+                                        }
+                                        thirdPartyWidgets.forEach { pos ->
+                                            val appWidgetId = pos.id.removePrefix("aw:").toIntOrNull()
+                                            if (appWidgetId != null) {
+                                                Row(
+                                                    modifier = Modifier.fillMaxWidth(),
+                                                    verticalAlignment = Alignment.CenterVertically
+                                                ) {
+                                                    Text(
+                                                        com.eli.launcher.AppWidgetBridge.widgetLabel(context, appWidgetId),
+                                                        style = MaterialTheme.typography.bodySmall,
+                                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                                        modifier = Modifier.weight(1f),
+                                                        maxLines = 1
+                                                    )
+                                                    TextButton(onClick = { viewModel.removeAppWidget(appWidgetId) }) {
+                                                        Text("Remove")
+                                                    }
+                                                }
+                                            }
+                                        }
                                     }
                                 }
                             }

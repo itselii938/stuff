@@ -447,8 +447,76 @@ class SettingsRepository(private val context: Context) {
         val span = (iconColumns / widgetColumns).coerceAtLeast(1)
         return decodeWidgetPositions(preferences[WIDGET_POSITIONS].orEmpty())
             .filter { it.page == page }
-            .flatMap { w -> (0 until span).map { dx -> (w.col * span + dx) to w.row } }
+            .flatMap { w ->
+                if (w.id.startsWith("aw:")) {
+                    // Third-party widgets span the full icon width and two widget rows.
+                    (0 until iconColumns).flatMap { cx -> listOf(cx to w.row, cx to (w.row + 1)) }
+                } else {
+                    (0 until span).map { dx -> (w.col * span + dx) to w.row }
+                }
+            }
             .toSet()
+    }
+
+    /** Widget-grid cells a widget covers. Third-party widgets are 2 columns x 2 rows. */
+    private fun widgetFootprint(id: String, col: Int, row: Int, columns: Int): Set<Pair<Int, Int>> =
+        if (id.startsWith("aw:")) {
+            (0 until columns).flatMap { cx -> listOf(cx to row, cx to (row + 1)) }.toSet()
+        } else {
+            setOf(col to row)
+        }
+
+    /** Place a freshly added third-party widget at the first free 2-row slot on the page. */
+    suspend fun addAppWidget(widgetId: String, page: Int = 0): Boolean {
+        var placed = false
+        context.dataStore.edit { preferences ->
+            val targetPage = page.coerceIn(0, 5)
+            val current = decodeWidgetPositions(preferences[WIDGET_POSITIONS].orEmpty())
+            if (current.any { it.id == widgetId }) return@edit
+            val occupied = current
+                .filter { it.page == targetPage }
+                .flatMap { widgetFootprint(it.id, it.col, it.row, 2) }
+                .toMutableSet()
+            val defaults = mapOf(
+                "weather" to Triple(0, 3, 0),
+                "music" to Triple(1, 3, 0),
+                "calendar" to Triple(0, 4, 0),
+                "notes" to Triple(1, 4, 0)
+            )
+            val visibleIds = buildSet {
+                if (preferences[SHOW_WEATHER_WIDGET] ?: true) add("weather")
+                if (preferences[SHOW_MUSIC_WIDGET] ?: true) add("music")
+                if (preferences[SHOW_CALENDAR_WIDGET] ?: true) add("calendar")
+                if (preferences[SHOW_NOTES_WIDGET] ?: true) add("notes")
+            }
+            visibleIds.filter { current.none { p -> p.id == it && p.page == targetPage } }
+                .forEach { id ->
+                    defaults[id]?.let { (c, r, p) ->
+                        if (p == targetPage) occupied += widgetFootprint(id, c, r, 2)
+                    }
+                }
+            val foldersNow = decodeFolders(preferences[FOLDERS].orEmpty())
+            foldersNow.filter { it.page == targetPage }.forEach { occupied += (it.col to it.row) }
+            for (row in 0..3) {
+                val cells = (0 until 2).flatMap { cx -> listOf(cx to row, cx to (row + 1)) }.toSet()
+                if (cells.none { it in occupied }) {
+                    preferences[WIDGET_POSITIONS] = encodeWidgetPositions(
+                        current + WidgetPosition(widgetId, 0, row, targetPage)
+                    )
+                    placed = true
+                    return@edit
+                }
+            }
+        }
+        return placed
+    }
+
+    suspend fun removeWidget(widgetId: String) {
+        context.dataStore.edit { preferences ->
+            val current = decodeWidgetPositions(preferences[WIDGET_POSITIONS].orEmpty())
+            if (current.none { it.id == widgetId }) return@edit
+            preferences[WIDGET_POSITIONS] = encodeWidgetPositions(current.filterNot { it.id == widgetId })
+        }
     }
 
     suspend fun moveWidget(
@@ -461,11 +529,14 @@ class SettingsRepository(private val context: Context) {
         page: Int = 0
     ) {
         context.dataStore.edit { preferences ->
+            val isThirdParty = widgetId.startsWith("aw:")
             val targetCol = col.coerceIn(0, columns - 1)
-            val targetRow = row.coerceIn(0, rows - 1)
+            val targetRow = row.coerceIn(0, if (isThirdParty) rows - 2 else rows - 1)
             val targetPage = page.coerceIn(0, 5)
             val span = (iconColumns / columns).coerceAtLeast(1)
-            val covered = (0 until span).map { targetCol * span + it to targetRow }.toSet()
+            val covered = widgetFootprint(widgetId, targetCol, targetRow, columns)
+                .flatMap { (wc, wr) -> (0 until span).map { dx -> wc * span + dx to wr } }
+                .toSet()
             val foldersNow = decodeFolders(preferences[FOLDERS].orEmpty())
             // Never park a widget on a folder on the same page; the folder would be buried underneath it.
             if (foldersNow.any { it.page == targetPage && (it.col to it.row) in covered }) return@edit
@@ -482,13 +553,17 @@ class SettingsRepository(private val context: Context) {
                 if (preferences[SHOW_MUSIC_WIDGET] ?: true) add("music")
                 if (preferences[SHOW_CALENDAR_WIDGET] ?: true) add("calendar")
                 if (preferences[SHOW_NOTES_WIDGET] ?: true) add("notes")
+                current.filter { it.page == targetPage }.forEach { add(it.id) }
             }
             // Never stack a widget on top of another visible widget on the same page.
             val occupiedByOtherWidget = visibleIds
                 .filter { it != widgetId }
                 .any { otherId ->
-                    val otherPos = storedById[otherId]?.let { Triple(it.col, it.row, it.page) } ?: defaults[otherId]
-                    otherPos == Triple(targetCol, targetRow, targetPage)
+                    val otherPos = storedById[otherId]?.let { Triple(it.col, it.row, it.page) }
+                        ?: defaults[otherId] ?: return@any false
+                    if (otherPos.third != targetPage) return@any false
+                    widgetFootprint(otherId, otherPos.first, otherPos.second, columns)
+                        .any { it in covered }
                 }
             if (occupiedByOtherWidget) return@edit
 

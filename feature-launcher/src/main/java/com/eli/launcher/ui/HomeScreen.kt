@@ -12,6 +12,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.draganddrop.dragAndDropSource
 import androidx.compose.foundation.draganddrop.dragAndDropTarget
+import androidx.compose.foundation.gestures.detectDragGesturesAfterLongPress
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.PaddingValues
@@ -411,6 +412,12 @@ fun HomeScreen(
                                 onMusicPlayPause = { viewModel.sendMusicWidgetAction("com.eli.music.ACTION_PLAY_PAUSE") },
                                 onMusicNext = { viewModel.sendMusicWidgetAction("com.eli.music.ACTION_NEXT") },
                                 onOpenMiniApp = { id -> StuffHandoffs.openMiniApp(context, id) }
+                            )
+                            AppWidgetLayer(
+                                pageIndex = pageIndex,
+                                cellWidth = pageWidth / LauncherViewModel.WIDGET_COLUMNS,
+                                cellHeight = contentHeight / LauncherViewModel.WIDGET_ROWS,
+                                settings = settings
                             )
                             }
                             }
@@ -827,6 +834,92 @@ private fun HomeWidgetLayer(
                                     modifier = Modifier.size(18.dp)
                                 )
                             }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+/**
+ * Third-party Android widgets on the home screen. Each occupies 2 widget columns x 2 rows
+ * (the full widget-band width). Long press starts a drag like the built-in widgets; the
+ * widget itself keeps normal touch handling for its own controls.
+ */
+@OptIn(ExperimentalFoundationApi::class)
+@Composable
+private fun AppWidgetLayer(
+    pageIndex: Int,
+    cellWidth: androidx.compose.ui.unit.Dp,
+    cellHeight: androidx.compose.ui.unit.Dp,
+    settings: com.eli.launcher.data.LauncherSettings
+) {
+    val context = LocalContext.current
+    val dragController = LocalDragController.current
+    val widgets = settings.widgetPositions.filter {
+        it.id.startsWith("aw:") && it.page == pageIndex
+    }
+    widgets.forEach { pos ->
+        val appWidgetId = pos.id.removePrefix("aw:").toIntOrNull() ?: return@forEach
+        key(pos.id) {
+            val row = pos.row.coerceIn(0, LauncherViewModel.WIDGET_ROWS - 2)
+            val isDragging = dragController?.activeInstanceKey == "widget_${pos.id}"
+            val payload = remember(pos.id) { DragPayload.HomeWidget(pos.id) }
+            val hostView = remember(appWidgetId) {
+                com.eli.launcher.AppWidgetBridge.createView(context, appWidgetId)
+            }
+            Box(
+                modifier = Modifier
+                    .size(cellWidth * 2, cellHeight * 2)
+                    .offset(x = 0.dp, y = cellHeight * row)
+                    .padding(4.dp)
+                    .graphicsLayer {
+                        alpha = if (isDragging) 0.45f else 1f
+                        scaleX = if (isDragging) 0.96f else 1f
+                        scaleY = if (isDragging) 0.96f else 1f
+                    }
+                    .dragAndDropSource(
+                        block = {
+                            detectDragGesturesAfterLongPress(
+                                onDragStart = {
+                                    val controller = dragController ?: return@detectDragGesturesAfterLongPress
+                                    controller.onDragInitiated("widget_${pos.id}", payload)
+                                    startTransfer(
+                                        DragAndDropTransferData(
+                                            clipData = ClipData.newPlainText("launcher_widget", payload.toClipText()),
+                                            localState = payload,
+                                            flags = 0
+                                        )
+                                    )
+                                },
+                                onDrag = { change, _ -> change.consume() },
+                                onDragEnd = {},
+                                onDragCancel = {}
+                            )
+                        }
+                    )
+            ) {
+                if (hostView != null) {
+                    androidx.compose.ui.viewinterop.AndroidView(
+                        factory = { hostView },
+                        modifier = Modifier.fillMaxSize()
+                    )
+                } else {
+                    com.yilai.stuff.core.StuffLiquidGlassSurface(
+                        modifier = Modifier.fillMaxSize(),
+                        shape = RoundedCornerShape(16.dp),
+                        variant = com.yilai.stuff.core.StuffGlassVariant.REGULAR
+                    ) {
+                        androidx.compose.foundation.layout.Box(
+                            modifier = Modifier.fillMaxSize(),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Text(
+                                "Widget unavailable",
+                                style = MaterialTheme.typography.labelMedium,
+                                color = Color.White.copy(alpha = 0.6f)
+                            )
                         }
                     }
                 }

@@ -727,6 +727,15 @@ class LauncherViewModel(context: Context) : ViewModel() {
         viewModelScope.launch { repository.setWidgetVisibility(widgetId, visible) }
     }
 
+    fun addAppWidget(appWidgetId: Int) {
+        viewModelScope.launch { repository.addAppWidget("aw:$appWidgetId") }
+    }
+
+    fun removeAppWidget(appWidgetId: Int) {
+        viewModelScope.launch { repository.removeWidget("aw:$appWidgetId") }
+        com.eli.launcher.AppWidgetBridge.deleteId(appContext, appWidgetId)
+    }
+
     fun refreshLiveCards(forceWeather: Boolean = false) {
         _liveCards.value = StuffLiveCardStore.read(appContext)
         if (!isRefreshingWidgets.compareAndSet(false, true)) return
