@@ -24,8 +24,9 @@ Updated 2026-11-28. Branch `beta`.
 Target: about three months on `com.yilai.stuff.beta`.
 
 - [ ] Run weekly OTA checks from beta to beta.
-- [ ] Retest the beta OTA update path. The emulator cannot reach the public
-  OTA host, so the beta10 download progress is still not end-to-end tested.
+- [ ] Retest the beta OTA update path. The emulator now boots and reaches the public
+  OTA host (DNS and ICMP verified 2026-12-12), so the beta10 download progress can be
+  end-to-end tested on it instead of skipped.
 - [ ] Watch crash reports and update failures.
 - [ ] Test SMS role handoff against stable `com.yilai.stuff`.
 - [ ] Test camera, microphone, notification, and nearby permissions.

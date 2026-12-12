@@ -85,7 +85,6 @@ import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusProperties
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.onFocusChanged
-import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
@@ -117,6 +116,7 @@ fun AppDrawer(
     isExpanded: Boolean,
     modifier: Modifier = Modifier,
     isSearchFocused: Boolean = false,
+    hazeState: dev.chrisbanes.haze.HazeState? = null,
     onAppClick: (String) -> Unit,
     onOpenSettings: () -> Unit,
     onDragToHome: () -> Unit
@@ -228,9 +228,7 @@ fun AppDrawer(
     }
 
     StuffGlassHost(
-        modifier = modifier
-            .fillMaxSize()
-            .background(MaterialTheme.colorScheme.surface.copy(alpha = 0.94f)),
+        modifier = modifier.fillMaxSize(),
         overlay = {
             Box(
                 modifier = Modifier
@@ -325,6 +323,23 @@ fun AppDrawer(
                 .windowInsetsPadding(WindowInsets.ime)
                 .then(glassSource)
         ) {
+            // The sheet itself: Liquid Glass refracting the home screen behind the drawer.
+            // Null hazeState (drawer closed) falls back to the opaque surface, which is off-screen.
+            // Explicit Sources(All) input: this sheet sits inside the drawer's own hazeSource, so
+            // the default "sources behind the nearest ancestor" selection would find nothing.
+            StuffLiquidGlassSurface(
+                modifier = Modifier.fillMaxSize(),
+                shape = RoundedCornerShape(topStart = 30.dp, topEnd = 30.dp),
+                variant = StuffGlassVariant.SHEET,
+                hazeState = hazeState,
+                input = hazeState?.let {
+                    dev.chrisbanes.haze.HazeInput.Sources(
+                        state = it,
+                        selection = dev.chrisbanes.haze.HazeSourceSelection.All
+                    )
+                }
+            ) {}
+
             if (searchQuery.isNotBlank()) {
                 LazyVerticalGrid(
                     columns = GridCells.Fixed(4),
@@ -966,31 +981,8 @@ fun AppDrawer(
                 )
             }
 
-            // Top fade (below search bar)
-            Box(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .height(24.dp)
-                    .align(Alignment.TopCenter)
-                    .background(
-                        Brush.verticalGradient(
-                            colors = listOf(MaterialTheme.colorScheme.surface, Color.Transparent)
-                        )
-                    )
-            )
-
-            // Bottom fade
-            Box(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .height(48.dp)
-                    .align(Alignment.BottomCenter)
-                    .background(
-                        Brush.verticalGradient(
-                            colors = listOf(Color.Transparent, MaterialTheme.colorScheme.surface)
-                        )
-                    )
-            )
+            // Edge fades are gone: the sheet is glass now, so an opaque surface-coloured
+            // band would read as a smear over the refraction.
             }
         }
     }

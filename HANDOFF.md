@@ -37,8 +37,18 @@ Compose app: `core-hub` (shell, status bar, prefs, OTA, resume) plus 29 miniapps
 
 - Physical A16, serial `R94Y30HFY0P`, over USB. `adb` at
   `~/Library/Android/sdk/platform-tools/adb`.
-- The local emulator is useless in this setup: `HVF error: HV_DENIED`, QEMU exits before
-  boot. Do not burn time on it. Software rendering was not worth the wait either.
+- The local emulator works (rechecked 2026-12-12, the old `HVF error: HV_DENIED` note is
+  stale). AVD `Pixel_10_Pro_XL`, Android 17, arm64-v8a, 1344x2992. Headless boot is
+  about 30 s:
+  `cd ~/Library/Android/sdk/emulator && ./emulator -avd Pixel_10_Pro_XL -no-window -no-audio -no-boot-anim -no-snapshot -gpu swiftshader_indirect`
+  It shows up as `emulator-5554`. Wait for `getprop sys.boot_completed` to be `1` before
+  touching it. No window is needed for install, launch, `uiautomator dump`, logcat or
+  `exec-out screencap`.
+- Rendering is software (lavapipe/swangle), so it is slow but correct. Use it for
+  functional and layout checks, not for judging animation smoothness or frame pacing.
+- Screenshots cannot be viewed through the agent Read tool in this setup
+  (`RESOURCE_UPLOAD_UNKNOWN_ERROR`). Verify with `uiautomator dump` text bounds, PIL pixel
+  sampling, or logcat instead of eyeballing.
 - Activities: launcher `com.yilai.stuff.beta/com.yilai.stuff.StuffLauncherActivity`,
   settings `com.eli.launcher.StuffSettingsActivity`,
   SMS `com.eli.sms.MainActivity`.
@@ -59,6 +69,15 @@ Compose app: `core-hub` (shell, status bar, prefs, OTA, resume) plus 29 miniapps
 - `BackHandler` always wins over callbacks registered later, because the dispatcher walks
   its queue backwards. Registering with `OnBackInvokedDispatcher` also loses the second
   fast press and races the window. Both are dead ends.
+- Haze glass that sits inside a *different* `hazeSource` subtree gets no input.
+  `HazeInput.Backdrop(state)` resolves its source fallback with `HazeSourceSelection.Behind`,
+  i.e. sources behind the nearest ancestor `hazeSource`. The app drawer sheet lives inside the
+  drawer's own `StuffGlassHost` source while its backdrop is the home screen's state, so pass
+  `HazeInput.Sources(state, selection = HazeSourceSelection.All)` explicitly. Symptom when you
+  forget: the surface renders as a flat slab with no backdrop and a huge specular band.
+- Do not reuse `StuffGlassVariant.REGULAR` on a screen-sized sheet. Its edge refraction and
+  specular lighting are sized from the material's shortest side, which on a full-bleed surface
+  becomes a bright fog over the top fifth. Use `StuffGlassVariant.SHEET`.
 
 ## Back handling and "resume where you left off"
 

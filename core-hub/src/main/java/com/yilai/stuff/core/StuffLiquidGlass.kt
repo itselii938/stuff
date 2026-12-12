@@ -89,10 +89,15 @@ object StuffMotion {
  * Apple HIG Liquid Glass material variants:
  * - [REGULAR]: Default for navigation bars, toolbars, search fields, floating controls, and chips.
  * - [CLEAR]: Minimal diffusion for delicate controls floating directly over rich media (photos, maps).
+ * - [SHEET]: Full-bleed sheets (app drawer). Same frosted diffusion as [REGULAR] but with edge
+ *   refraction switched off and the specular rim pulled back to a thin band. The lensing rim that
+ *   makes a 64dp pill read as glass covers 22% of the shortest side, which on a screen-sized sheet
+ *   becomes a white fog across the top fifth instead of a rim.
  */
 enum class StuffGlassVariant {
     REGULAR,
-    CLEAR
+    CLEAR,
+    SHEET
 }
 
 /**
@@ -157,6 +162,7 @@ fun StuffLiquidGlassSurface(
     tintColor: Color? = null,
     interactionSource: MutableInteractionSource? = null,
     hazeState: HazeState? = LocalStuffHazeState.current,
+    input: HazeInput? = null,
     content: @Composable BoxScope.() -> Unit
 ) {
     val glassShape = shape.toGlassShape()
@@ -168,6 +174,7 @@ fun StuffLiquidGlassSurface(
         val userBlur = hub.glassBlurDp.coerceIn(0f, 30f)
         val effectiveBlur = when (variant) {
             StuffGlassVariant.REGULAR -> userBlur
+            StuffGlassVariant.SHEET -> userBlur
             StuffGlassVariant.CLEAR -> (userBlur * 0.2f).coerceIn(1.25f, 4f)
         }
         val interactive = interactionSource != null
@@ -175,7 +182,44 @@ fun StuffLiquidGlassSurface(
             val base = if (variant == StuffGlassVariant.CLEAR) GlassStyle.clear else GlassStyle.regular
             base.then {
                 shape(glassShape)
-                if (variant == StuffGlassVariant.CLEAR) {
+                if (variant == StuffGlassVariant.SHEET) {
+                    optics(
+                        GlassOptics.regular.copy(
+                            // No lensing: the sheet has no visible curved rim to refract through,
+                            // and edge displacement on a screen-sized surface only smears content.
+                            refractionStrength = 0f,
+                            refractionHeightFraction = 0.035f,
+                            refractionDisplacement = 0.dp,
+                            refractionProfile = RefractionProfile.Edge(0.dp),
+                            blurRadius = OpticalSizeValue.Fixed(effectiveBlur.dp),
+                            depth = OpticalSizeValue.Fixed(1f),
+                            refractionDetailIntensity = 0f
+                        )
+                    )
+                    chromaticAberrationStrength(0f)
+                    if (dark) {
+                        whitePoint(-(0.10f + 0.18f * solid))
+                        contrast(0.06f)
+                        chromaMultiplier(1.12f)
+                        // No rim lighting on a screen-sized sheet: the specular band is sized from
+                        // the material's shortest side, so on a full-bleed sheet it becomes a
+                        // bright fog over the top of the drawer instead of a rim.
+                        specularIntensity(0f)
+                        ambientResponse(0f)
+                        edgeShadow(Color.Transparent)
+                        backgroundColor(Color.Black.copy(alpha = 0.04f + 0.10f * solid))
+                        tint(tintColor ?: Color.White.copy(alpha = 0.03f + 0.06f * solid))
+                    } else {
+                        whitePoint(0.12f + 0.18f * solid)
+                        contrast(0.04f)
+                        chromaMultiplier(1.12f)
+                        specularIntensity(0f)
+                        ambientResponse(0f)
+                        edgeShadow(Color.Transparent)
+                        backgroundColor(Color.White.copy(alpha = 0.16f + 0.26f * solid))
+                        tint(tintColor ?: Color.White.copy(alpha = 0.08f + 0.16f * solid))
+                    }
+                } else if (variant == StuffGlassVariant.CLEAR) {
                     optics(
                         GlassOptics.clear.copy(
                             refractionStrength = 0.88f,
@@ -261,7 +305,12 @@ fun StuffLiquidGlassSurface(
         Box(
             modifier = modifier
                 .hazeGlass(
-                    input = HazeInput.Backdrop(hazeState),
+                    // Callers that sit inside a *different* hazeSource subtree (the app drawer
+                    // sheet lives inside the drawer's own source) must pass an explicit input:
+                    // Backdrop's source fallback only selects sources behind the nearest ancestor
+                    // hazeSource, which here is the drawer's own state, so the sheet would render
+                    // with no input at all.
+                    input = input ?: HazeInput.Backdrop(hazeState),
                     style = style,
                     interactionSource = interactionSource,
                     interactionTransformTarget = if (interactive) {

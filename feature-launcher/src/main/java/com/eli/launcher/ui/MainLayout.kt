@@ -56,6 +56,7 @@ import com.eli.launcher.ui.components.ParticlesTouchState
 import com.eli.launcher.ui.components.rememberDragController
 import com.eli.launcher.ui.components.withDragTracking
 import com.yilai.stuff.core.StuffGlassHost
+import dev.chrisbanes.haze.hazeSource
 import kotlinx.coroutines.launch
 import kotlin.math.abs
 import kotlin.math.roundToInt
@@ -111,6 +112,9 @@ fun MainLayout(
     val isDrawerExpanded by remember {
         derivedStateOf { drawerProgress > 0.5f }
     }
+    // Backdrop for the drawer's Liquid Glass sheet. Only captured while the drawer is
+    // actually on screen, so a closed drawer costs nothing on the GPU.
+    val homeHazeState = dev.chrisbanes.haze.rememberHazeState()
 
     CompositionLocalProvider(LocalDragController provides dragController) {
         StuffGlassHost(
@@ -451,32 +455,44 @@ fun MainLayout(
                     )
                     .nestedScroll(nestedScrollConnection)
             ) {
-                HomeScreen(
-                    viewModel = viewModel,
-                    onLongPressBackground = onOpenSettings,
-                    modifier = Modifier.graphicsLayer {
-                        val scale = lerp(1f, 0.92f, drawerProgress)
-                        scaleX = scale
-                        scaleY = scale
-                    }
-                )
-
-                // Scrim drawn directly in draw phase without triggering recomposition
                 Box(
-                    Modifier
+                    modifier = Modifier
                         .fillMaxSize()
-                        .drawBehind {
-                            if (drawerProgress > 0f) {
-                                drawRect(Color.Black.copy(alpha = lerp(0f, 0.6f, drawerProgress)))
-                            }
+                        .then(
+                            if (drawerProgress > 0f) Modifier.hazeSource(homeHazeState)
+                            else Modifier
+                        )
+                ) {
+                    HomeScreen(
+                        viewModel = viewModel,
+                        onLongPressBackground = onOpenSettings,
+                        modifier = Modifier.graphicsLayer {
+                            val scale = lerp(1f, 0.92f, drawerProgress)
+                            scaleX = scale
+                            scaleY = scale
                         }
-                )
+                    )
+
+                    // Scrim drawn directly in draw phase without triggering recomposition.
+                    // Kept light on purpose: it is part of the glass backdrop, so a heavy scrim
+                    // turns the drawer into a black slab with nothing left to refract.
+                    Box(
+                        Modifier
+                            .fillMaxSize()
+                            .drawBehind {
+                                if (drawerProgress > 0f) {
+                                    drawRect(Color.Black.copy(alpha = lerp(0f, 0.34f, drawerProgress)))
+                                }
+                            }
+                    )
+                }
 
                 if (!settings.isHighSecurityMode) {
                     AppDrawer(
                         viewModel = viewModel,
                         isExpanded = isDrawerExpanded,
                         isSearchFocused = isSearchFocused,
+                        hazeState = if (drawerProgress > 0f) homeHazeState else null,
                         onAppClick = {
                             scope.launch {
                                 isSearchFocused = false
