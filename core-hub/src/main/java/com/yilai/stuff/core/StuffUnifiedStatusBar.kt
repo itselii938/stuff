@@ -1824,11 +1824,15 @@ private fun ControlCenterPage(
     val activeTiles = config.enabledTiles.mapNotNull { allTileSpecs[it] }
     val scrollState = rememberScrollState()
     var lastUpDelta by remember { mutableFloatStateOf(0f) }
+    // Whether the list was already at its end when this gesture began. Without it, one continuous
+    // scroll that runs out of list would hand its leftover to the shade and close the panel in the
+    // same flick. Closing has to be a fresh gesture that starts on an already-finished list.
+    var gestureStartedAtBottom by remember { mutableStateOf(false) }
 
     val swipeCloseConnection = remember(scrollState) {
         object : NestedScrollConnection {
             override fun onPostScroll(consumed: Offset, available: Offset, source: NestedScrollSource): Offset {
-                if (available.y < 0f && scrollState.value >= scrollState.maxValue) {
+                if (gestureStartedAtBottom && available.y < 0f && scrollState.value >= scrollState.maxValue) {
                     lastUpDelta = available.y
                     onDragDelta(available.y)
                     return Offset(0f, available.y)
@@ -1837,7 +1841,7 @@ private fun ControlCenterPage(
             }
 
             override suspend fun onPostFling(consumed: Velocity, available: Velocity): Velocity {
-                if (scrollState.value >= scrollState.maxValue && (lastUpDelta < -2f || available.y < -180f)) {
+                if (gestureStartedAtBottom && scrollState.value >= scrollState.maxValue && (lastUpDelta < -2f || available.y < -180f)) {
                     onDragEnd(if (available.y < -180f) -32f else lastUpDelta)
                     lastUpDelta = 0f
                 }
@@ -1849,20 +1853,36 @@ private fun ControlCenterPage(
     Column(
         modifier = Modifier
             .fillMaxSize()
+            .pointerInput(Unit) {
+                awaitPointerEventScope {
+                    while (true) {
+                        val event = awaitPointerEvent(androidx.compose.ui.input.pointer.PointerEventPass.Initial)
+                        if (event.type == androidx.compose.ui.input.pointer.PointerEventType.Press) {
+                            gestureStartedAtBottom = scrollState.value >= scrollState.maxValue
+                            lastUpDelta = 0f
+                        }
+                    }
+                }
+            }
             .nestedScroll(swipeCloseConnection)
             .pointerInput(Unit) {
                 var lastDelta = 0f
+                var movedShade = false
                 detectVerticalDragGestures(
-                    onDragStart = { lastDelta = 0f },
+                    onDragStart = {
+                        lastDelta = 0f
+                        movedShade = false
+                    },
                     onVerticalDrag = { change, dragAmount ->
-                        if (dragAmount < 0f && scrollState.value >= scrollState.maxValue) {
+                        if (gestureStartedAtBottom && dragAmount < 0f && scrollState.value >= scrollState.maxValue) {
                             change.consume()
                             lastDelta = dragAmount
+                            movedShade = true
                             onDragDelta(dragAmount)
                         }
                     },
-                    onDragEnd = { onDragEnd(lastDelta) },
-                    onDragCancel = { onDragEnd(lastDelta) }
+                    onDragEnd = { if (movedShade) onDragEnd(lastDelta) },
+                    onDragCancel = { if (movedShade) onDragEnd(lastDelta) }
                 )
             }
             .verticalScroll(scrollState, enabled = settled)

@@ -96,6 +96,7 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -334,6 +335,16 @@ fun StuffSuperHubDrawer(
                 it.sourceAppId.lowercase().contains(q)
         }
     }
+    // Typing here opens another mini-app without leaving whatever is on screen, so it matches app
+    // names only. Staged items keep their own filter for when the field is empty.
+    val appHits = remember(hubQuery) {
+        val q = hubQuery.trim().lowercase()
+        if (q.isEmpty()) emptyList()
+        else MiniAppRegistry.allApps
+            .filter { it.name.lowercase().contains(q) || it.id.lowercase().contains(q) }
+            .sortedBy { it.name.lowercase() }
+    }
+    val searching = hubQuery.isNotBlank()
 
     LaunchedEffect(visible) {
         if (visible) {
@@ -470,53 +481,102 @@ fun StuffSuperHubDrawer(
                         )
                     }
 
-                    if (items.isNotEmpty()) {
-                        Row(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .clip(RoundedCornerShape(14.dp))
-                                .background(Color.White.copy(alpha = 0.10f))
-                                .padding(horizontal = 12.dp, vertical = 8.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(8.dp)
-                        ) {
-                            Icon(
-                                imageVector = Icons.Rounded.Search,
-                                contentDescription = null,
-                                tint = Color.White.copy(alpha = 0.7f),
-                                modifier = Modifier.size(16.dp)
-                            )
-                            Box(modifier = Modifier.weight(1f)) {
-                                if (hubQuery.isEmpty()) {
-                                    Text(
-                                        text = "Search staged items",
-                                        style = MaterialTheme.typography.labelMedium,
-                                        color = Color.White.copy(alpha = 0.5f)
-                                    )
-                                }
-                                BasicTextField(
-                                    value = hubQuery,
-                                    onValueChange = { hubQuery = it },
-                                    singleLine = true,
-                                    textStyle = MaterialTheme.typography.labelMedium.copy(color = Color.White),
-                                    cursorBrush = SolidColor(Color.White),
-                                    modifier = Modifier.fillMaxWidth()
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clip(RoundedCornerShape(14.dp))
+                            .background(Color.White.copy(alpha = 0.10f))
+                            .padding(horizontal = 12.dp, vertical = 8.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        Icon(
+                            imageVector = Icons.Rounded.Search,
+                            contentDescription = null,
+                            tint = Color.White.copy(alpha = 0.7f),
+                            modifier = Modifier.size(16.dp)
+                        )
+                        Box(modifier = Modifier.weight(1f)) {
+                            if (hubQuery.isEmpty()) {
+                                Text(
+                                    text = "Open an app",
+                                    style = MaterialTheme.typography.labelMedium,
+                                    color = Color.White.copy(alpha = 0.5f)
                                 )
                             }
-                            if (hubQuery.isNotEmpty()) {
-                                IconButton(onClick = { hubQuery = "" }, modifier = Modifier.size(20.dp)) {
-                                    Icon(
-                                        Icons.Rounded.Close,
-                                        contentDescription = "Clear search",
-                                        tint = Color.White.copy(alpha = 0.7f),
-                                        modifier = Modifier.size(14.dp)
-                                    )
-                                }
+                            BasicTextField(
+                                value = hubQuery,
+                                onValueChange = { hubQuery = it },
+                                singleLine = true,
+                                textStyle = MaterialTheme.typography.labelMedium.copy(color = Color.White),
+                                cursorBrush = SolidColor(Color.White),
+                                modifier = Modifier.fillMaxWidth()
+                            )
+                        }
+                        if (hubQuery.isNotEmpty()) {
+                            IconButton(onClick = { hubQuery = "" }, modifier = Modifier.size(20.dp)) {
+                                Icon(
+                                    Icons.Rounded.Close,
+                                    contentDescription = "Clear search",
+                                    tint = Color.White.copy(alpha = 0.7f),
+                                    modifier = Modifier.size(14.dp)
+                                )
                             }
                         }
                     }
 
-                    if (items.isEmpty()) {
+                    if (searching) {
+                        if (appHits.isEmpty()) {
+                            Box(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .height(90.dp),
+                                contentAlignment = Alignment.Center
+                            ) {
+                                Text(
+                                    text = "No app matches",
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = Color.White.copy(alpha = 0.72f)
+                                )
+                            }
+                        } else {
+                            LazyColumn(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .weight(1f, fill = false),
+                                verticalArrangement = Arrangement.spacedBy(2.dp)
+                            ) {
+                                items(appHits, key = { it.id }) { app ->
+                                    Row(
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .clip(RoundedCornerShape(12.dp))
+                                            .clickable {
+                                                onDismiss()
+                                                MiniAppWindowLauncher.launch(context, app.id)
+                                            }
+                                            .padding(horizontal = 10.dp, vertical = 9.dp),
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.spacedBy(10.dp)
+                                    ) {
+                                        Image(
+                                            painter = painterResource(app.iconRes),
+                                            contentDescription = null,
+                                            modifier = Modifier.size(20.dp)
+                                        )
+                                        Text(
+                                            text = app.name,
+                                            style = MaterialTheme.typography.bodyMedium,
+                                            color = Color.White,
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis,
+                                            modifier = Modifier.weight(1f)
+                                        )
+                                    }
+                                }
+                            }
+                        }
+                    } else if (items.isEmpty()) {
                         Box(
                             modifier = Modifier
                                 .fillMaxWidth()

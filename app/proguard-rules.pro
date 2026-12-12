@@ -114,3 +114,8 @@
 -dontwarn com.google.ai.edge.**
 -dontwarn javax.annotation.**
 -dontwarn java.lang.invoke.**
+
+# StuffResume snapshots a live screen through the activity's saved-state registry controller.
+-keepclassmembers class androidx.activity.ComponentActivity {
+    androidx.savedstate.SavedStateRegistryController *;
+}
