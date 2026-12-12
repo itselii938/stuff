@@ -2,7 +2,8 @@
 
 Only the things that cost real debugging time. This file is the source of truth for
 state and traps; `REMAINING.md`, `BACKLOG.md` and `docs/punch-list.md` are stale
-(beta9/beta10 era) and should not be trusted.
+(beta9/beta10 era) and should not be trusted. The mini-app design contract has its own file,
+`HANDOFF-MINIAPP-UX.md`.
 
 Branch `beta`. Package `com.yilai.stuff.beta`, stable is `com.yilai.stuff`. One Kotlin
 Compose app: `core-hub` (shell, status bar, prefs, OTA, resume) plus 29 miniapps under
