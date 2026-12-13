@@ -1025,8 +1025,13 @@ export default {
               messages: []
             };
             const now = Math.floor(Date.now() / 1000);
-            if (body.prompt) {
-              existing.messages.push({ id: crypto.randomUUID(), role: "user", content: body.prompt, timestamp: now });
+            // Some turns arrive as a message list with no prompt string, so fall back to the
+            // last thing the user actually said. Otherwise the transcript loses the question.
+            const lastUserText = body.prompt?.trim() ||
+              [...msgs].reverse().find((m) => m.role === "user")?.content?.trim() ||
+              "";
+            if (lastUserText) {
+              existing.messages.push({ id: crypto.randomUUID(), role: "user", content: lastUserText, timestamp: now });
             }
             existing.messages.push({ id: crypto.randomUUID(), role: "assistant", content: fullReply, timestamp: now });
             existing.updatedAt = now;
