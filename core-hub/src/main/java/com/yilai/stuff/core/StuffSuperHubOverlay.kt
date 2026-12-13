@@ -16,6 +16,7 @@ import android.graphics.Rect
 import android.graphics.RectF
 import android.net.Uri
 import android.view.View
+import android.widget.ImageView
 import android.widget.Toast
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedVisibility
@@ -97,6 +98,7 @@ import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.viewinterop.AndroidView
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -145,6 +147,23 @@ private class SuperHubItemDragShadowBuilder(
         }
         canvas.restoreToCount(saveCount)
     }
+}
+
+// Miniapp icons are adaptive-icon XML in mipmap-anydpi. painterResource only knows bitmaps and
+// vectors and throws on adaptive icons, which is why search crashed only when there was a hit to
+// draw. ImageView resolves any drawable the platform supports, so render through it.
+@Composable
+private fun MiniAppIconImage(iconRes: Int, modifier: Modifier = Modifier) {
+    AndroidView(
+        factory = { ctx ->
+            ImageView(ctx).apply {
+                scaleType = ImageView.ScaleType.FIT_CENTER
+                setImageResource(iconRes)
+            }
+        },
+        update = { it.setImageResource(iconRes) },
+        modifier = modifier
+    )
 }
 
 private val SuperHubBorder = Color(0x38FFFFFF)
@@ -559,9 +578,8 @@ fun StuffSuperHubDrawer(
                                         verticalAlignment = Alignment.CenterVertically,
                                         horizontalArrangement = Arrangement.spacedBy(10.dp)
                                     ) {
-                                        Image(
-                                            painter = painterResource(app.iconRes),
-                                            contentDescription = null,
+                                        MiniAppIconImage(
+                                            iconRes = app.iconRes,
                                             modifier = Modifier.size(20.dp)
                                         )
                                         Text(

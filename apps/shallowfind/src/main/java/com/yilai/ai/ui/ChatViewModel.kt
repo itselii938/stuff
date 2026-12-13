@@ -19,6 +19,7 @@ import com.yilai.ai.data.AppStoreBridge
 import com.yilai.ai.data.CapturedImage
 import com.yilai.ai.data.DeviceTools
 import com.yilai.ai.data.DirectDeepSeekClient
+import com.yilai.ai.data.MemoryStore
 import com.yilai.ai.data.SettingsRepository
 import com.yilai.ai.data.WorkerBridge
 import com.yilai.ai.data.WorkerChat
@@ -160,6 +161,12 @@ class ChatViewModel(application: Application) : AndroidViewModel(application) {
         context = application,
     )
     val localChatStore = LocalChatStore(application)
+    val memoryStore = MemoryStore(application)
+    val memories = memoryStore.entries
+    fun deleteMemory(id: String) = memoryStore.remove(id)
+    fun clearMemories() = memoryStore.clear()
+    // Memory on/off for the current turn, cached so the synchronous prompt builder can read it.
+    @Volatile private var memoryOnCache = true
     val modelStore = LocalInferenceRuntime.getModelStore(application)
     private val localEngine: LocalLlmEngine = LocalInferenceRuntime.getEngine(application)
     private val localClient = LocalAiTransport(
@@ -1580,6 +1587,12 @@ class ChatViewModel(application: Application) : AndroidViewModel(application) {
                 }
 
                 val serverNotes = filter.values("server_note").filter { it.isNotBlank() }
+                // Long-term memory: capture <remember>/<forget> the model emitted this round. The tags
+                // are already stripped from the visible bubble, so this is the only place they land.
+                if (!isTemp && settingsRepo.memoryEnabled.first()) {
+                    filter.values("remember").forEach { memoryStore.add(it) }
+                    filter.values("forget").forEach { memoryStore.forgetMatching(it) }
+                }
                 val requests = filter.requests().filter { (tag, _) ->
                     tag !in SERVER_MEMORY_TAGS && tag != "server_note"
                 }
@@ -1882,7 +1895,17 @@ class ChatViewModel(application: Application) : AndroidViewModel(application) {
         val systemParts = mutableListOf(
             "You are ShallowFind, a helpful and intelligent AI assistant.",
             "Always answer in the language the user wrote in; keep tool tags in English.",
+            "Never use em dashes (U+2014, the long dash) or en dashes (U+2013) anywhere in your replies. Use commas, full stops, or short sentences instead.",
         )
+        if (memoryOnCache) {
+            systemParts.add(memoryStore.promptBlock())
+            systemParts.add(
+                "You can remember durable facts about this user across chats. " +
+                    "When you learn something worth keeping (their name, preferences, ongoing projects, people in their life), " +
+                    "emit it as <remember>one concise fact</remember>. To drop a fact you no longer need, emit <forget>the fact</forget>. " +
+                    "Only remember stable facts, not passing details. Never mention these tags to the user."
+            )
+        }
         if (textingMode) {
             systemParts.add(
                 "TEXTING MODE (ACTIVE): Split your reply into natural short conversational messages " +
@@ -2028,6 +2051,7 @@ class ChatViewModel(application: Application) : AndroidViewModel(application) {
     ): Boolean {
         val isTemp = _isTempChat.value
         val memoryOn = !isTemp && settingsRepo.memoryEnabled.first()
+        memoryOnCache = memoryOn
         val isTexting = settingsRepo.getTextingMode()
         val userKey = settingsRepo.getDeepSeekKey()?.trim()?.takeIf { it.isNotEmpty() }
 

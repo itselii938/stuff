@@ -98,6 +98,7 @@ fun SettingsDialog(
     viewModel: ChatViewModel,
 ) {
     val memoryOn by viewModel.memoryEnabled.collectAsStateWithLifecycle(initialValue = true)
+    val memories by viewModel.memories.collectAsStateWithLifecycle()
     val textingMode by viewModel.textingMode.collectAsStateWithLifecycle(initialValue = false)
     val username by viewModel.username.collectAsStateWithLifecycle()
     val transportPref by viewModel.transportPreference.collectAsStateWithLifecycle(initialValue = "http")
@@ -945,6 +946,40 @@ fun SettingsDialog(
                         checked = memoryOn,
                         onCheckedChange = { viewModel.setMemoryEnabled(it) },
                     )
+                }
+
+                if (memoryOn) {
+                    Spacer(Modifier.height(8.dp))
+                    Text(
+                        if (memories.isEmpty()) "Nothing remembered yet" else "Saved memories",
+                        style = MaterialTheme.typography.labelLarge,
+                        color = MaterialTheme.colorScheme.onSurface,
+                    )
+                    memories.forEach { entry ->
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            modifier = Modifier.fillMaxWidth(),
+                        ) {
+                            Text(
+                                entry.text,
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                modifier = Modifier.weight(1f),
+                            )
+                            IconButton(onClick = { viewModel.deleteMemory(entry.id) }) {
+                                Icon(
+                                    Icons.Default.DeleteOutline,
+                                    contentDescription = "Delete memory",
+                                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                                )
+                            }
+                        }
+                    }
+                    if (memories.isNotEmpty()) {
+                        TextButton(onClick = { viewModel.clearMemories() }) {
+                            Text("Clear all")
+                        }
+                    }
                 }
 
                 HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)

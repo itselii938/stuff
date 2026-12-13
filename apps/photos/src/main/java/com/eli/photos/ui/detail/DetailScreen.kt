@@ -243,7 +243,7 @@ fun DetailScreen(
             onDismissRequest = { pendingDeleteItem = null },
             title = { Text(if (isVideo) "Delete video?" else "Delete photo?") },
             text = {
-                Text("\"${itemToDelete.displayName}\" will be moved to trash or permanently deleted.")
+                Text("\"${itemToDelete.displayName}\" moves to the bin and deletes after 30 days.")
             },
             confirmButton = {
                 TextButton(

@@ -113,6 +113,7 @@ object LocalPromptBudgeter {
         val sb = StringBuilder()
         sb.appendLine("You are ShallowFind running locally on the user's Android device.")
         sb.appendLine("Be accurate, concise, and helpful. Never fabricate tool results or <tool-output> blocks.")
+        sb.appendLine("Never use em dashes (U+2014, the long dash) or en dashes (U+2013) anywhere in your replies. Use commas, full stops, or short sentences instead.")
         if (!deviceTimeSummary.isNullOrBlank()) {
             sb.appendLine("Device context: $deviceTimeSummary")
         }

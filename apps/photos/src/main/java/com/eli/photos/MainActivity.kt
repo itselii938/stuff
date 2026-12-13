@@ -23,6 +23,7 @@ import androidx.navigation.compose.composable
 import androidx.navigation.compose.rememberNavController
 import androidx.navigation.navArgument
 import com.eli.photos.data.MediaRepository
+import com.eli.photos.ui.BinScreen
 import com.eli.photos.ui.MediaViewModel
 import com.eli.photos.ui.detail.DetailScreen
 import com.eli.photos.ui.edit.EditScreen
@@ -59,7 +60,7 @@ open class MainActivity : ComponentActivity() {
                 ) { result ->
                     viewModel.consumePendingIntent()
                     if (result.resultCode == Activity.RESULT_OK) {
-                        viewModel.loadMedia()
+                        viewModel.finishPendingAction()
                     }
                 }
 
@@ -95,7 +96,14 @@ open class MainActivity : ComponentActivity() {
                             viewModel = viewModel,
                             onMediaClick = { index ->
                                 navController.navigate("detail/$index")
-                            }
+                            },
+                            onOpenBin = { navController.navigate("bin") }
+                        )
+                    }
+                    composable("bin") {
+                        BinScreen(
+                            viewModel = viewModel,
+                            onBack = { navController.popBackStack() }
                         )
                     }
                     composable(

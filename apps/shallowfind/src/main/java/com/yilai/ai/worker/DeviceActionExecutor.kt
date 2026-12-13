@@ -1396,39 +1396,19 @@ object DeviceActionExecutor {
     // --------------------------------------------------------------------------------------------
 
     private fun listInstalledApps(context: Context, arg: String): String {
-        val pm = context.packageManager
         val lower = arg.lowercase().trim()
-        val includeSystem = lower == "all" || lower == "system"
         val query = if (lower in setOf("", "user", "installed", "all", "system", "list")) "" else lower
 
-        val mainIntent = Intent(Intent.ACTION_MAIN, null).addCategory(Intent.CATEGORY_LAUNCHER)
-        val activities = pm.queryIntentActivities(mainIntent, 0)
-
-        val entries = activities.mapNotNull { resolveInfo ->
-            val pkg = resolveInfo.activityInfo?.packageName ?: return@mapNotNull null
-            val appInfo = resolveInfo.activityInfo.applicationInfo
-            val isSystem = (appInfo.flags and ApplicationInfo.FLAG_SYSTEM) != 0 &&
-                (appInfo.flags and ApplicationInfo.FLAG_UPDATED_SYSTEM_APP) == 0
-            val label = resolveInfo.loadLabel(pm).toString().trim()
-            Triple(label, pkg, isSystem)
-        }.distinctBy { it.second }
-            .filter { (label, pkg, isSystem) ->
-                if (query.isNotEmpty()) {
-                    label.lowercase().contains(query) || pkg.lowercase().contains(query)
-                } else {
-                    includeSystem || !isSystem
-                }
-            }
-            .sortedBy { it.first.lowercase() }
-
-        if (entries.isEmpty()) {
-            return if (query.isNotEmpty()) "No installed apps matching '$arg'." else "No launchable apps found."
+        // The SuperApp's own mini-apps are the real "apps" here. Surface those instead of dumping every
+        // system package, so the assistant works with Stuff's mini-apps.
+        val miniApps = com.yilai.stuff.core.MiniAppRegistry.allApps
+            .filter { query.isEmpty() || it.name.lowercase().contains(query) || it.id.lowercase().contains(query) }
+            .sortedBy { it.name.lowercase() }
+        if (miniApps.isEmpty()) {
+            return "No Stuff mini app matching '$arg'."
         }
-
-        val capped = entries.take(80)
-        val listStr = capped.joinToString("\n") { (label, pkg, _) -> "- $label ($pkg)" }
-        val suffix = if (entries.size > capped.size) "\n...and ${entries.size - capped.size} more." else ""
-        return "Installed apps (${entries.size}):\n$listStr$suffix"
+        val listStr = miniApps.joinToString("\n") { "- ${it.name} (${it.id})" }
+        return "Stuff mini apps (${miniApps.size}):\n$listStr"
     }
 
     private fun launchApp(context: Context, target: String): String {
@@ -1467,6 +1447,22 @@ object DeviceActionExecutor {
                 context.startActivity(settingsIntent)
                 "Opened '$t' settings."
             }.getOrElse { "Could not open '$t' settings." }
+        }
+
+        // Stuff mini-apps first: open a mini-app by name or id before touching any system app.
+        val miniSpec = com.yilai.stuff.core.MiniAppRegistry.allApps.firstOrNull {
+            it.name.equals(t, true) || it.id.equals(lower, true)
+        } ?: com.yilai.stuff.core.MiniAppRegistry.allApps.firstOrNull {
+            it.name.lowercase().startsWith(lower) || it.id.lowercase().startsWith(lower)
+        } ?: com.yilai.stuff.core.MiniAppRegistry.allApps.firstOrNull {
+            it.name.lowercase().contains(lower) || it.id.lowercase().contains(lower)
+        }
+        if (miniSpec != null) {
+            val ok = runCatching {
+                com.yilai.stuff.core.MiniAppWindowLauncher.launch(context, miniSpec.id)
+            }.getOrDefault(false)
+            return if (ok) "Opened mini app ${miniSpec.name}."
+            else "Found mini app ${miniSpec.name} but could not open it here."
         }
 
         val pm = context.packageManager
@@ -2374,7 +2370,7 @@ object DeviceActionExecutor {
                         }
                     )
                 }
-            } ?: return "Could not open ${if (wantFront) "front" else "back"} camera (in use or Android background camera restriction — try with screen unlocked or grant Overlay)."
+            } ?: return "Could not open ${if (wantFront) "front" else "back"} camera (in use or Android background camera restriction; try with screen unlocked or grant Overlay)."
 
             val surf = reader.surface
             val session = withTimeoutOrNull(4_000L) {

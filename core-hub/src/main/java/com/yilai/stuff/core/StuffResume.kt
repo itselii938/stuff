@@ -82,6 +82,11 @@ object StuffResume {
     /**
      * One back press inside a mini-app. It always goes through straight away. A second press inside
      * the window parks the task on the current screen instead of finishing it.
+     *
+     * The snapshot is written to disk on the first press, not only on the park. A single back that
+     * finishes the mini-app is the common exit, so waiting for a second press to persist meant most
+     * exits never left anything to resume to. Captured before the pop so it holds the screen the user
+     * was on, not the one the back revealed.
      */
     fun pressBack(activity: Activity, dispatcher: OnBackPressedDispatcher) {
         if (!enabled(activity)) {
@@ -96,13 +101,18 @@ object StuffResume {
             // Write the snapshot from before the first press, so coming back lands on the screen
             // the user was on. Saveable state only: the registry dumps what the screen and its
             // navigation graph declared, without moving the activity's lifecycle.
-            val early = earlySnapshot.remove(cls)
+            val early = earlySnapshot.remove(cls) ?: snapshot(activity)
             save(activity, cls, confirmed = true, state = early)
             activity.moveTaskToBack(true)
             return
         }
         earlySnapshot.remove(cls)
-        snapshot(activity)?.let { earlySnapshot[cls] = it }
+        val snap = snapshot(activity)
+        if (snap != null) earlySnapshot[cls] = snap
+        // Save regardless of whether the lightweight snapshot worked: if the registry reflection
+        // came up empty, save() falls back to onSaveInstanceState so an exit still leaves something
+        // to resume to.
+        save(activity, cls, confirmed = true, state = snap)
         lastBackAt[cls] = now
         dispatcher.onBackPressed()
     }

@@ -6,6 +6,8 @@ Home has several pages. Swipe sideways to move between them.
 
 Drag an icon to move it. Drop it on the dock to keep it on every page.
 
+Drop one icon on top of another to make a folder. Hold a folder to rename it.
+
 Pull down on Home for the shade. Pull up for all apps. Both are one sheet, so the same drag closes whichever is open.
 
 The shade has two pages. Notifications first, controls second.
@@ -15,6 +17,12 @@ The full search is in all apps. It matches app names and evaluates sums.
 ## Coming back
 
 Apps stay in memory. Switch away and back, and it opens where you left it.
+
+## Live activities
+
+Music, timers, calls, and directions show as a capsule at the top while they run.
+
+Turn on Dynamic Island to gather them into one pill at the cutout. When nothing is live, the pill can match the cutout or stay as a pill, your pick.
 
 ## Widgets
 
@@ -31,6 +39,12 @@ Tap the viewfinder to focus. Slide the exposure pill to brighten or darken.
 Tap 0.6x, 1x, or 2x to change lens. Pinch to zoom between them.
 
 Flash and timer sit at the top. The ratio button switches between 4:3 and 16:9.
+
+## ShallowFind
+
+ShallowFind is the assistant. Ask it to set an alarm, find a photo, open a mini app, or answer a question.
+
+It can remember the things you tell it. What it keeps stays on the phone, and you can read or clear it in Settings.
 
 ## Settings
 

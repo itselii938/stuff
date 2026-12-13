@@ -34,6 +34,7 @@ import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.derivedStateOf
@@ -76,7 +77,8 @@ import kotlin.math.min
 @Composable
 fun GalleryScreen(
     viewModel: MediaViewModel,
-    onMediaClick: (Int) -> Unit
+    onMediaClick: (Int) -> Unit,
+    onOpenBin: () -> Unit = {}
 ) {
     val context = LocalContext.current
     val mediaItems by viewModel.mediaItems.collectAsState()
@@ -187,6 +189,9 @@ fun GalleryScreen(
                         },
                         label = { Text(if (favCount > 0) "Favourites ($favCount)" else "Favourites") }
                     )
+                    TextButton(onClick = onOpenBin) {
+                        Text("Bin", style = MaterialTheme.typography.labelLarge)
+                    }
                 }
             }
         }
