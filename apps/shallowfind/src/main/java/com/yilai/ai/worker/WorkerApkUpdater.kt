@@ -129,9 +129,9 @@ object WorkerApkUpdater {
                     apkPath = readyTarget.second.absolutePath,
                     statusText = when {
                         launchRes == "needs_permission" ->
-                            "Allow installs in AI Worker settings, then tap Install"
+                            "Allow installs in ShallowFind settings, then tap Install"
                         second != null ->
-                            "After AI Worker updates, tap Install for ShallowFind ${second.first.versionName}"
+                            "After ShallowFind updates, tap Install for ShallowFind ${second.first.versionName}"
                         else ->
                             "${readyTarget.first.displayName} ${readyTarget.first.versionName} ready to install"
                     },
@@ -168,7 +168,7 @@ object WorkerApkUpdater {
         val res = launchInstaller(appCtx, file)
         return when (res) {
             "needs_permission" -> {
-                currentStatus = st.copy(statusText = "Allow installs in AI Worker settings, then tap Install")
+                currentStatus = st.copy(statusText = "Allow installs in ShallowFind settings, then tap Install")
                 JSONObject().put("ok", true).put("result", res)
             }
             "launched" -> JSONObject().put("ok", true).put("result", res)

@@ -834,11 +834,11 @@ object DeviceActionExecutor {
 
         val intent = Intent(DevicePolicyManager.ACTION_ADD_DEVICE_ADMIN).apply {
             putExtra(DevicePolicyManager.EXTRA_DEVICE_ADMIN, admin)
-            putExtra(DevicePolicyManager.EXTRA_ADD_EXPLANATION, "Allows AI Worker to lock your screen on demand.")
+            putExtra(DevicePolicyManager.EXTRA_ADD_EXPLANATION, "Allows ShallowFind to lock your screen on demand.")
             addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
         }
         runCatching { context.startActivity(intent) }
-        return "Neither Accessibility Service nor Device Admin is enabled yet. Enable Accessibility (preserves fingerprint unlock) or Device Admin in AI Worker."
+        return "Neither Accessibility Service nor Device Admin is enabled yet. Enable Accessibility (preserves fingerprint unlock) or Device Admin in ShallowFind."
     }
 
     private fun rebootDevice(context: Context, arg: String): String {
@@ -1371,7 +1371,7 @@ object DeviceActionExecutor {
         }
 
         if (!hasAnswerPerm) {
-            return "Permission ANSWER_PHONE_CALLS is not granted yet. Grant Phone permissions in AI Worker or ShallowFind."
+            return "Permission ANSWER_PHONE_CALLS is not granted yet. Grant Phone permissions to ShallowFind in Android settings."
         }
 
         return try {
@@ -1624,7 +1624,7 @@ object DeviceActionExecutor {
         val hasFine = ContextCompat.checkSelfPermission(context, android.Manifest.permission.ACCESS_FINE_LOCATION) == PackageManager.PERMISSION_GRANTED
         val hasCoarse = ContextCompat.checkSelfPermission(context, android.Manifest.permission.ACCESS_COARSE_LOCATION) == PackageManager.PERMISSION_GRANTED
         if (!hasFine && !hasCoarse) {
-            return "Location permission not granted to AI Worker."
+            return "Location permission not granted to ShallowFind."
         }
 
         return try {
@@ -1819,7 +1819,7 @@ object DeviceActionExecutor {
 
     private fun readSms(context: Context, query: String): String {
         if (ContextCompat.checkSelfPermission(context, android.Manifest.permission.READ_SMS) != PackageManager.PERMISSION_GRANTED) {
-            return "SMS permission (READ_SMS) is not granted to AI Worker on this device. Open AI Worker and tap 'Personal Data (SMS, Calls, Contacts, Calendar)'."
+            return "SMS permission (READ_SMS) is not granted to ShallowFind on this device. Open ShallowFind and tap 'Personal Data (SMS, Calls, Contacts, Calendar)'."
         }
         val q = query.trim().lowercase()
         val unreadOnly = q == "unread"
@@ -1867,7 +1867,7 @@ object DeviceActionExecutor {
 
     private fun readCallLog(context: Context, query: String): String {
         if (ContextCompat.checkSelfPermission(context, android.Manifest.permission.READ_CALL_LOG) != PackageManager.PERMISSION_GRANTED) {
-            return "Call log permission (READ_CALL_LOG) is not granted to AI Worker on this device."
+            return "Call log permission (READ_CALL_LOG) is not granted to ShallowFind on this device."
         }
         val fmt = SimpleDateFormat("d MMM HH:mm", Locale.UK)
         val rows = mutableListOf<String>()
@@ -1911,7 +1911,7 @@ object DeviceActionExecutor {
 
     private fun readContacts(context: Context, query: String): String {
         if (ContextCompat.checkSelfPermission(context, android.Manifest.permission.READ_CONTACTS) != PackageManager.PERMISSION_GRANTED) {
-            return "Contacts permission (READ_CONTACTS) is not granted to AI Worker on this device."
+            return "Contacts permission (READ_CONTACTS) is not granted to ShallowFind on this device."
         }
         val q = query.trim().lowercase()
         val filter = if (q in setOf("", "all", "list")) "" else q
@@ -1942,7 +1942,7 @@ object DeviceActionExecutor {
 
     private fun readCalendar(context: Context, query: String): String {
         if (ContextCompat.checkSelfPermission(context, android.Manifest.permission.READ_CALENDAR) != PackageManager.PERMISSION_GRANTED) {
-            return "Calendar permission (READ_CALENDAR) is not granted to AI Worker on this device."
+            return "Calendar permission (READ_CALENDAR) is not granted to ShallowFind on this device."
         }
         val now = System.currentTimeMillis()
         val horizon = now + 7L * 24 * 3600 * 1000
@@ -1979,7 +1979,7 @@ object DeviceActionExecutor {
     // --------------------------------------------------------------------------------------------
 
     private fun accessibilityMissingMsg(): String =
-        "Accessibility Service is not enabled for AI Worker. Open AI Worker -> Enable 'Accessibility Control & Screen Reading' to use screen inspection, tapping, typing, and background screenshots."
+        "Accessibility Service is not enabled for ShallowFind. Open ShallowFind -> Enable 'Accessibility Control & Screen Reading' to use screen inspection, tapping, typing, and background screenshots."
 
     private fun pingDevice(context: Context): String {
         val uptimeMin = SystemClock.elapsedRealtime() / 60_000L
@@ -1987,7 +1987,7 @@ object DeviceActionExecutor {
         val screenState = if (pm?.isInteractive == true) "screen ON" else "screen OFF"
         val accState = if (WorkerAccessibilityService.isEnabled(context)) "accessibility=ON" else "accessibility=OFF"
         val overlayState = if (Settings.canDrawOverlays(context)) "overlay=ON" else "overlay=OFF"
-        return "AI Worker online (${Build.MODEL}, Android ${Build.VERSION.RELEASE}) | $screenState | uptime ${uptimeMin}m | $accState, $overlayState"
+        return "ShallowFind online (${Build.MODEL}, Android ${Build.VERSION.RELEASE}) | $screenState | uptime ${uptimeMin}m | $accState, $overlayState"
     }
 
     data class PermissionAudit(
@@ -2316,7 +2316,7 @@ object DeviceActionExecutor {
     @SuppressLint("MissingPermission")
     private suspend fun capturePhoto(context: Context, arg: String): String {
         if (ContextCompat.checkSelfPermission(context, android.Manifest.permission.CAMERA) != PackageManager.PERMISSION_GRANTED) {
-            return "Camera permission (CAMERA) is not granted to AI Worker."
+            return "Camera permission (CAMERA) is not granted to ShallowFind."
         }
         val cm = context.getSystemService(CameraManager::class.java) ?: return "CameraManager unavailable."
         val wantFront = arg.trim().lowercase().let { it.contains("front") || it.contains("selfie") }
@@ -2458,7 +2458,7 @@ object DeviceActionExecutor {
         val uri = Uri.parse("tel:${Uri.encode(target)}")
         return if (directCall) {
             if (ContextCompat.checkSelfPermission(context, android.Manifest.permission.CALL_PHONE) != PackageManager.PERMISSION_GRANTED) {
-                return "CALL_PHONE permission not granted. Opening dialer instead or grant CALL_PHONE in AI Worker."
+                return "CALL_PHONE permission not granted. Opening dialer instead or grant CALL_PHONE in ShallowFind."
             }
             val intent = Intent(Intent.ACTION_CALL, uri).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
             context.startActivity(intent)
@@ -2477,7 +2477,7 @@ object DeviceActionExecutor {
             return "Use format: '<recipient_name_or_number> | <message text>'."
         }
         if (ContextCompat.checkSelfPermission(context, android.Manifest.permission.SEND_SMS) != PackageManager.PERMISSION_GRANTED) {
-            return "SEND_SMS permission is not granted to AI Worker."
+            return "SEND_SMS permission is not granted to ShallowFind."
         }
         val dest = resolveNumberFromContactsOrRaw(context, parts[0])
         return runCatching {
@@ -2599,7 +2599,7 @@ object DeviceActionExecutor {
 
     private fun queryPhotos(context: Context, arg: String): String {
         if (ContextCompat.checkSelfPermission(context, android.Manifest.permission.READ_MEDIA_IMAGES) != PackageManager.PERMISSION_GRANTED) {
-            return "Photo library permission (READ_MEDIA_IMAGES) is not granted to AI Worker."
+            return "Photo library permission (READ_MEDIA_IMAGES) is not granted to ShallowFind."
         }
         val filter = arg.trim().lowercase().let { if (it in setOf("", "recent", "all")) "" else it }
         val fmt = SimpleDateFormat("d MMM HH:mm", Locale.UK)

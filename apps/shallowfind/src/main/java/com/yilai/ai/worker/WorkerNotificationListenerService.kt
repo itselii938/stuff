@@ -145,7 +145,7 @@ class WorkerNotificationListenerService : NotificationListenerService() {
 
         fun readNotifications(context: Context, arg: String): String {
             if (!isEnabled(context)) {
-                return "Notification access is not enabled for AI Worker yet. Enable 'AI Worker' in Settings -> Notification access."
+                return "Notification access is not enabled for ShallowFind yet. Enable 'ShallowFind' in Settings -> Notification access."
             }
             val trimmed = arg.trim()
             val lower = trimmed.lowercase()
@@ -249,7 +249,7 @@ class WorkerNotificationListenerService : NotificationListenerService() {
 
         fun replyNotification(context: Context, arg: String): String {
             if (!isEnabled(context)) {
-                return "Notification access is not enabled for AI Worker yet. Enable 'AI Worker' in Settings -> Notification access."
+                return "Notification access is not enabled for ShallowFind yet. Enable 'ShallowFind' in Settings -> Notification access."
             }
             val svc = instance ?: return "Notification listener is not connected right now."
             val parts = arg.split("|", limit = 2).map { it.trim() }
@@ -288,7 +288,7 @@ class WorkerNotificationListenerService : NotificationListenerService() {
 
         fun triggerNotificationAction(context: Context, arg: String): String {
             if (!isEnabled(context)) {
-                return "Notification access is not enabled for AI Worker yet."
+                return "Notification access is not enabled for ShallowFind yet."
             }
             val svc = instance ?: return "Notification listener is not connected right now."
             val parts = arg.split("|", limit = 2).map { it.trim() }

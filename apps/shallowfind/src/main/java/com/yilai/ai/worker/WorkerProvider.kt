@@ -229,10 +229,9 @@ class WorkerProvider : ContentProvider() {
         if (uid == Process.myUid() || uid == 0 || uid == Process.SHELL_UID) return true
         val packages = ctx.packageManager.getPackagesForUid(uid).orEmpty()
         if (packages.contains("com.android.shell")) return true
-        val allowed = packages.contains(AI_APP_PACKAGE) &&
-            ctx.packageManager.checkSignatures(uid, Process.myUid()) == PackageManager.SIGNATURE_MATCH
-        if (!allowed) settings.lastRefusedCaller = packages.firstOrNull() ?: "uid $uid"
-        return allowed
+        // Device control lives in this app, so nothing outside it needs the provider.
+        settings.lastRefusedCaller = packages.firstOrNull() ?: "uid $uid"
+        return false
     }
 
     // Not a data provider: everything below is intentionally inert.

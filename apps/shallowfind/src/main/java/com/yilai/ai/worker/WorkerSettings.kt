@@ -5,7 +5,7 @@ import android.os.Build
 import java.util.UUID
 
 /**
- * Settings and state for the AI Worker daemon:
+ * Settings and state for the ShallowFind daemon:
  * - Local & synced API key
  * - Authenticated account session token, username, and server base URL
  * - Stable device identity & user-renameable alias

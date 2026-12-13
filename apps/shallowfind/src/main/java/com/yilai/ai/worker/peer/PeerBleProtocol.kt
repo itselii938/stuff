@@ -6,7 +6,7 @@ import java.nio.ByteOrder
 import java.util.UUID
 
 /**
- * Dedicated BLE GATT protocol constants & framing shared between Device 1's `AI Worker`
+ * Dedicated BLE GATT protocol constants & framing shared between Device 1's `ShallowFind`
  * peripheral and Mac `LM Studio Bridge`'s `BLEPeerCentralManager`.
  *
  * Uses service UUID `A8430001-...` (distinct from Mac Bridge `A8420001-...`) so client phones

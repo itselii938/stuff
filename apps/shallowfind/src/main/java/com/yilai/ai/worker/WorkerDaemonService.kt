@@ -43,7 +43,7 @@ import java.net.URL
 
 /**
  * Always-on background daemon service:
- * - Runs with a clean, minimal notification ("AI Worker · Connected")
+ * - Runs with a clean, minimal notification ("ShallowFind · Connected")
  * - Registers device presence and capabilities on the user account
  * - Syncs the Worker DeepSeek API key bidirectionally
  * - Polls for and executes cross-device actions in the background
@@ -197,7 +197,7 @@ class WorkerDaemonService : Service() {
 
         val notification = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
             Notification.Builder(this, CHANNEL_ID)
-                .setContentTitle("AI Worker")
+                .setContentTitle("ShallowFind")
                 .setContentText("Connected")
                 .setSmallIcon(com.yilai.ai.R.mipmap.ic_miniapp_shallowfind)
                 .setContentIntent(pendingIntent)
@@ -206,7 +206,7 @@ class WorkerDaemonService : Service() {
         } else {
             @Suppress("DEPRECATION")
             Notification.Builder(this)
-                .setContentTitle("AI Worker")
+                .setContentTitle("ShallowFind")
                 .setContentText("Connected")
                 .setSmallIcon(com.yilai.ai.R.mipmap.ic_miniapp_shallowfind)
                 .setContentIntent(pendingIntent)

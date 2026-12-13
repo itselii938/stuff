@@ -41,7 +41,8 @@ class WorkerChat(private val context: Context) {
         data class Failed(val message: String, val httpStatus: Int? = null) : Outcome
     }
 
-    private val uri: Uri = Uri.parse("content://${WorkerContract.AUTHORITY}")
+    // Same app, same provider: resolve against the running package id.
+    private val uri: Uri = Uri.parse("content://${context.packageName}.worker.provider")
     private val json = Json { ignoreUnknownKeys = true; isLenient = true }
 
     /** Null when the worker is missing, disabled, or refuses this app. */

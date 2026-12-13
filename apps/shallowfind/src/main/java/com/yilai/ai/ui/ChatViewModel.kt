@@ -489,7 +489,7 @@ class ChatViewModel(application: Application) : AndroidViewModel(application) {
             val opt = catalog.firstOrNull { it.routeId == routeId }
             when {
                 auth != AuthState.SIGNED_IN -> "Sign in to use another device's local models."
-                !workerLinked -> "AI Worker must be installed and linked on both devices to run peer inference."
+                !workerLinked -> "Sign in on both devices to run inference on another device."
                 conn != LMStudioBleClient.ConnectionStatus.READY -> null
                 opt == null || !opt.available -> "Selected peer device is offline or disconnected from Bluetooth server."
                 opt.busy -> "${opt.peerDeviceName ?: "Peer device"} is busy generating another response."
@@ -875,7 +875,7 @@ class ChatViewModel(application: Application) : AndroidViewModel(application) {
                     return@launch
                 }
                 if (!workerBridge.isInstalled()) {
-                    showLocalBanner("AI Worker must be installed on both devices for peer models.")
+                    showLocalBanner("Sign in on both devices for peer models.")
                     return@launch
                 }
             }
@@ -887,7 +887,7 @@ class ChatViewModel(application: Application) : AndroidViewModel(application) {
     fun openWorkerPermissions() {
         val app = getApplication<Application>()
         if (!com.yilai.stuff.core.MiniAppWindowLauncher.launch(app, "worker")) {
-            _notice.value = "Unable to open AI Worker."
+            _notice.value = "Unable to open Settings."
         }
     }
 
@@ -1376,6 +1376,10 @@ class ChatViewModel(application: Application) : AndroidViewModel(application) {
             attachment?.textSnippet != null -> {
                 if (trimmed.isNotEmpty()) "[Attached file: ${attachment.name}]\n${attachment.textSnippet}\n\n$trimmed"
                 else "[Attached file: ${attachment.name}]\n${attachment.textSnippet}"
+            }
+            attachment != null && !attachment.isImage -> {
+                val note = "[Attached file: ${attachment.name}] could not be read as text on this phone. Tell the user you cannot open it instead of guessing its contents."
+                if (trimmed.isNotEmpty()) "$note\n\n$trimmed" else note
             }
             trimmed.isNotEmpty() -> trimmed
             attachment?.isImage == true -> "What is in this image?"
@@ -1921,16 +1925,9 @@ class ChatViewModel(application: Application) : AndroidViewModel(application) {
         val caps = DeviceTools.localCapabilities(ctx)
         val tagList = caps.sorted().joinToString(", ") { "<$it>" }
         val storeLines = buildString {
-            appendLine("COMPANION & STORE STATUS ON THIS PHONE:")
-            appendLine("- AI Worker installed: ${stores.hasWorker} (holds REQUEST_INSTALL_PACKAGES, READ/SEND_SMS, READ_CALL_LOG, QUERY_ALL_PACKAGES apps_list/open_app, READ_MEDIA_IMAGES, WRITE_SETTINGS, CALL_PHONE, ANSWER_PHONE_CALLS)")
-            appendLine("- Full App Store installed: ${stores.hasAppStore}, App Store Lite installed: ${stores.hasAppStoreLite}, Google Play Store installed: ${stores.hasPlayStore}")
             if (!stores.hasWorker) {
-                appendLine("- IMPORTANT: If the user asks for SMS reading, call logs, listing/opening arbitrary apps, background photo browsing, changing system brightness/timeout/auto-rotate, or changing system settings, do NOT pretend you can access them directly. Explain clearly that those permissions live in the AI Worker app (to keep ShallowFind Play-Store-safe), and offer:")
-                when {
-                    stores.hasAppStore -> appendLine("  * Open App Store (<open_appstore>full</open_appstore>) so they can install AI Worker.")
-                    stores.hasAppStoreLite -> appendLine("  * Open App Store Lite (<open_appstore>lite</open_appstore>) so they can install AI Worker.")
-                    else -> appendLine("  * No App Store is installed on this phone, so AI Worker cannot be installed from here.")
-                }
+                appendLine("PHONE CAPABILITY LIMITS:")
+                appendLine("- SMS reading, call logs, listing and opening arbitrary system apps, background photo browsing, and system brightness, timeout and auto-rotate settings are not available in this build. If the user asks for these, say they are unavailable instead of pretending you can do them.")
             }
         }
         systemParts.add(
@@ -1956,7 +1953,7 @@ class ChatViewModel(application: Application) : AndroidViewModel(application) {
                 "- <translate>text</translate> opens Translate with the text already in place\n" +
                 "- <location>current</location>, <contacts>name</contacts>, <health>steps</health>" +
                 (if (stores.hasWorker) ", <sms>recent</sms>, <calls>recent</calls>, <photos>recent</photos>" else "") + "\n" +
-                "- <open_appstore>full|lite|play</open_appstore>, <open_files/>\n" +
+                "- <open_files/>\n" +
                 "Note: This is a Temp Chat, chat history is not saved, long-term memory is off, and server code execution is disabled."
         )
         val out = mutableListOf(
@@ -2065,7 +2062,7 @@ class ChatViewModel(application: Application) : AndroidViewModel(application) {
                 return false
             }
             if (!_workerLinkedSameAccount.value) {
-                appendErrorCard("AI Worker must be installed and signed into the same account on both devices.")
+                appendErrorCard("Sign in on both devices to run inference on another device.")
                 return false
             }
             if (peerOpt == null || !peerOpt.available) {
@@ -2074,17 +2071,28 @@ class ChatViewModel(application: Application) : AndroidViewModel(application) {
             }
         }
 
+        // A peer can only see an attached image if its loaded model is a vision model.
+        // Otherwise the cloud vision route takes the turn so the photo is not dropped.
+        val peerCanTakeImage = pendingImage == null || peerOpt?.supportsVision == true
+        val routeToPeer = usePeerRoute && peerOpt != null && peerCanTakeImage
+        val localCanTakeImage = pendingImage == null ||
+            targetTransport !== localClient ||
+            localActiveSupportsVision.value
+        if (!localCanTakeImage) {
+            _notice.value = "This local model can't read images. The photo was not analysed, so switch to the cloud model or install a vision model."
+        }
+
         val chosenModel = when {
-            usePeerRoute && peerOpt != null -> peerOpt.model
+            routeToPeer && peerOpt != null -> peerOpt.model
             pendingImage != null -> VISION_MODEL
             else -> EXPERT_MODEL
         }
-        val chosenProvider = if (usePeerRoute) "peer_ble" else EXPERT_PROVIDER
-        val chosenPeerId = if (usePeerRoute) peerOpt?.peerDeviceId else null
+        val chosenProvider = if (routeToPeer) "peer_ble" else EXPERT_PROVIDER
+        val chosenPeerId = if (routeToPeer) peerOpt?.peerDeviceId else null
 
         activeTurnModelLabel = when {
             targetTransport === localClient -> localClient.activeModelLabel()
-            usePeerRoute && peerOpt != null -> "${peerOpt.peerDeviceName ?: "Peer"} · ${peerOpt.displayName}"
+            routeToPeer && peerOpt != null -> "${peerOpt.peerDeviceName ?: "Peer"} · ${peerOpt.displayName}"
             else -> "ShallowFind"
         }
 
@@ -2404,7 +2412,7 @@ class ChatViewModel(application: Application) : AndroidViewModel(application) {
     companion object {
         const val EXPERT_PROVIDER = "deepseek"
         const val EXPERT_MODEL = "deepseek-chat"
-        const val VISION_MODEL = "deepseek-flash"
+        const val VISION_MODEL = "@cf/meta/llama-3.2-11b-vision-instruct"
 
         private val SERVER_MEMORY_TAGS = setOf(
             "remember", "memory_edit", "edit_memory", "update_memory",

@@ -563,7 +563,7 @@ fun SettingsDialog(
 
                             if (!workerLinked) {
                                 Text(
-                                    "AI Worker must be installed and synced to $username on both devices to use another device's models.",
+                                    "Sign in to $username on both devices to use another device's models.",
                                     style = MaterialTheme.typography.bodySmall,
                                     color = MaterialTheme.colorScheme.error,
                                 )

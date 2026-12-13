@@ -13,7 +13,7 @@ import java.util.UUID
 import java.util.concurrent.ConcurrentHashMap
 
 /**
- * Brief transparent activity used by AI Worker to acquire window focus on Android 10+
+ * Brief transparent activity used by ShallowFind to acquire window focus on Android 10+
  * so background `clipboard_get` and `clipboard_set` requests succeed cleanly when
  * `SYSTEM_ALERT_WINDOW` (Background Activity Launch exemption) is granted.
  */
@@ -70,7 +70,7 @@ class ClipboardTrampolineActivity : Activity() {
 
         suspend fun runClipboardOp(context: Context, mode: String, text: String = ""): String {
             if (!Settings.canDrawOverlays(context)) {
-                return "Clipboard needs the Overlay permission. Open AI Worker and grant Display over other apps."
+                return "Clipboard needs the Overlay permission. Open ShallowFind and grant Display over other apps."
             }
             val reqId = UUID.randomUUID().toString()
             val deferred = CompletableDeferred<String>()

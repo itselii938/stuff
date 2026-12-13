@@ -110,7 +110,7 @@ object DeviceTools {
         "call_reject",
     )
 
-    /** Base capabilities advertised when AI Worker is absent. */
+    /** Base capabilities advertised when ShallowFind is absent. */
     val BASE_CLIENT_CAPABILITY_TAGS = DIRECT_TAGS
         .filter { it != "clipboard" && it !in WORKER_ONLY_DIRECT_TAGS } + listOf(
         "camera",
@@ -141,7 +141,7 @@ object DeviceTools {
 
     /**
      * Resolves any runtime permission needed locally by ShallowFind before running a tool request.
-     * Restricted permissions (SMS, Call Log, Call Control, Photos gallery) live in AI Worker.
+     * Restricted permissions (SMS, Call Log, Call Control, Photos gallery) live in ShallowFind.
      */
     fun requiredPermissionForRequest(context: Context, tag: String, argument: String): String? {
         if (!tag.equals("device_cmd", ignoreCase = true)) {
@@ -621,14 +621,14 @@ object DeviceTools {
         val stores = AppStoreBridge.detectStores(context)
         val guidance = when {
             stores.hasAppStore ->
-                "App Store (com.yilai.appstore) is installed. Explain this clearly and offer to open App Store (<open_appstore>full</open_appstore>) so the user can install AI Worker."
+                "App Store (com.yilai.appstore) is installed. Explain this clearly and offer to open App Store (<open_appstore>full</open_appstore>) so the user can install ShallowFind."
             stores.hasAppStoreLite ->
-                "App Store Lite (com.yilai.appstore.lite) is installed. Offer to open App Store Lite (<open_appstore>lite</open_appstore>) so the user can install AI Worker."
+                "App Store Lite (com.yilai.appstore.lite) is installed. Offer to open App Store Lite (<open_appstore>lite</open_appstore>) so the user can install ShallowFind."
             else ->
-                "Neither App Store nor App Store Lite is installed. Explain that AI Worker cannot be installed from this phone right now."
+                "Neither App Store nor App Store Lite is installed. Explain that ShallowFind cannot be installed from this phone right now."
         }
         return Result(
-            "[WORKER_REQUIRED] $featureLabel requires the AI Worker app because Google Play restricts those permissions on ShallowFind. $guidance",
+            "[WORKER_REQUIRED] $featureLabel requires the ShallowFind app because Google Play restricts those permissions on ShallowFind. $guidance",
             null,
         )
     }
@@ -645,13 +645,13 @@ object DeviceTools {
         }
         if (norm == "lite" || (norm.isEmpty() && !stores.hasAppStore && stores.hasAppStoreLite)) {
             if (stores.hasAppStoreLite && AppStoreBridge.openPackage(context, AppStoreBridge.APPSTORE_LITE_PACKAGE)) {
-                return Result("Opened App Store Lite. You can install the full App Store from there, then download AI Worker.", "App control")
+                return Result("Opened App Store Lite. You can install the full App Store from there, then download ShallowFind.", "App control")
             }
         }
         if (stores.hasAppStore && AppStoreBridge.openPackage(context, AppStoreBridge.APPSTORE_PACKAGE)) {
-            return Result("Opened App Store. Search or tap AI Worker to install it.", "App control")
+            return Result("Opened App Store. Search or tap ShallowFind to install it.", "App control")
         }
-        return workerMissingResult(context, "Opening App Store to get AI Worker")
+        return workerMissingResult(context, "Opening App Store to get ShallowFind")
     }
 
     private fun openFilesAction(context: Context): Result {
@@ -1179,7 +1179,7 @@ object DeviceTools {
             }
         }
 
-        // Delegate full installed app lookup/launch to AI Worker (holds QUERY_ALL_PACKAGES)
+        // Delegate full installed app lookup/launch to ShallowFind (holds QUERY_ALL_PACKAGES)
         val worker = WorkerBridge(context)
         if (worker.isInstalled()) {
             val res = worker.runCommand("open_app", raw)
@@ -1290,7 +1290,7 @@ object DeviceTools {
             }
         }
 
-        // Foreground & local API fallbacks when AI Worker is absent or action works natively in ShallowFind
+        // Foreground & local API fallbacks when ShallowFind is absent or action works natively in ShallowFind
         return when (rawAction) {
             "ping", "status_ping" -> Result("ShallowFind online (${Build.MODEL}, Android ${Build.VERSION.RELEASE}).", "Device control")
             "permissions", "perms", "permission_status" -> {

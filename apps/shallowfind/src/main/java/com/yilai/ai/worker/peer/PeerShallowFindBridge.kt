@@ -17,7 +17,7 @@ import kotlinx.coroutines.withTimeoutOrNull
 import org.json.JSONObject
 
 /**
- * Maintains an authenticated signature-checked Binder connection from `AI Worker` to
+ * Maintains an authenticated signature-checked Binder connection from `ShallowFind` to
  * `com.yilai.ai/.peer.PeerInferenceService`, keeping ShallowFind elevated during background
  * inference without duplicating native libraries or multi-GB model weights.
  */

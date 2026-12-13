@@ -60,7 +60,7 @@ data class PeerHostUiState(
 )
 
 /**
- * Runs the background BLE Peer GATT Server inside `AI Worker` (`A8430001-...`).
+ * Runs the background BLE Peer GATT Server inside `ShallowFind` (`A8430001-...`).
  *
  * Strictly enforces:
  * 1. Device must be signed into an account (`settings.accountToken != null`) and have at least

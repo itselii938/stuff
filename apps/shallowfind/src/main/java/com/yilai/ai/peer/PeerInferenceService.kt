@@ -40,7 +40,7 @@ import java.util.concurrent.ConcurrentHashMap
 /**
  * Bound AIDL service exposed exclusively to signature-matched `com.yilai.ai.worker`.
  *
- * Lets Device 1 (`AI Worker`) enumerate downloaded local models (`Gemma 4`, etc.) and execute
+ * Lets Device 1 (`ShallowFind`) enumerate downloaded local models (`Gemma 4`, etc.) and execute
  * background inference via [LocalInferenceRuntime] while streaming reasoning/answer deltas back
  * over BLE without bringing Device 1's UI to the foreground.
  */

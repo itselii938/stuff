@@ -98,6 +98,17 @@ function toHex(bytes: Uint8Array): string {
   return Array.from(bytes, (b) => b.toString(16).padStart(2, "0")).join("");
 }
 
+/** Workers AI vision model used whenever the phone attaches an image. */
+const VISION_MODEL_ID = "@cf/meta/llama-3.2-11b-vision-instruct";
+
+function base64ToBytes(b64: string): Uint8Array {
+  const clean = b64.includes(",") ? b64.slice(b64.indexOf(",") + 1) : b64;
+  const bin = atob(clean);
+  const out = new Uint8Array(bin.length);
+  for (let i = 0; i < bin.length; i++) out[i] = bin.charCodeAt(i);
+  return out;
+}
+
 function fromHex(hex: string): Uint8Array {
   const out = new Uint8Array(hex.length / 2);
   for (let i = 0; i < out.length; i++) {
@@ -870,7 +881,7 @@ export default {
 
       const body = (await request.json().catch(() => ({}))) as {
         prompt?: string;
-        messages?: Array<{ role: string; content: string }>;
+        messages?: Array<{ role: string; content: string; image_base64?: string; image_media_type?: string }>;
         chat_id?: string;
         system_prompt?: string;
         model?: string;
@@ -882,7 +893,20 @@ export default {
         capabilities?: string[];
         texting_mode?: boolean;
         permissions?: { granted?: string[]; missing?: string[] };
+        image_base64?: string;
+        image_media_type?: string;
+        image_label?: string;
       };
+
+      // The phone puts the attached image at the top level, and also mirrors it onto the
+      // last user message. Take whichever is present so older clients keep working.
+      let imageB64 = (body.image_base64 ?? "").trim();
+      if (!imageB64 && Array.isArray(body.messages)) {
+        for (const m of body.messages) {
+          const b = (m.image_base64 ?? "").trim();
+          if (b) imageB64 = b;
+        }
+      }
 
       const chatId = body.chat_id ?? "__temp__";
       const msgs: Array<{ role: string; content: string }> = [];
@@ -908,7 +932,11 @@ export default {
 
       const deepseekKey = (body.api_key ?? "").trim() || (env.DEEPSEEK_API_KEY ?? "").trim();
       const requestedModel = body.model ?? (deepseekKey ? "deepseek-chat" : "@cf/meta/llama-3.3-70b-instruct-fp8-fast");
-      const useDeepSeek = Boolean(deepseekKey) && !requestedModel.startsWith("@cf/");
+      const useVision = imageB64.length > 0 && Boolean(env.AI);
+      const useDeepSeek = Boolean(deepseekKey) && !requestedModel.startsWith("@cf/") && !useVision;
+      // Any non-standard DeepSeek name (the app's old "deepseek-flash" vision label) would be
+      // rejected upstream, so fall back to a model the API actually serves.
+      const deepseekModel = requestedModel === "deepseek-reasoner" ? "deepseek-reasoner" : "deepseek-chat";
 
       const { readable, writable } = new TransformStream();
       const writer = writable.getWriter();
@@ -919,7 +947,22 @@ export default {
         let fullReply = "";
         try {
           await sendFrame({ started: true });
-          if (useDeepSeek) {
+          if (useVision && env.AI) {
+            const visionMessages = msgs.slice(-8).map((m) => ({
+              role: m.role,
+              content: m.content
+            }));
+            const out = await env.AI.run(VISION_MODEL_ID, {
+              messages: visionMessages,
+              image: [base64ToBytes(imageB64)],
+              max_tokens: body.max_tokens ?? 1024
+            });
+            const text = typeof out === "object" && out && "response" in out
+              ? String((out as { response?: unknown }).response ?? "")
+              : "";
+            fullReply = text;
+            if (text) await sendFrame({ delta: text });
+          } else if (useDeepSeek) {
             const upstream = await fetch("https://api.deepseek.com/v1/chat/completions", {
               method: "POST",
               headers: {
@@ -927,7 +970,7 @@ export default {
                 "Content-Type": "application/json"
               },
               body: JSON.stringify({
-                model: requestedModel.startsWith("deepseek") ? requestedModel : "deepseek-chat",
+                model: deepseekModel,
                 messages: msgs,
                 stream: true,
                 temperature: body.temperature ?? 0.7,
@@ -988,6 +1031,24 @@ export default {
             existing.messages.push({ id: crypto.randomUUID(), role: "assistant", content: fullReply, timestamp: now });
             existing.updatedAt = now;
             await env.SHALLOWFIND_KV.put(`chat:${username}:${chatId}`, JSON.stringify(existing));
+            // Keep the account's chat list in step with the transcript: real titles and counts,
+            // otherwise every device shows "New Chat" with no idea what is inside.
+            const list = ((await env.SHALLOWFIND_KV.get(`chats:${username}`, "json")) as
+              Array<{ id: string; title: string; updatedAt: number; messageCount?: number }> | null) ?? [];
+            const staleTitle = !existing.title || existing.title === "New Chat" || existing.title === "Chat";
+            const firstUser = existing.messages.find((m) => m.role === "user")?.content ?? "";
+            const title = staleTitle && firstUser
+              ? firstUser.replace(/\s+/g, " ").trim().slice(0, 48) || existing.title
+              : existing.title;
+            if (title !== existing.title) {
+              existing.title = title;
+              await env.SHALLOWFIND_KV.put(`chat:${username}:${chatId}`, JSON.stringify(existing));
+            }
+            const entry = { id: chatId, title, updatedAt: now, messageCount: existing.messages.length };
+            const idx = list.findIndex((c) => c.id === chatId);
+            if (idx >= 0) list[idx] = entry; else list.unshift(entry);
+            list.sort((a, b) => b.updatedAt - a.updatedAt);
+            await env.SHALLOWFIND_KV.put(`chats:${username}`, JSON.stringify(list.slice(0, 100)));
           }
 
           const approxTokens = Math.ceil((JSON.stringify(msgs).length + fullReply.length) / 4);

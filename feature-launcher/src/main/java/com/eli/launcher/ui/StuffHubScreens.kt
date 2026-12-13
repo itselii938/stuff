@@ -128,6 +128,7 @@ import androidx.compose.foundation.Image
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.material3.AlertDialog
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
@@ -173,7 +174,7 @@ fun StuffOnboardingScreen(onComplete: () -> Unit) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     var refreshTick by remember { mutableStateOf(0) }
-    var telemetryOptIn by remember { mutableStateOf<Boolean?>(null) }
+    var telemetryOptIn by remember { mutableStateOf(StuffTelemetry.isOptedIn(context)) }
 
     val groups = remember {
         listOf(
@@ -198,7 +199,7 @@ fun StuffOnboardingScreen(onComplete: () -> Unit) {
             ),
             OnboardingGroup(
                 title = "Contacts, Calendar & Phone/SMS",
-                subtitle = "Optional — used by ShallowFind AI tools and Worker",
+                subtitle = "Optional — used by ShallowFind AI tools",
                 permissions = StuffPermissionGroup.CONTACTS_CALENDAR.androidPermissions +
                     StuffPermissionGroup.PHONE_SMS.androidPermissions
             )
@@ -212,10 +213,14 @@ fun StuffOnboardingScreen(onComplete: () -> Unit) {
     }
 
     Scaffold { padding ->
-        Column(
+        Box(
             modifier = Modifier
                 .fillMaxSize()
                 .padding(padding)
+        ) {
+        Column(
+            modifier = Modifier
+                .fillMaxSize()
                 .padding(horizontal = 20.dp, vertical = 16.dp)
         ) {
             Spacer(Modifier.height(12.dp))
@@ -240,6 +245,7 @@ fun StuffOnboardingScreen(onComplete: () -> Unit) {
 
             LazyColumn(
                 modifier = Modifier.weight(1f),
+                contentPadding = PaddingValues(bottom = 96.dp),
                 verticalArrangement = Arrangement.spacedBy(12.dp)
             ) {
                 items(groups) { group ->
@@ -354,7 +360,7 @@ fun StuffOnboardingScreen(onComplete: () -> Unit) {
                                 color = MaterialTheme.colorScheme.onSurfaceVariant
                             )
                             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                                if (telemetryOptIn == true) {
+                                if (telemetryOptIn) {
                                     Button(onClick = { telemetryOptIn = true }, shape = RoundedCornerShape(20.dp)) {
                                         Text("Share anonymously", fontWeight = FontWeight.Bold)
                                     }
@@ -363,9 +369,9 @@ fun StuffOnboardingScreen(onComplete: () -> Unit) {
                                         Text("Share anonymously", fontWeight = FontWeight.Bold)
                                     }
                                 }
-                                if (telemetryOptIn == false) {
+                                if (!telemetryOptIn) {
                                     Button(onClick = { telemetryOptIn = false }, shape = RoundedCornerShape(20.dp)) {
-                                        Text("Keep local")
+                                        Text("Keep local", fontWeight = FontWeight.Bold)
                                     }
                                 } else {
                                     OutlinedButton(onClick = { telemetryOptIn = false }, shape = RoundedCornerShape(20.dp)) {
@@ -377,33 +383,30 @@ fun StuffOnboardingScreen(onComplete: () -> Unit) {
                     }
                 }
             }
+        }
 
-            Spacer(Modifier.height(12.dp))
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                TextButton(
-                    onClick = {
-                        StuffHubPrefs.setOnboardingDone(context, true)
-                        scope.launch { StuffTelemetry.setOptedIn(context, telemetryOptIn == true) }
-                        onComplete()
-                    }
-                ) {
-                    Text("Skip for now")
-                }
-                Button(
-                    onClick = {
-                        StuffHubPrefs.setOnboardingDone(context, true)
-                        scope.launch { StuffTelemetry.setOptedIn(context, telemetryOptIn == true) }
-                        onComplete()
-                    },
-                    shape = RoundedCornerShape(24.dp)
-                ) {
-                    Text(if (isBetaBuild) "Enter Stuff Beta" else "Enter Stuff")
-                }
-            }
+        // Floats over the list instead of sitting on a bar at the bottom.
+        Button(
+            onClick = {
+                StuffHubPrefs.setOnboardingDone(context, true)
+                scope.launch { StuffTelemetry.setOptedIn(context, telemetryOptIn) }
+                onComplete()
+            },
+            modifier = Modifier
+                .align(Alignment.BottomCenter)
+                .navigationBarsPadding()
+                .padding(horizontal = 20.dp, vertical = 16.dp)
+                .fillMaxWidth()
+                .height(56.dp)
+                .shadow(elevation = 24.dp, shape = RoundedCornerShape(28.dp), clip = false),
+            shape = RoundedCornerShape(28.dp)
+        ) {
+            Text(
+                if (isBetaBuild) "Enter Stuff Beta" else "Enter Stuff",
+                style = MaterialTheme.typography.titleMedium,
+                fontWeight = FontWeight.Bold
+            )
+        }
         }
     }
 }
@@ -4177,8 +4180,6 @@ private fun SettingsSectionHeader(title: String) {
 
 private val LEGACY_STANDALONE_PACKAGES = listOf(
     "com.yilai.ai" to "ShallowFind",
-    "com.yilai.ai.worker" to "Worker",
-    "com.yilai.appstore" to "App Store (Standalone)",
     "com.yilai.calculator" to "Calculator",
     "com.yilai.camera" to "Camera",
     "com.yilai.che1" to "车",

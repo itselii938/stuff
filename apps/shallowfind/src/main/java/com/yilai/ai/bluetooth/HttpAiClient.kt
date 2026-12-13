@@ -257,8 +257,11 @@ class HttpAiClient(
 
     override suspend fun requestChatList(token: String): List<ChatSummary>? = withContext(Dispatchers.IO) {
         runCatching {
-            val raw = get("/ai/chats", token)
-            val array = json.parseToJsonElement(raw) as? JsonArray ?: return@runCatching null
+            val root = json.parseToJsonElement(get("/ai/chats", token))
+            // The worker answers {"chats": [...]}; older builds answered a bare array.
+            val array = (root as? JsonArray)
+                ?: (root as? JsonObject)?.get("chats") as? JsonArray
+                ?: return@runCatching null
             val chats = array.mapNotNull { element ->
                 val item = element.jsonObject
                 val id = item["id"]?.jsonPrimitive?.contentOrNull ?: return@mapNotNull null
@@ -294,7 +297,11 @@ class HttpAiClient(
 
     override suspend fun requestMessages(token: String, chatId: String): StoredChat? = withContext(Dispatchers.IO) {
         runCatching {
-            val root = json.parseToJsonElement(get("/ai/chats/$chatId", token)).jsonObject
+            val parsed = json.parseToJsonElement(get("/ai/chats/$chatId", token))
+            // The worker answers {"chat": {...}}; fall back to the flat shape as well.
+            val root = ((parsed as? JsonObject)?.get("chat") as? JsonObject)
+                ?: (parsed as? JsonObject)
+                ?: return@runCatching null
             val messages = (root["messages"] as? JsonArray)?.mapNotNull { element ->
                 val item = element.jsonObject
                 BleProtocol.StoredMessage(

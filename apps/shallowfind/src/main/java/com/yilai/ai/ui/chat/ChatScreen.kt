@@ -488,7 +488,7 @@ fun ChatScreen(
                                             )
                                             Text(
                                                 text = when {
-                                                    !workerLinked -> "Requires AI Worker on both devices"
+                                                    !workerLinked -> "Requires the same account on both devices"
                                                     opt.busy -> "Busy generating…"
                                                     else -> "Bluetooth Offline · Running in background"
                                                 },

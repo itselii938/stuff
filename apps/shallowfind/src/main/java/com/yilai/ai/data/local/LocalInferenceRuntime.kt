@@ -43,7 +43,7 @@ object LocalInferenceRuntime {
         }
     }
 
-    /** Notifies `AI Worker` on this device that installed local models changed on disk. */
+    /** Notifies `ShallowFind` on this device that installed local models changed on disk. */
     fun notifyWorkerModelsChanged(context: Context) {
         val appCtx = context.applicationContext
         runCatching {

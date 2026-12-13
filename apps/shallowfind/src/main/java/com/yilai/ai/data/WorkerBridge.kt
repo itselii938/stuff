@@ -25,7 +25,8 @@ class WorkerBridge(private val context: Context) {
         val text: String,
     )
 
-    private val authorityAuthority = WorkerContract.AUTHORITY
+    // The provider now ships inside this app, under the running package id.
+    private val authorityAuthority = "${context.packageName}.worker.provider"
     private val capabilitiesUri = Uri.parse("content://$authorityAuthority")
 
     @Volatile
@@ -76,7 +77,7 @@ class WorkerBridge(private val context: Context) {
         DeviceIdentity(id, alias, sys, hasAccount = hasAcct, username = user)
     }.getOrNull()
 
-    /** True when AI Worker is installed and linked to the same signed-in account. */
+    /** True when ShallowFind is installed and linked to the same signed-in account. */
     fun isLinkedToAccount(expectedUsername: String?): Boolean {
         val ident = deviceIdentity() ?: return false
         if (!ident.hasAccount) return false

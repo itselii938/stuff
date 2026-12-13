@@ -1,5 +1,11 @@
 # Stuff manual
 
+## First run
+
+Stuff asks for optional permissions on the way in. Skip all of them if you like: tap Enter Stuff and nothing gets sent anywhere.
+
+Usage insights start off. Turn them on there, or later in Settings, if you want the weekly crash and open summary to go out.
+
 ## Getting around
 
 Home has several pages. Swipe sideways to move between them.
@@ -45,6 +51,10 @@ Flash and timer sit at the top. The ratio button switches between 4:3 and 16:9.
 ShallowFind is the assistant. Ask it to set an alarm, find a photo, open a mini app, or answer a question.
 
 It can remember the things you tell it. What it keeps stays on the phone, and you can read or clear it in Settings.
+
+Attach a photo or a file with the plus button. Photos go to a vision model, so it can describe or read what is in them. Text files are read as text. Anything else it cannot open, and it will say so rather than guess.
+
+Chats belong to your account, so the same conversations are there when you sign in on another device.
 
 ## Settings
 

@@ -34,7 +34,9 @@ object AppStoreBridge {
     }
 
     fun detectStores(context: Context): StoreAvailability = StoreAvailability(
-        hasWorker = WorkerBridge(context).isInstalled() || isPackageInstalled(context, WORKER_PACKAGE),
+        // Device control ships inside this app now, so the capability is always present.
+        // Individual tools still report back when a permission has not been granted.
+        hasWorker = true,
         hasAppStore = isPackageInstalled(context, APPSTORE_PACKAGE),
         hasAppStoreLite = isPackageInstalled(context, APPSTORE_LITE_PACKAGE),
         hasPlayStore = isPackageInstalled(context, PLAY_STORE_PACKAGE),

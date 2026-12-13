@@ -54,18 +54,10 @@
 
     
     <queries>
-        <package android:name="com.yilai.ai.worker" />
-        <package android:name="com.yilai.appstore" />
-        <package android:name="com.yilai.appstore.lite" />
-        <package android:name="com.android.vending" />
         <provider android:authorities="${applicationId}.worker.provider" />
         <intent>
             <action android:name="android.intent.action.MAIN" />
             <category android:name="android.intent.category.LAUNCHER" />
-        </intent>
-        <intent>
-            <action android:name="android.intent.action.VIEW" />
-            <data android:scheme="market" />
         </intent>
     </queries>
 
