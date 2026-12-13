@@ -140,13 +140,9 @@ class WorkerChat(private val context: Context) {
     }
 
     private fun requestJson(request: BleProtocol.RelayRequest, apiKey: String?): String {
-        val hasImage = request.messages.any { !it.imageBase64.isNullOrBlank() && it.role.equals("user", ignoreCase = true) }
-        // Vision only exists on the Flash model. deepseek-chat answers a request that carries
-        // image blocks with a 400, so an attached image moves the turn there on its own.
-        val effectiveModel = if (hasImage) "deepseek-flash" else request.model
         val cleanKey = SettingsRepository.sanitizeApiKey(apiKey)
         return buildJsonObject {
-            put("model", effectiveModel)
+            put("model", request.model)
             put("messages", JsonArray(request.messages.map {
                 buildJsonObject {
                     put("role", it.role)
@@ -178,6 +174,7 @@ class WorkerChat(private val context: Context) {
         /** Turns a worker error code into something to show the user. Unknown text passes through. */
         fun explain(code: String): String = when (code) {
             "no_key" -> "No DeepSeek API key is set. Add one in this app's Settings, or in the worker app."
+            "no_vision" -> "Photos are read by the cloud ShallowFind model, not your DeepSeek key. Turn off the local key route to send an image."
             "offline" -> "The phone has no internet connection either, so the worker can't reach the upstream server."
             "busy" -> "The worker is already answering other requests. Try again in a moment."
             "bad_request" -> "The worker couldn't read the request."

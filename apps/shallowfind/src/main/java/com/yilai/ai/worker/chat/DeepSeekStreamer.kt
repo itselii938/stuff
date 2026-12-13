@@ -124,12 +124,9 @@ object DeepSeekStreamer {
     }
 
     fun buildBody(request: ChatRequest): String {
-        val (apiMessages, hasImage) = buildApiMessages(request.messages)
-        // Vision only exists on the Flash model. deepseek-chat answers a request that carries
-        // image blocks with a 400, so an attached image moves the turn there on its own.
-        val effectiveModel = if (hasImage) "deepseek-flash" else request.model
+        val (apiMessages, _) = buildApiMessages(request.messages)
         val body = JSONObject()
-            .put("model", effectiveModel)
+            .put("model", request.model)
             .put("messages", apiMessages)
             .put("temperature", request.temperature)
             .put("stream", true)
@@ -146,6 +143,15 @@ object DeepSeekStreamer {
         val cleanKey = com.yilai.ai.worker.WorkerSettings.sanitizeApiKey(apiKey)
         if (cleanKey.isEmpty()) {
             job.finish("no_key")
+            return
+        }
+        // DeepSeek serves no vision model at all, so an attached photo cannot be answered here.
+        // Say so instead of shipping the bytes to a model id that doesn't exist.
+        val wantsImage = (0 until request.messages.length()).any { i ->
+            request.messages.optJSONObject(i)?.optString("image_base64").orEmpty().isNotBlank()
+        }
+        if (wantsImage) {
+            job.finish("no_vision")
             return
         }
         var connection: HttpURLConnection? = null
