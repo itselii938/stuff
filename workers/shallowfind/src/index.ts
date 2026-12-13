@@ -101,14 +101,6 @@ function toHex(bytes: Uint8Array): string {
 /** Workers AI vision model used whenever the phone attaches an image. */
 const VISION_MODEL_ID = "@cf/meta/llama-3.2-11b-vision-instruct";
 
-function base64ToBytes(b64: string): Uint8Array {
-  const clean = b64.includes(",") ? b64.slice(b64.indexOf(",") + 1) : b64;
-  const bin = atob(clean);
-  const out = new Uint8Array(bin.length);
-  for (let i = 0; i < bin.length; i++) out[i] = bin.charCodeAt(i);
-  return out;
-}
-
 function fromHex(hex: string): Uint8Array {
   const out = new Uint8Array(hex.length / 2);
   for (let i = 0; i < out.length; i++) {
@@ -912,6 +904,17 @@ export default {
       const msgs: Array<{ role: string; content: string }> = [];
       if (body.system_prompt) {
         msgs.push({ role: "system", content: body.system_prompt });
+      } else if (imageB64) {
+        // The vision model is small and loves copying tags out of a tool list, which the phone
+        // then strips, leaving an empty bubble. Keep its prompt plain.
+        msgs.push({
+          role: "system",
+          content:
+            "You are ShallowFind, the assistant inside the user's Android phone. " +
+            "The user attached an image or a screenshot. Answer about what you can actually see, " +
+            "in plain conversational text. Do not emit angle-bracket tags or tool calls. " +
+            "If the image is unclear, say what is unclear instead of guessing."
+        });
       } else {
         msgs.push({
           role: "system",
@@ -948,13 +951,30 @@ export default {
         try {
           await sendFrame({ started: true });
           if (useVision && env.AI) {
-            const visionMessages = msgs.slice(-8).map((m) => ({
+            const mimeRaw = (body.image_media_type ?? "").trim().toLowerCase();
+            const mime = mimeRaw.startsWith("image/") ? mimeRaw : "image/jpeg";
+            const cleanB64 = imageB64.replace(/^data:[^,]*,/, "");
+            const dataUri = `data:${mime};base64,${cleanB64}`;
+            // The binding silently drops the pixels when the image is passed as a separate
+            // `image: [bytes]` argument on this model (it then answers "I don't see an image"),
+            // so attach it to the last user turn as an OpenAI-style image_url part instead.
+            const visionMessages: Array<Record<string, unknown>> = msgs.slice(-8).map((m) => ({
               role: m.role,
               content: m.content
             }));
+            for (let i = visionMessages.length - 1; i >= 0; i--) {
+              if (visionMessages[i].role !== "user") continue;
+              visionMessages[i] = {
+                role: "user",
+                content: [
+                  { type: "text", text: String(visionMessages[i].content ?? "") },
+                  { type: "image_url", image_url: { url: dataUri } }
+                ]
+              };
+              break;
+            }
             const out = await env.AI.run(VISION_MODEL_ID, {
               messages: visionMessages,
-              image: [base64ToBytes(imageB64)],
               max_tokens: body.max_tokens ?? 1024
             });
             const text = typeof out === "object" && out && "response" in out
