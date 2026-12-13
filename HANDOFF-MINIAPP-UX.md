@@ -173,20 +173,72 @@ way to keep the contract.
 - `a3743df` Section 2 part C: Notes, Weather and Translate on the kit, recorder trim overwrites
   in place. Notes only took the header so far, its editor is still its own.
 - `8e0cd80` Section 2A for Messages: on the kit, plus send later and one camera scanner.
+- `83c89c3` Music, Feedback and Files onto the kit. Music was the search regression he
+  called out: its search bar had drifted back to a floating bar over the list. It now folds
+  into `StuffMiniAppHeader` and the list drives the collapse, per the contract.
+  `MainActivity` went from 1408 lines to ~24 with the UI in `ui/MusicUi.kt`. Feedback same
+  split. Files took the header on both screens (remote browser and local browser), 72dp rows
+  and real empty states. Two new kit helpers came out of this and are shared, not copied:
+  `rememberStuffChromeFraction(collapse, pinned)` and `stuffHeaderHeight(hasSearch)` in
+  `StuffChrome.kt`, plus `leadingSize` and `selected` on `StuffListRow`.
 
-Adoption today, measured: `sms`, `calendar`, `translate`, `weather` use the screen scaffold,
-cards, rows, tokens and states. `notes` uses the header only. Everything else is still raw:
-appstore, authenticator, calculator, camera, che1, clock, email, feedback, files, hotspot,
-keyboard, lan, lock, maps, music, pao, particles, passwords, phone, photos, recorder, screentime,
-shallowfind, towerdefense.
+
+Adoption today, measured by `scripts/check_design.sh`: eight apps on the kit are `sms`,
+`calendar`, `translate`, `weather`, `notes` (header only), `music`, `feedback`, `files`.
+Everything else is still raw: appstore, authenticator, calculator, camera, che1, clock, email,
+hotspot, keyboard, lan, lock, maps, pao, particles, passwords, phone, photos, recorder,
+screentime, shallowfind, towerdefense.
+
+The honest state as of beta94+: the kit is proven by three real migrations, but 21 apps are
+untouched and each one is a small design decision, not a find and replace. Nobody has seen
+music, feedback or files on a device yet. That is the first thing to do before touching
+another app, because a padding constant that is 12dp wrong is invisible in a compiler and
+obvious on a phone.
+
+## The migration recipe (do it in this order, it is not obvious)
+
+Adopting an app is a five step job and steps 3 and 4 are what the checker punishes you for
+skipping:
+
+1. `implementation(project(":miniapp-kit"))` in the app's `build.gradle.kts`. Add
+   `libs.androidx.compose.material.icons.extended` too if the app draws anything past the
+   handful of icons in `icons-core`.
+2. Replace `StuffFloatingTopBar` / `TopAppBar` / self drawn title `Row` with
+   `StuffMiniAppHeader(title, onBack, search, collapse, onFocusChange, actions)`. One action.
+   Overflow menu for the rest.
+3. Move any `StuffFloatingSearchBar` into the header as a `StuffSearchSpec`. The checker errors
+   on a leftover floating search bar once the app imports the kit, so this is not optional, and
+   functionally you must pass the screen's existing query state through, not add a second one.
+4. Split `MainActivity` under 200 lines (ui/ + domain/ + data/). The checker turns the 200 line
+   rule from warning to error the moment the app imports the kit. Splitting the UI out and
+   changing nothing else is a valid first commit.
+5. Content padding becomes `topInset + StuffSpace.header + gap` instead of the old floating bar
+   constants (old bar was 68dp tall, new header is 56dp, so the constant moves by about 12dp).
+   Then rows to `StuffListRow` (72dp, `leadingSize` for covers), states to `StuffStateView`,
+   empty/loading/error to `StuffScreenState`.
 
 ## What is left
 
 Order from the contract, adjusted for what has already moved:
 
+0. **Verify the three shipped migrations on the A16 first.** Music header collapse, Files
+   nested header back behaviour, Feedback pill spacing. Fixing a real screen beats guessing.
+
 1. **Thin rebuilds next**, in daily use order: maps, email, authenticator, passwords, calculator.
    Translate and weather are already done. These are small apps where there is nothing worth
    refactoring twice, so rebuild straight onto the kit.
+
+   Known chrome inventory for the ones already scoped:
+   - `photos`: `BinScreen.kt` has a `Scaffold` + `TopAppBar` (Bin, one back action). The gallery
+     screen has a hand rolled morphing header (34sp to 20sp over 200px of scroll) with count text
+     and filter chips. That header is a design decision, not a mechanical swap: the contract has
+     one header, so the count and chips either become the header subtitle plus a row above the
+     grid, or move into the overflow. Ask him.
+   - `lan`: five separate chrome sites (`StartPage`, `HistoryScreen`, `BookmarksScreen` have
+     floating search bars, `SettingsScreen` and `DownloadsScreen` have floating top bars) plus
+     `browser/FindInPageBar.kt`, which is a text find bar inside the browser and must stay a real
+     bar. Whatever the checker says, in-page find is not app search; if it trips the grep, teach
+     the script the exception rather than deleting a working control.
 2. **Fat surgery**, careful and slow: music, camera, phone, then sms, keyboard, shallowfind.
    Messages is on the kit but its thread screen is 1,800 lines and still has 22 radius literals.
 3. **Depth passes per app** only after the contract stops moving. `plan-section2.md` 2B is where
@@ -213,6 +265,14 @@ Order from the contract, adjusted for what has already moved:
   and long press both die.
 - Prefer rebuilding a fused app over refactoring it. `weather` at 703 lines in one file is
   cheaper to rewrite against the kit than to untangle.
+- Material icon properties are extension properties. `androidx.compose.material.icons.Icons.Rounded.CloudOff`
+  written out fully does not resolve. You need `import androidx.compose.material.icons.rounded.CloudOff`
+  and then `Icons.Rounded.CloudOff`. This cost two build cycles.
+- Splitting a UI file out of `MainActivity`: data classes that lived at the top of the Activity
+  file go with the UI, below the import block. Putting them above the imports is a hard compile
+  error ("imports are only allowed in the beginning of file").
+- A composable that moves to `ui/` and is called from the Activity needs `internal`, not
+  `private`. `private` in file is not file visible across the module boundary you just made.
 
 ## Copy rules (his, not mine)
 
