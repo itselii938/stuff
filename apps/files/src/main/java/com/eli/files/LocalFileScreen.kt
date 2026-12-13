@@ -30,6 +30,9 @@ import java.text.SimpleDateFormat
 import java.util.*
 import kotlin.math.log10
 import kotlin.math.pow
+import androidx.compose.material.icons.rounded.Folder
+import androidx.compose.material.icons.rounded.FolderOpen
+import androidx.compose.material.icons.rounded.Description
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -156,18 +159,24 @@ fun LocalFileScreen() {
                         }
                     }
                     if (entries.isEmpty()) {
-                        Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                            Text(
-                                text = "Folder is empty",
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                style = MaterialTheme.typography.bodyLarge
+                        Box(
+                            modifier = Modifier
+                                .fillMaxSize()
+                                .padding(top = topInset + com.yilai.stuff.kit.StuffSpace.header),
+                            contentAlignment = Alignment.TopCenter
+                        ) {
+                            com.yilai.stuff.kit.StuffStateView(
+                                state = com.yilai.stuff.kit.StuffScreenState.Empty(
+                                    glyph = Icons.Rounded.FolderOpen,
+                                    message = "Folder is empty."
+                                )
                             )
                         }
                     } else {
                         LazyColumn(
                             modifier = Modifier.fillMaxSize(),
                             contentPadding = PaddingValues(
-                                top = topInset + 68.dp,
+                                top = topInset + com.yilai.stuff.kit.StuffSpace.header + com.yilai.stuff.kit.StuffSpace.gapTight,
                                 bottom = bottomInset + 104.dp
                             )
                         ) {
@@ -184,7 +193,7 @@ fun LocalFileScreen() {
                     }
                 }
 
-                com.yilai.stuff.core.StuffFloatingTopBar(
+                com.yilai.stuff.kit.StuffMiniAppHeader(
                     title = currentDir.absolutePath.replace(root.absolutePath, "Internal Storage"),
                     onBack = if (currentDir != root) { { goBack() } } else null,
                     modifier = Modifier.align(Alignment.TopCenter)
@@ -199,17 +208,17 @@ fun FileListItem(file: File, sizeLabel: String, onClick: () -> Unit) {
     val sdf = remember { SimpleDateFormat("d MMM yyyy, HH:mm", Locale.UK) }
     val lastModified = sdf.format(Date(file.lastModified()))
 
-    ListItem(
-        headlineContent = { Text(file.name) },
-        supportingContent = {
-            Column {
-                Text("$sizeLabel • $lastModified")
-            }
+    com.yilai.stuff.kit.StuffListRow(
+        title = file.name,
+        subtitle = "$sizeLabel · $lastModified",
+        leading = {
+            Icon(
+                imageVector = if (file.isDirectory) Icons.Rounded.Folder else Icons.Rounded.Description,
+                contentDescription = null,
+                tint = MaterialTheme.colorScheme.onSurfaceVariant
+            )
         },
-        leadingContent = {
-            Text(if (file.isDirectory) "📁" else "📄")
-        },
-        modifier = Modifier.clickable { onClick() }
+        onClick = onClick
     )
 }
 

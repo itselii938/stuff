@@ -57,7 +57,7 @@ fun StuffMiniAppScreen(
             if (listState.firstVisibleItemIndex > 0) {
                 1f
             } else {
-                (listState.firstVisibleItemScrollOffset / 96f).coerceIn(0f, 1f)
+                (listState.firstVisibleItemScrollOffset / StuffCollapseDistance).coerceIn(0f, 1f)
             }
         }
     }
@@ -66,19 +66,13 @@ fun StuffMiniAppScreen(
     // and the list moves up by exactly the same amount, so nothing is left floating in a gap.
     var searchFocused by remember { mutableStateOf(false) }
     val pinned = searchFocused || search?.query?.isNotEmpty() == true
-    val pinT by animateFloatAsState(
-        targetValue = if (pinned) 0f else 1f,
-        animationSpec = StuffSprings.spatial(),
-        label = "chromePin"
-    )
-    val chromeT = (if (pinned) pinT else collapse).coerceIn(0f, 1f)
+    val chromeT = rememberStuffChromeFraction(collapse = collapse, pinned = pinned)
 
     val topInset = androidx.compose.foundation.layout.WindowInsets.statusBars
         .asPaddingValues().calculateTopPadding()
     val bottomInset = androidx.compose.foundation.layout.WindowInsets.navigationBars
         .asPaddingValues().calculateBottomPadding()
-    val chrome = StuffSpace.header +
-        if (search != null) StuffSpace.gapTight + StuffSpace.searchBand else 0.dp
+    val chrome = stuffHeaderHeight(hasSearch = search != null)
 
     StuffGlassHost(
         modifier = modifier.fillMaxSize(),

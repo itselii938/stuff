@@ -23,6 +23,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.rounded.CloudOff
 
 data class RemoteFile(val name: String, val isDirectory: Boolean, val size: Long, val lastModified: Long)
 
@@ -72,7 +73,7 @@ fun RemoteScreen(viewModel: MainViewModel) {
         com.yilai.stuff.core.StuffGlassHost(
             modifier = Modifier.fillMaxSize(),
             overlay = {
-                com.yilai.stuff.core.StuffFloatingTopBar(
+                com.yilai.stuff.kit.StuffMiniAppHeader(
                     title = if (currentPath.isEmpty()) "Remote Root" else currentPath,
                     onBack = if (currentPath.isNotEmpty()) {
                         {
@@ -92,7 +93,12 @@ fun RemoteScreen(viewModel: MainViewModel) {
                             .verticalScroll(androidx.compose.foundation.rememberScrollState()),
                         contentAlignment = Alignment.Center
                     ) {
-                        Text("Not connected to a peer.", style = MaterialTheme.typography.bodyLarge)
+                        com.yilai.stuff.kit.StuffStateView(
+                            state = com.yilai.stuff.kit.StuffScreenState.Empty(
+                                glyph = Icons.Rounded.CloudOff,
+                                message = "No peer connected."
+                            )
+                        )
                     }
                 } else {
                     if (loading) {
@@ -100,13 +106,13 @@ fun RemoteScreen(viewModel: MainViewModel) {
                             modifier = Modifier
                                 .align(Alignment.TopCenter)
                                 .fillMaxWidth()
-                                .padding(top = topInset + 64.dp)
+                                .padding(top = topInset + com.yilai.stuff.kit.StuffSpace.header + 4.dp)
                         )
                     }
                     LazyColumn(
                         modifier = Modifier.fillMaxSize(),
                         contentPadding = androidx.compose.foundation.layout.PaddingValues(
-                            top = topInset + 68.dp,
+                            top = topInset + com.yilai.stuff.kit.StuffSpace.header + com.yilai.stuff.kit.StuffSpace.gapTight,
                             bottom = bottomInset + 104.dp
                         )
                     ) {

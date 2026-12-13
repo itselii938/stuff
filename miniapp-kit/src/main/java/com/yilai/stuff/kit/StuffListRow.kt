@@ -20,14 +20,16 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
 import com.yilai.stuff.core.StuffConcentricScope
 import com.yilai.stuff.core.StuffRadii
 
 /**
  * The one row every list in every mini-app uses.
  *
- * 72dp tall, 22dp leading slot, 12dp gap, title 16, secondary 13 on one line, optional trailing
- * slot. Content is solid; only chrome floats.
+ * 72dp tall, 22dp leading slot (or a larger one for artwork), 12dp gap, title 16, secondary 13 on
+ * one line, optional trailing slot. [selected] marks the row the screen is currently about, for
+ * a playing track or an open conversation. Content is solid; only chrome floats.
  */
 @Composable
 fun StuffListRow(
@@ -35,7 +37,9 @@ fun StuffListRow(
     modifier: Modifier = Modifier,
     subtitle: String? = null,
     leading: (@Composable () -> Unit)? = null,
+    leadingSize: Dp = StuffSpace.leading,
     trailing: (@Composable () -> Unit)? = null,
+    selected: Boolean = false,
     onClick: (() -> Unit)? = null
 ) {
     val shape: RoundedCornerShape = StuffRadii.largeShape
@@ -49,7 +53,10 @@ fun StuffListRow(
             .fillMaxWidth()
             .heightIn(min = StuffSpace.row)
             .clip(shape)
-            .background(MaterialTheme.colorScheme.surfaceContainerLow)
+            .background(
+                if (selected) MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.42f)
+                else MaterialTheme.colorScheme.surfaceContainerLow
+            )
             .border(StuffSpace.hairline, stuffHairline(), shape)
             .then(if (onClick != null) Modifier.clickable(onClick = onClick) else Modifier)
             .padding(horizontal = StuffSpace.gutterTight, vertical = StuffSpace.gap),
@@ -58,7 +65,7 @@ fun StuffListRow(
     ) {
         if (leading != null) {
             Box(
-                modifier = Modifier.size(StuffSpace.leading),
+                modifier = Modifier.size(leadingSize),
                 contentAlignment = Alignment.Center
             ) {
                 leading()
@@ -69,7 +76,8 @@ fun StuffListRow(
                 text = title,
                 style = StuffType.body,
                 fontWeight = FontWeight.Medium,
-                color = MaterialTheme.colorScheme.onSurface,
+                color = if (selected) MaterialTheme.colorScheme.primary
+                else MaterialTheme.colorScheme.onSurface,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis
             )
