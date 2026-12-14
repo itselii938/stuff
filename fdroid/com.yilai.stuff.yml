@@ -1,5 +1,5 @@
-# Template for the fdroiddata merge request. Do not copy this file into the
-# F-Droid build until the v1.6.0 tag exists and the recipe has been tested.
+# Recipe for the fdroiddata merge request. Builds from tags, so a new stable
+# release is one new Builds entry plus CurrentVersion.
 Categories:
   - System
 License: Unlicense
@@ -24,9 +24,9 @@ RepoType: git
 Repo: https://github.com/itselii938/stuff.git
 
 Builds:
-  - versionName: 1.6.0
-    versionCode: 16
-    commit: v1.6.0
+  - versionName: 1.6.1
+    versionCode: 17
+    commit: v1.6.1
     submodules: true
     gradle:
       - fdroid
@@ -38,5 +38,5 @@ AntiFeatures:
 
 AutoUpdateMode: Version
 UpdateCheckMode: Tags
-CurrentVersion: 1.6.0
-CurrentVersionCode: 16
+CurrentVersion: 1.6.1
+CurrentVersionCode: 17
