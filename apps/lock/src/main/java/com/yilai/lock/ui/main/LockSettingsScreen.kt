@@ -97,6 +97,10 @@ import com.yilai.lock.data.LockPreferences
 import com.yilai.lock.data.RelockMode
 import com.yilai.lock.service.AppLockAccessibilityService
 import com.yilai.lock.ui.components.AppIconImage
+import androidx.compose.material.icons.rounded.MoreVert
+import androidx.compose.material.icons.rounded.SearchOff
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
 
 data class SetupStatus(
     val isAccessibilityRunning: Boolean,
@@ -184,12 +188,19 @@ fun LockSettingsScreen(
     val bottomInset = androidx.compose.foundation.layout.WindowInsets.navigationBars
         .asPaddingValues().calculateBottomPadding()
     val listState = androidx.compose.foundation.lazy.rememberLazyListState()
-    val titleAlpha = remember(listState) {
+    val collapseRaw = remember(listState) {
         androidx.compose.runtime.derivedStateOf {
-            if (listState.firstVisibleItemIndex > 0) 0f
-            else (1f - listState.firstVisibleItemScrollOffset / 96f).coerceIn(0f, 1f)
+            val offset = if (listState.firstVisibleItemIndex > 0) {
+                com.yilai.stuff.kit.StuffCollapseDistance
+            } else {
+                listState.firstVisibleItemScrollOffset.toFloat()
+            }
+            (offset / com.yilai.stuff.kit.StuffCollapseDistance).coerceIn(0f, 1f)
         }
     }.value
+    var searchFocused by remember { androidx.compose.runtime.mutableStateOf(false) }
+    var showMoreMenu by remember { androidx.compose.runtime.mutableStateOf(false) }
+    val collapseFraction = com.yilai.stuff.kit.rememberStuffChromeFraction(collapseRaw, searchFocused || searchQuery.isNotEmpty())
 
     com.yilai.stuff.core.StuffGlassHost(
         modifier = Modifier.fillMaxSize(),
@@ -200,34 +211,44 @@ fun LockSettingsScreen(
                     .fillMaxWidth(),
                 verticalArrangement = Arrangement.spacedBy(6.dp)
             ) {
-                com.yilai.stuff.core.StuffFloatingTopBar(
+                com.yilai.stuff.kit.StuffMiniAppHeader(
                     title = "Lock",
                     subtitle = if (isLockerEnabled) {
                         "${lockedPackages.size} protected"
                     } else {
                         "Protection paused"
                     },
-                    titleAlpha = titleAlpha,
+                    search = com.yilai.stuff.kit.StuffSearchSpec(
+                        query = searchQuery,
+                        onQueryChange = { searchQuery = it },
+                        placeholder = "Search apps"
+                    ),
+                    collapse = collapseFraction,
+                    onFocusChange = { searchFocused = it },
                     actions = {
                         com.yilai.stuff.core.StuffGlassIconButton(
                             icon = Icons.Rounded.Tune,
-                            contentDescription = "Lock Behaviour",
+                            contentDescription = "Lock behaviour",
                             onClick = { showBehaviorDialog = true }
                         )
-                        com.yilai.stuff.core.StuffGlassIconButton(
-                            icon = Icons.Rounded.Info,
-                            contentDescription = "Intent Launch Info",
-                            onClick = { showLaunchInfoDialog = true }
-                        )
+                        Box {
+                            com.yilai.stuff.core.StuffGlassIconButton(
+                                icon = Icons.Rounded.MoreVert,
+                                contentDescription = "More",
+                                onClick = { showMoreMenu = true }
+                            )
+                            DropdownMenu(expanded = showMoreMenu, onDismissRequest = { showMoreMenu = false }) {
+                                DropdownMenuItem(
+                                    text = { Text("How launching works") },
+                                    leadingIcon = { Icon(Icons.Rounded.Info, null) },
+                                    onClick = {
+                                        showMoreMenu = false
+                                        showLaunchInfoDialog = true
+                                    }
+                                )
+                            }
+                        }
                     }
-                )
-                com.yilai.stuff.core.StuffFloatingSearchBar(
-                    query = searchQuery,
-                    onQueryChange = { searchQuery = it },
-                    placeholder = "Search apps or package name...",
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(horizontal = 16.dp)
                 )
             }
         }
@@ -240,7 +261,8 @@ fun LockSettingsScreen(
             contentPadding = PaddingValues(
                 start = 16.dp,
                 end = 16.dp,
-                top = topInset + 132.dp,
+                top = topInset + com.yilai.stuff.kit.stuffHeaderHeight(true) +
+                    com.yilai.stuff.kit.StuffSpace.gap,
                 bottom = bottomInset + 24.dp
             ),
             verticalArrangement = Arrangement.spacedBy(12.dp)
@@ -326,29 +348,20 @@ fun LockSettingsScreen(
 
             if (isLoadingApps) {
                 item(key = "loading") {
-                    Box(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(vertical = 36.dp),
-                        contentAlignment = Alignment.Center
-                    ) {
-                        CircularProgressIndicator()
-                    }
+                    com.yilai.stuff.kit.StuffStateView(
+                        state = com.yilai.stuff.kit.StuffScreenState.Loading,
+                        compact = true
+                    )
                 }
             } else if (filteredApps.isEmpty()) {
                 item(key = "empty") {
-                    Box(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(vertical = 36.dp),
-                        contentAlignment = Alignment.Center
-                    ) {
-                        Text(
-                            text = "No matching apps found",
-                            style = MaterialTheme.typography.bodyMedium,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
-                        )
-                    }
+                    com.yilai.stuff.kit.StuffStateView(
+                        state = com.yilai.stuff.kit.StuffScreenState.Empty(
+                            glyph = Icons.Rounded.SearchOff,
+                            message = if (searchQuery.isBlank()) "No apps to lock." else "Nothing matches \"$searchQuery\"."
+                        ),
+                        compact = true
+                    )
                 }
             } else {
                 items(
@@ -662,7 +675,7 @@ private fun AppLockRow(
     onToggle: () -> Unit
 ) {
     Surface(
-        shape = RoundedCornerShape(14.dp),
+        shape = com.yilai.stuff.core.StuffRadii.largeShape,
         color = if (isLocked) {
             MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.35f)
         } else {

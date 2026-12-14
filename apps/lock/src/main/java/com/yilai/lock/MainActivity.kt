@@ -36,6 +36,7 @@ import androidx.core.content.ContextCompat
 import androidx.fragment.app.FragmentActivity
 import com.yilai.lock.data.LockPreferences
 import com.yilai.lock.ui.main.LockSettingsScreen
+import com.yilai.lock.ui.main.SettingsAuthGate
 import com.yilai.lock.ui.theme.LockTheme
 
 open class MainActivity : FragmentActivity() {
@@ -159,55 +160,5 @@ open class MainActivity : FragmentActivity() {
         }
         authStatusMessage = "Authenticate to manage app locks"
         biometricPrompt.authenticate(promptInfo)
-    }
-}
-
-@Composable
-private fun SettingsAuthGate(
-    statusMessage: String,
-    onUnlockClick: () -> Unit
-) {
-    Surface(
-        modifier = Modifier.fillMaxSize(),
-        color = MaterialTheme.colorScheme.background
-    ) {
-        Column(
-            modifier = Modifier
-                .fillMaxSize()
-                .padding(32.dp),
-            horizontalAlignment = Alignment.CenterHorizontally,
-            verticalArrangement = Arrangement.Center
-        ) {
-            Icon(
-                imageVector = Icons.Rounded.Shield,
-                contentDescription = null,
-                modifier = Modifier.size(64.dp),
-                tint = MaterialTheme.colorScheme.primary
-            )
-            Spacer(modifier = Modifier.height(20.dp))
-            Text(
-                text = "Lock Settings Protected",
-                style = MaterialTheme.typography.headlineSmall,
-                fontWeight = FontWeight.SemiBold,
-                textAlign = TextAlign.Center
-            )
-            Spacer(modifier = Modifier.height(8.dp))
-            Text(
-                text = statusMessage,
-                style = MaterialTheme.typography.bodyMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                textAlign = TextAlign.Center
-            )
-            Spacer(modifier = Modifier.height(24.dp))
-            Button(onClick = onUnlockClick) {
-                Icon(
-                    imageVector = Icons.Rounded.Fingerprint,
-                    contentDescription = null,
-                    modifier = Modifier.size(18.dp)
-                )
-                Spacer(modifier = Modifier.width(8.dp))
-                Text("Unlock")
-            }
-        }
     }
 }
