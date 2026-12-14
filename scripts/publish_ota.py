@@ -175,6 +175,9 @@ def build_fdroid():
     print(f"Built unsigned F-Droid APK for {STABLE_PACKAGE}:")
     print(f"  {apk}")
 
+    # The stable build must not carry beta code. Check the dex, not the flags.
+    subprocess.run([os.path.join(STUFF, "scripts/check_stable_clean.sh")], cwd=STUFF, check=True)
+
 
 def main():
     parser = argparse.ArgumentParser()

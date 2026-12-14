@@ -16,7 +16,7 @@ Stuff ships as two separate apps. They share a source tree but not the same beha
 | Update settings | Not present | Present |
 | Cleartext traffic | Blocked | Allowed for the OTA host |
 
-The stable dex has no updater class, no OTA URL and no telemetry client. That is verified by unzipping the F-Droid APK and grepping the classes, not by trusting a flag.
+The stable dex has no updater class and no telemetry client. `scripts/check_stable_clean.sh` unzips the F-Droid APK and fails on any beta-only symbol, and `publish_ota.py --channel fdroid` runs it, so a stray import cannot ship.
 
 ## Build
 
