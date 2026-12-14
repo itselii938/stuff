@@ -14,7 +14,12 @@ import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.filled.Add
+import androidx.compose.material.icons.filled.Close
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -32,6 +37,7 @@ import androidx.compose.material.icons.filled.Call
 import androidx.compose.material.icons.filled.ContentCopy
 import androidx.compose.material.icons.filled.DeleteOutline
 import androidx.compose.material.icons.filled.Edit
+import androidx.compose.material.icons.filled.Email
 import androidx.compose.material.icons.filled.Person
 import androidx.compose.material.icons.filled.PersonAdd
 import androidx.compose.material.icons.filled.Star
@@ -78,26 +84,40 @@ private data class AvatarPalette(
 )
 
 private val LightAvatarPalettes = listOf(
-    AvatarPalette(Color(0xFFD7E3FF), Color(0xFF1B3B73)),
-    AvatarPalette(Color(0xFFD8F3DC), Color(0xFF1B4332)),
-    AvatarPalette(Color(0xFFFFE5D9), Color(0xFF7F2A0C)),
-    AvatarPalette(Color(0xFFEAD7FF), Color(0xFF4A1D7A)),
-    AvatarPalette(Color(0xFFFFF1C9), Color(0xFF664700)),
-    AvatarPalette(Color(0xFFD0F0F7), Color(0xFF0A4958)),
-    AvatarPalette(Color(0xFFFFD8E4), Color(0xFF630B31)),
-    AvatarPalette(Color(0xFFE2E8F0), Color(0xFF334155))
+    AvatarPalette(Color(0xFFDCE3EA), Color(0xFF33414E)),
+    AvatarPalette(Color(0xFFDDE5DF), Color(0xFF33413A)),
+    AvatarPalette(Color(0xFFEBDFD6), Color(0xFF4E3B2F)),
+    AvatarPalette(Color(0xFFE2DCEA), Color(0xFF3E3450)),
+    AvatarPalette(Color(0xFFE8E2D2), Color(0xFF4A4230)),
+    AvatarPalette(Color(0xFFD8E3E6), Color(0xFF2F4247)),
+    AvatarPalette(Color(0xFFE8DAE0), Color(0xFF4A3540)),
+    AvatarPalette(Color(0xFFE0E2E5), Color(0xFF3A3E44))
 )
 
 private val DarkAvatarPalettes = listOf(
-    AvatarPalette(Color(0xFF28467B), Color(0xFFD7E3FF)),
-    AvatarPalette(Color(0xFF215239), Color(0xFFD8F3DC)),
-    AvatarPalette(Color(0xFF7B3B20), Color(0xFFFFE5D9)),
-    AvatarPalette(Color(0xFF532A7E), Color(0xFFEAD7FF)),
-    AvatarPalette(Color(0xFF684F14), Color(0xFFFFF1C9)),
-    AvatarPalette(Color(0xFF195666), Color(0xFFD0F0F7)),
-    AvatarPalette(Color(0xFF6B223E), Color(0xFFFFD8E4)),
-    AvatarPalette(Color(0xFF3B4757), Color(0xFFE2E8F0))
+    AvatarPalette(Color(0xFF2E3A46), Color(0xFFC7D2DC)),
+    AvatarPalette(Color(0xFF2F3B33), Color(0xFFCBD8CE)),
+    AvatarPalette(Color(0xFF3E332C), Color(0xFFE0D2C6)),
+    AvatarPalette(Color(0xFF362F42), Color(0xFFD6CEE2)),
+    AvatarPalette(Color(0xFF3B362A), Color(0xFFDED6C2)),
+    AvatarPalette(Color(0xFF2A383C), Color(0xFFC6D6DA)),
+    AvatarPalette(Color(0xFF3B2F34), Color(0xFFDCCBD2)),
+    AvatarPalette(Color(0xFF33363B), Color(0xFFD2D6DB))
 )
+
+/**
+ * Call colours are deliberately low chroma. The saturated tailwind greens and reds this
+ * replaced read as stock clip art next to the rest of the launcher.
+ */
+object PhoneAccents {
+    val answer = Color(0xFF5B8C6E)
+    val end = Color(0xFFA85A55)
+    val missed = Color(0xFFB06A63)
+    val outgoing = Color(0xFF7E9B86)
+    val incoming = Color(0xFF8FA6B8)
+    val favourite = Color(0xFFC2A878)
+    val onAccent = Color(0xFFF4F4F5)
+}
 
 fun formatPhoneNumberNice(raw: String): String {
     if (raw.isBlank()) return ""
@@ -386,7 +406,7 @@ fun CallDetailBottomSheet(
                     val (dirIcon, dirLabel, dirTint) = when (item.direction) {
                         CallDirection.MISSED -> Triple(Icons.AutoMirrored.Filled.CallMissed, "Missed call", MaterialTheme.colorScheme.error)
                         CallDirection.REJECTED -> Triple(Icons.AutoMirrored.Filled.CallMissed, "Declined", MaterialTheme.colorScheme.error)
-                        CallDirection.OUTGOING -> Triple(Icons.AutoMirrored.Filled.CallMade, "Outgoing", Color(0xFF16A34A))
+                        CallDirection.OUTGOING -> Triple(Icons.AutoMirrored.Filled.CallMade, "Outgoing", PhoneAccents.answer)
                         else -> Triple(Icons.AutoMirrored.Filled.CallReceived, "Incoming", MaterialTheme.colorScheme.primary)
                     }
                     Row(
@@ -434,6 +454,7 @@ fun ContactDetailBottomSheet(
     onCall: (String) -> Unit,
     onMessage: (String) -> Unit,
     onCopyNumber: (String) -> Unit,
+    onEmail: (String) -> Unit,
     onToggleFavorite: (PhoneContact) -> Unit,
     onEdit: (PhoneContact) -> Unit,
     onDeleteRequest: (PhoneContact) -> Unit
@@ -480,7 +501,7 @@ fun ContactDetailBottomSheet(
                     Icon(
                         imageVector = if (contact.isFavorite) Icons.Default.Star else Icons.Default.StarBorder,
                         contentDescription = if (contact.isFavorite) "Remove from Favourites" else "Add to Favourites",
-                        tint = if (contact.isFavorite) Color(0xFFF59E0B) else MaterialTheme.colorScheme.onSurfaceVariant
+                        tint = if (contact.isFavorite) PhoneAccents.favourite else MaterialTheme.colorScheme.onSurfaceVariant
                     )
                 }
                 IconButton(onClick = {
@@ -548,6 +569,46 @@ fun ContactDetailBottomSheet(
                 }
             }
 
+            if (contact.emails.isNotEmpty()) {
+                Spacer(Modifier.height(12.dp))
+                Text(
+                    text = "Email",
+                    style = MaterialTheme.typography.labelLarge,
+                    color = MaterialTheme.colorScheme.primary
+                )
+                Spacer(Modifier.height(8.dp))
+                contact.emails.forEach { addr ->
+                    Surface(
+                        shape = RoundedCornerShape(16.dp),
+                        color = MaterialTheme.colorScheme.surfaceContainerLow,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(vertical = 4.dp)
+                    ) {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp)
+                        ) {
+                            Text(
+                                text = addr,
+                                style = MaterialTheme.typography.bodyLarge,
+                                fontWeight = FontWeight.Medium,
+                                modifier = Modifier.weight(1f)
+                            )
+                            FilledTonalButton(
+                                onClick = {
+                                    onDismiss()
+                                    onEmail(addr)
+                                },
+                                contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp)
+                            ) {
+                                Icon(Icons.Default.Email, contentDescription = "Email", modifier = Modifier.size(16.dp))
+                            }
+                        }
+                    }
+                }
+            }
+
             Spacer(Modifier.height(16.dp))
             OutlinedButton(
                 onClick = {
@@ -569,18 +630,25 @@ fun ContactDetailBottomSheet(
 fun AddEditContactDialog(
     title: String,
     initialName: String,
-    initialPhone: String,
+    initialPhones: List<String>,
+    initialEmails: List<String>,
     onDismiss: () -> Unit,
-    onSave: (name: String, phone: String) -> Unit
+    onSave: (name: String, phones: List<String>, emails: List<String>) -> Unit
 ) {
     var name by remember { mutableStateOf(initialName) }
-    var number by remember { mutableStateOf(initialPhone) }
+    var phones by remember { mutableStateOf(initialPhones.ifEmpty { listOf("") }) }
+    var emails by remember { mutableStateOf(initialEmails) }
 
     AlertDialog(
         onDismissRequest = onDismiss,
         title = { Text(title, fontWeight = FontWeight.SemiBold) },
         text = {
-            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            Column(
+                verticalArrangement = Arrangement.spacedBy(10.dp),
+                modifier = Modifier
+                    .heightIn(max = 420.dp)
+                    .verticalScroll(rememberScrollState())
+            ) {
                 OutlinedTextField(
                     value = name,
                     onValueChange = { name = it },
@@ -589,20 +657,60 @@ fun AddEditContactDialog(
                     shape = RoundedCornerShape(14.dp),
                     modifier = Modifier.fillMaxWidth()
                 )
-                OutlinedTextField(
-                    value = number,
-                    onValueChange = { number = it },
-                    label = { Text("Phone number") },
-                    singleLine = true,
-                    shape = RoundedCornerShape(14.dp),
-                    modifier = Modifier.fillMaxWidth()
-                )
+                phones.forEachIndexed { idx, num ->
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        OutlinedTextField(
+                            value = num,
+                            onValueChange = { v -> phones = phones.toMutableList().also { it[idx] = v } },
+                            label = { Text(if (idx == 0) "Phone number" else "Phone number ${idx + 1}") },
+                            singleLine = true,
+                            shape = RoundedCornerShape(14.dp),
+                            modifier = Modifier.weight(1f)
+                        )
+                        if (phones.size > 1) {
+                            IconButton(onClick = { phones = phones.toMutableList().also { it.removeAt(idx) } }) {
+                                Icon(Icons.Default.Close, contentDescription = "Remove number")
+                            }
+                        }
+                    }
+                }
+                TextButton(onClick = { phones = phones + "" }) {
+                    Icon(Icons.Default.Add, contentDescription = null, modifier = Modifier.size(16.dp))
+                    Spacer(Modifier.width(6.dp))
+                    Text("Add number")
+                }
+                emails.forEachIndexed { idx, addr ->
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        OutlinedTextField(
+                            value = addr,
+                            onValueChange = { v -> emails = emails.toMutableList().also { it[idx] = v } },
+                            label = { Text("Email") },
+                            singleLine = true,
+                            shape = RoundedCornerShape(14.dp),
+                            modifier = Modifier.weight(1f)
+                        )
+                        IconButton(onClick = { emails = emails.toMutableList().also { it.removeAt(idx) } }) {
+                            Icon(Icons.Default.Close, contentDescription = "Remove email")
+                        }
+                    }
+                }
+                TextButton(onClick = { emails = emails + "" }) {
+                    Icon(Icons.Default.Add, contentDescription = null, modifier = Modifier.size(16.dp))
+                    Spacer(Modifier.width(6.dp))
+                    Text("Add email")
+                }
             }
         },
         confirmButton = {
             Button(
-                onClick = { onSave(name.trim(), number.trim()) },
-                enabled = name.isNotBlank() && number.isNotBlank()
+                onClick = {
+                    onSave(
+                        name.trim(),
+                        phones.map { it.trim() }.filter { it.isNotEmpty() },
+                        emails.map { it.trim() }.filter { it.isNotEmpty() }
+                    )
+                },
+                enabled = name.isNotBlank() && phones.any { it.isNotBlank() }
             ) {
                 Text("Save")
             }

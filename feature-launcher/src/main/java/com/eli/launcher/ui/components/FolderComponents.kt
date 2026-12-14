@@ -369,20 +369,7 @@ fun FolderDialog(
                 }
                 val pagerState = rememberPagerState(pageCount = { pages.size })
 
-                if (enableDragOut) {
-                    Text(
-                        text = if (pages.size > 1) {
-                            "Swipe pages · Hold & drag an app out to Home"
-                        } else {
-                            "Hold & drag an app out to Home or another folder"
-                        },
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        modifier = Modifier.padding(top = 2.dp, bottom = 10.dp)
-                    )
-                } else {
-                    Spacer(Modifier.height(12.dp))
-                }
+                Spacer(Modifier.height(12.dp))
 
                 HorizontalPager(
                     state = pagerState,

@@ -74,8 +74,6 @@ import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.zIndex
-import androidx.emoji2.bundled.BundledEmojiCompatConfig
-import androidx.emoji2.text.EmojiCompat
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleOwner
 import androidx.lifecycle.LifecycleRegistry
@@ -198,9 +196,6 @@ class IMEService : InputMethodService(), LifecycleOwner, ViewModelStoreOwner, Sa
         val bgExecutor = Executors.newSingleThreadExecutor()
         bgExecutor.execute {
             englishEngine.loadValidWords(assets)
-        }
-        runCatching {
-            EmojiCompat.init(BundledEmojiCompatConfig(applicationContext, bgExecutor))
         }
     }
 

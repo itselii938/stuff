@@ -88,7 +88,7 @@ class CoreHubPermissionE2eTest {
         assertTrue("Missing 'themeMode' key", json.has("themeMode"))
         assertTrue("Missing 'dynamicColor' key", json.has("dynamicColor"))
         assertTrue("Missing 'onboardingDone' key", json.has("onboardingDone"))
-        assertTrue("Missing 'otaBaseUrl' key", json.has("otaBaseUrl"))
+        assertFalse("Update settings must not live in hub state", json.has("otaBaseUrl"))
     }
 
     @E2eTier(E2eTier.TIER_1)

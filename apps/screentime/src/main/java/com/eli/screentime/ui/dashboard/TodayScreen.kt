@@ -3,7 +3,11 @@ package com.eli.screentime.ui.dashboard
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.asPaddingValues
+import androidx.compose.foundation.layout.navigationBars
+import androidx.compose.foundation.layout.statusBars
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
@@ -72,27 +76,12 @@ fun TodayScreen(
     val overGoal = totalMillis > goalMillis
     val activeFocus = state.settings.activeFocusSession?.takeIf { it.isActive() }
 
-    Column(modifier = Modifier.fillMaxSize()) {
-        TopAppBar(
-            title = {
-                Column {
-                    Text("Screen Time", fontWeight = FontWeight.Bold)
-                    if (state.settings.dayStartHour > 0) {
-                        Text(
-                            text = "Day resets at %02d:00".format(state.settings.dayStartHour),
-                            style = MaterialTheme.typography.labelSmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
-                        )
-                    }
-                }
-            },
-            actions = {
-                IconButton(onClick = onRefresh) {
-                    Icon(Icons.Default.Refresh, contentDescription = "Refresh")
-                }
-            }
-        )
+    val topInset = androidx.compose.foundation.layout.WindowInsets.statusBars
+        .asPaddingValues().calculateTopPadding()
+    val bottomInset = androidx.compose.foundation.layout.WindowInsets.navigationBars
+        .asPaddingValues().calculateBottomPadding()
 
+    Box(modifier = Modifier.fillMaxSize()) {
         PullToRefreshBox(
             isRefreshing = state.isRefreshing,
             onRefresh = onRefresh,
@@ -100,7 +89,12 @@ fun TodayScreen(
         ) {
             LazyColumn(
                 modifier = Modifier.fillMaxSize(),
-                contentPadding = PaddingValues(horizontal = 16.dp, vertical = 8.dp),
+                contentPadding = PaddingValues(
+                    start = 16.dp,
+                    end = 16.dp,
+                    top = topInset + 68.dp,
+                    bottom = bottomInset + 104.dp
+                ),
                 verticalArrangement = Arrangement.spacedBy(12.dp)
             ) {
                 // Active Focus banner
@@ -233,6 +227,77 @@ fun TodayScreen(
                             value = activeLimitCount.toString(),
                             modifier = Modifier.weight(1f)
                         )
+                    }
+                }
+
+                // Battery Usage & Foreground / Background Breakdown
+                item(key = "battery_fg_bg") {
+                    val ctx = androidx.compose.ui.platform.LocalContext.current
+                    val report = androidx.compose.runtime.remember(summary?.totalMillis, state.isRefreshing) {
+                        com.eli.screentime.data.usage.BatteryAndBackgroundHelper.collectToday(ctx)
+                    }
+                    val fgMs = if (report.totalForegroundMillis > 0L) report.totalForegroundMillis else totalMillis
+                    val bgMs = report.totalBackgroundMillis
+                    val fgBgSum = (fgMs + bgMs).coerceAtLeast(1L)
+                    val fgShare = (fgMs.toFloat() / fgBgSum.toFloat()).coerceIn(0f, 1f)
+
+                    Card(
+                        shape = RoundedCornerShape(22.dp),
+                        colors = CardDefaults.cardColors(
+                            containerColor = MaterialTheme.colorScheme.surfaceContainerLow
+                        )
+                    ) {
+                        Column(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(16.dp),
+                            verticalArrangement = Arrangement.spacedBy(10.dp)
+                        ) {
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Text(
+                                    text = "Battery & Activity Split",
+                                    style = MaterialTheme.typography.titleSmall,
+                                    fontWeight = FontWeight.SemiBold
+                                )
+                                Text(
+                                    text = "${report.batteryPercent}%${if (report.isCharging) " ⚡" else ""} • ${String.format(java.util.Locale.US, "%.1f°C", report.temperatureC)} • ${report.healthLabel}",
+                                    style = MaterialTheme.typography.labelMedium,
+                                    color = MaterialTheme.colorScheme.primary
+                                )
+                            }
+
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.SpaceBetween
+                            ) {
+                                Column {
+                                    Text("Foreground", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                    Text(TimeUtils.formatDuration(fgMs), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
+                                }
+                                Column(horizontalAlignment = Alignment.End) {
+                                    Text("Background", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                    Text(TimeUtils.formatDuration(bgMs), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
+                                }
+                            }
+
+                            LinearProgressIndicator(
+                                progress = { fgShare },
+                                strokeCap = StrokeCap.Round,
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .height(8.dp)
+                                    .clip(RoundedCornerShape(4.dp))
+                            )
+                            Text(
+                                text = "Foreground ${(fgShare * 100).roundToInt()}% • Background ${((1f - fgShare) * 100).roundToInt()}%",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
                     }
                 }
 

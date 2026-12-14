@@ -687,7 +687,7 @@ object CameraPolicy {
             action = PermissionUiAction.REQUEST_PERMISSION,
             isOsPermanentlyDenied = false,
             isStuffDenied = false,
-            message = "Camera permission is needed to preview and capture photos and videos.",
+            message = "Camera needs this to show a preview and take photos.",
             primaryButtonLabel = "Grant Camera Permission"
         )
     }

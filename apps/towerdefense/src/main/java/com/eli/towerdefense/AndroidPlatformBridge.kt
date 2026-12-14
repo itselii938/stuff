@@ -34,8 +34,7 @@ class AndroidPlatformBridge(
 
     override fun onRunFinished(victory: Boolean) {
         runCatching {
-            com.yilai.stuff.core.telemetry.StuffTelemetry
-                .recordTowerDefenseResult(appContext, victory)
+            com.yilai.stuff.core.StuffChannels.current.onGameFinished(appContext, victory)
         }
     }
 }

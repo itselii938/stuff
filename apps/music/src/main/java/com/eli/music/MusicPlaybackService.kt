@@ -35,6 +35,9 @@ class MusicPlaybackService : Service() {
     var onActionNext: (() -> Unit)? = null
     var onActionPrev: (() -> Unit)? = null
     var onActionSeekTo: ((Long) -> Unit)? = null
+    var onActionStop: (() -> Unit)? = null
+
+    private var foregroundStarted = false
 
     override fun onCreate() {
         super.onCreate()
@@ -73,13 +76,34 @@ class MusicPlaybackService : Service() {
     }
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
-        when (intent?.action) {
-            ACTION_PLAY_PAUSE -> onActionPlayPause?.invoke()
-            ACTION_NEXT -> onActionNext?.invoke()
-            ACTION_PREV -> onActionPrev?.invoke()
-            ACTION_STOP -> stopForeground(STOP_FOREGROUND_REMOVE)
+        when (val act = intent?.action) {
+            ACTION_PLAY_PAUSE -> dispatchControl(act, onActionPlayPause)
+            ACTION_NEXT -> dispatchControl(act, onActionNext)
+            ACTION_PREV -> dispatchControl(act, onActionPrev)
+            ACTION_STOP -> {
+                dispatchControl(act, onActionStop)
+                com.yilai.stuff.core.StuffLiveCapsuleStore.remove(this, "music")
+                foregroundStarted = false
+                stopForeground(STOP_FOREGROUND_REMOVE)
+                stopSelf()
+            }
         }
         return START_NOT_STICKY
+    }
+
+    private fun dispatchControl(action: String, localCallback: (() -> Unit)?) {
+        if (localCallback != null) {
+            localCallback.invoke()
+        } else {
+            runCatching {
+                sendBroadcast(
+                    Intent(BROADCAST_CONTROL).apply {
+                        setPackage(packageName)
+                        putExtra(EXTRA_CONTROL_ACTION, action)
+                    }
+                )
+            }
+        }
     }
 
     override fun onBind(intent: Intent?): IBinder = binder
@@ -169,13 +193,71 @@ class MusicPlaybackService : Service() {
                     .setShowActionsInCompactView(0, 1, 2)
             )
             .setOngoing(isPlaying)
+            .setDeleteIntent(actionPendingIntent(ACTION_STOP, 4))
+        val total = durationMs.coerceIn(1L, Int.MAX_VALUE.toLong()).toInt()
+        val elapsed = positionMs.coerceIn(0L, total.toLong()).toInt()
+        builder.setProgress(total, elapsed, false)
         if (art != null) {
             builder.setLargeIcon(art)
         }
 
-        runCatching {
-            startForeground(NOTIFICATION_ID, builder.build())
+        val notification = builder.build()
+        // startForeground is only legal while the app is in the foreground on modern Android.
+        // Calling it on every position tick threw once Music was backgrounded, which froze the
+        // notification on whatever state it had when the user left the screen.
+        if (!foregroundStarted) {
+            runCatching {
+                startForeground(NOTIFICATION_ID, notification)
+                foregroundStarted = true
+            }.onFailure {
+                runCatching {
+                    getSystemService(NotificationManager::class.java)?.notify(NOTIFICATION_ID, notification)
+                }
+            }
+        } else {
+            runCatching {
+                getSystemService(NotificationManager::class.java)?.notify(NOTIFICATION_ID, notification)
+            }
         }
+
+        com.yilai.stuff.core.StuffLiveCapsuleStore.upsert(
+            this,
+            com.yilai.stuff.core.StuffLiveCapsule(
+                id = "music",
+                appId = "music",
+                priority = 70,
+                title = title.ifBlank { "Music" },
+                subtitle = artist,
+                badgeText = title.ifBlank { "Music" },
+                iconKey = "music",
+                accentArgb = 0xFF34D399,
+                progress = if (durationMs > 0L) (positionMs.toFloat() / durationMs).coerceIn(0f, 1f) else null,
+                isRunning = isPlaying,
+                actions = listOf(
+                    com.yilai.stuff.core.StuffCapsuleAction(
+                        id = "prev",
+                        label = "Previous",
+                        iconKey = "prev",
+                        serviceClass = MusicPlaybackService::class.java.name,
+                        action = ACTION_PREV
+                    ),
+                    com.yilai.stuff.core.StuffCapsuleAction(
+                        id = "play_pause",
+                        label = if (isPlaying) "Pause" else "Play",
+                        iconKey = if (isPlaying) "pause" else "play",
+                        serviceClass = MusicPlaybackService::class.java.name,
+                        action = ACTION_PLAY_PAUSE
+                    ),
+                    com.yilai.stuff.core.StuffCapsuleAction(
+                        id = "next",
+                        label = "Next",
+                        iconKey = "next",
+                        serviceClass = MusicPlaybackService::class.java.name,
+                        action = ACTION_NEXT
+                    )
+                )
+            )
+        )
     }
 
     private fun resolveArtwork(albumArtUri: String?, trackUri: String): Bitmap? {
@@ -215,6 +297,8 @@ class MusicPlaybackService : Service() {
     }
 
     override fun onDestroy() {
+        com.yilai.stuff.core.StuffLiveCapsuleStore.remove(this, "music")
+        foregroundStarted = false
         mediaSession?.isActive = false
         mediaSession?.release()
         mediaSession = null
@@ -229,5 +313,7 @@ class MusicPlaybackService : Service() {
         const val ACTION_NEXT = "com.eli.music.ACTION_NEXT"
         const val ACTION_PREV = "com.eli.music.ACTION_PREV"
         const val ACTION_STOP = "com.eli.music.ACTION_STOP"
+        const val BROADCAST_CONTROL = "com.eli.music.BROADCAST_CONTROL"
+        const val EXTRA_CONTROL_ACTION = "control_action"
     }
 }

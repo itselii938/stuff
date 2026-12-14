@@ -23,6 +23,21 @@ class MediaViewModel(private val repository: MediaRepository) : ViewModel() {
     private val _pendingIntent = MutableStateFlow<PendingIntent?>(null)
     val pendingIntent: StateFlow<PendingIntent?> = _pendingIntent.asStateFlow()
 
+    // What the pending consent intent is for, so the launcher knows what to finish on RESULT_OK.
+    enum class PendingAction { FAVORITE, TRASH, RESTORE, DELETE }
+    private val _pendingAction = MutableStateFlow(PendingAction.TRASH)
+    val pendingAction: StateFlow<PendingAction> = _pendingAction.asStateFlow()
+    private val _pendingItem = MutableStateFlow<MediaItem?>(null)
+
+    private val _trashedItems = MutableStateFlow<List<MediaItem>>(emptyList())
+    val trashedItems: StateFlow<List<MediaItem>> = _trashedItems.asStateFlow()
+
+    fun loadTrashed() {
+        viewModelScope.launch {
+            _trashedItems.value = repository.getTrashedItems()
+        }
+    }
+
     private val _metadata = MutableStateFlow<Map<String, String>?>(null)
     val metadata: StateFlow<Map<String, String>?> = _metadata.asStateFlow()
 
@@ -39,16 +54,66 @@ class MediaViewModel(private val repository: MediaRepository) : ViewModel() {
         }
     }
 
+    fun injectExternalUri(uri: android.net.Uri, mimeType: String) {
+        val existing = _mediaItems.value
+        if (existing.any { it.uri == uri }) return
+        val externalItem = MediaItem(
+            id = -System.currentTimeMillis(),
+            uri = uri,
+            displayName = uri.lastPathSegment ?: "Media",
+            mimeType = mimeType,
+            dateAdded = System.currentTimeMillis() / 1000L,
+            durationMs = 0L,
+            isFavorite = false
+        )
+        _mediaItems.value = listOf(externalItem) + existing
+    }
+
     fun onFavoriteClicked(item: MediaItem) {
         viewModelScope.launch {
+            _pendingItem.value = item
+            _pendingAction.value = PendingAction.FAVORITE
             _pendingIntent.value = repository.toggleFavorite(item)
         }
     }
 
     fun onDeleteClicked(item: MediaItem) {
         viewModelScope.launch {
-            _pendingIntent.value = repository.deleteMedia(item)
+            _pendingItem.value = item
+            _pendingAction.value = PendingAction.TRASH
+            _pendingIntent.value = repository.trashMedia(item)
+            if (_pendingIntent.value == null) {
+                // Device refused the trash request. Reload so the caller can show a message
+                // instead of crashing on a null intent the way the old delete did.
+                loadMedia()
+            }
         }
+    }
+
+    fun onRestoreClicked(item: MediaItem) {
+        viewModelScope.launch {
+            _pendingItem.value = item
+            _pendingAction.value = PendingAction.RESTORE
+            _pendingIntent.value = repository.restoreMedia(item)
+            if (_pendingIntent.value == null) loadTrashed()
+        }
+    }
+
+    fun onPermanentDeleteClicked(item: MediaItem) {
+        viewModelScope.launch {
+            _pendingItem.value = item
+            _pendingAction.value = PendingAction.DELETE
+            _pendingIntent.value = repository.permanentlyDelete(item)
+            if (_pendingIntent.value == null) loadTrashed()
+        }
+    }
+
+    // Called after a consent intent returns OK. The trash/delete request itself did the work once
+    // granted, so we only refresh both lists here.
+    fun finishPendingAction() {
+        _pendingItem.value = null
+        loadMedia()
+        loadTrashed()
     }
 
     fun onShareClicked(item: MediaItem) {

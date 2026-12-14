@@ -44,63 +44,68 @@ fun TabSwitcherScreen(
     val filteredTabs = allTabs.filter { it.isIncognito == isIncognitoMode }
     val currentTab = tabViewModel.currentTab
 
-    Scaffold(
-        topBar = {
-            TopAppBar(
-                title = {
-                    SingleChoiceSegmentedButtonRow {
-                        SegmentedButton(
-                            selected = !isIncognitoMode,
-                            onClick = { isIncognitoMode = false },
-                            shape = SegmentedButtonDefaults.itemShape(index = 0, count = 2)
-                        ) {
-                            val normalCount = allTabs.count { !it.isIncognito }
-                            Text("Tabs ($normalCount)")
-                        }
-                        SegmentedButton(
-                            selected = isIncognitoMode,
-                            onClick = { isIncognitoMode = true },
-                            shape = SegmentedButtonDefaults.itemShape(index = 1, count = 2)
-                        ) {
-                            val incognitoCount = allTabs.count { it.isIncognito }
-                            Row(verticalAlignment = Alignment.CenterVertically) {
-                                Icon(Icons.Default.VisibilityOff, contentDescription = null, modifier = Modifier.size(16.dp))
-                                Spacer(modifier = Modifier.width(4.dp))
-                                Text("Private ($incognitoCount)")
-                            }
-                        }
-                    }
-                },
-                navigationIcon = {
-                    IconButton(onClick = onBack) {
-                        Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back")
-                    }
-                },
-                actions = {
-                    if (filteredTabs.isNotEmpty()) {
-                        IconButton(onClick = { tabViewModel.closeAllTabs(incognitoOnly = isIncognitoMode) }) {
-                            Icon(Icons.Default.DeleteSweep, contentDescription = "Close all tabs")
-                        }
-                    }
+    val topInset = WindowInsets.statusBars.asPaddingValues().calculateTopPadding()
+    val bottomInset = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
+
+    com.yilai.stuff.core.StuffGlassHost(
+        modifier = Modifier.fillMaxSize(),
+        overlay = {
+            Row(
+                modifier = Modifier
+                    .align(Alignment.TopCenter)
+                    .fillMaxWidth()
+                    .statusBarsPadding()
+                    .padding(horizontal = 16.dp, vertical = 8.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                com.yilai.stuff.core.StuffGlassIconButton(
+                    icon = Icons.AutoMirrored.Filled.ArrowBack,
+                    contentDescription = "Back",
+                    onClick = onBack
+                )
+                com.yilai.stuff.core.StuffFloatingPillRow {
+                    val normalCount = allTabs.count { !it.isIncognito }
+                    val incognitoCount = allTabs.count { it.isIncognito }
+                    com.yilai.stuff.core.StuffGlassSegmentTab(
+                        label = "Tabs ($normalCount)",
+                        selected = !isIncognitoMode,
+                        onClick = { isIncognitoMode = false }
+                    )
+                    com.yilai.stuff.core.StuffGlassSegmentTab(
+                        label = "Private ($incognitoCount)",
+                        selected = isIncognitoMode,
+                        onClick = { isIncognitoMode = true }
+                    )
                 }
-            )
-        },
-        floatingActionButton = {
-            ExtendedFloatingActionButton(
+                Spacer(Modifier.weight(1f))
+                if (filteredTabs.isNotEmpty()) {
+                    com.yilai.stuff.core.StuffGlassIconButton(
+                        icon = Icons.Default.DeleteSweep,
+                        contentDescription = "Close all tabs",
+                        onClick = { tabViewModel.closeAllTabs(incognitoOnly = isIncognitoMode) }
+                    )
+                }
+            }
+
+            com.yilai.stuff.core.StuffGlassFab(
+                icon = Icons.Default.Add,
+                contentDescription = if (isIncognitoMode) "New Private Tab" else "New Tab",
+                label = if (isIncognitoMode) "New Private Tab" else "New Tab",
                 onClick = {
                     tabViewModel.addNewTab("lan://home", isIncognito = isIncognitoMode)
                     onBack()
                 },
-                icon = { Icon(Icons.Default.Add, contentDescription = null) },
-                text = { Text(if (isIncognitoMode) "New Private Tab" else "New Tab") }
+                modifier = Modifier
+                    .align(Alignment.BottomEnd)
+                    .navigationBarsPadding()
+                    .padding(end = 20.dp, bottom = 20.dp)
             )
         }
-    ) { innerPadding ->
+    ) { sourceModifier ->
         if (filteredTabs.isEmpty()) {
             Box(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .padding(innerPadding),
+                modifier = sourceModifier.fillMaxSize(),
                 contentAlignment = Alignment.Center
             ) {
                 Column(horizontalAlignment = Alignment.CenterHorizontally) {
@@ -114,10 +119,13 @@ fun TabSwitcherScreen(
         } else {
             LazyVerticalGrid(
                 columns = GridCells.Fixed(2),
-                modifier = Modifier
-                    .fillMaxSize()
-                    .padding(innerPadding),
-                contentPadding = PaddingValues(16.dp),
+                modifier = sourceModifier.fillMaxSize(),
+                contentPadding = PaddingValues(
+                    start = 16.dp,
+                    end = 16.dp,
+                    top = topInset + 68.dp,
+                    bottom = bottomInset + 96.dp
+                ),
                 horizontalArrangement = Arrangement.spacedBy(14.dp),
                 verticalArrangement = Arrangement.spacedBy(14.dp)
             ) {

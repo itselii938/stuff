@@ -1,11 +1,15 @@
 package com.eli.launcher
 
+import android.content.Intent
 import android.os.Bundle
-import androidx.activity.ComponentActivity
+import androidx.fragment.app.FragmentActivity
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.viewModels
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.ViewModelProvider
 import com.eli.launcher.ui.StuffHubSettingsScreen
@@ -13,7 +17,15 @@ import com.eli.launcher.ui.theme.LauncherTheme
 import com.yilai.stuff.core.StuffHubPrefs
 import com.yilai.stuff.core.StuffThemeHelper
 
-open class StuffSettingsActivity : ComponentActivity() {
+open class StuffSettingsActivity : FragmentActivity() {
+
+    companion object {
+        const val EXTRA_INITIAL_SECTION = "com.eli.launcher.EXTRA_INITIAL_SECTION"
+        const val EXTRA_OPEN_MANUAL = "com.eli.launcher.EXTRA_OPEN_MANUAL"
+    }
+
+    private var initialSectionState by mutableStateOf<String?>(null)
+    private var openManualState by mutableStateOf(false)
 
     private val viewModel: LauncherViewModel by viewModels {
         object : ViewModelProvider.Factory {
@@ -26,9 +38,12 @@ open class StuffSettingsActivity : ComponentActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        StuffProfileSyncBridge.install(this)
         enableEdgeToEdge()
         StuffHubPrefs.refresh(this)
         viewModel.loadApps()
+        initialSectionState = intent.getStringExtra(EXTRA_INITIAL_SECTION)
+        openManualState = intent.getBooleanExtra(EXTRA_OPEN_MANUAL, false)
 
         setContent {
             BackHandler {
@@ -37,10 +52,19 @@ open class StuffSettingsActivity : ComponentActivity() {
             LauncherTheme(darkTheme = StuffThemeHelper.isDarkTheme()) {
                 StuffHubSettingsScreen(
                     viewModel = viewModel,
-                    onBack = { moveTaskToBack(true) }
+                    onBack = { moveTaskToBack(true) },
+                    initialSection = initialSectionState,
+                    initialManual = openManualState
                 )
             }
         }
+    }
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        setIntent(intent)
+        initialSectionState = intent.getStringExtra(EXTRA_INITIAL_SECTION)
+        openManualState = intent.getBooleanExtra(EXTRA_OPEN_MANUAL, false)
     }
 
     override fun onResume() {

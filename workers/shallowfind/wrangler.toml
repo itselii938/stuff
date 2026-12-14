@@ -1,0 +1,14 @@
+name = "stuff-shallowfind-worker"
+main = "src/index.ts"
+compatibility_date = "2025-05-01"
+
+[ai]
+binding = "AI"
+
+[[kv_namespaces]]
+binding = "SHALLOWFIND_KV"
+id = "ed827424969d44139e43450bcbb32a6f"
+
+[vars]
+FIVE_HOUR_LIMIT = "256000"
+WEEK_LIMIT = "2000000"

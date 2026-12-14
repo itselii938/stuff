@@ -16,7 +16,6 @@ import android.util.Log
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.eli.appstore.data.InstalledAppInfo
-import com.eli.appstore.utils.ApiConfig
 import com.eli.appstore.utils.CommandAccessibilityService
 import com.eli.appstore.utils.DeviceAdminReceiver
 import com.eli.appstore.utils.ShizukuHelper
@@ -25,7 +24,6 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
-import okhttp3.Request
 import java.io.File
 import java.util.Locale
 
@@ -73,11 +71,18 @@ class MainViewModel : ViewModel() {
                 val packages = pm.getInstalledPackages(PackageManager.GET_META_DATA)
                 val adminComponent = ComponentName(context, DeviceAdminReceiver::class.java)
 
+                // System apps are only worth listing when they can actually be
+                // opened. This keeps Calendar, Camera and Contacts while leaving
+                // the hundreds of background providers out.
+                val launcherPackages = pm.queryIntentActivities(
+                    Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER),
+                    0
+                ).mapNotNull { it.activityInfo?.packageName }.toSet()
                 packages.filter {
-                    (it.applicationInfo?.flags?.and(ApplicationInfo.FLAG_SYSTEM)) == 0 ||
-                        it.packageName.startsWith("com.eli.") ||
-                        it.packageName.startsWith("com.yilai.") ||
-                        it.packageName == "com.blooket.td2"
+                    val isSystem = (it.applicationInfo?.flags ?: 0) and ApplicationInfo.FLAG_SYSTEM != 0
+                    val ours = it.packageName.startsWith("com.eli.") ||
+                        it.packageName.startsWith("com.yilai.")
+                    !isSystem || ours || it.packageName in launcherPackages
                 }.map { pkg ->
                     val label = pkg.applicationInfo?.loadLabel(pm)?.toString() ?: pkg.packageName
                     val isEnabled = pkg.applicationInfo?.enabled ?: true
@@ -230,27 +235,6 @@ class MainViewModel : ViewModel() {
         }
     }
 
-    fun pingOtaServer(context: Context, onResult: (String) -> Unit) {
-        viewModelScope.launch(Dispatchers.IO) {
-            val base = ApiConfig.baseUrl(context).trimEnd('/')
-            val client = ApiConfig.otaClient()
-            val start = System.currentTimeMillis()
-            val msg = try {
-                val req = Request.Builder().url("$base/_bridge/status").build()
-                client.newCall(req).execute().use { resp ->
-                    val ms = System.currentTimeMillis() - start
-                    val body = resp.body?.string().orEmpty()
-                    val mode = if (body.contains("\"bridgeConnected\":true")) "Bridge Active" else "Direct"
-                    if (resp.isSuccessful) "Online ($mode) · ${ms} ms" else "HTTP ${resp.code} · ${ms} ms"
-                }
-            } catch (e: Exception) {
-                "Unreachable: ${e.javaClass.simpleName}"
-            }
-            withContext(Dispatchers.Main) {
-                onResult(msg)
-            }
-        }
-    }
 
     fun isAccessibilityServiceEnabled(context: Context): Boolean {
         val expectedComponentName = ComponentName(context, CommandAccessibilityService::class.java)

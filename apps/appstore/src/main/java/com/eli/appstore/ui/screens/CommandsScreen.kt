@@ -9,11 +9,16 @@ import android.net.Uri
 import android.provider.Settings
 import android.widget.Toast
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.foundation.background
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.text.BasicTextField
+import androidx.compose.foundation.text.KeyboardActions
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
@@ -24,25 +29,37 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.compose.ui.window.Dialog
+import androidx.compose.ui.window.DialogProperties
 import com.eli.appstore.ui.MainViewModel
 import com.eli.appstore.ui.components.CommandAppItem
+import com.eli.appstore.utils.LocalShell
 import com.eli.appstore.utils.PackageInspection
 import com.eli.appstore.utils.PackageInspector
 import com.eli.appstore.utils.ShizukuHelper
+import com.yilai.stuff.core.StuffFloatingSearchBar
+import com.yilai.stuff.core.StuffGlassHost
 import kotlinx.coroutines.launch
 import rikka.shizuku.Shizuku
 
 private enum class AppFilter(val label: String) {
     ALL("All"),
-    USER("User Apps"),
-    YILAI("Eli / Yilai"),
+    STUFF("Stuff"),
+    USER("Other Apps"),
     DISABLED("Frozen")
 }
+
+private fun isStuffPackage(pkg: String): Boolean =
+    pkg.startsWith("com.yilai.") || pkg.startsWith("com.eli.")
 
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
 @Composable
@@ -56,12 +73,12 @@ fun CommandsScreen(viewModel: MainViewModel) {
     var shizukuAlive by remember { mutableStateOf(ShizukuHelper.isBinderAlive()) }
     var shizukuGranted by remember { mutableStateOf(ShizukuHelper.hasPermission()) }
     var showPrivilegesHelp by remember { mutableStateOf(false) }
-    var showShellRunner by remember { mutableStateOf(false) }
-    var shellCommand by remember { mutableStateOf("pm list packages -3") }
-    var shellOutput by remember { mutableStateOf("") }
+    var showTerminal by remember { mutableStateOf(false) }
+    var terminalInput by remember { mutableStateOf("") }
+    var terminalLines by remember { mutableStateOf<List<String>>(emptyList()) }
     var isRunningShell by remember { mutableStateOf(false) }
 
-    var pingResult by remember { mutableStateOf<String?>(null) }
+    var deviceHealth by remember { mutableStateOf<com.eli.appstore.utils.DeviceHealthSnapshot?>(null) }
     var activeFilter by remember { mutableStateOf(AppFilter.USER) }
     var inspectedPkg by remember { mutableStateOf<PackageInspection?>(null) }
     var confirmClearPkg by remember { mutableStateOf<String?>(null) }
@@ -105,11 +122,10 @@ fun CommandsScreen(viewModel: MainViewModel) {
     val filteredApps = remember(installedApps, searchQuery, activeFilter) {
         installedApps.filter { app ->
             val pkg = app.packageInfo.packageName
-            val isSystem = ((app.packageInfo.applicationInfo?.flags ?: 0) and ApplicationInfo.FLAG_SYSTEM) != 0
             val matchesFilter = when (activeFilter) {
                 AppFilter.ALL -> true
-                AppFilter.USER -> !isSystem
-                AppFilter.YILAI -> pkg.startsWith("com.yilai.") || pkg.startsWith("com.eli.")
+                AppFilter.USER -> !isStuffPackage(pkg)
+                AppFilter.STUFF -> isStuffPackage(pkg)
                 AppFilter.DISABLED -> !app.isEnabled
             }
             val matchesQuery = searchQuery.isBlank() ||
@@ -119,35 +135,16 @@ fun CommandsScreen(viewModel: MainViewModel) {
         }.sortedBy { it.label.lowercase() }
     }
 
-    Scaffold(
-        containerColor = MaterialTheme.colorScheme.background
-    ) { innerPadding ->
-        Box(
-            modifier = Modifier
-                .fillMaxSize()
-                .padding(innerPadding)
-        ) {
-            LazyColumn(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .padding(horizontal = 16.dp)
-            ) {
-                item {
-                    Spacer(modifier = Modifier.height(92.dp))
-
-                    Text(
-                        text = "Commands",
-                        style = MaterialTheme.typography.headlineLarge.copy(fontWeight = FontWeight.Bold),
-                        color = MaterialTheme.colorScheme.onSurface
-                    )
-                    Spacer(modifier = Modifier.height(4.dp))
-                    Text(
-                        text = "Apps, APK export and privileged device actions",
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
-                    Spacer(modifier = Modifier.height(18.dp))
-
+    com.yilai.stuff.kit.StuffMiniAppScreen(
+        title = "Commands",
+        subtitle = "Apps and device actions",
+        search = com.yilai.stuff.kit.StuffSearchSpec(
+            query = searchQuery,
+            onQueryChange = { viewModel.onSearchQueryChange(it) },
+            placeholder = "Search apps"
+        ),
+        listContent = {
+            item {
                     // --- Quick Device & Store Commands ---
                     Text(
                         text = "QUICK COMMANDS",
@@ -162,9 +159,8 @@ fun CommandsScreen(viewModel: MainViewModel) {
                         verticalArrangement = Arrangement.spacedBy(8.dp),
                         maxItemsInEachRow = 3
                     ) {
-                        QuickCommandChip("Ping Server", Icons.Default.NetworkCheck) {
-                            pingResult = "Pinging..."
-                            viewModel.pingOtaServer(context) { pingResult = it }
+                        QuickCommandChip("Device Health", Icons.Default.HealthAndSafety) {
+                            deviceHealth = com.eli.appstore.utils.DeviceDiagnostics.collectHealthSnapshot(context)
                         }
                         QuickCommandChip("Refresh Packages", Icons.Default.Refresh) {
                             viewModel.fetchInstalledApps(context)
@@ -174,22 +170,6 @@ fun CommandsScreen(viewModel: MainViewModel) {
                             viewModel.clearApkCaches(context) {
                                 Toast.makeText(context, it, Toast.LENGTH_SHORT).show()
                             }
-                        }
-                    }
-
-                    if (pingResult != null) {
-                        Spacer(modifier = Modifier.height(8.dp))
-                        Surface(
-                            shape = RoundedCornerShape(12.dp),
-                            color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.25f),
-                            modifier = Modifier.fillMaxWidth()
-                        ) {
-                            Text(
-                                text = "OTA Server: $pingResult",
-                                style = MaterialTheme.typography.labelMedium,
-                                color = MaterialTheme.colorScheme.onSurface,
-                                modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp)
-                            )
                         }
                     }
 
@@ -254,7 +234,7 @@ fun CommandsScreen(viewModel: MainViewModel) {
                                             shizukuGranted -> "Shizuku Active"
                                             isDeviceOwner -> "Device Owner Active"
                                             shizukuAlive -> "Shizuku Ready"
-                                            else -> "Standard Mode (No Shizuku)"
+                                            else -> "Standard mode"
                                         },
                                         style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold),
                                         color = MaterialTheme.colorScheme.onSurface
@@ -263,7 +243,7 @@ fun CommandsScreen(viewModel: MainViewModel) {
                                         text = if (hasPrivileged) {
                                             "Freeze, Force Stop, Clear Data, Silent Uninstall & Shell enabled"
                                         } else {
-                                            "Launch, APK export and app info work now. Freeze needs Shizuku."
+                                            "Freeze and silent uninstall need Shizuku."
                                         },
                                         style = MaterialTheme.typography.bodySmall,
                                         color = MaterialTheme.colorScheme.onSurfaceVariant
@@ -287,77 +267,15 @@ fun CommandsScreen(viewModel: MainViewModel) {
                                 }
                             }
 
-                            if (shizukuGranted) {
-                                Spacer(modifier = Modifier.height(8.dp))
-                                OutlinedButton(
-                                    onClick = { showShellRunner = !showShellRunner },
-                                    shape = RoundedCornerShape(12.dp),
-                                    modifier = Modifier.fillMaxWidth()
-                                ) {
-                                    Icon(Icons.Default.Terminal, contentDescription = null, modifier = Modifier.size(16.dp))
-                                    Spacer(modifier = Modifier.width(6.dp))
-                                    Text(if (showShellRunner) "Hide Shell Console" else "Open Shizuku Shell Console")
-                                }
-                            }
-
-                            AnimatedVisibility(visible = showShellRunner && shizukuGranted) {
-                                Column(modifier = Modifier.padding(top = 10.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                                    OutlinedTextField(
-                                        value = shellCommand,
-                                        onValueChange = { shellCommand = it },
-                                        label = { Text("Shell command (runs as ADB/Shizuku)") },
-                                        singleLine = true,
-                                        modifier = Modifier.fillMaxWidth(),
-                                        shape = RoundedCornerShape(12.dp)
-                                    )
-                                    Button(
-                                        onClick = {
-                                            if (shellCommand.isNotBlank()) {
-                                                isRunningShell = true
-                                                scope.launch {
-                                                    val res = ShizukuHelper.runShell(shellCommand)
-                                                    shellOutput = "[exit ${res.exitCode}]\n${res.combined.ifBlank { "(no output)" }}"
-                                                    isRunningShell = false
-                                                }
-                                            }
-                                        },
-                                        enabled = !isRunningShell,
-                                        shape = RoundedCornerShape(12.dp),
-                                        modifier = Modifier.fillMaxWidth()
-                                    ) {
-                                        Text(if (isRunningShell) "Running..." else "Run Command")
-                                    }
-                                    if (shellOutput.isNotEmpty()) {
-                                        Surface(
-                                            color = Color.Black.copy(alpha = 0.65f),
-                                            shape = RoundedCornerShape(10.dp),
-                                            modifier = Modifier
-                                                .fillMaxWidth()
-                                                .heightIn(max = 220.dp)
-                                        ) {
-                                            Text(
-                                                text = shellOutput,
-                                                fontFamily = FontFamily.Monospace,
-                                                fontSize = 11.sp,
-                                                color = Color(0xFF80CBC4),
-                                                modifier = Modifier
-                                                    .padding(10.dp)
-                                                    .verticalScroll(rememberScrollState())
-                                            )
-                                        }
-                                    }
-                                }
-                            }
-
                             AnimatedVisibility(visible = showPrivilegesHelp) {
                                 Column(modifier = Modifier.padding(top = 10.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                                     Text(
-                                        text = "Recommended: Install & start Shizuku via Wireless Debugging, then tap Grant here (no need to remove accounts).",
+                                        text = "Start Shizuku over wireless debugging, then tap Grant.",
                                         style = MaterialTheme.typography.bodySmall,
                                         color = MaterialTheme.colorScheme.onSurfaceVariant
                                     )
                                     Text(
-                                        text = "Alternative (Device Owner via ADB):",
+                                        text = "Or make Stuff device owner:",
                                         style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
                                         color = MaterialTheme.colorScheme.onSurface
                                     )
@@ -379,6 +297,17 @@ fun CommandsScreen(viewModel: MainViewModel) {
                         }
                     }
 
+                    Spacer(modifier = Modifier.height(10.dp))
+                    OutlinedButton(
+                        onClick = { showTerminal = true },
+                        shape = RoundedCornerShape(12.dp),
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Icon(Icons.Default.Terminal, contentDescription = null, modifier = Modifier.size(16.dp))
+                        Spacer(modifier = Modifier.width(6.dp))
+                        Text("Terminal")
+                    }
+
                     Spacer(modifier = Modifier.height(14.dp))
 
                     // --- App Filter Chips ---
@@ -397,12 +326,6 @@ fun CommandsScreen(viewModel: MainViewModel) {
                     }
 
                     Spacer(modifier = Modifier.height(8.dp))
-                    Text(
-                        text = "${filteredApps.size} packages · tap any app for actions",
-                        style = MaterialTheme.typography.labelSmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
-                    Spacer(modifier = Modifier.height(6.dp))
                 }
 
                 items(filteredApps, key = { it.packageInfo.packageName }) { app ->
@@ -457,42 +380,53 @@ fun CommandsScreen(viewModel: MainViewModel) {
                     }
                 }
 
-                item {
-                    Spacer(modifier = Modifier.height(32.dp))
-                }
-            }
-
-            // Floating Search Bar Overlay
-            Box(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .statusBarsPadding()
-                    .padding(horizontal = 16.dp, vertical = 12.dp)
-            ) {
-                TextField(
-                    value = searchQuery,
-                    onValueChange = { viewModel.onSearchQueryChange(it) },
-                    placeholder = { Text("Search installed packages...") },
-                    leadingIcon = { Icon(Icons.Default.Search, contentDescription = null) },
-                    trailingIcon = {
-                        if (searchQuery.isNotEmpty()) {
-                            IconButton(onClick = { viewModel.onSearchQueryChange("") }) {
-                                Icon(Icons.Default.Close, contentDescription = "Clear")
-                            }
-                        }
-                    },
-                    singleLine = true,
-                    shape = RoundedCornerShape(50.dp),
-                    colors = TextFieldDefaults.colors(
-                        focusedIndicatorColor = Color.Transparent,
-                        unfocusedIndicatorColor = Color.Transparent,
-                        focusedContainerColor = MaterialTheme.colorScheme.surfaceVariant,
-                        unfocusedContainerColor = MaterialTheme.colorScheme.surfaceVariant
-                    ),
-                    modifier = Modifier.fillMaxWidth()
-                )
+            item {
+                Spacer(modifier = Modifier.height(16.dp))
             }
         }
+    )
+
+    if (showTerminal) {
+        TerminalWindow(
+            lines = terminalLines,
+            input = terminalInput,
+            running = isRunningShell,
+            privileged = shizukuGranted,
+            onInputChange = { terminalInput = it },
+            onRun = { raw ->
+                val cmd = raw.trim()
+                if (cmd.isNotEmpty() && !isRunningShell) {
+                    isRunningShell = true
+                    terminalLines = terminalLines + "$ $cmd"
+                    terminalInput = ""
+                    scope.launch {
+                        val lowerCmd = cmd.lowercase()
+                        val res = when {
+                            lowerCmd == "install-python" -> {
+                                val msg = com.eli.appstore.utils.PythonRuntimeManager.installPython(context) { status ->
+                                    terminalLines = terminalLines + status
+                                }
+                                com.eli.appstore.utils.ShellResult(0, msg, "")
+                            }
+                            lowerCmd == "python" || lowerCmd == "python3" || lowerCmd == "py" ||
+                                lowerCmd.startsWith("python ") || lowerCmd.startsWith("python3 ") || lowerCmd.startsWith("py ") -> {
+                                com.eli.appstore.utils.PythonRuntimeManager.runPythonCommand(context, cmd)
+                            }
+                            ShizukuHelper.hasPermission() -> ShizukuHelper.runShell(cmd)
+                            else -> LocalShell.run(cmd)
+                        }
+                        val body = res.combined.trim().take(12000)
+                        terminalLines = terminalLines + buildList {
+                            if (body.isNotEmpty()) add(body)
+                            add("[exit ${res.exitCode}]")
+                        }
+                        isRunningShell = false
+                    }
+                }
+            },
+            onClear = { terminalLines = emptyList() },
+            onDismiss = { showTerminal = false }
+        )
     }
 
     // Clear Data Confirmation Dialog
@@ -513,6 +447,58 @@ fun CommandsScreen(viewModel: MainViewModel) {
             },
             dismissButton = {
                 TextButton(onClick = { confirmClearPkg = null }) { Text("Cancel") }
+            }
+        )
+    }
+
+    // Device Health Dashboard Dialog
+    deviceHealth?.let { health ->
+        val usedRamMb = (health.ramTotalMb - health.ramAvailMb).coerceAtLeast(0L)
+        val ramPct = if (health.ramTotalMb > 0L) (usedRamMb.toFloat() / health.ramTotalMb.toFloat()).coerceIn(0f, 1f) else 0f
+        val usedStorageGb = (health.storageTotalGb - health.storageAvailGb).coerceAtLeast(0f)
+        val storagePct = if (health.storageTotalGb > 0f) (usedStorageGb / health.storageTotalGb).coerceIn(0f, 1f) else 0f
+        AlertDialog(
+            onDismissRequest = { deviceHealth = null },
+            title = { Text("Device Health") },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Text(health.modelName, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
+                    Text("${health.androidVersion} • Patch ${health.securityPatch}", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    HorizontalDivider()
+                    Text(
+                        "Battery: ${health.batteryPercent}%${if (health.batteryCharging) " (Charging)" else ""} • ${health.batteryHealth}",
+                        style = MaterialTheme.typography.bodyMedium,
+                        fontWeight = FontWeight.Medium
+                    )
+                    Text(
+                        "Temp: ${String.format(java.util.Locale.US, "%.1f°C", health.batteryTempC)} • ${health.batteryVoltageMv} mV • Thermal: ${health.thermalStatus}",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                    Text(
+                        "RAM: ${usedRamMb} MB / ${health.ramTotalMb} MB used${if (health.lowMemory) " (Low!)" else ""}",
+                        style = MaterialTheme.typography.bodySmall
+                    )
+                    LinearProgressIndicator(progress = { ramPct }, modifier = Modifier.fillMaxWidth())
+                    Text(
+                        "Storage: ${String.format(java.util.Locale.US, "%.1f", usedStorageGb)} GB / ${String.format(java.util.Locale.US, "%.1f", health.storageTotalGb)} GB (${String.format(java.util.Locale.US, "%.1f", health.storageAvailGb)} GB free)",
+                        style = MaterialTheme.typography.bodySmall
+                    )
+                    LinearProgressIndicator(progress = { storagePct }, modifier = Modifier.fillMaxWidth())
+                    Text(
+                        "Uptime: ${String.format(java.util.Locale.US, "%.1f", health.uptimeHours)} hours",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
+            },
+            confirmButton = {
+                TextButton(onClick = {
+                    deviceHealth = com.eli.appstore.utils.DeviceDiagnostics.collectHealthSnapshot(context)
+                }) { Text("Refresh") }
+            },
+            dismissButton = {
+                TextButton(onClick = { deviceHealth = null }) { Text("Close") }
             }
         )
     }
@@ -540,11 +526,8 @@ fun CommandsScreen(viewModel: MainViewModel) {
                     if (info.permissions.isNotEmpty()) {
                         Spacer(modifier = Modifier.height(4.dp))
                         Text("Permissions (${info.permissions.size}):", style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold))
-                        info.permissions.take(25).forEach { perm ->
+                        info.permissions.forEach { perm ->
                             Text("• ${perm.removePrefix("android.permission.")}", fontSize = 11.sp)
-                        }
-                        if (info.permissions.size > 25) {
-                            Text("...and ${info.permissions.size - 25} more", fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
                         }
                     }
                 }
@@ -586,5 +569,133 @@ private fun openSettingsSafe(context: Context, action: String) {
         context.startActivity(Intent(action))
     } catch (_: Exception) {
         Toast.makeText(context, "Setting screen unavailable on this device", Toast.LENGTH_SHORT).show()
+    }
+}
+
+@Composable
+private fun TerminalWindow(
+    lines: List<String>,
+    input: String,
+    running: Boolean,
+    privileged: Boolean,
+    onInputChange: (String) -> Unit,
+    onRun: (String) -> Unit,
+    onClear: () -> Unit,
+    onDismiss: () -> Unit
+) {
+    val listState = rememberLazyListState()
+    val focusRequester = remember { FocusRequester() }
+    val background = Color(0xFF0B0F0D)
+    val promptColor = Color(0xFF7BE3A4)
+    val textColor = Color(0xFFDCE7E0)
+
+    LaunchedEffect(lines.size) {
+        if (lines.isNotEmpty()) listState.animateScrollToItem(lines.lastIndex)
+    }
+    LaunchedEffect(Unit) { focusRequester.requestFocus() }
+
+    Dialog(
+        onDismissRequest = onDismiss,
+        properties = DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false)
+    ) {
+        Surface(modifier = Modifier.fillMaxSize(), color = background) {
+            Column(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .systemBarsPadding()
+                    .imePadding()
+            ) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(start = 16.dp, end = 6.dp, top = 6.dp, bottom = 6.dp)
+                ) {
+                    Text(
+                        text = "Terminal",
+                        style = MaterialTheme.typography.titleSmall,
+                        fontWeight = FontWeight.SemiBold,
+                        color = textColor
+                    )
+                    Spacer(modifier = Modifier.width(10.dp))
+                    Text(
+                        text = when {
+                            running -> "running"
+                            privileged -> "shell"
+                            else -> "app user"
+                        },
+                        style = MaterialTheme.typography.labelSmall,
+                        color = if (running) Color(0xFFF2C14E) else promptColor
+                    )
+                    Spacer(modifier = Modifier.weight(1f))
+                    TextButton(onClick = onClear) {
+                        Text("Clear", color = textColor.copy(alpha = 0.7f))
+                    }
+                    IconButton(onClick = onDismiss) {
+                        Icon(Icons.Default.Close, contentDescription = "Close", tint = textColor.copy(alpha = 0.7f))
+                    }
+                }
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(1.dp)
+                        .background(Color.White.copy(alpha = 0.08f))
+                )
+
+                LazyColumn(
+                    state = listState,
+                    modifier = Modifier
+                        .weight(1f)
+                        .fillMaxWidth()
+                        .padding(horizontal = 16.dp, vertical = 10.dp)
+                ) {
+                    items(lines) { line ->
+                        Text(
+                            text = line,
+                            style = MaterialTheme.typography.bodySmall,
+                            color = if (line.startsWith("$ ")) promptColor else textColor,
+                            fontFamily = FontFamily.Monospace,
+                            fontSize = 12.sp,
+                            lineHeight = 17.sp,
+                            modifier = Modifier.padding(vertical = 1.dp)
+                        )
+                    }
+                }
+
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 16.dp, vertical = 12.dp)
+                ) {
+                    Text(
+                        text = "$",
+                        fontFamily = FontFamily.Monospace,
+                        fontSize = 14.sp,
+                        color = promptColor
+                    )
+                    BasicTextField(
+                        value = input,
+                        onValueChange = onInputChange,
+                        singleLine = true,
+                        textStyle = MaterialTheme.typography.bodyMedium.copy(
+                            color = textColor,
+                            fontFamily = FontFamily.Monospace,
+                            fontSize = 13.sp
+                        ),
+                        cursorBrush = androidx.compose.ui.graphics.SolidColor(promptColor),
+                        keyboardOptions = KeyboardOptions(
+                            imeAction = ImeAction.Send,
+                            keyboardType = KeyboardType.Ascii
+                        ),
+                        keyboardActions = KeyboardActions(onSend = { onRun(input) }),
+                        modifier = Modifier
+                            .weight(1f)
+                            .padding(start = 8.dp)
+                            .focusRequester(focusRequester)
+                    )
+                }
+            }
+        }
     }
 }

@@ -25,7 +25,7 @@ open class MainActivity : ComponentActivity() {
     private lateinit var insightsRepository: InsightsRepository
 
     override fun onCreate(savedInstanceState: Bundle?) {
-        super.onCreate(savedInstanceState)
+        super.onCreate(com.yilai.stuff.core.StuffResume.inject(this, savedInstanceState))
         enableEdgeToEdge()
 
         runRepository = RunRepository.getInstance(applicationContext)

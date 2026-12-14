@@ -27,7 +27,7 @@
     public <init>(android.content.Context, androidx.work.WorkerParameters);
 }
 
-# --- JNI / Native Methods (ShallowSeek llama.cpp, LiteRT-LM, Particles, libGDX) ---
+# --- JNI / Native Methods (ShallowFind llama.cpp, LiteRT-LM, Particles, libGDX) ---
 -keepclasseswithmembernames class * {
     native <methods>;
 }
@@ -37,7 +37,7 @@
 -keep class com.eli.cpp.** { *; }
 -keep class com.google.ai.edge.litertlm.** { *; }
 
-# --- AIDL (ShallowSeek <-> Worker Peer Inference) ---
+# --- AIDL (ShallowFind <-> Worker Peer Inference) ---
 -keep class com.yilai.ai.peer.** { *; }
 
 # --- Room Databases & Entities (Clock, Lan) ---
@@ -67,7 +67,7 @@
 -keep class space.earlygrey.shapedrawer.** { *; }
 -keep class com.eli.hotspot.** { *; }
 
-# --- Kotlinx Serialization (ShallowSeek, Revenge) ---
+# --- Kotlinx Serialization (ShallowFind, Che1, SMS, Notes) ---
 -keepclassmembers class kotlinx.serialization.json.** {
     *** Companion;
 }
@@ -75,14 +75,10 @@
     kotlinx.serialization.KSerializer serializer(...);
 }
 -keep,includedescriptorclasses class com.yilai.ai.**$$serializer { *; }
--keep,includedescriptorclasses class com.eli.revenge.**$$serializer { *; }
 -keep,includedescriptorclasses class com.eli.che1.shared.**$$serializer { *; }
 -keep,includedescriptorclasses class com.eli.sms.**$$serializer { *; }
 -keep,includedescriptorclasses class com.eli.notes.**$$serializer { *; }
 -keepclassmembers class com.yilai.ai.** {
-    *** Companion;
-}
--keepclassmembers class com.eli.revenge.** {
     *** Companion;
 }
 -keepclassmembers class com.eli.che1.shared.** {
@@ -96,10 +92,7 @@
 }
 -keep @kotlinx.serialization.Serializable class ** { *; }
 
-# --- Retrofit + Gson (AppStore, Revenge) ---
 -keep class com.eli.appstore.data.** { *; }
--keep class com.eli.revenge.data.** { *; }
--keep class com.eli.revenge.model.** { *; }
 -keepclassmembers,allowshrinking,allowobfuscation interface * {
     @retrofit2.http.* <methods>;
 }
@@ -107,23 +100,22 @@
 -dontwarn okhttp3.**
 -dontwarn okio.**
 
-# --- Shizuku, MapLibre, CarApp, MLKit, ZXing, Emoji2 ---
 -keep class rikka.shizuku.** { *; }
 -keep class moe.shizuku.** { *; }
 -dontwarn rikka.shizuku.**
--keep class org.maplibre.** { *; }
--dontwarn org.maplibre.**
 -keep class com.eli.che1.** { *; }
 -keep class com.eli.che1.shared.** { *; }
 -keep class com.eli.sms.** { *; }
 -keep class com.eli.notes.** { *; }
 -keep class androidx.car.app.** { *; }
--keep class com.google.mlkit.** { *; }
--dontwarn com.google.mlkit.**
--dontwarn com.ibm.icu.**
 -dontwarn org.conscrypt.**
 -dontwarn org.bouncycastle.**
 -dontwarn org.openjsse.**
 -dontwarn com.google.ai.edge.**
 -dontwarn javax.annotation.**
 -dontwarn java.lang.invoke.**
+
+# StuffResume snapshots a live screen through the activity's saved-state registry controller.
+-keepclassmembers class androidx.activity.ComponentActivity {
+    androidx.savedstate.SavedStateRegistryController *;
+}

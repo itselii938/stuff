@@ -1,0 +1,13 @@
+name = "stuff-feedback-worker"
+main = "src/index.ts"
+compatibility_date = "2025-05-01"
+
+# Create KV namespace and bind it:
+# npx wrangler kv namespace create FEEDBACK_KV
+# [[kv_namespaces]]
+# binding = "FEEDBACK_KV"
+# id = "REPLACE_WITH_KV_ID"
+
+# Optional GitHub Issues forwarding (set via `wrangler secret put GITHUB_TOKEN`):
+# [vars]
+# GITHUB_REPO = "itselii938/stuff"

@@ -29,6 +29,7 @@ class MediaRepository(private val contentResolver: ContentResolver) {
             MediaStore.Files.FileColumns._ID,
             MediaStore.Files.FileColumns.DISPLAY_NAME,
             MediaStore.Files.FileColumns.MIME_TYPE,
+            MediaStore.Files.FileColumns.MEDIA_TYPE,
             MediaStore.Files.FileColumns.DATE_ADDED,
             MediaStore.Files.FileColumns.DATE_MODIFIED,
             MediaStore.Files.FileColumns.DATE_TAKEN,
@@ -59,6 +60,7 @@ class MediaRepository(private val contentResolver: ContentResolver) {
             val idColumn = cursor.getColumnIndexOrThrow(MediaStore.Files.FileColumns._ID)
             val nameColumn = cursor.getColumnIndexOrThrow(MediaStore.Files.FileColumns.DISPLAY_NAME)
             val mimeColumn = cursor.getColumnIndexOrThrow(MediaStore.Files.FileColumns.MIME_TYPE)
+            val mediaTypeColumn = cursor.getColumnIndexOrThrow(MediaStore.Files.FileColumns.MEDIA_TYPE)
             val dateAddedColumn = cursor.getColumnIndexOrThrow(MediaStore.Files.FileColumns.DATE_ADDED)
             val dateModifiedColumn = cursor.getColumnIndex(MediaStore.Files.FileColumns.DATE_MODIFIED)
             val dateTakenColumn = cursor.getColumnIndex(MediaStore.Files.FileColumns.DATE_TAKEN)
@@ -85,10 +87,17 @@ class MediaRepository(private val contentResolver: ContentResolver) {
                     else -> dateAddedSec * 1000L
                 }
                 val isFavorite = cursor.getInt(favoriteColumn) == 1
+                val mediaType = cursor.getInt(mediaTypeColumn)
 
+                // Build the URI from the record's real media type, not the mime prefix. A file whose
+                // mime does not start with "image" but is a MEDIA_TYPE_IMAGE record used to get a
+                // Video URI here, which made createDeleteRequest throw and crash the delete.
                 val contentUri = ContentUris.withAppendedId(
-                    if (mime.startsWith("image")) MediaStore.Images.Media.EXTERNAL_CONTENT_URI
-                    else MediaStore.Video.Media.EXTERNAL_CONTENT_URI,
+                    when (mediaType) {
+                        MediaStore.Files.FileColumns.MEDIA_TYPE_IMAGE -> MediaStore.Images.Media.EXTERNAL_CONTENT_URI
+                        MediaStore.Files.FileColumns.MEDIA_TYPE_VIDEO -> MediaStore.Video.Media.EXTERNAL_CONTENT_URI
+                        else -> MediaStore.Files.getContentUri("external")
+                    },
                     id
                 )
 
@@ -114,8 +123,99 @@ class MediaRepository(private val contentResolver: ContentResolver) {
         MediaStore.createFavoriteRequest(contentResolver, listOf(item.uri), !item.isFavorite)
     }
 
-    suspend fun deleteMedia(item: MediaItem): PendingIntent? = withContext(Dispatchers.IO) {
-        MediaStore.createDeleteRequest(contentResolver, listOf(item.uri))
+    // Delete now means "bin for 30 days". createTrashRequest(isTrashed = true) drops the item into
+    // the platform trash, which the system purges after its 30 day retention. Recoverable instead of
+    // final. Wrapped so a device that refuses the request returns null instead of throwing out of the
+    // coroutine and crashing the app.
+    suspend fun trashMedia(item: MediaItem): PendingIntent? = withContext(Dispatchers.IO) {
+        runCatching { MediaStore.createTrashRequest(contentResolver, listOf(item.uri), true) }.getOrNull()
+    }
+
+    suspend fun permanentlyDelete(item: MediaItem): PendingIntent? = withContext(Dispatchers.IO) {
+        runCatching { MediaStore.createDeleteRequest(contentResolver, listOf(item.uri)) }.getOrNull()
+    }
+
+    // Restore is the inverse trash request (isTrashed = false); it un-deletes once consent is granted.
+    suspend fun restoreMedia(item: MediaItem): PendingIntent? = withContext(Dispatchers.IO) {
+        runCatching { MediaStore.createTrashRequest(contentResolver, listOf(item.uri), false) }.getOrNull()
+    }
+
+    suspend fun getTrashedItems(): List<MediaItem> = withContext(Dispatchers.IO) {
+        val mediaItems = mutableListOf<MediaItem>()
+        val projection = arrayOf(
+            MediaStore.Files.FileColumns._ID,
+            MediaStore.Files.FileColumns.DISPLAY_NAME,
+            MediaStore.Files.FileColumns.MIME_TYPE,
+            MediaStore.Files.FileColumns.MEDIA_TYPE,
+            MediaStore.Files.FileColumns.DATE_ADDED,
+            MediaStore.Files.FileColumns.DATE_MODIFIED,
+            MediaStore.Files.FileColumns.DATE_TAKEN,
+            MediaStore.Video.VideoColumns.DURATION,
+            MediaStore.Files.FileColumns.IS_FAVORITE
+        )
+        val args = android.os.Bundle().apply {
+            putString(
+                android.content.ContentResolver.QUERY_ARG_SQL_SELECTION,
+                "(${MediaStore.Files.FileColumns.MEDIA_TYPE} = ? OR ${MediaStore.Files.FileColumns.MEDIA_TYPE} = ?) " +
+                    "AND ${MediaStore.MediaColumns.IS_TRASHED} = 1"
+            )
+            putStringArray(
+                android.content.ContentResolver.QUERY_ARG_SQL_SELECTION_ARGS,
+                arrayOf(
+                    MediaStore.Files.FileColumns.MEDIA_TYPE_IMAGE.toString(),
+                    MediaStore.Files.FileColumns.MEDIA_TYPE_VIDEO.toString()
+                )
+            )
+            putString(
+                android.content.ContentResolver.QUERY_ARG_SQL_SORT_ORDER,
+                "COALESCE(${MediaStore.Files.FileColumns.DATE_TAKEN}, " +
+                    "${MediaStore.Files.FileColumns.DATE_MODIFIED} * 1000, " +
+                    "${MediaStore.Files.FileColumns.DATE_ADDED} * 1000) DESC"
+            )
+            putInt(MediaStore.QUERY_ARG_MATCH_TRASHED, MediaStore.MATCH_INCLUDE)
+        }
+        contentResolver.query(MediaStore.Files.getContentUri("external"), projection, args, null)
+            ?.use { cursor ->
+                val idColumn = cursor.getColumnIndexOrThrow(MediaStore.Files.FileColumns._ID)
+                val nameColumn = cursor.getColumnIndexOrThrow(MediaStore.Files.FileColumns.DISPLAY_NAME)
+                val mimeColumn = cursor.getColumnIndexOrThrow(MediaStore.Files.FileColumns.MIME_TYPE)
+                val mediaTypeColumn = cursor.getColumnIndexOrThrow(MediaStore.Files.FileColumns.MEDIA_TYPE)
+                val dateAddedColumn = cursor.getColumnIndexOrThrow(MediaStore.Files.FileColumns.DATE_ADDED)
+                val dateModifiedColumn = cursor.getColumnIndex(MediaStore.Files.FileColumns.DATE_MODIFIED)
+                val dateTakenColumn = cursor.getColumnIndex(MediaStore.Files.FileColumns.DATE_TAKEN)
+                val favoriteColumn = cursor.getColumnIndexOrThrow(MediaStore.Files.FileColumns.IS_FAVORITE)
+                while (cursor.moveToNext()) {
+                    val id = cursor.getLong(idColumn)
+                    val mediaType = cursor.getInt(mediaTypeColumn)
+                    val contentUri = ContentUris.withAppendedId(
+                        when (mediaType) {
+                            MediaStore.Files.FileColumns.MEDIA_TYPE_IMAGE -> MediaStore.Images.Media.EXTERNAL_CONTENT_URI
+                            MediaStore.Files.FileColumns.MEDIA_TYPE_VIDEO -> MediaStore.Video.Media.EXTERNAL_CONTENT_URI
+                            else -> MediaStore.Files.getContentUri("external")
+                        },
+                        id
+                    )
+                    val dateAddedSec = cursor.getLong(dateAddedColumn)
+                    val dateModifiedSec = if (dateModifiedColumn >= 0 && !cursor.isNull(dateModifiedColumn)) cursor.getLong(dateModifiedColumn) else 0L
+                    val dateTakenRaw = if (dateTakenColumn >= 0 && !cursor.isNull(dateTakenColumn)) cursor.getLong(dateTakenColumn) else 0L
+                    mediaItems.add(
+                        MediaItem(
+                            id = id,
+                            uri = contentUri,
+                            displayName = cursor.getString(nameColumn) ?: "Unknown",
+                            mimeType = cursor.getString(mimeColumn) ?: "unknown/unknown",
+                            dateAdded = dateAddedSec,
+                            dateTakenMillis = when {
+                                dateTakenRaw > 0L -> dateTakenRaw
+                                dateModifiedSec > 0L -> dateModifiedSec * 1000L
+                                else -> dateAddedSec * 1000L
+                            },
+                            isFavorite = cursor.getInt(favoriteColumn) == 1
+                        )
+                    )
+                }
+            }
+        mediaItems.sortedWith(compareByDescending<MediaItem> { it.dateTakenMillis }.thenByDescending { it.id })
     }
 
     fun getMetadata(item: MediaItem): Map<String, String> {

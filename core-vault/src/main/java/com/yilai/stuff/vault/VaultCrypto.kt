@@ -1,0 +1,112 @@
+package com.yilai.stuff.vault
+
+import android.security.keystore.KeyGenParameterSpec
+import android.security.keystore.KeyProperties
+import android.util.Base64
+import java.security.KeyStore
+import java.security.SecureRandom
+import javax.crypto.Cipher
+import javax.crypto.KeyGenerator
+import javax.crypto.SecretKey
+import javax.crypto.SecretKeyFactory
+import javax.crypto.spec.GCMParameterSpec
+import javax.crypto.spec.PBEKeySpec
+import javax.crypto.spec.SecretKeySpec
+
+/**
+ * AES-256-GCM encryption backed by Android Keystore for local vault storage,
+ * plus PBKDF2WithHmacSHA256 + AES-256-GCM for portable `.stuffvault` backups.
+ */
+object VaultCrypto {
+    private const val KEYSTORE_PROVIDER = "AndroidKeyStore"
+    private const val KEY_ALIAS = "stuff_vault_master_v1"
+    private const val AES_GCM = "AES/GCM/NoPadding"
+    private const val GCM_IV_LEN = 12
+    private const val GCM_TAG_BITS = 128
+    private const val PBKDF2_ALGO = "PBKDF2WithHmacSHA256"
+    private const val PBKDF2_ITERATIONS = 120_000
+    private const val SALT_LEN = 16
+    private val BACKUP_MAGIC = byteArrayOf('S'.code.toByte(), 'V'.code.toByte(), '0'.code.toByte(), '1'.code.toByte())
+
+    private fun getOrCreateKey(): SecretKey {
+        val ks = KeyStore.getInstance(KEYSTORE_PROVIDER).apply { load(null) }
+        (ks.getKey(KEY_ALIAS, null) as? SecretKey)?.let { return it }
+        val kg = KeyGenerator.getInstance(KeyProperties.KEY_ALGORITHM_AES, KEYSTORE_PROVIDER)
+        kg.init(
+            KeyGenParameterSpec.Builder(
+                KEY_ALIAS,
+                KeyProperties.PURPOSE_ENCRYPT or KeyProperties.PURPOSE_DECRYPT
+            )
+                .setBlockModes(KeyProperties.BLOCK_MODE_GCM)
+                .setEncryptionPaddings(KeyProperties.ENCRYPTION_PADDING_NONE)
+                .setKeySize(256)
+                .build()
+        )
+        return kg.generateKey()
+    }
+
+    fun encrypt(plaintext: ByteArray): ByteArray {
+        val cipher = Cipher.getInstance(AES_GCM)
+        cipher.init(Cipher.ENCRYPT_MODE, getOrCreateKey())
+        val iv = cipher.iv
+        val ciphertext = cipher.doFinal(plaintext)
+        return ByteArray(iv.size + ciphertext.size).apply {
+            System.arraycopy(iv, 0, this, 0, iv.size)
+            System.arraycopy(ciphertext, 0, this, iv.size, ciphertext.size)
+        }
+    }
+
+    fun decrypt(blob: ByteArray): ByteArray {
+        require(blob.size > GCM_IV_LEN) { "Corrupted encrypted blob" }
+        val iv = blob.copyOfRange(0, GCM_IV_LEN)
+        val ciphertext = blob.copyOfRange(GCM_IV_LEN, blob.size)
+        val cipher = Cipher.getInstance(AES_GCM)
+        cipher.init(Cipher.DECRYPT_MODE, getOrCreateKey(), GCMParameterSpec(GCM_TAG_BITS, iv))
+        return cipher.doFinal(ciphertext)
+    }
+
+    fun encryptString(plaintext: String): String =
+        Base64.encodeToString(encrypt(plaintext.toByteArray(Charsets.UTF_8)), Base64.NO_WRAP)
+
+    fun decryptString(encoded: String): String =
+        decrypt(Base64.decode(encoded, Base64.NO_WRAP)).toString(Charsets.UTF_8)
+
+    fun encryptWithPassword(plaintext: ByteArray, password: String): ByteArray {
+        val rng = SecureRandom()
+        val salt = ByteArray(SALT_LEN).also { rng.nextBytes(it) }
+        val iv = ByteArray(GCM_IV_LEN).also { rng.nextBytes(it) }
+        val key = derivePasswordKey(password, salt)
+        val cipher = Cipher.getInstance(AES_GCM)
+        cipher.init(Cipher.ENCRYPT_MODE, key, GCMParameterSpec(GCM_TAG_BITS, iv))
+        val ciphertext = cipher.doFinal(plaintext)
+        return ByteArray(BACKUP_MAGIC.size + SALT_LEN + GCM_IV_LEN + ciphertext.size).apply {
+            var pos = 0
+            System.arraycopy(BACKUP_MAGIC, 0, this, pos, BACKUP_MAGIC.size); pos += BACKUP_MAGIC.size
+            System.arraycopy(salt, 0, this, pos, SALT_LEN); pos += SALT_LEN
+            System.arraycopy(iv, 0, this, pos, GCM_IV_LEN); pos += GCM_IV_LEN
+            System.arraycopy(ciphertext, 0, this, pos, ciphertext.size)
+        }
+    }
+
+    fun decryptWithPassword(blob: ByteArray, password: String): ByteArray {
+        val headerLen = BACKUP_MAGIC.size + SALT_LEN + GCM_IV_LEN
+        require(blob.size > headerLen) { "Invalid .stuffvault file" }
+        for (i in BACKUP_MAGIC.indices) {
+            require(blob[i] == BACKUP_MAGIC[i]) { "Unsupported .stuffvault header" }
+        }
+        var pos = BACKUP_MAGIC.size
+        val salt = blob.copyOfRange(pos, pos + SALT_LEN); pos += SALT_LEN
+        val iv = blob.copyOfRange(pos, pos + GCM_IV_LEN); pos += GCM_IV_LEN
+        val ciphertext = blob.copyOfRange(pos, blob.size)
+        val key = derivePasswordKey(password, salt)
+        val cipher = Cipher.getInstance(AES_GCM)
+        cipher.init(Cipher.DECRYPT_MODE, key, GCMParameterSpec(GCM_TAG_BITS, iv))
+        return cipher.doFinal(ciphertext)
+    }
+
+    private fun derivePasswordKey(password: String, salt: ByteArray): SecretKey {
+        val spec = PBEKeySpec(password.toCharArray(), salt, PBKDF2_ITERATIONS, 256)
+        val factory = SecretKeyFactory.getInstance(PBKDF2_ALGO)
+        return SecretKeySpec(factory.generateSecret(spec).encoded, "AES")
+    }
+}

@@ -34,19 +34,70 @@ class WorldRenderer(private val assets: AssetBank) {
     private val shieldFillColor = Color(0.30f, 0.86f, 1f, 0.96f)
     private val highGroundLabelColor = Color(0.98f, 0.82f, 0.32f, 0.9f)
 
+    private data class TerrainProp(
+        val regionName: String,
+        val x: Float,
+        val y: Float,
+        val size: Float,
+        val rotationDeg: Float,
+        val alpha: Float
+    )
+
     private var cachedMapIndex = -1
-    private val terrainDecor = mutableListOf<Triple<Float, Float, Float>>()
+    private val terrainDecor = mutableListOf<TerrainProp>()
+
+    private fun distToSegmentSq(px: Float, py: Float, ax: Float, ay: Float, bx: Float, by: Float): Float {
+        val dx = bx - ax
+        val dy = by - ay
+        val lenSq = dx * dx + dy * dy
+        if (lenSq <= 0.0001f) return (px - ax) * (px - ax) + (py - ay) * (py - ay)
+        val t = (((px - ax) * dx + (py - ay) * dy) / lenSq).coerceIn(0f, 1f)
+        val cx = ax + t * dx
+        val cy = ay + t * dy
+        return (px - cx) * (px - cx) + (py - cy) * (py - cy)
+    }
 
     private fun ensureTerrainDecor(map: MapDefinition) {
         if (cachedMapIndex == map.index) return
         cachedMapIndex = map.index
         terrainDecor.clear()
         val rng = Random(map.index * 7331 + 17)
-        for (i in 0 until 85) {
-            terrainDecor += Triple(
-                40f + rng.nextFloat() * (WorldMetrics.PLAYABLE_WIDTH - 80f),
-                40f + rng.nextFloat() * (WorldMetrics.PLAYABLE_HEIGHT - 80f),
-                6f + rng.nextFloat() * 18f
+        val propPool = when (map.theme) {
+            BiomeTheme.FOREST -> listOf("prop_tree_1", "prop_bush_1", "prop_bush_2", "prop_rock_1")
+            BiomeTheme.DESERT -> listOf("prop_rock_1", "prop_rock_2", "prop_crater_1", "prop_bush_2")
+            BiomeTheme.MOUNTAIN -> listOf("prop_rock_1", "prop_rock_2", "prop_tree_1")
+            BiomeTheme.ARCTIC -> listOf("prop_rock_1", "prop_rock_2", "prop_bush_2")
+            BiomeTheme.URBAN -> listOf("prop_crater_1", "prop_rock_2", "prop_bush_2")
+            BiomeTheme.HARBOR -> listOf("prop_rock_1", "prop_bush_1", "prop_crater_1")
+        }
+        var attempts = 0
+        while (terrainDecor.size < 42 && attempts < 360) {
+            attempts++
+            val px = 48f + rng.nextFloat() * (WorldMetrics.PLAYABLE_WIDTH - 96f)
+            val py = 48f + rng.nextFloat() * (WorldMetrics.PLAYABLE_HEIGHT - 96f)
+            if (map.theme == BiomeTheme.HARBOR && py < 120f) continue
+            val nearRoad = map.lanes.any { lane ->
+                (0 until lane.size - 1).any { i ->
+                    distToSegmentSq(px, py, lane[i].x, lane[i].y, lane[i + 1].x, lane[i + 1].y) < 76f * 76f
+                }
+            }
+            if (nearRoad) continue
+            val nearPad = map.pads.any { p ->
+                val dx = px - p.x
+                val dy = py - p.y
+                dx * dx + dy * dy < 72f * 72f
+            }
+            if (nearPad) continue
+
+            val region = propPool[rng.nextInt(propPool.size)]
+            val size = 34f + rng.nextFloat() * 26f
+            terrainDecor += TerrainProp(
+                regionName = region,
+                x = px,
+                y = py,
+                size = size,
+                rotationDeg = rng.nextFloat() * 360f,
+                alpha = if (region == "prop_crater_1") 0.55f else 0.88f
             )
         }
     }
@@ -67,13 +118,44 @@ class WorldRenderer(private val assets: AssetBank) {
         val theme = map.theme
         ensureTerrainDecor(map)
 
-        // Pass 1: Biome background, terrain texture, roads, portals, pads, obstacles
+        // Pass 1: Tiled Kenney terrain ground + biome tint + off-road props
         sd.filledRectangle(0f, 0f, WorldMetrics.WORLD_WIDTH, WorldMetrics.WORLD_HEIGHT, tmpColor.set(theme.bgR, theme.bgG, theme.bgB, 1f))
 
-        detailColor.set(theme.detailR, theme.detailG, theme.detailB, 0.55f)
-        for ((dx, dy, dr) in terrainDecor) {
-            sd.filledCircle(dx, dy, dr, detailColor)
+        val (tileA, tileB, tileTint) = when (theme) {
+            BiomeTheme.FOREST -> Triple("tile_grass_1", "tile_grass_2", tmpColor.set(0.62f, 0.72f, 0.56f, 0.42f))
+            BiomeTheme.DESERT -> Triple("tile_sand_1", "tile_sand_2", tmpColor.set(0.84f, 0.72f, 0.56f, 0.45f))
+            BiomeTheme.MOUNTAIN -> Triple("tile_stone_1", "tile_grass_2", tmpColor.set(0.64f, 0.70f, 0.78f, 0.42f))
+            BiomeTheme.ARCTIC -> Triple("tile_stone_1", "tile_sand_2", tmpColor.set(0.75f, 0.86f, 0.96f, 0.45f))
+            BiomeTheme.URBAN -> Triple("tile_stone_1", "tile_stone_1", tmpColor.set(0.55f, 0.58f, 0.65f, 0.45f))
+            BiomeTheme.HARBOR -> Triple("tile_stone_1", "tile_sand_2", tmpColor.set(0.58f, 0.68f, 0.76f, 0.44f))
         }
+        val tileRegA = assets.region(tileA)
+        val tileRegB = assets.region(tileB)
+        batch.color = tileTint
+        val tileSize = 128f
+        var tx = 0f
+        var colIdx = 0
+        while (tx < WorldMetrics.PLAYABLE_WIDTH) {
+            var ty = 0f
+            var rowIdx = 0
+            while (ty < WorldMetrics.PLAYABLE_HEIGHT) {
+                val useB = ((colIdx * 7 + rowIdx * 13 + map.index) % 5 == 0)
+                batch.draw(if (useB) tileRegB else tileRegA, tx, ty, tileSize, tileSize)
+                ty += tileSize
+                rowIdx++
+            }
+            tx += tileSize
+            colIdx++
+        }
+
+        // Off-road Kenney props (trees, bushes, rocks, craters)
+        for (prop in terrainDecor) {
+            val reg = assets.region(prop.regionName)
+            batch.setColor(1f, 1f, 1f, prop.alpha)
+            val half = prop.size * 0.5f
+            batch.draw(reg, prop.x - half, prop.y - half, half, half, prop.size, prop.size, 1f, 1f, prop.rotationDeg)
+        }
+        batch.setColor(1f, 1f, 1f, 1f)
 
         // Subtle tactical grid
         sd.setColor(gridColor)

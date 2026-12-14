@@ -26,7 +26,7 @@ open class MainActivity : ComponentActivity() {
     private var commandsViewModel: MainViewModel? = null
 
     override fun onCreate(savedInstanceState: Bundle?) {
-        super.onCreate(savedInstanceState)
+        super.onCreate(com.yilai.stuff.core.StuffResume.inject(this, savedInstanceState))
         enableEdgeToEdge()
 
         setContent {

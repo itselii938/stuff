@@ -254,6 +254,29 @@ class NotesViewModel(
         _uiState.update { it.copy(activeEditor = draft) }
     }
 
+    /**
+     * Opens a note that already carries text, for the assistant to hand work over. It stays
+     * a draft: nothing is written to the store until the user keeps it, and the autosave
+     * debounce is not armed, so backing out leaves the store untouched.
+     */
+    fun startDraftFromAssistant(title: String, content: String) {
+        val now = clock()
+        val draft = EditorState(
+            noteId = UUID.randomUUID().toString(),
+            title = title.trim(),
+            content = content,
+            folderId = null,
+            isPinned = false,
+            createdAt = now,
+            updatedAt = now,
+            isNewBlankDraft = false,
+            editorMode = EditorMode.EDIT,
+            isDirty = false,
+            saveStatus = SaveStatus.SAVED
+        )
+        _uiState.update { it.copy(activeEditor = draft) }
+    }
+
     fun openNote(noteId: String) {
         val note = _uiState.value.allNotes.firstOrNull { it.id == noteId } ?: return
         _uiState.update {
@@ -329,6 +352,38 @@ class NotesViewModel(
         }
         updateActiveEditor(bumpTimestamp = true) { editor ->
             editor.copy(folderId = validFolderId)
+        }
+    }
+
+    fun moveNoteToFolder(noteId: String, folderId: String?) {
+        val validFolderId = folderId?.takeIf { id ->
+            _uiState.value.folders.any { it.id == id }
+        }
+        val targetFolderName = validFolderId?.let { id ->
+            _uiState.value.folders.firstOrNull { it.id == id }?.name
+        } ?: com.eli.notes.data.FOLDER_UNFILED_NAME
+        var moved = false
+        _uiState.update { state ->
+            val target = state.allNotes.firstOrNull { it.id == noteId } ?: return@update state
+            if (target.folderId == validFolderId) return@update state
+            moved = true
+            val updated = target.copy(folderId = validFolderId, updatedAt = clock())
+            val updatedNotes = state.allNotes.map { if (it.id == noteId) updated else it }
+            val updatedEditor = state.activeEditor?.let { ed ->
+                if (ed.noteId == noteId) ed.copy(folderId = validFolderId) else ed
+            }
+            recomputeDerived(
+                state.copy(
+                    allNotes = updatedNotes,
+                    activeEditor = updatedEditor
+                )
+            )
+        }
+        if (moved) {
+            persistCurrentStateAsync()
+            viewModelScope.launch {
+                _events.emit(NotesUiEvent.ShowMessage("Moved to $targetFolderName"))
+            }
         }
     }
 

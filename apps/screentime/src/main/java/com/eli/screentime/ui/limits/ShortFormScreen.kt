@@ -3,6 +3,9 @@ package com.eli.screentime.ui.limits
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.asPaddingValues
+import androidx.compose.foundation.layout.navigationBars
+import androidx.compose.foundation.layout.statusBars
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
@@ -63,23 +66,29 @@ fun ShortFormScreen(
     val budgetMillis = budgetMinutes.coerceAtLeast(1) * 60_000L
     val ratio = (usedMillis.toFloat() / budgetMillis.toFloat()).coerceIn(0f, 1f)
 
-    Scaffold(
-        topBar = {
-            TopAppBar(
-                title = { Text("Short-Form Blocker", fontWeight = FontWeight.Bold) },
-                navigationIcon = {
-                    IconButton(onClick = onBack) {
-                        Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back")
-                    }
-                }
+    val topInset = androidx.compose.foundation.layout.WindowInsets.statusBars
+        .asPaddingValues().calculateTopPadding()
+    val bottomInset = androidx.compose.foundation.layout.WindowInsets.navigationBars
+        .asPaddingValues().calculateBottomPadding()
+
+    com.yilai.stuff.core.StuffGlassHost(
+        modifier = Modifier.fillMaxSize(),
+        overlay = {
+            com.yilai.stuff.kit.StuffMiniAppHeader(
+                title = "Short-Form Blocker",
+                onBack = onBack,
+                modifier = Modifier.align(Alignment.TopCenter)
             )
         }
-    ) { padding ->
+    ) { sourceModifier ->
         LazyColumn(
-            modifier = Modifier
-                .fillMaxSize()
-                .padding(padding),
-            contentPadding = PaddingValues(16.dp),
+            modifier = sourceModifier.fillMaxSize(),
+            contentPadding = PaddingValues(
+                start = 16.dp,
+                end = 16.dp,
+                top = topInset + com.yilai.stuff.kit.stuffHeaderHeight(false) + 8.dp,
+                bottom = bottomInset + 24.dp
+            ),
             verticalArrangement = Arrangement.spacedBy(12.dp)
         ) {
             // Shared Daily Budget Card
@@ -126,7 +135,7 @@ fun ShortFormScreen(
                         )
                         Spacer(modifier = Modifier.height(8.dp))
                         Text(
-                            text = "Applies to platforms set to 'Daily Budget'. Uses lightweight targeted view detection only inside enabled apps so chats, DMs, and long-form videos stay untouched.",
+                            text = "Works only inside enabled apps, and skips chats, DMs and long videos.",
                             style = MaterialTheme.typography.labelSmall,
                             color = MaterialTheme.colorScheme.onSecondaryContainer.copy(alpha = 0.8f)
                         )

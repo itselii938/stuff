@@ -39,7 +39,24 @@ data class MapDefinition(
 )
 
 object MapCatalog {
-    const val CAMPAIGN_COUNT = 6
+    const val CAMPAIGN_COUNT = 18
+
+    val CAMPAIGN_MAPS: List<MapDefinition>
+        get() = MAPS.filter { !it.isSandbox }
+
+    val SANDBOX_MAPS: List<MapDefinition>
+        get() = MAPS.filter { it.isSandbox }
+
+    fun previousCampaignMapIndex(mapIndex: Int): Int? {
+        val list = CAMPAIGN_MAPS
+        val pos = list.indexOfFirst { it.index == mapIndex }
+        return if (pos > 0) list[pos - 1].index else null
+    }
+
+    fun campaignOpNumber(mapIndex: Int): Int {
+        val pos = CAMPAIGN_MAPS.indexOfFirst { it.index == mapIndex }
+        return if (pos >= 0) pos + 1 else mapIndex + 1
+    }
 
     private fun pad(id: Int, x: Float, y: Float, high: Boolean = false) =
         BuildPadSpec(id, x, y, isHighGround = high)
@@ -367,6 +384,345 @@ object MapCatalog {
                 pad(13, 620f, 510f), pad(14, 880f, 510f, high = true), pad(15, 1080f, 510f)
             ),
             waves = emptyList()
+        ),
+
+        // ================= THEATRE II: IRON FRONT (OP-07 .. OP-12) =================
+
+        // 8: Canyon Switchback
+        MapDefinition(
+            index = 8,
+            name = "Canyon Switchback",
+            subtitle = "Tight mountain hairpins with commanding high-ground sniper ledges.",
+            difficulty = 3,
+            theme = BiomeTheme.MOUNTAIN,
+            isSandbox = false,
+            startingCash = 420,
+            startingLives = 20,
+            lanes = listOf(
+                listOf(
+                    Vec2f(70f, 840f), Vec2f(1380f, 840f), Vec2f(1380f, 600f),
+                    Vec2f(240f, 600f), Vec2f(240f, 340f), Vec2f(1380f, 340f),
+                    Vec2f(1380f, 160f), Vec2f(1580f, 160f)
+                )
+            ),
+            pads = listOf(
+                pad(1, 340f, 720f, high = true), pad(2, 680f, 720f), pad(3, 1020f, 720f, high = true),
+                pad(4, 1240f, 720f), pad(5, 420f, 470f), pad(6, 760f, 470f, high = true),
+                pad(7, 1100f, 470f), pad(8, 420f, 210f), pad(9, 760f, 210f),
+                pad(10, 1100f, 210f, high = true),
+                obs(11, 560f, 720f, ObstacleKind.ROCK, 65),
+                obs(12, 920f, 470f, ObstacleKind.ROCK, 70)
+            ),
+            waves = standardCampaignWaves(15, 1.42f, EnemyId.BOSS_GOLIATH, midBoss = EnemyId.BOSS_VALKYRIE)
+        ),
+
+        // 9: Twin Bridges
+        MapDefinition(
+            index = 9,
+            name = "Twin Bridges",
+            subtitle = "Dual parallel harbor approaches merging right before HQ.",
+            difficulty = 3,
+            theme = BiomeTheme.HARBOR,
+            isSandbox = false,
+            startingCash = 460,
+            startingLives = 20,
+            lanes = listOf(
+                listOf(Vec2f(70f, 770f), Vec2f(640f, 770f), Vec2f(820f, 520f), Vec2f(1580f, 520f)),
+                listOf(Vec2f(70f, 260f), Vec2f(640f, 260f), Vec2f(820f, 520f), Vec2f(1580f, 520f))
+            ),
+            pads = listOf(
+                pad(1, 240f, 640f), pad(2, 480f, 640f, high = true),
+                pad(3, 240f, 390f), pad(4, 480f, 390f, high = true),
+                pad(5, 440f, 520f, high = true), pad(6, 980f, 655f),
+                pad(7, 980f, 385f), pad(8, 1220f, 655f, high = true),
+                pad(9, 1220f, 385f, high = true), pad(10, 1400f, 655f),
+                obs(11, 680f, 520f, ObstacleKind.WRECK, 75),
+                obs(12, 1400f, 385f, ObstacleKind.WRECK, 80)
+            ),
+            waves = standardCampaignWaves(16, 1.48f, EnemyId.BOSS_VALKYRIE, midBoss = EnemyId.BOSS_GOLIATH, dualLane = true)
+        ),
+
+        // 10: Frostbite Pass
+        MapDefinition(
+            index = 10,
+            name = "Frostbite Pass",
+            subtitle = "Wide flanking alpine corridor; heavy armor & stealth patrols.",
+            difficulty = 3,
+            theme = BiomeTheme.MOUNTAIN,
+            isSandbox = false,
+            startingCash = 450,
+            startingLives = 20,
+            lanes = listOf(
+                listOf(
+                    Vec2f(70f, 500f), Vec2f(360f, 500f), Vec2f(360f, 840f),
+                    Vec2f(980f, 840f), Vec2f(980f, 200f), Vec2f(1380f, 200f),
+                    Vec2f(1380f, 520f), Vec2f(1580f, 520f)
+                )
+            ),
+            pads = listOf(
+                pad(1, 210f, 640f), pad(2, 210f, 360f), pad(3, 520f, 680f, high = true),
+                pad(4, 780f, 680f), pad(5, 650f, 480f, high = true), pad(6, 820f, 310f),
+                pad(7, 1160f, 360f), pad(8, 1160f, 620f, high = true),
+                pad(9, 1160f, 750f), pad(10, 1490f, 360f),
+                obs(11, 520f, 350f, ObstacleKind.ROCK, 70),
+                obs(12, 1160f, 490f, ObstacleKind.TREE, 60)
+            ),
+            waves = standardCampaignWaves(16, 1.55f, EnemyId.BOSS_JUGGERNAUT, midBoss = EnemyId.BOSS_GOLIATH)
+        ),
+
+        // 11: Dockyard Siege
+        MapDefinition(
+            index = 11,
+            name = "Dockyard Siege",
+            subtitle = "Container maze choked with wrecks and relentless air raids.",
+            difficulty = 4,
+            theme = BiomeTheme.HARBOR,
+            isSandbox = false,
+            startingCash = 480,
+            startingLives = 20,
+            lanes = listOf(
+                listOf(
+                    Vec2f(70f, 820f), Vec2f(520f, 820f), Vec2f(520f, 240f),
+                    Vec2f(1040f, 240f), Vec2f(1040f, 760f), Vec2f(1420f, 760f),
+                    Vec2f(1420f, 420f), Vec2f(1580f, 420f)
+                )
+            ),
+            pads = listOf(
+                pad(1, 280f, 670f), pad(2, 380f, 480f, high = true),
+                pad(3, 680f, 640f), pad(4, 680f, 400f, high = true),
+                pad(5, 880f, 400f), pad(6, 880f, 640f),
+                pad(7, 1220f, 600f, high = true), pad(8, 1220f, 360f),
+                pad(9, 1510f, 620f),
+                obs(10, 280f, 340f, ObstacleKind.WRECK, 80),
+                obs(11, 780f, 520f, ObstacleKind.WRECK, 85),
+                obs(12, 1220f, 480f, ObstacleKind.WRECK, 85)
+            ),
+            waves = standardCampaignWaves(17, 1.62f, EnemyId.BOSS_VALKYRIE, midBoss = EnemyId.BOSS_VALKYRIE)
+        ),
+
+        // 12: Scorched Convoy
+        MapDefinition(
+            index = 12,
+            name = "Scorched Convoy",
+            subtitle = "High-speed dual desert highway; buggies & stealth rush both flanks.",
+            difficulty = 4,
+            theme = BiomeTheme.DESERT,
+            isSandbox = false,
+            startingCash = 500,
+            startingLives = 20,
+            lanes = listOf(
+                listOf(Vec2f(70f, 820f), Vec2f(1120f, 820f), Vec2f(1320f, 500f), Vec2f(1580f, 500f)),
+                listOf(Vec2f(70f, 190f), Vec2f(1120f, 190f), Vec2f(1320f, 500f), Vec2f(1580f, 500f))
+            ),
+            pads = listOf(
+                pad(1, 260f, 670f), pad(2, 580f, 670f, high = true), pad(3, 920f, 670f),
+                pad(4, 260f, 340f), pad(5, 580f, 340f, high = true), pad(6, 920f, 340f),
+                pad(7, 420f, 505f, high = true), pad(8, 760f, 505f, high = true),
+                pad(9, 1100f, 505f), pad(10, 1400f, 640f), pad(11, 1400f, 360f),
+                obs(12, 920f, 505f, ObstacleKind.ROCK, 75)
+            ),
+            waves = standardCampaignWaves(17, 1.68f, EnemyId.BOSS_GOLIATH, midBoss = EnemyId.BOSS_JUGGERNAUT, dualLane = true)
+        ),
+
+        // 13: Metro Crossroads
+        MapDefinition(
+            index = 13,
+            name = "Metro Crossroads",
+            subtitle = "Intersecting X-avenues in downtown sector; Theatre II finale.",
+            difficulty = 4,
+            theme = BiomeTheme.URBAN,
+            isSandbox = false,
+            startingCash = 540,
+            startingLives = 20,
+            lanes = listOf(
+                listOf(Vec2f(70f, 820f), Vec2f(780f, 500f), Vec2f(1580f, 820f)),
+                listOf(Vec2f(70f, 180f), Vec2f(780f, 500f), Vec2f(1580f, 180f))
+            ),
+            pads = listOf(
+                pad(1, 240f, 500f, high = true), pad(2, 540f, 760f), pad(3, 540f, 240f),
+                pad(4, 780f, 720f, high = true), pad(5, 780f, 280f, high = true),
+                pad(6, 1020f, 760f), pad(7, 1020f, 240f),
+                pad(8, 1340f, 500f, high = true), pad(9, 1400f, 660f), pad(10, 1400f, 340f),
+                obs(11, 430f, 500f, ObstacleKind.WRECK, 85),
+                obs(12, 1130f, 500f, ObstacleKind.WRECK, 85)
+            ),
+            waves = standardCampaignWaves(18, 1.74f, EnemyId.BOSS_JUGGERNAUT, midBoss = EnemyId.BOSS_VALKYRIE, dualLane = true)
+        ),
+
+        // ================= THEATRE III: OMEGA COMMAND (OP-13 .. OP-18) =================
+
+        // 14: Labyrinth Core
+        MapDefinition(
+            index = 14,
+            name = "Labyrinth Core",
+            subtitle = "Fortified bunker corridors with dense overlapping kill-zones.",
+            difficulty = 4,
+            theme = BiomeTheme.URBAN,
+            isSandbox = false,
+            startingCash = 560,
+            startingLives = 20,
+            lanes = listOf(
+                listOf(
+                    Vec2f(70f, 860f), Vec2f(1420f, 860f), Vec2f(1420f, 500f),
+                    Vec2f(260f, 500f), Vec2f(260f, 180f), Vec2f(1580f, 180f)
+                )
+            ),
+            pads = listOf(
+                pad(1, 320f, 700f), pad(2, 620f, 700f, high = true), pad(3, 920f, 700f),
+                pad(4, 1220f, 700f, high = true), pad(5, 480f, 340f),
+                pad(6, 780f, 340f, high = true), pad(7, 1080f, 340f),
+                pad(8, 1340f, 340f, high = true),
+                obs(9, 470f, 700f, ObstacleKind.WRECK, 90),
+                obs(10, 1070f, 700f, ObstacleKind.WRECK, 90),
+                obs(11, 630f, 340f, ObstacleKind.WRECK, 90),
+                pad(12, 160f, 680f)
+            ),
+            waves = standardCampaignWaves(18, 1.82f, EnemyId.BOSS_GOLIATH, midBoss = EnemyId.BOSS_JUGGERNAUT)
+        ),
+
+        // 15: Glacier Gauntlet
+        MapDefinition(
+            index = 15,
+            name = "Glacier Gauntlet",
+            subtitle = "Dual glacial canyons converged under Valkyrie air supremacy.",
+            difficulty = 4,
+            theme = BiomeTheme.MOUNTAIN,
+            isSandbox = false,
+            startingCash = 580,
+            startingLives = 20,
+            lanes = listOf(
+                listOf(Vec2f(70f, 830f), Vec2f(520f, 830f), Vec2f(520f, 510f), Vec2f(1140f, 510f), Vec2f(1580f, 510f)),
+                listOf(Vec2f(70f, 190f), Vec2f(520f, 190f), Vec2f(520f, 510f), Vec2f(1140f, 510f), Vec2f(1580f, 510f))
+            ),
+            pads = listOf(
+                pad(1, 260f, 680f), pad(2, 260f, 340f),
+                pad(3, 380f, 510f, high = true), pad(4, 700f, 660f, high = true),
+                pad(5, 700f, 360f, high = true), pad(6, 940f, 660f),
+                pad(7, 940f, 360f), pad(8, 1220f, 660f),
+                pad(9, 1220f, 360f), pad(10, 1420f, 660f, high = true),
+                obs(11, 820f, 660f, ObstacleKind.ROCK, 85),
+                obs(12, 820f, 360f, ObstacleKind.ROCK, 85)
+            ),
+            waves = standardCampaignWaves(19, 1.90f, EnemyId.BOSS_VALKYRIE, midBoss = EnemyId.BOSS_VALKYRIE, dualLane = true)
+        ),
+
+        // 16: Oil Rig Alpha
+        MapDefinition(
+            index = 16,
+            name = "Oil Rig Alpha",
+            subtitle = "Compact offshore deck: scarce pads demand maximum Tier-4 synergy.",
+            difficulty = 5,
+            theme = BiomeTheme.HARBOR,
+            isSandbox = false,
+            startingCash = 620,
+            startingLives = 18,
+            lanes = listOf(
+                listOf(
+                    Vec2f(70f, 700f), Vec2f(420f, 700f), Vec2f(420f, 300f),
+                    Vec2f(960f, 300f), Vec2f(960f, 700f), Vec2f(1420f, 700f),
+                    Vec2f(1420f, 440f), Vec2f(1580f, 440f)
+                )
+            ),
+            pads = listOf(
+                pad(1, 240f, 520f, high = true), pad(2, 680f, 500f, high = true),
+                pad(3, 680f, 720f), pad(4, 1180f, 500f, high = true),
+                pad(5, 1180f, 280f), pad(6, 1420f, 280f),
+                pad(7, 240f, 200f), pad(8, 420f, 140f),
+                pad(9, 960f, 860f), pad(10, 1420f, 860f),
+                obs(11, 240f, 840f, ObstacleKind.WRECK, 95),
+                obs(12, 680f, 160f, ObstacleKind.WRECK, 95)
+            ),
+            waves = standardCampaignWaves(20, 1.98f, EnemyId.BOSS_JUGGERNAUT, midBoss = EnemyId.BOSS_GOLIATH)
+        ),
+
+        // 17: Reactor Perimeter
+        MapDefinition(
+            index = 17,
+            name = "Reactor Perimeter",
+            subtitle = "Twin-loop defense around the cooling core with medic-shielded waves.",
+            difficulty = 5,
+            theme = BiomeTheme.URBAN,
+            isSandbox = false,
+            startingCash = 640,
+            startingLives = 20,
+            lanes = listOf(
+                listOf(
+                    Vec2f(70f, 520f), Vec2f(380f, 520f), Vec2f(540f, 820f),
+                    Vec2f(1060f, 820f), Vec2f(1220f, 520f), Vec2f(1580f, 520f)
+                ),
+                listOf(
+                    Vec2f(70f, 520f), Vec2f(380f, 520f), Vec2f(540f, 220f),
+                    Vec2f(1060f, 220f), Vec2f(1220f, 520f), Vec2f(1580f, 520f)
+                )
+            ),
+            pads = listOf(
+                pad(1, 220f, 670f), pad(2, 220f, 370f),
+                pad(3, 660f, 520f, high = true), pad(4, 800f, 660f, high = true),
+                pad(5, 800f, 380f, high = true), pad(6, 940f, 520f, high = true),
+                pad(7, 1380f, 670f), pad(8, 1380f, 370f),
+                obs(9, 800f, 520f, ObstacleKind.WRECK, 100, high = true),
+                obs(10, 1260f, 700f, ObstacleKind.WRECK, 90),
+                obs(11, 1260f, 340f, ObstacleKind.WRECK, 90),
+                pad(12, 800f, 100f)
+            ),
+            waves = standardCampaignWaves(21, 2.05f, EnemyId.BOSS_JUGGERNAUT, midBoss = EnemyId.BOSS_VALKYRIE, dualLane = true)
+        ),
+
+        // 18: Citadel Spire
+        MapDefinition(
+            index = 18,
+            name = "Citadel Spire",
+            subtitle = "Long desert fortress ascent culminating in a double boss assault.",
+            difficulty = 5,
+            theme = BiomeTheme.DESERT,
+            isSandbox = false,
+            startingCash = 680,
+            startingLives = 20,
+            lanes = listOf(
+                listOf(
+                    Vec2f(70f, 850f), Vec2f(1420f, 850f), Vec2f(1420f, 610f),
+                    Vec2f(220f, 610f), Vec2f(220f, 370f), Vec2f(1420f, 370f),
+                    Vec2f(1420f, 160f), Vec2f(1580f, 160f)
+                )
+            ),
+            pads = listOf(
+                pad(1, 340f, 730f), pad(2, 680f, 730f, high = true), pad(3, 1020f, 730f),
+                pad(4, 420f, 490f, high = true), pad(5, 760f, 490f), pad(6, 1100f, 490f, high = true),
+                pad(7, 420f, 250f), pad(8, 760f, 250f, high = true), pad(9, 1100f, 250f),
+                obs(10, 520f, 730f, ObstacleKind.ROCK, 90),
+                obs(11, 920f, 490f, ObstacleKind.ROCK, 90),
+                obs(12, 920f, 250f, ObstacleKind.ROCK, 90)
+            ),
+            waves = standardCampaignWaves(22, 2.15f, EnemyId.BOSS_JUGGERNAUT, midBoss = EnemyId.BOSS_GOLIATH)
+        ),
+
+        // 19: Operation Endgame
+        MapDefinition(
+            index = 19,
+            name = "Operation Endgame",
+            subtitle = "24-wave Omega Command finale: dual highways, all bosses, zero mercy.",
+            difficulty = 5,
+            theme = BiomeTheme.URBAN,
+            isSandbox = false,
+            startingCash = 750,
+            startingLives = 25,
+            lanes = listOf(
+                listOf(Vec2f(70f, 840f), Vec2f(540f, 840f), Vec2f(540f, 600f), Vec2f(1060f, 600f), Vec2f(1060f, 500f), Vec2f(1580f, 500f)),
+                listOf(Vec2f(70f, 180f), Vec2f(540f, 180f), Vec2f(540f, 410f), Vec2f(1060f, 410f), Vec2f(1060f, 500f), Vec2f(1580f, 500f))
+            ),
+            pads = listOf(
+                pad(1, 240f, 680f), pad(2, 400f, 680f, high = true),
+                pad(3, 240f, 340f), pad(4, 400f, 340f, high = true),
+                pad(5, 400f, 500f, high = true), pad(6, 700f, 740f),
+                pad(7, 900f, 740f, high = true), pad(8, 700f, 270f),
+                pad(9, 900f, 270f, high = true), pad(10, 800f, 500f, high = true),
+                pad(11, 1180f, 650f, high = true), pad(12, 1180f, 350f, high = true),
+                pad(13, 1460f, 650f), pad(14, 1460f, 350f),
+                obs(15, 680f, 500f, ObstacleKind.WRECK, 100),
+                obs(16, 1320f, 650f, ObstacleKind.WRECK, 100),
+                obs(17, 1320f, 350f, ObstacleKind.WRECK, 100)
+            ),
+            waves = standardCampaignWaves(24, 2.25f, EnemyId.BOSS_JUGGERNAUT, midBoss = EnemyId.BOSS_VALKYRIE, dualLane = true)
         )
     )
 }

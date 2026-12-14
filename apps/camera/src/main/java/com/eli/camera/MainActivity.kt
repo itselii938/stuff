@@ -5,9 +5,29 @@ import android.app.Activity
 import android.content.ContentValues
 import android.content.Context
 import android.content.ContextWrapper
+import android.content.ClipData
+import android.content.ClipboardManager
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.material.icons.filled.Close
 import android.content.Intent
 import android.content.pm.PackageManager
+import android.graphics.Bitmap
+import android.graphics.BitmapFactory
+import android.graphics.ImageFormat
+import android.graphics.Matrix
+import android.hardware.Sensor
+import android.hardware.SensorEvent
+import android.hardware.SensorEventListener
+import android.hardware.SensorManager
 import android.hardware.camera2.CameraCharacteristics
+import android.hardware.camera2.CameraManager
+import androidx.exifinterface.media.ExifInterface
+import androidx.compose.foundation.Canvas
+import androidx.compose.material.icons.filled.DocumentScanner
+import androidx.compose.material.icons.filled.QrCodeScanner
+import androidx.compose.ui.draw.rotate
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.drawscope.Stroke
 import android.net.Uri
 import android.os.Bundle
 import android.provider.MediaStore
@@ -88,6 +108,7 @@ import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.TextButton
 import androidx.compose.material3.Slider
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -119,6 +140,15 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.core.app.ActivityCompat
+import androidx.camera.core.ImageAnalysis
+import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.material.icons.filled.Description
+import com.google.zxing.BarcodeFormat
+import com.google.zxing.BinaryBitmap
+import com.google.zxing.DecodeHintType
+import com.google.zxing.MultiFormatReader
+import com.google.zxing.PlanarYUVLuminanceSource
+import com.google.zxing.common.HybridBinarizer
 import androidx.core.content.ContextCompat
 import androidx.core.content.edit
 import androidx.core.net.toUri
@@ -180,16 +210,35 @@ private val LensTargetSaver = Saver<LensTarget, String>(
 
 open class MainActivity : ComponentActivity() {
     private lateinit var cameraExecutor: ExecutorService
+    private var showScanner by mutableStateOf(false)
 
     override fun onCreate(savedInstanceState: Bundle?) {
-        super.onCreate(savedInstanceState)
+        super.onCreate(com.yilai.stuff.core.StuffResume.inject(this, savedInstanceState))
         enableEdgeToEdge()
         cameraExecutor = Executors.newSingleThreadExecutor()
+        showScanner = intent?.getStringExtra("stuff_start_mode") == "pdf"
 
         setContent {
             CameraTheme {
-                CameraScreen(cameraExecutor)
+                when {
+                    showScanner -> ScannerScreen(
+                        cameraExecutor = cameraExecutor,
+                        onClose = { showScanner = false }
+                    )
+                    else -> CameraScreen(
+                        cameraExecutor = cameraExecutor,
+                        onOpenScanner = { showScanner = true }
+                    )
+                }
             }
+        }
+    }
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        setIntent(intent)
+        when (intent.getStringExtra("stuff_start_mode")) {
+            "pdf" -> showScanner = true
         }
     }
 
@@ -267,7 +316,10 @@ private fun CameraExtensionOption.toCameraXExtensionMode(): Int = when (this) {
 }
 
 @Composable
-fun CameraScreen(cameraExecutor: ExecutorService) {
+fun CameraScreen(
+    cameraExecutor: ExecutorService,
+    onOpenScanner: () -> Unit = {}
+) {
     val context = LocalContext.current
     val lifecycleOwner = LocalLifecycleOwner.current
     val activity = remember(context) { context.findActivity() }
@@ -394,7 +446,10 @@ fun CameraScreen(cameraExecutor: ExecutorService) {
     )
 
     if (evaluation.hasCameraAccess) {
-        CameraContent(cameraExecutor)
+        CameraContent(
+            cameraExecutor = cameraExecutor,
+            onOpenScanner = onOpenScanner
+        )
     } else {
         PermissionRationale(
             evaluation = evaluation,
@@ -409,7 +464,10 @@ fun CameraScreen(cameraExecutor: ExecutorService) {
 }
 
 @Composable
-fun CameraContent(cameraExecutor: ExecutorService) {
+fun CameraContent(
+    cameraExecutor: ExecutorService,
+    onOpenScanner: () -> Unit = {}
+) {
     val context = LocalContext.current
     val lifecycleOwner = LocalLifecycleOwner.current
     val activity = remember(context) { context.findActivity() }
@@ -417,6 +475,15 @@ fun CameraContent(cameraExecutor: ExecutorService) {
     val prefs = remember(context) { context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE) }
 
     val previewView = remember { PreviewView(context) }
+
+    // Use cases are independent of which physical lens is bound. Keep them across lens
+    // switches so a switch is a rebind only (open target camera), not a full pipeline
+    // teardown and rebuild. They are rebuilt only when capture config actually changes.
+    var cachedUseCaseKey by remember { mutableStateOf<Any?>(null) }
+    var cachedPreview by remember { mutableStateOf<Preview?>(null) }
+    var cachedImageCapture by remember { mutableStateOf<ImageCapture?>(null) }
+    var cachedVideoCapture by remember { mutableStateOf<VideoCapture<Recorder>?>(null) }
+    var cachedQrAnalysis by remember { mutableStateOf<ImageAnalysis?>(null) }
 
     // Microphone permission state (optional: never blocks Photo or muted Video)
     var micGrantedOnceInSession by rememberSaveable { mutableStateOf(false) }
@@ -656,8 +723,90 @@ fun CameraContent(cameraExecutor: ExecutorService) {
         }
     }
 
-    // Orientation Handling for both ImageCapture and VideoCapture
+    // Orientation Handling for both ImageCapture, VideoCapture, and rotating UI icons
     var currentRotation by remember { mutableIntStateOf(Surface.ROTATION_0) }
+    // Icons are fixed to the control cluster; the whole cluster rotates with the sensor.
+    val targetIconRotationDeg = 0f
+    val clusterRotationDeg by animateFloatAsState(
+        targetValue = when (currentRotation) {
+            Surface.ROTATION_90 -> 90f
+            Surface.ROTATION_270 -> -90f
+            Surface.ROTATION_180 -> 180f
+            else -> 0f
+        },
+        animationSpec = tween(220),
+        label = "camera_cluster_rotation"
+    )
+    val uiIconRotationDeg by animateFloatAsState(
+        targetValue = targetIconRotationDeg,
+        animationSpec = tween(220),
+        label = "camera_ui_rotation"
+    )
+
+    // Hardware-detected MP modes (e.g., 12MP / 50MP from StreamConfigurationMap)
+    val availableMpTiers = remember(context) { detectHardwareMpTiers(context) }
+    var selectedMpIndex by rememberSaveable { mutableIntStateOf(0) }
+    val selectedMpLabel = availableMpTiers.getOrElse(selectedMpIndex) { 12 }
+
+    // Auto QR detection prompt (no separate scanner mode in the camera)
+    var qrPrompt by remember { mutableStateOf<String?>(null) }
+    var lastQrSeen by remember { mutableStateOf("") }
+    var lastQrSeenAt by remember { mutableLongStateOf(0L) }
+    LaunchedEffect(qrPrompt) {
+        if (qrPrompt != null) {
+            delay(8_000L)
+            qrPrompt = null
+        }
+    }
+
+    // Exposure slider only appears while the user is focusing/adjusting
+    var showExposureSlider by remember { mutableStateOf(false) }
+    LaunchedEffect(showExposureSlider, exposureIndex) {
+        if (showExposureSlider) {
+            delay(5_000L)
+            showExposureSlider = false
+        }
+    }
+
+    // Tap-to-focus visual ring state
+    var focusRingPos by remember { mutableStateOf<Offset?>(null) }
+    LaunchedEffect(focusRingPos) {
+        if (focusRingPos != null) {
+            delay(1_100L)
+            focusRingPos = null
+        }
+    }
+
+    // Gyro-assisted software preview stabilization for high zoom (>= 4x)
+    var stabOffsetX by remember { mutableFloatStateOf(0f) }
+    var stabOffsetY by remember { mutableFloatStateOf(0f) }
+    DisposableEffect(desiredDisplayZoom >= 4f) {
+        if (desiredDisplayZoom < 4f) {
+            stabOffsetX = 0f
+            stabOffsetY = 0f
+            onDispose { }
+        } else {
+            val sm = context.getSystemService(Context.SENSOR_SERVICE) as? SensorManager
+            val gyro = sm?.getDefaultSensor(Sensor.TYPE_GYROSCOPE)
+            val listener = object : SensorEventListener {
+                override fun onSensorChanged(event: SensorEvent) {
+                    // Counteract subtle hand micro-jitter with damped high-pass shift
+                    val gain = (desiredDisplayZoom * 2.2f).coerceAtMost(48f)
+                    stabOffsetX = (stabOffsetX * 0.78f - event.values[1] * gain).coerceIn(-64f, 64f)
+                    stabOffsetY = (stabOffsetY * 0.78f + event.values[0] * gain).coerceIn(-64f, 64f)
+                }
+                override fun onAccuracyChanged(sensor: Sensor?, accuracy: Int) = Unit
+            }
+            if (gyro != null) {
+                sm.registerListener(listener, gyro, SensorManager.SENSOR_DELAY_GAME)
+            }
+            onDispose {
+                sm?.unregisterListener(listener)
+                stabOffsetX = 0f
+                stabOffsetY = 0f
+            }
+        }
+    }
     DisposableEffect(Unit) {
         val listener = object : OrientationEventListener(context) {
             override fun onOrientationChanged(orientation: Int) {
@@ -893,12 +1042,24 @@ fun CameraContent(cameraExecutor: ExecutorService) {
             .setResolutionStrategy(ResolutionStrategy.HIGHEST_AVAILABLE_STRATEGY)
             .build()
 
-        val preview = Preview.Builder()
+        val useCaseKey = Triple(cameraMode, aspectRatio, requestedExtension)
+        val reusable = cachedPreview != null && cachedUseCaseKey == useCaseKey
+        val preview: Preview
+        val newImageCapture: ImageCapture
+        val newVideoCapture: VideoCapture<Recorder>
+        val qrAnalysis: ImageAnalysis
+        if (reusable) {
+            preview = cachedPreview!!
+            newImageCapture = cachedImageCapture!!
+            newVideoCapture = cachedVideoCapture!!
+            qrAnalysis = cachedQrAnalysis!!
+        } else {
+        preview = Preview.Builder()
             .setResolutionSelector(previewResSelector)
             .build()
             .also { it.surfaceProvider = previewView.surfaceProvider }
 
-        val newImageCapture = ImageCapture.Builder()
+        newImageCapture = ImageCapture.Builder()
             .setResolutionSelector(captureResSelector)
             .setCaptureMode(
                 if (qualityConfig.maximizeImageQuality) {
@@ -920,8 +1081,69 @@ fun CameraContent(cameraExecutor: ExecutorService) {
                 )
             )
             .build()
-        val newVideoCapture = VideoCapture.withOutput(recorder).apply {
+        newVideoCapture = VideoCapture.withOutput(recorder).apply {
             targetRotation = currentRotation
+        }
+
+        // Auto QR detection on the live preview (throttled, silent when nothing is found)
+        val qrReader = MultiFormatReader().apply {
+            setHints(
+                mapOf(
+                    DecodeHintType.POSSIBLE_FORMATS to listOf(BarcodeFormat.QR_CODE),
+                    DecodeHintType.TRY_HARDER to true
+                )
+            )
+        }
+        var lastQrAnalysisAt = 0L
+        qrAnalysis = ImageAnalysis.Builder()
+            .setBackpressureStrategy(ImageAnalysis.STRATEGY_KEEP_ONLY_LATEST)
+            .setTargetRotation(currentRotation)
+            .build()
+        qrAnalysis.setAnalyzer(cameraExecutor) { image ->
+            try {
+                val now = System.currentTimeMillis()
+                if (now - lastQrAnalysisAt < 500L) return@setAnalyzer
+                lastQrAnalysisAt = now
+                val buffer = image.planes[0].buffer
+                val bytes = ByteArray(buffer.remaining())
+                buffer.get(bytes)
+                var source = PlanarYUVLuminanceSource(
+                    bytes, image.width, image.height, 0, 0, image.width, image.height, false
+                )
+                var text: String? = null
+                for (attempt in 0 until 4) {
+                    text = runCatching {
+                        qrReader.decodeWithState(BinaryBitmap(HybridBinarizer(source)))?.text
+                    }.getOrNull()
+                    if (!text.isNullOrBlank()) break
+                    qrReader.reset()
+                    source = source.rotateCounterClockwise() as PlanarYUVLuminanceSource
+                }
+                if (!text.isNullOrBlank()) {
+                    val detected = text
+                    mainExecutor.execute {
+                        val nowMs = System.currentTimeMillis()
+                        if (detected != lastQrSeen || nowMs - lastQrSeenAt > 30_000L) {
+                            lastQrSeen = detected
+                            lastQrSeenAt = nowMs
+                            qrPrompt = detected
+                            haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                        }
+                    }
+                }
+            } catch (_: Exception) {
+                // No code in this frame
+            } finally {
+                qrReader.reset()
+                image.close()
+            }
+        }
+
+        cachedUseCaseKey = useCaseKey
+        cachedPreview = preview
+        cachedImageCapture = newImageCapture
+        cachedVideoCapture = newVideoCapture
+        cachedQrAnalysis = qrAnalysis
         }
 
         // Clear use-case & camera references before rebinding
@@ -936,14 +1158,16 @@ fun CameraContent(cameraExecutor: ExecutorService) {
                     lifecycleOwner,
                     selector,
                     preview,
-                    newImageCapture
+                    newImageCapture,
+                    qrAnalysis
                 )
             } else {
                 cameraProvider.bindToLifecycle(
                     lifecycleOwner,
                     selector,
                     preview,
-                    newVideoCapture
+                    newVideoCapture,
+                    qrAnalysis
                 )
             }
         }
@@ -1067,7 +1291,7 @@ fun CameraContent(cameraExecutor: ExecutorService) {
                 imageCapture?.let { capture ->
                     isCapturing = true
                     haptic.performHapticFeedback(HapticFeedbackType.LongPress)
-                    takePhoto(context, capture, cameraExecutor) { uri ->
+                    takePhoto(context, capture, cameraExecutor, overflowDigitalScale) { uri ->
                         lastCapturedUri = uri
                         prefs.edit { putString(KEY_LAST_URI, uri.toString()) }
                     }
@@ -1128,6 +1352,8 @@ fun CameraContent(cameraExecutor: ExecutorService) {
                         override fun onSingleTapUp(e: MotionEvent): Boolean {
                             if (sawMultiTouch || scaleDetector.isInProgress) return false
                             val cam = latestBoundCamera?.camera ?: return false
+                            focusRingPos = Offset(e.x, e.y)
+                            showExposureSlider = true
                             val point = latestPreviewView.meteringPointFactory.createPoint(e.x, e.y)
                             val action = FocusMeteringAction.Builder(point).build()
                             cam.cameraControl.startFocusAndMetering(action)
@@ -1167,8 +1393,22 @@ fun CameraContent(cameraExecutor: ExecutorService) {
                 .graphicsLayer {
                     scaleX = animatedDigitalScale
                     scaleY = animatedDigitalScale
+                    translationX = stabOffsetX
+                    translationY = stabOffsetY
                 }
         )
+
+        // Tap-to-focus visual ring
+        focusRingPos?.let { pos ->
+            Canvas(modifier = Modifier.fillMaxSize()) {
+                drawCircle(
+                    color = Color(0xFFFACC15),
+                    radius = 22.dp.toPx(),
+                    center = pos,
+                    style = Stroke(width = 1.5.dp.toPx())
+                )
+            }
+        }
 
         // Smooth fade mask while front/back or physical lens switch is rebinding
         if (switchOverlayAlpha > 0.01f) {
@@ -1221,8 +1461,18 @@ fun CameraContent(cameraExecutor: ExecutorService) {
             }
         }
 
-        // Exposure Slider (Vertical on the right)
-        Box(
+        // Sensor-rotation layout: the control cluster turns with the device so the shutter
+        // and top controls stay under the same hands in landscape.
+        BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
+            val landscape = currentRotation == Surface.ROTATION_90 || currentRotation == Surface.ROTATION_270
+            Box(
+                modifier = Modifier
+                    .align(Alignment.Center)
+                    .then(if (landscape) Modifier.width(maxHeight).height(maxWidth) else Modifier.fillMaxSize())
+                    .graphicsLayer { rotationZ = clusterRotationDeg }
+            ) {
+        // Exposure Slider (Vertical on the right, only while focusing)
+        if (showExposureSlider) Box(
             modifier = Modifier
                 .fillMaxHeight()
                 .align(Alignment.CenterEnd)
@@ -1234,15 +1484,15 @@ fun CameraContent(cameraExecutor: ExecutorService) {
                 Column(
                     horizontalAlignment = Alignment.CenterHorizontally,
                     modifier = Modifier
-                        .clip(RoundedCornerShape(24.dp))
+                        .clip(RoundedCornerShape(18.dp))
                         .background(Color.Black.copy(alpha = 0.38f))
-                        .padding(horizontal = 6.dp, vertical = 10.dp)
+                        .padding(horizontal = 4.dp, vertical = 8.dp)
                 ) {
                     Text("Exp", color = Color.White, style = MaterialTheme.typography.labelSmall)
                     Box(
                         modifier = Modifier
-                            .width(40.dp)
-                            .height(190.dp),
+                            .width(32.dp)
+                            .height(128.dp),
                         contentAlignment = Alignment.Center
                     ) {
                         Slider(
@@ -1250,8 +1500,8 @@ fun CameraContent(cameraExecutor: ExecutorService) {
                             onValueChange = { exposureIndex = it },
                             valueRange = exposureRange.lower.toFloat()..exposureRange.upper.toFloat(),
                             modifier = Modifier
-                                .width(190.dp)
-                                .height(40.dp)
+                                .width(128.dp)
+                                .height(32.dp)
                                 .graphicsLayer(rotationZ = -90f)
                         )
                     }
@@ -1283,7 +1533,32 @@ fun CameraContent(cameraExecutor: ExecutorService) {
                         FlashSetting.OFF -> Icons.Default.FlashOff
                         FlashSetting.AUTO -> Icons.Default.FlashAuto
                     }
-                    Icon(icon, contentDescription = "Flash Mode", tint = Color.White)
+                    Icon(icon, contentDescription = "Flash Mode", tint = Color.White, modifier = Modifier.rotate(uiIconRotationDeg))
+                }
+
+                // Hardware-detected MP Mode Pill (e.g., 12MP / 50MP — digital zoom works in all MP modes)
+                if (cameraMode == CameraMode.PHOTO && availableMpTiers.size > 1) {
+                    Button(
+                        onClick = {
+                            if (!isRecording) {
+                                selectedMpIndex = (selectedMpIndex + 1) % availableMpTiers.size
+                                feedbackMessage = "${availableMpTiers[selectedMpIndex]}MP mode"
+                            }
+                        },
+                        colors = ButtonDefaults.buttonColors(
+                            containerColor = if (selectedMpIndex > 0) MaterialTheme.colorScheme.primary.copy(alpha = 0.72f)
+                            else Color.Black.copy(alpha = 0.38f)
+                        ),
+                        shape = RoundedCornerShape(16.dp),
+                        modifier = Modifier.height(40.dp)
+                    ) {
+                        Text(
+                            text = "${selectedMpLabel}MP",
+                            color = Color.White,
+                            fontWeight = FontWeight.SemiBold,
+                            modifier = Modifier.rotate(uiIconRotationDeg)
+                        )
+                    }
                 }
 
                 // Aspect Ratio (guarded against mid-recording unbind; fixed to 16:9 in Video mode)
@@ -1421,49 +1696,64 @@ fun CameraContent(cameraExecutor: ExecutorService) {
             contentAlignment = Alignment.BottomCenter
         ) {
             Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                // Mode Toggle
-                Row(
-                    modifier = Modifier
-                        .background(Color.Black.copy(alpha = 0.5f), RoundedCornerShape(20.dp))
-                        .padding(horizontal = 4.dp, vertical = 4.dp),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                // Liquid Glass Mode Toggle (Photo | Video | Documents; QR is auto-detected)
+                com.yilai.stuff.core.StuffLiquidGlassSurface(
+                    shape = RoundedCornerShape(24.dp),
+                    variant = com.yilai.stuff.core.StuffGlassVariant.CLEAR
                 ) {
-                    IconButton(
-                        onClick = { if (!isRecording) cameraMode = CameraMode.PHOTO },
-                        modifier = Modifier.background(
-                            if (cameraMode == CameraMode.PHOTO) Color.White.copy(alpha = 0.2f) else Color.Transparent,
-                            CircleShape
-                        )
+                    Row(
+                        modifier = Modifier.padding(horizontal = 6.dp, vertical = 4.dp),
+                        horizontalArrangement = Arrangement.spacedBy(6.dp)
                     ) {
-                        Icon(
-                            Icons.Default.PhotoCamera,
-                            "Photo Mode",
-                            tint = if (cameraMode == CameraMode.PHOTO) Color.White else Color.Gray
-                        )
-                    }
-                    IconButton(
-                        onClick = {
-                            if (!isRecording) {
-                                isTimerRunning = false
-                                cameraMode = CameraMode.VIDEO
-                                if (!hasMicAccess && !micPromptedThisSession) {
-                                    micPromptedThisSession = true
-                                    micPromptPending = true
-                                    micPromptPaused = false
-                                    micPermLauncher.launch(Manifest.permission.RECORD_AUDIO)
+                        IconButton(
+                            onClick = { if (!isRecording) cameraMode = CameraMode.PHOTO },
+                            modifier = Modifier.background(
+                                if (cameraMode == CameraMode.PHOTO) Color.White.copy(alpha = 0.24f) else Color.Transparent,
+                                CircleShape
+                            )
+                        ) {
+                            Icon(
+                                Icons.Default.PhotoCamera,
+                                "Photo Mode",
+                                tint = if (cameraMode == CameraMode.PHOTO) Color.White else Color.White.copy(alpha = 0.6f),
+                                modifier = Modifier.rotate(uiIconRotationDeg)
+                            )
+                        }
+                        IconButton(
+                            onClick = {
+                                if (!isRecording) {
+                                    isTimerRunning = false
+                                    cameraMode = CameraMode.VIDEO
+                                    if (!hasMicAccess && !micPromptedThisSession) {
+                                        micPromptedThisSession = true
+                                        micPromptPending = true
+                                        micPromptPaused = false
+                                        micPermLauncher.launch(Manifest.permission.RECORD_AUDIO)
+                                    }
                                 }
-                            }
-                        },
-                        modifier = Modifier.background(
-                            if (cameraMode == CameraMode.VIDEO) Color.White.copy(alpha = 0.2f) else Color.Transparent,
-                            CircleShape
-                        )
-                    ) {
-                        Icon(
-                            Icons.Default.Videocam,
-                            "Video Mode",
-                            tint = if (cameraMode == CameraMode.VIDEO) Color.White else Color.Gray
-                        )
+                            },
+                            modifier = Modifier.background(
+                                if (cameraMode == CameraMode.VIDEO) Color.White.copy(alpha = 0.24f) else Color.Transparent,
+                                CircleShape
+                            )
+                        ) {
+                            Icon(
+                                Icons.Default.Videocam,
+                                "Video Mode",
+                                tint = if (cameraMode == CameraMode.VIDEO) Color.White else Color.White.copy(alpha = 0.6f),
+                                modifier = Modifier.rotate(uiIconRotationDeg)
+                            )
+                        }
+                        IconButton(
+                            onClick = { if (!isRecording) onOpenScanner() }
+                        ) {
+                            Icon(
+                                Icons.Default.Description,
+                                "Scan documents",
+                                tint = Color.White.copy(alpha = 0.8f),
+                                modifier = Modifier.rotate(uiIconRotationDeg)
+                            )
+                        }
                     }
                 }
 
@@ -1594,7 +1884,7 @@ fun CameraContent(cameraExecutor: ExecutorService) {
                                     imageCapture?.let { capture ->
                                         isCapturing = true
                                         haptic.performHapticFeedback(HapticFeedbackType.LongPress)
-                                        takePhoto(context, capture, cameraExecutor) { uri ->
+                                        takePhoto(context, capture, cameraExecutor, overflowDigitalScale) { uri ->
                                             lastCapturedUri = uri
                                             prefs.edit { putString(KEY_LAST_URI, uri.toString()) }
                                         }
@@ -1686,6 +1976,67 @@ fun CameraContent(cameraExecutor: ExecutorService) {
                 }
             }
         }
+            }
+        }
+
+        // Auto-detected QR prompt: action depends on what the code contains
+        qrPrompt?.let { code ->
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .statusBarsPadding()
+                    .padding(top = 64.dp, start = 24.dp, end = 24.dp),
+                contentAlignment = Alignment.TopCenter
+            ) {
+                androidx.compose.material3.Surface(
+                    shape = RoundedCornerShape(18.dp),
+                    color = Color.Black.copy(alpha = 0.72f)
+                ) {
+                    Row(
+                        modifier = Modifier.padding(horizontal = 14.dp, vertical = 8.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(10.dp)
+                    ) {
+                        Icon(
+                            Icons.Default.QrCodeScanner,
+                            contentDescription = null,
+                            tint = Color.White,
+                            modifier = Modifier.size(18.dp)
+                        )
+                        Column(Modifier.weight(1f, fill = false)) {
+                            Text(
+                                qrPromptTitle(code),
+                                color = Color.White,
+                                style = MaterialTheme.typography.labelMedium,
+                                fontWeight = FontWeight.SemiBold
+                            )
+                            Text(
+                                code.take(80),
+                                color = Color.White.copy(alpha = 0.7f),
+                                style = MaterialTheme.typography.labelSmall,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                        }
+                        TextButton(onClick = {
+                            handleQrAction(context, code)
+                            qrPrompt = null
+                        }) { Text(qrPromptAction(code)) }
+                        IconButton(
+                            onClick = { qrPrompt = null },
+                            modifier = Modifier.size(24.dp)
+                        ) {
+                            Icon(
+                                Icons.Default.Close,
+                                contentDescription = "Dismiss",
+                                tint = Color.White.copy(alpha = 0.8f),
+                                modifier = Modifier.size(16.dp)
+                            )
+                        }
+                    }
+                }
+            }
+        }
 
         // Shutter fade-to-black overlay
         Box(
@@ -1696,10 +2047,30 @@ fun CameraContent(cameraExecutor: ExecutorService) {
     }
 }
 
+private fun detectHardwareMpTiers(context: Context): List<Int> {
+    return runCatching {
+        val cm = context.getSystemService(Context.CAMERA_SERVICE) as? CameraManager ?: return@runCatching listOf(12)
+        var maxMp = 12
+        for (id in cm.cameraIdList) {
+            val chars = cm.getCameraCharacteristics(id)
+            if (chars.get(CameraCharacteristics.LENS_FACING) != CameraCharacteristics.LENS_FACING_BACK) continue
+            val map = chars.get(CameraCharacteristics.SCALER_STREAM_CONFIGURATION_MAP) ?: continue
+            val normalSizes = map.getOutputSizes(ImageFormat.JPEG)?.toList().orEmpty()
+            val highResSizes = map.getHighResolutionOutputSizes(ImageFormat.JPEG)?.toList().orEmpty()
+            (normalSizes + highResSizes).forEach { sz ->
+                val mp = ((sz.width.toLong() * sz.height.toLong()) / 1_000_000L).toInt()
+                if (mp > maxMp) maxMp = mp
+            }
+        }
+        if (maxMp >= 24) listOf(12, maxMp) else listOf(maxMp.coerceAtLeast(12))
+    }.getOrDefault(listOf(12))
+}
+
 private fun takePhoto(
     context: Context,
     imageCapture: ImageCapture,
     executor: ExecutorService,
+    digitalCropFactor: Float = 1f,
     onPhotoSaved: (Uri) -> Unit
 ) {
     val name = SimpleDateFormat("yyyy-MM-dd-HH-mm-ss-SSS", Locale.US)
@@ -1727,13 +2098,50 @@ private fun takePhoto(
             }
 
             override fun onImageSaved(output: ImageCapture.OutputFileResults) {
-                Log.d(TAG, "Photo capture succeeded: ${output.savedUri}")
+                val savedUri = output.savedUri
+                if (savedUri != null && digitalCropFactor > 1.03f) {
+                    applyDigitalZoomCrop(context, savedUri, digitalCropFactor)
+                }
+                Log.d(TAG, "Photo capture succeeded: $savedUri")
                 ContextCompat.getMainExecutor(context).execute {
-                    output.savedUri?.let(onPhotoSaved)
+                    savedUri?.let(onPhotoSaved)
                 }
             }
         }
     )
+}
+
+private fun applyDigitalZoomCrop(context: Context, uri: Uri, cropFactor: Float) {
+    runCatching {
+        val orientation = context.contentResolver.openInputStream(uri)?.use { stream ->
+            ExifInterface(stream).getAttributeInt(ExifInterface.TAG_ORIENTATION, ExifInterface.ORIENTATION_NORMAL)
+        } ?: ExifInterface.ORIENTATION_NORMAL
+
+        val raw = context.contentResolver.openInputStream(uri)?.use { stream ->
+            BitmapFactory.decodeStream(stream)
+        } ?: return
+
+        val matrix = Matrix().apply {
+            when (orientation) {
+                ExifInterface.ORIENTATION_ROTATE_90 -> postRotate(90f)
+                ExifInterface.ORIENTATION_ROTATE_180 -> postRotate(180f)
+                ExifInterface.ORIENTATION_ROTATE_270 -> postRotate(270f)
+            }
+        }
+        val oriented = if (orientation != ExifInterface.ORIENTATION_NORMAL) {
+            Bitmap.createBitmap(raw, 0, 0, raw.width, raw.height, matrix, true)
+        } else raw
+
+        val cropW = (oriented.width / cropFactor).toInt().coerceIn(64, oriented.width)
+        val cropH = (oriented.height / cropFactor).toInt().coerceIn(64, oriented.height)
+        val x = ((oriented.width - cropW) / 2).coerceAtLeast(0)
+        val y = ((oriented.height - cropH) / 2).coerceAtLeast(0)
+        val cropped = Bitmap.createBitmap(oriented, x, y, cropW, cropH)
+
+        context.contentResolver.openOutputStream(uri, "wt")?.use { out ->
+            cropped.compress(Bitmap.CompressFormat.JPEG, 94, out)
+        }
+    }
 }
 
 private fun startRecording(
@@ -1790,4 +2198,56 @@ private fun startRecording(
                 }
             }
         }
+}
+
+
+private fun qrPromptTitle(code: String): String = when {
+    code.startsWith("http://") || code.startsWith("https://") -> "Link detected"
+    code.startsWith("tel:") -> "Phone number"
+    code.startsWith("mailto:") -> "Email address"
+    code.startsWith("WIFI:") -> "Wi-Fi network"
+    code.startsWith("geo:") -> "Location"
+    else -> "QR code"
+}
+
+private fun qrPromptAction(code: String): String = when {
+    code.startsWith("http://") || code.startsWith("https://") -> "Open"
+    code.startsWith("tel:") -> "Call"
+    code.startsWith("mailto:") -> "Email"
+    code.startsWith("WIFI:") -> "Copy password"
+    code.startsWith("geo:") -> "Map"
+    else -> "Copy"
+}
+
+private fun handleQrAction(context: Context, code: String) {
+    runCatching {
+        when {
+            code.startsWith("http://") || code.startsWith("https://") ||
+                code.startsWith("geo:") || code.startsWith("tel:") || code.startsWith("mailto:") -> {
+                val uri = if (code.startsWith("http://") || code.startsWith("https://")) {
+                    Uri.parse(code)
+                } else {
+                    Uri.parse(code)
+                }
+                val intent = when {
+                    code.startsWith("tel:") -> Intent(Intent.ACTION_DIAL, uri)
+                    code.startsWith("mailto:") -> Intent(Intent.ACTION_SENDTO, uri)
+                    else -> Intent(Intent.ACTION_VIEW, uri)
+                }
+                intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                context.startActivity(intent)
+            }
+            code.startsWith("WIFI:") -> {
+                val password = Regex("P:(.*?);").find(code)?.groupValues?.get(1).orEmpty()
+                val clipboard = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
+                clipboard.setPrimaryClip(ClipData.newPlainText("Wi-Fi password", password))
+                android.widget.Toast.makeText(context, "Wi-Fi password copied", android.widget.Toast.LENGTH_SHORT).show()
+            }
+            else -> {
+                val clipboard = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
+                clipboard.setPrimaryClip(ClipData.newPlainText("QR code", code))
+                android.widget.Toast.makeText(context, "Copied", android.widget.Toast.LENGTH_SHORT).show()
+            }
+        }
+    }
 }

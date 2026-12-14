@@ -111,6 +111,14 @@ class HotspotForegroundService : Service() {
                 stopHotspotAndProxy()
                 stopSelf()
             }
+            ACTION_TOGGLE -> {
+                if (isServiceRunning) {
+                    stopHotspotAndProxy()
+                    stopSelf()
+                } else {
+                    startHotspotAndProxy()
+                }
+            }
             ACTION_ALLOW_CONNECT -> {
                 address?.let {
                     pendingRequests.remove(it)?.invoke(true)
@@ -135,6 +143,7 @@ class HotspotForegroundService : Service() {
             return
         }
         isServiceRunning = true
+        publishHotspotState(true)
         createNotificationChannel()
         
         val type = ServiceInfo.FOREGROUND_SERVICE_TYPE_DATA_SYNC
@@ -154,6 +163,7 @@ class HotspotForegroundService : Service() {
             override fun onStopped() {
                 isServiceRunning = false
                 hotspotInfo = null
+                publishHotspotState(false)
                 socksProxyServer.stop()
                 httpProxyServer.stop()
                 bleManager.stopAdvertising()
@@ -177,7 +187,49 @@ class HotspotForegroundService : Service() {
         bleManager.stopAdvertising()
         isServiceRunning = false
         hotspotInfo = null
+        publishHotspotState(false)
         listener?.onHotspotStatusChanged(false, null)
+    }
+
+    private fun publishHotspotState(running: Boolean) {
+        runCatching {
+            val file = java.io.File(applicationContext.filesDir, STATE_FILE_NAME)
+            file.writeText(if (running) "1" else "0")
+        }
+        runCatching {
+            val broadcast = Intent(ACTION_STATE_CHANGED).apply {
+                setPackage(packageName)
+                putExtra(EXTRA_RUNNING, running)
+            }
+            sendBroadcast(broadcast)
+        }
+        if (running) {
+            val clients = getActiveClientCount()
+            com.yilai.stuff.core.StuffLiveCapsuleStore.upsert(
+                this,
+                com.yilai.stuff.core.StuffLiveCapsule(
+                    id = "hotspot",
+                    appId = "hotspot",
+                    priority = 30,
+                    title = "Hotspot",
+                    subtitle = "$clients connected",
+                    badgeText = "ON",
+                    iconKey = "hotspot",
+                    accentArgb = 0xFF2DD4BF,
+                    actions = listOf(
+                        com.yilai.stuff.core.StuffCapsuleAction(
+                            id = "hotspot_stop",
+                            label = "Stop",
+                            iconKey = "stop",
+                            serviceClass = HotspotForegroundService::class.java.name,
+                            action = ACTION_STOP
+                        )
+                    )
+                )
+            )
+        } else {
+            com.yilai.stuff.core.StuffLiveCapsuleStore.remove(this, "hotspot")
+        }
     }
 
     private fun createNotificationChannel() {
@@ -234,6 +286,10 @@ class HotspotForegroundService : Service() {
     companion object {
         const val ACTION_START = "com.yilai.hotspot.START"
         const val ACTION_STOP = "com.yilai.hotspot.STOP"
+        const val ACTION_TOGGLE = "com.yilai.hotspot.TOGGLE"
+        const val ACTION_STATE_CHANGED = "com.yilai.hotspot.STATE_CHANGED"
+        const val EXTRA_RUNNING = "running"
+        const val STATE_FILE_NAME = "stuff_hotspot_state.txt"
         const val ACTION_ALLOW_CONNECT = "com.yilai.hotspot.ALLOW"
         const val ACTION_DENY_CONNECT = "com.yilai.hotspot.DENY"
         private const val NOTIFICATION_ID = 1

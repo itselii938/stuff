@@ -35,6 +35,33 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     var isTransferring by mutableStateOf(value = false)
 
     private var receiverJob: Job? = null
+    private var lastCapsulePostMs: Long = 0L
+
+    internal fun publishTransferCapsule(fileName: String, progress: Float, active: Boolean) {
+        val appCtx = getApplication<Application>()
+        if (!active) {
+            com.yilai.stuff.core.StuffLiveCapsuleStore.remove(appCtx, "files_transfer")
+            return
+        }
+        val now = System.currentTimeMillis()
+        if (now - lastCapsulePostMs < 250L && progress < 1f) return
+        lastCapsulePostMs = now
+        val pct = (progress * 100f).toInt().coerceIn(0, 100)
+        com.yilai.stuff.core.StuffLiveCapsuleStore.upsert(
+            appCtx,
+            com.yilai.stuff.core.StuffLiveCapsule(
+                id = "files_transfer",
+                appId = "files",
+                priority = 65,
+                title = fileName,
+                subtitle = "Transferring",
+                badgeText = "$pct%",
+                iconKey = "transfer",
+                accentArgb = 0xFF60A5FA,
+                progress = progress.coerceIn(0f, 1f)
+            )
+        )
+    }
 
     val wifiDirectManager = WifiDirectManager(
         application,
@@ -66,7 +93,9 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                     totalBytesTransferred = transferred
                     totalBytesExpected = total
                     uploadProgress = if (total > 0) transferred.toFloat() / total else 0f
+                    publishTransferCapsule(name, uploadProgress, true)
                 }
+                publishTransferCapsule(name, 1f, false)
                 statusMessage = if (success) "Sent to peer!" else "Send failed"
                 isTransferring = false
                 if (success) {
@@ -98,8 +127,10 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                     totalBytesExpected = total
                     uploadProgress = if (total > 0) transferred.toFloat() / total else 0f
                     isTransferring = true
+                    publishTransferCapsule("Receiving file", uploadProgress, true)
                 },
                 onReceived = { peerUserId, fileName, content ->
+                    publishTransferCapsule(fileName, 1f, false)
                     statusMessage = "Received from $peerUserId. Saving..."
                     viewModelScope.launch {
                         val success = withContext(Dispatchers.IO) {

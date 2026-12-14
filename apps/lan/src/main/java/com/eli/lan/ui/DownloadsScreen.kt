@@ -22,6 +22,7 @@ import androidx.compose.ui.unit.dp
 import androidx.core.content.FileProvider
 import com.eli.lan.data.db.LanDatabase
 import com.eli.lan.data.db.entities.DownloadEntity
+import androidx.compose.material.icons.filled.MoreVert
 import kotlinx.coroutines.launch
 import java.io.File
 import java.text.SimpleDateFormat
@@ -38,64 +39,51 @@ fun DownloadsScreen(
     val downloadDao = db.downloadDao()
     val downloads by downloadDao.getAllDownloads().collectAsState(initial = emptyList())
 
-    Scaffold(
-        topBar = {
-            TopAppBar(
-                title = { Text("Downloads") },
-                navigationIcon = {
-                    IconButton(onClick = onBack) {
-                        Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back")
+    val topInset = WindowInsets.statusBars.asPaddingValues().calculateTopPadding()
+    val bottomInset = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
+
+    com.yilai.stuff.kit.StuffMiniAppScreen(
+        title = "Downloads",
+        subtitle = if (downloads.isEmpty()) "Nothing here" else "${downloads.size} files",
+        onBack = onBack,
+        actions = {
+            if (downloads.isNotEmpty()) {
+                com.yilai.stuff.core.StuffGlassIconButton(
+                    icon = Icons.Default.DeleteSweep,
+                    contentDescription = "Clear all downloads",
+                    onClick = {
+                        coroutineScope.launch {
+                            downloadDao.clearAll()
+                        }
                     }
-                },
-                actions = {
-                    if (downloads.isNotEmpty()) {
-                        IconButton(onClick = {
-                            coroutineScope.launch {
-                                downloadDao.clearAll()
-                            }
-                        }) {
-                            Icon(Icons.Default.DeleteSweep, contentDescription = "Clear all downloads")
+                )
+            }
+        },
+        state = if (downloads.isEmpty()) {
+            com.yilai.stuff.kit.StuffScreenState.Empty(
+                glyph = Icons.Default.Download,
+                message = "No downloads"
+            )
+        } else {
+            com.yilai.stuff.kit.StuffScreenState.Ready
+        }
+    ) {
+        items(downloads, key = { it.id }) { item ->
+            DownloadItemRow(
+                entity = item,
+                onClick = { openFile(context, item.filePath, item.mimeType) },
+                onShare = { shareFile(context, item.filePath) },
+                onDelete = {
+                    coroutineScope.launch {
+                        downloadDao.delete(item)
+                        try {
+                            File(item.filePath).delete()
+                        } catch (e: Exception) {
+                            e.printStackTrace()
                         }
                     }
                 }
             )
-        }
-    ) { innerPadding ->
-        if (downloads.isEmpty()) {
-            Box(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .padding(innerPadding),
-                contentAlignment = Alignment.Center
-            ) {
-                Text("No downloads", color = MaterialTheme.colorScheme.onSurfaceVariant)
-            }
-        } else {
-            LazyColumn(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .padding(innerPadding),
-                contentPadding = PaddingValues(bottom = 16.dp)
-            ) {
-                items(downloads, key = { it.id }) { item ->
-                    DownloadItemRow(
-                        entity = item,
-                        onClick = { openFile(context, item.filePath, item.mimeType) },
-                        onShare = { shareFile(context, item.filePath) },
-                        onDelete = {
-                            coroutineScope.launch {
-                                downloadDao.delete(item)
-                                try {
-                                    File(item.filePath).delete()
-                                } catch (e: Exception) {
-                                    e.printStackTrace()
-                                }
-                            }
-                        }
-                    )
-                    HorizontalDivider(modifier = Modifier.padding(horizontal = 16.dp))
-                }
-            }
         }
     }
 }
@@ -121,40 +109,44 @@ fun DownloadItemRow(
 
     val icon = getFileIcon(entity.fileName)
 
-    ListItem(
-        modifier = Modifier.clickable { onClick() },
-        leadingContent = {
+    com.yilai.stuff.kit.StuffListRow(
+        title = entity.fileName,
+        subtitle = "$sizeString  •  $dateString",
+        leadingSize = 28.dp,
+        leading = {
             Icon(
-                icon,
+                imageVector = icon,
                 contentDescription = null,
-                tint = MaterialTheme.colorScheme.primary,
-                modifier = Modifier.size(28.dp)
+                tint = MaterialTheme.colorScheme.primary
             )
         },
-        headlineContent = {
-            Text(
-                text = entity.fileName,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis
-            )
-        },
-        supportingContent = {
-            Text(
-                text = "$sizeString • $dateString",
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant
-            )
-        },
-        trailingContent = {
-            Row {
-                IconButton(onClick = onShare) {
-                    Icon(Icons.Default.Share, contentDescription = "Share file")
-                }
-                IconButton(onClick = onDelete) {
-                    Icon(Icons.Default.Delete, contentDescription = "Delete file")
+        trailing = {
+            var rowMenu by remember(entity.id) { mutableStateOf(false) }
+            Box {
+                com.yilai.stuff.core.StuffGlassIconButton(
+                    icon = Icons.Default.MoreVert,
+                    contentDescription = "File actions",
+                    onClick = { rowMenu = true }
+                )
+                DropdownMenu(expanded = rowMenu, onDismissRequest = { rowMenu = false }) {
+                    DropdownMenuItem(
+                        text = { Text("Share") },
+                        onClick = {
+                            rowMenu = false
+                            onShare()
+                        }
+                    )
+                    DropdownMenuItem(
+                        text = { Text("Delete") },
+                        onClick = {
+                            rowMenu = false
+                            onDelete()
+                        }
+                    )
                 }
             }
-        }
+        },
+        onClick = onClick
     )
 }
 

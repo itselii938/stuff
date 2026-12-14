@@ -2,10 +2,16 @@ package com.yilai.stuff
 
 import androidx.work.Configuration
 import com.eli.screentime.ScreenTimeApp
-import com.yilai.stuff.core.telemetry.StuffTelemetry
+import com.yilai.stuff.core.MiniAppController
+import com.yilai.stuff.core.StuffForeground
+import com.yilai.stuff.core.StuffEdgeFadeCallback
 import com.yilai.stuff.core.MiniAppRegistry
+import com.yilai.stuff.core.MiniAppRole
 import com.yilai.stuff.core.MiniAppSpec
+import com.yilai.stuff.core.StuffConnectivityWatcher
+import com.yilai.stuff.core.StuffHubPrefs
 import com.yilai.stuff.core.StuffPermissionGroup
+import com.yilai.stuff.core.StuffPush
 import com.yilai.stuff.core.StuffTaskBrandingCallback
 
 class StuffApplication : ScreenTimeApp(), Configuration.Provider {
@@ -16,22 +22,38 @@ class StuffApplication : ScreenTimeApp(), Configuration.Provider {
             .build()
 
     override fun onCreate() {
+        // Fallback for the rare case the guard provider never ran. It is a no-op once the provider
+        // has counted this process, and it sits above everything else so a failure further down
+        // still leaves the attempt on record.
+        runCatching { com.yilai.stuff.core.StuffSafeBoot.onProcessCreate(this) }
         registerMiniApps()
         super.onCreate()
+        if (applicationInfo.processName == packageName) {
+            runCatching { MiniAppController.applyAll(this) }
+        }
         registerActivityLifecycleCallbacks(StuffTaskBrandingCallback())
-        StuffTelemetry.install(this)
+        registerActivityLifecycleCallbacks(StuffEdgeFadeCallback())
+        StuffForeground.attach(this)
+        ChannelInstaller.install(this)
+        if (applicationInfo.processName == packageName) {
+            StuffPush.ensureChannels(this)
+            StuffConnectivityWatcher.attach(this)
+            if (StuffHubPrefs.stateFlow.value.aiSessionToken.isNotBlank()) {
+                StuffPush.schedule(this)
+            }
+        }
     }
 
     private fun registerMiniApps() {
         MiniAppRegistry.registerAll(
             listOf(
                 MiniAppSpec(
-                    id = "shallowseek",
-                    name = "ShallowSeek",
+                    id = "shallowfind",
+                    name = "ShallowFind",
                     defaultFolder = "AI",
                     mainActivityClass = "com.yilai.ai.MainActivity",
-                    isolatedActivityClass = "com.yilai.stuff.ShallowSeekIsolatedActivity",
-                    iconRes = com.yilai.ai.R.mipmap.ic_miniapp_shallowseek,
+                    isolatedActivityClass = "com.yilai.stuff.ShallowFindIsolatedActivity",
+                    iconRes = com.yilai.ai.R.mipmap.ic_miniapp_shallowfind,
                     defaultIsolated = true,
                     permissionGroups = listOf(
                         StuffPermissionGroup.MICROPHONE,
@@ -39,22 +61,7 @@ class StuffApplication : ScreenTimeApp(), Configuration.Provider {
                         StuffPermissionGroup.LOCATION,
                         StuffPermissionGroup.NEARBY_BLUETOOTH,
                         StuffPermissionGroup.CONTACTS_CALENDAR,
-                        StuffPermissionGroup.NOTIFICATIONS
-                    )
-                ),
-                MiniAppSpec(
-                    id = "worker",
-                    name = "Worker",
-                    defaultFolder = "AI",
-                    mainActivityClass = "com.yilai.ai.worker.MainActivity",
-                    isolatedActivityClass = "com.yilai.stuff.WorkerIsolatedActivity",
-                    iconRes = com.yilai.ai.worker.R.mipmap.ic_miniapp_worker,
-                    permissionGroups = listOf(
                         StuffPermissionGroup.NOTIFICATIONS,
-                        StuffPermissionGroup.LOCATION,
-                        StuffPermissionGroup.NEARBY_BLUETOOTH,
-                        StuffPermissionGroup.CAMERA,
-                        StuffPermissionGroup.CONTACTS_CALENDAR,
                         StuffPermissionGroup.PHONE_SMS
                     )
                 ),
@@ -84,14 +91,6 @@ class StuffApplication : ScreenTimeApp(), Configuration.Provider {
                     isolatedActivityClass = "com.yilai.stuff.FilesIsolatedActivity",
                     iconRes = com.eli.files.R.mipmap.ic_miniapp_files,
                     permissionGroups = listOf(StuffPermissionGroup.NEARBY_BLUETOOTH, StuffPermissionGroup.MEDIA)
-                ),
-                MiniAppSpec(
-                    id = "translate",
-                    name = "Translate",
-                    defaultFolder = "Utilities",
-                    mainActivityClass = "com.eli.translate.MainActivity",
-                    isolatedActivityClass = "com.yilai.stuff.TranslateIsolatedActivity",
-                    iconRes = com.eli.translate.R.mipmap.ic_miniapp_translate
                 ),
                 MiniAppSpec(
                     id = "hotspot",
@@ -156,14 +155,6 @@ class StuffApplication : ScreenTimeApp(), Configuration.Provider {
                     iconRes = com.eli.towerdefense.R.mipmap.ic_miniapp_towerdefense
                 ),
                 MiniAppSpec(
-                    id = "blooket_td2",
-                    name = "TD2",
-                    defaultFolder = "Games",
-                    mainActivityClass = "com.blooket.td2.MainActivity",
-                    isolatedActivityClass = "com.yilai.stuff.BlooketTd2IsolatedActivity",
-                    iconRes = com.blooket.td2.R.mipmap.ic_miniapp_blooket_td2
-                ),
-                MiniAppSpec(
                     id = "particles",
                     name = "Particles",
                     defaultFolder = "Games",
@@ -199,24 +190,13 @@ class StuffApplication : ScreenTimeApp(), Configuration.Provider {
                     iconRes = com.eli.appstore.R.mipmap.ic_miniapp_appstore
                 ),
                 MiniAppSpec(
-                    id = "revenge",
-                    name = "Revenge",
-                    defaultFolder = "System",
-                    mainActivityClass = "com.eli.revenge.MainActivity",
-                    isolatedActivityClass = "com.yilai.stuff.RevengeIsolatedActivity",
-                    iconRes = com.eli.revenge.R.mipmap.ic_miniapp_revenge,
-                    permissionGroups = listOf(
-                        StuffPermissionGroup.LOCATION,
-                        StuffPermissionGroup.NOTIFICATIONS
-                    )
-                ),
-                MiniAppSpec(
                     id = "settings",
                     name = "Settings",
                     defaultFolder = "System",
                     mainActivityClass = "com.eli.launcher.StuffSettingsActivity",
                     isolatedActivityClass = "com.yilai.stuff.SettingsIsolatedActivity",
-                    iconRes = R.mipmap.ic_miniapp_settings
+                    iconRes = R.mipmap.ic_miniapp_settings,
+                    role = MiniAppRole.SYSTEM
                 ),
                 MiniAppSpec(
                     id = "che1",
@@ -325,6 +305,64 @@ class StuffApplication : ScreenTimeApp(), Configuration.Provider {
                     defaultIsolated = false,
                     permissionGroups = listOf(StuffPermissionGroup.LOCATION),
                     usesLocalDatabase = true
+                ),
+                MiniAppSpec(
+                    id = "passwords",
+                    name = "Passwords",
+                    defaultFolder = "Utilities",
+                    mainActivityClass = "com.eli.passwords.MainActivity",
+                    isolatedActivityClass = "com.yilai.stuff.PasswordsIsolatedActivity",
+                    iconRes = com.eli.passwords.R.mipmap.ic_miniapp_passwords,
+                    defaultIsolated = true
+                ),
+                MiniAppSpec(
+                    id = "authenticator",
+                    name = "Authenticator",
+                    defaultFolder = "Utilities",
+                    mainActivityClass = "com.eli.authenticator.MainActivity",
+                    isolatedActivityClass = "com.yilai.stuff.AuthenticatorIsolatedActivity",
+                    iconRes = com.eli.authenticator.R.mipmap.ic_miniapp_authenticator,
+                    defaultIsolated = true,
+                    permissionGroups = listOf(StuffPermissionGroup.CAMERA)
+                ),
+                MiniAppSpec(
+                    id = "email",
+                    name = "Email",
+                    defaultFolder = "Utilities",
+                    mainActivityClass = "com.eli.email.MainActivity",
+                    isolatedActivityClass = "com.yilai.stuff.EmailIsolatedActivity",
+                    iconRes = com.eli.email.R.mipmap.ic_miniapp_email,
+                    defaultIsolated = false,
+                    permissionGroups = listOf(StuffPermissionGroup.NOTIFICATIONS),
+                    usesLocalDatabase = true
+                ),
+                MiniAppSpec(
+                    id = "maps",
+                    name = "Maps",
+                    defaultFolder = "Utilities",
+                    mainActivityClass = "com.eli.maps.MainActivity",
+                    isolatedActivityClass = "com.yilai.stuff.MapsIsolatedActivity",
+                    iconRes = com.eli.maps.R.mipmap.ic_miniapp_maps,
+                    defaultIsolated = false,
+                    permissionGroups = listOf(StuffPermissionGroup.LOCATION, StuffPermissionGroup.NOTIFICATIONS)
+                ),
+                MiniAppSpec(
+                    id = "translate",
+                    name = "Translate",
+                    defaultFolder = "Utilities",
+                    mainActivityClass = "com.eli.translate.MainActivity",
+                    isolatedActivityClass = "com.yilai.stuff.TranslateIsolatedActivity",
+                    iconRes = com.eli.translate.R.mipmap.ic_miniapp_translate,
+                    defaultIsolated = false
+                ),
+                MiniAppSpec(
+                    id = "feedback",
+                    name = "Feedback",
+                    defaultFolder = "System",
+                    mainActivityClass = "com.eli.feedback.MainActivity",
+                    isolatedActivityClass = "com.yilai.stuff.FeedbackIsolatedActivity",
+                    iconRes = com.eli.feedback.R.mipmap.ic_miniapp_feedback,
+                    defaultIsolated = false
                 )
             )
         )

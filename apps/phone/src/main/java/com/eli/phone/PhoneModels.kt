@@ -17,6 +17,7 @@ data class PhoneContact(
     val id: Long,
     val displayName: String,
     val numbers: List<String>,
+    val emails: List<String> = emptyList(),
     val isFavorite: Boolean = false,
     val photoUri: String? = null
 ) {

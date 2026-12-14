@@ -1,13 +1,27 @@
 package com.eli.notes.ui
 
+import android.content.ClipData
+import android.content.ClipDescription
 import androidx.compose.foundation.ExperimentalFoundationApi
+import androidx.compose.foundation.border
 import androidx.compose.foundation.combinedClickable
+import androidx.compose.foundation.draganddrop.dragAndDropSource
+import androidx.compose.foundation.draganddrop.dragAndDropTarget
+import androidx.compose.ui.draganddrop.DragAndDropEvent
+import androidx.compose.ui.draganddrop.DragAndDropTarget
+import androidx.compose.ui.draganddrop.DragAndDropTransferData
+import androidx.compose.ui.draganddrop.mimeTypes
+import androidx.compose.ui.draganddrop.toAndroidDragEvent
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.asPaddingValues
+import androidx.compose.foundation.layout.navigationBars
+import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.statusBars
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
@@ -100,6 +114,7 @@ fun NotesHomeScreen(
     onOpenNote: (String) -> Unit,
     onTogglePinNote: (String) -> Unit,
     onDeleteNote: (String) -> Unit,
+    onMoveNoteToFolder: (String, String?) -> Unit,
     onCreateFolder: (String) -> Boolean,
     onRenameFolder: (String, String) -> Boolean,
     onDeleteFolder: (String) -> Unit,
@@ -109,51 +124,35 @@ fun NotesHomeScreen(
     var folderDialogState by remember { mutableStateOf<FolderDialogState>(FolderDialogState.None) }
     var folderNameDraft by remember { mutableStateOf("") }
 
+    val topInset = androidx.compose.foundation.layout.WindowInsets.statusBars
+        .asPaddingValues().calculateTopPadding()
+    val bottomInset = androidx.compose.foundation.layout.WindowInsets.navigationBars
+        .asPaddingValues().calculateBottomPadding()
+    val notesListState = androidx.compose.foundation.lazy.rememberLazyListState()
+    val notesGridState = androidx.compose.foundation.lazy.grid.rememberLazyGridState()
+    val titleAlpha = remember(uiState.viewMode, notesListState, notesGridState) {
+        androidx.compose.runtime.derivedStateOf {
+            val (idx, offset) = if (uiState.viewMode == NotesViewMode.LIST) {
+                notesListState.firstVisibleItemIndex to notesListState.firstVisibleItemScrollOffset
+            } else {
+                notesGridState.firstVisibleItemIndex to notesGridState.firstVisibleItemScrollOffset
+            }
+            if (idx > 0) 0f else (1f - offset / 96f).coerceIn(0f, 1f)
+        }
+    }.value
+
+    // The folder chips sit under the search band, and they ride up with it when it folds into
+    // the bubble. The list padding has to follow the same curve or a gap opens above the first note.
+    var searchFocused by remember { mutableStateOf(false) }
+    val chromePinned = searchFocused || uiState.searchQuery.isNotEmpty()
+    val chromeCollapse = if (chromePinned) 0f else (1f - titleAlpha)
+    val contentTop = topInset + androidx.compose.ui.unit.lerp(164.dp, 112.dp, chromeCollapse)
+
     Scaffold(
         modifier = modifier.fillMaxSize(),
         snackbarHost = { SnackbarHost(hostState = snackbarHostState) },
-        topBar = {
-            TopAppBar(
-                title = { Text("Notes") },
-                actions = {
-                    IconButton(
-                        onClick = onToggleViewMode,
-                        modifier = Modifier.testTag("notes_view_toggle")
-                    ) {
-                        Icon(
-                            imageVector = if (uiState.viewMode == NotesViewMode.LIST) {
-                                Icons.Default.GridView
-                            } else {
-                                Icons.AutoMirrored.Filled.ViewList
-                            },
-                            contentDescription = if (uiState.viewMode == NotesViewMode.LIST) {
-                                "Switch to grid view"
-                            } else {
-                                "Switch to list view"
-                            }
-                        )
-                    }
-                    IconButton(
-                        onClick = { folderDialogState = FolderDialogState.Manage },
-                        modifier = Modifier.testTag("notes_manage_folders")
-                    ) {
-                        Icon(
-                            imageVector = Icons.Default.FolderOpen,
-                            contentDescription = "Manage folders"
-                        )
-                    }
-                }
-            )
-        },
-        floatingActionButton = {
-            FloatingActionButton(
-                onClick = onCreateNote,
-                modifier = Modifier.testTag("notes_create_fab")
-            ) {
-                Icon(imageVector = Icons.Default.Add, contentDescription = "New note")
-            }
-        }
-    ) { innerPadding ->
+        contentWindowInsets = androidx.compose.foundation.layout.WindowInsets(0, 0, 0, 0)
+    ) { _ ->
         androidx.activity.compose.BackHandler(
             enabled = folderDialogState != FolderDialogState.None || uiState.searchQuery.isNotEmpty()
         ) {
@@ -163,9 +162,192 @@ fun NotesHomeScreen(
             }
         }
         com.yilai.stuff.core.StuffGlassHost(
-            modifier = Modifier
-                .fillMaxSize()
-                .padding(innerPadding)
+            modifier = Modifier.fillMaxSize(),
+            overlay = {
+                Column(
+                    modifier = Modifier
+                        .align(Alignment.TopCenter)
+                        .fillMaxWidth(),
+                    verticalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    com.yilai.stuff.kit.StuffMiniAppHeader(
+                        title = "Notes",
+                        collapse = 1f - titleAlpha,
+                        search = com.yilai.stuff.kit.StuffSearchSpec(
+                            query = uiState.searchQuery,
+                            onQueryChange = onSearchQueryChange,
+                            placeholder = "Search notes"
+                        ),
+                        onFocusChange = { searchFocused = it },
+                        actions = {
+                            com.yilai.stuff.core.StuffGlassIconButton(
+                                icon = if (uiState.viewMode == NotesViewMode.LIST) {
+                                    Icons.Default.GridView
+                                } else {
+                                    Icons.AutoMirrored.Filled.ViewList
+                                },
+                                contentDescription = if (uiState.viewMode == NotesViewMode.LIST) {
+                                    "Switch to grid view"
+                                } else {
+                                    "Switch to list view"
+                                },
+                                onClick = onToggleViewMode,
+                                modifier = Modifier.testTag("notes_view_toggle")
+                            )
+                            com.yilai.stuff.core.StuffGlassIconButton(
+                                icon = Icons.Default.FolderOpen,
+                                contentDescription = "Manage folders",
+                                onClick = { folderDialogState = FolderDialogState.Manage },
+                                modifier = Modifier.testTag("notes_manage_folders")
+                            )
+                        }
+                    )
+
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 16.dp),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        com.yilai.stuff.core.StuffFloatingPillRow(
+                            modifier = Modifier.weight(1f, fill = false)
+                        ) {
+                            val allCount = uiState.folderCounts[FOLDER_ALL_ID] ?: 0
+                            com.yilai.stuff.core.StuffGlassSegmentTab(
+                                label = "$FOLDER_ALL_NAME ($allCount)",
+                                selected = uiState.folderFilter == FolderFilter.All,
+                                onClick = { onSelectFolder(FolderFilter.All) },
+                                modifier = Modifier.testTag("folder_chip_all")
+                            )
+                            val unfiledCount = uiState.folderCounts[FOLDER_UNFILED_ID] ?: 0
+                            var unfiledDragHovered by remember { mutableStateOf(false) }
+                            val unfiledDropTarget = remember(onMoveNoteToFolder) {
+                                object : DragAndDropTarget {
+                                    override fun onEntered(event: DragAndDropEvent) {
+                                        unfiledDragHovered = true
+                                    }
+
+                                    override fun onExited(event: DragAndDropEvent) {
+                                        unfiledDragHovered = false
+                                    }
+
+                                    override fun onEnded(event: DragAndDropEvent) {
+                                        unfiledDragHovered = false
+                                    }
+
+                                    override fun onDrop(event: DragAndDropEvent): Boolean {
+                                        unfiledDragHovered = false
+                                        val noteId = event.toAndroidDragEvent().clipData
+                                            ?.takeIf { it.itemCount > 0 }
+                                            ?.getItemAt(0)?.text?.toString()
+                                            ?: return false
+                                        onMoveNoteToFolder(noteId, null)
+                                        return true
+                                    }
+                                }
+                            }
+                            com.yilai.stuff.core.StuffGlassSegmentTab(
+                                label = "$FOLDER_UNFILED_NAME ($unfiledCount)",
+                                selected = uiState.folderFilter == FolderFilter.Unfiled,
+                                onClick = { onSelectFolder(FolderFilter.Unfiled) },
+                                modifier = Modifier
+                                    .testTag("folder_chip_unfiled")
+                                    .then(
+                                        if (unfiledDragHovered) {
+                                            Modifier.border(2.dp, MaterialTheme.colorScheme.primary, CircleShape)
+                                        } else {
+                                            Modifier
+                                        }
+                                    )
+                                    .dragAndDropTarget(
+                                        shouldStartDragAndDrop = { event ->
+                                            event.mimeTypes().contains(ClipDescription.MIMETYPE_TEXT_PLAIN)
+                                        },
+                                        target = unfiledDropTarget
+                                    )
+                            )
+                            uiState.folders.forEach { folder ->
+                                val count = uiState.folderCounts[folder.id] ?: 0
+                                val isSelected = uiState.folderFilter == FolderFilter.Custom(folder.id)
+                                var folderDragHovered by remember(folder.id) { mutableStateOf(false) }
+                                val folderDropTarget = remember(folder.id, onMoveNoteToFolder) {
+                                    object : DragAndDropTarget {
+                                        override fun onEntered(event: DragAndDropEvent) {
+                                            folderDragHovered = true
+                                        }
+
+                                        override fun onExited(event: DragAndDropEvent) {
+                                            folderDragHovered = false
+                                        }
+
+                                        override fun onEnded(event: DragAndDropEvent) {
+                                            folderDragHovered = false
+                                        }
+
+                                        override fun onDrop(event: DragAndDropEvent): Boolean {
+                                            folderDragHovered = false
+                                            val noteId = event.toAndroidDragEvent().clipData
+                                                ?.takeIf { it.itemCount > 0 }
+                                                ?.getItemAt(0)?.text?.toString()
+                                                ?: return false
+                                            onMoveNoteToFolder(noteId, folder.id)
+                                            return true
+                                        }
+                                    }
+                                }
+                                com.yilai.stuff.core.StuffGlassSegmentTab(
+                                    label = "${folder.name} ($count)",
+                                    selected = isSelected,
+                                    onClick = { onSelectFolder(FolderFilter.Custom(folder.id)) },
+                                    modifier = Modifier
+                                        .testTag("folder_chip_${folder.id}")
+                                        .then(
+                                            if (folderDragHovered) {
+                                                Modifier.border(2.dp, MaterialTheme.colorScheme.primary, CircleShape)
+                                            } else {
+                                                Modifier
+                                            }
+                                        )
+                                        .dragAndDropTarget(
+                                            shouldStartDragAndDrop = { event ->
+                                                event.mimeTypes().contains(ClipDescription.MIMETYPE_TEXT_PLAIN)
+                                            },
+                                            target = folderDropTarget
+                                        )
+                                        .combinedClickable(
+                                            onClick = { onSelectFolder(FolderFilter.Custom(folder.id)) },
+                                            onLongClick = { folderDialogState = FolderDialogState.Manage }
+                                        )
+                                )
+                            }
+                        }
+                        com.yilai.stuff.core.StuffGlassIconButton(
+                            icon = Icons.Default.CreateNewFolder,
+                            contentDescription = "Add folder",
+                            size = 40.dp,
+                            iconSize = 18.dp,
+                            onClick = {
+                                onClearFolderError()
+                                folderNameDraft = ""
+                                folderDialogState = FolderDialogState.CreateOrRename(editingFolder = null)
+                            },
+                            modifier = Modifier.testTag("folder_add_chip")
+                        )
+                    }
+                }
+
+                com.yilai.stuff.core.StuffGlassFab(
+                    icon = Icons.Default.Add,
+                    contentDescription = "New note",
+                    onClick = onCreateNote,
+                    modifier = Modifier
+                        .align(Alignment.BottomEnd)
+                        .navigationBarsPadding()
+                        .padding(end = 20.dp, bottom = 20.dp)
+                        .testTag("notes_create_fab")
+                )
+            }
         ) { source ->
             if (uiState.visibleNotes.isEmpty()) {
                 EmptyNotesState(
@@ -174,18 +356,19 @@ fun NotesHomeScreen(
                     onSearchAllNotes = { onSelectFolder(FolderFilter.All) },
                     modifier = Modifier
                         .fillMaxSize()
-                        .padding(top = 114.dp)
+                        .padding(top = contentTop)
                 )
             } else if (uiState.viewMode == NotesViewMode.LIST) {
                 LazyColumn(
+                    state = notesListState,
                     modifier = source
                         .fillMaxSize()
                         .testTag("notes_list"),
                     contentPadding = PaddingValues(
                         start = 16.dp,
                         end = 16.dp,
-                        top = 118.dp,
-                        bottom = 88.dp
+                        top = contentTop,
+                        bottom = bottomInset + 96.dp
                     ),
                     verticalArrangement = Arrangement.spacedBy(10.dp)
                 ) {
@@ -206,14 +389,15 @@ fun NotesHomeScreen(
             } else {
                 LazyVerticalGrid(
                     columns = GridCells.Fixed(2),
+                    state = notesGridState,
                     modifier = source
                         .fillMaxSize()
                         .testTag("notes_grid"),
                     contentPadding = PaddingValues(
                         start = 16.dp,
                         end = 16.dp,
-                        top = 118.dp,
-                        bottom = 88.dp
+                        top = contentTop,
+                        bottom = bottomInset + 96.dp
                     ),
                     verticalArrangement = Arrangement.spacedBy(10.dp),
                     horizontalArrangement = Arrangement.spacedBy(10.dp)
@@ -227,85 +411,6 @@ fun NotesHomeScreen(
                             onDelete = { onDeleteNote(item.note.id) }
                         )
                     }
-                }
-            }
-
-            Column(
-                modifier = Modifier
-                    .align(Alignment.TopCenter)
-                    .fillMaxWidth()
-                    .padding(top = 6.dp),
-                verticalArrangement = Arrangement.spacedBy(6.dp)
-            ) {
-                com.yilai.stuff.core.StuffFloatingSearchBar(
-                    query = uiState.searchQuery,
-                    onQueryChange = onSearchQueryChange,
-                    placeholder = "Search",
-                    modifier = Modifier
-                        .padding(horizontal = 16.dp)
-                        .testTag("notes_search_input")
-                )
-
-                com.yilai.stuff.core.StuffFloatingPillRow(
-                    modifier = Modifier.padding(horizontal = 16.dp)
-                ) {
-                    val allCount = uiState.folderCounts[FOLDER_ALL_ID] ?: 0
-                    FilterChip(
-                        selected = uiState.folderFilter == FolderFilter.All,
-                        onClick = { onSelectFolder(FolderFilter.All) },
-                        shape = CircleShape,
-                        label = { Text("$FOLDER_ALL_NAME ($allCount)", maxLines = 1, softWrap = false) },
-                        modifier = Modifier.height(34.dp).testTag("folder_chip_all")
-                    )
-                    val unfiledCount = uiState.folderCounts[FOLDER_UNFILED_ID] ?: 0
-                    FilterChip(
-                        selected = uiState.folderFilter == FolderFilter.Unfiled,
-                        onClick = { onSelectFolder(FolderFilter.Unfiled) },
-                        shape = CircleShape,
-                        label = { Text("$FOLDER_UNFILED_NAME ($unfiledCount)", maxLines = 1, softWrap = false) },
-                        modifier = Modifier.height(34.dp).testTag("folder_chip_unfiled")
-                    )
-                    uiState.folders.forEach { folder ->
-                        val count = uiState.folderCounts[folder.id] ?: 0
-                        val isSelected = uiState.folderFilter == FolderFilter.Custom(folder.id)
-                        FilterChip(
-                            selected = isSelected,
-                            onClick = { onSelectFolder(FolderFilter.Custom(folder.id)) },
-                            shape = CircleShape,
-                            label = { Text("${folder.name} ($count)", maxLines = 1, softWrap = false) },
-                            leadingIcon = {
-                                Icon(
-                                    imageVector = Icons.Default.Folder,
-                                    contentDescription = null,
-                                    modifier = Modifier.size(16.dp)
-                                )
-                            },
-                            modifier = Modifier
-                                .height(34.dp)
-                                .testTag("folder_chip_${folder.id}")
-                                .combinedClickable(
-                                    onClick = { onSelectFolder(FolderFilter.Custom(folder.id)) },
-                                    onLongClick = { folderDialogState = FolderDialogState.Manage }
-                                )
-                        )
-                    }
-                    AssistChip(
-                        onClick = {
-                            onClearFolderError()
-                            folderNameDraft = ""
-                            folderDialogState = FolderDialogState.CreateOrRename(editingFolder = null)
-                        },
-                        shape = CircleShape,
-                        label = { Text("+ Folder", maxLines = 1, softWrap = false) },
-                        leadingIcon = {
-                            Icon(
-                                imageVector = Icons.Default.CreateNewFolder,
-                                contentDescription = null,
-                                modifier = Modifier.size(16.dp)
-                            )
-                        },
-                        modifier = Modifier.height(34.dp).testTag("folder_add_chip")
-                    )
                 }
             }
         }
@@ -504,18 +609,26 @@ private fun NoteCard(
 
     Card(
         onClick = onClick,
+        shape = com.yilai.stuff.core.StuffRadii.largeShape,
         colors = CardDefaults.cardColors(
             containerColor = if (note.isPinned) {
                 MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.55f)
             } else {
-                MaterialTheme.colorScheme.surfaceContainer
+                MaterialTheme.colorScheme.surfaceContainerLow
             }
         ),
         modifier = Modifier
             .fillMaxWidth()
+            .dragAndDropSource(
+                transferData = { _ ->
+                    DragAndDropTransferData(
+                        clipData = ClipData.newPlainText("stuff_note_id", note.id)
+                    )
+                }
+            )
             .testTag("note_card_${note.id}")
     ) {
-        Column(modifier = Modifier.padding(12.dp)) {
+        Column(modifier = Modifier.padding(16.dp)) {
             Row(
                 verticalAlignment = Alignment.CenterVertically,
                 modifier = Modifier.fillMaxWidth()

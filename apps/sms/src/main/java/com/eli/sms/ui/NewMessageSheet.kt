@@ -2,11 +2,13 @@ package com.eli.sms.ui
 
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.asPaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -14,6 +16,8 @@ import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.exclude
 import androidx.compose.foundation.layout.ime
 import androidx.compose.foundation.layout.navigationBars
+import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.statusBars
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -118,195 +122,188 @@ fun NewMessageSheet(
         }
     }
 
-    Scaffold(
-        topBar = {
-            TopAppBar(
-                navigationIcon = {
-                    IconButton(onClick = onBack) {
-                        Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back")
-                    }
-                },
-                title = { Text("New message", fontWeight = FontWeight.SemiBold) }
+    val topInset = WindowInsets.statusBars.asPaddingValues().calculateTopPadding()
+    val bottomInset = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
+
+    com.yilai.stuff.core.StuffGlassHost(
+        modifier = Modifier
+            .fillMaxSize()
+            .windowInsetsPadding(WindowInsets.ime),
+        overlay = {
+            com.yilai.stuff.kit.StuffMiniAppHeader(
+                title = "New message",
+                onBack = onBack,
+                modifier = Modifier.align(Alignment.TopCenter)
             )
-        }
-    ) { innerPadding ->
-        Column(
-            modifier = Modifier
-                .fillMaxSize()
-                .padding(innerPadding)
-                .windowInsetsPadding(WindowInsets.ime.exclude(WindowInsets.navigationBars))
-        ) {
-            Column(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = 16.dp, vertical = 8.dp)
-            ) {
-                if (recipients.isNotEmpty()) {
-                    FlowRow(
-                        horizontalArrangement = Arrangement.spacedBy(6.dp),
-                        modifier = Modifier.fillMaxWidth()
-                    ) {
-                        recipients.forEach { addr ->
-                            InputChip(
-                                selected = true,
-                                onClick = {},
-                                label = { Text(addr) },
-                                trailingIcon = {
-                                    IconButton(
-                                        onClick = { recipients.remove(addr) },
-                                        modifier = Modifier.size(18.dp)
-                                    ) {
-                                        Icon(
-                                            Icons.Default.Close,
-                                            contentDescription = "Remove $addr",
-                                            modifier = Modifier.size(14.dp)
-                                        )
-                                    }
-                                }
-                            )
-                        }
-                    }
-                    Spacer(Modifier.height(4.dp))
-                }
 
-                OutlinedTextField(
-                    value = recipientInput,
-                    onValueChange = { newText ->
-                        recipientError = null
-                        if (newText.contains(',') || newText.contains(';')) {
-                            commitRecipientTokens(newText)
-                        } else {
-                            recipientInput = newText
-                            onRecipientQueryChange(newText)
+            Box(
+                modifier = Modifier
+                    .align(Alignment.BottomCenter)
+                    .fillMaxWidth()
+                    .navigationBarsPadding()
+            ) {
+                val hasContent = composerText.isNotBlank() || composerAttachments.isNotEmpty()
+                MessageComposerBar(
+                    composerText = composerText,
+                    composerAttachments = composerAttachments,
+                    activeSubscriptions = activeSubscriptions,
+                    selectedSubscriptionId = selectedSubscriptionId,
+                    isSending = isSending,
+                    sendEnabled = hasContent && !isSending,
+                    onComposerTextChange = onComposerTextChange,
+                    onCycleSim = onCycleSim,
+                    onPickPhotoVideo = onPickPhotoVideo,
+                    onPickFile = onPickFile,
+                    onRemoveAttachment = onRemoveAttachment,
+                    onSend = {
+                        if (recipientInput.isNotBlank()) {
+                            val ok = commitRecipientTokens(recipientInput)
+                            if (!ok) return@MessageComposerBar
                         }
-                    },
-                    label = { Text("To") },
-                    placeholder = { Text("Type name or phone number") },
-                    singleLine = true,
-                    isError = recipientError != null,
-                    keyboardOptions = KeyboardOptions(
-                        keyboardType = KeyboardType.Text,
-                        imeAction = ImeAction.Done
-                    ),
-                    keyboardActions = KeyboardActions(
-                        onDone = {
-                            if (recipientInput.isNotBlank()) {
-                                commitRecipientTokens(recipientInput)
-                            }
+                        if (recipients.isEmpty()) {
+                            recipientError = "Enter at least one valid recipient."
+                            return@MessageComposerBar
                         }
-                    ),
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .testTag(SmsTestTags.COMPOSE_RECIPIENT_FIELD)
+                        onSendToRecipients(recipients.toList())
+                    }
                 )
-
-                recipientError?.let { err ->
-                    Spacer(Modifier.height(4.dp))
-                    Text(
-                        text = err,
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.error,
-                        modifier = Modifier.testTag(SmsTestTags.COMPOSE_RECIPIENT_ERROR)
-                    )
-                }
             }
-
-            HorizontalDivider()
-
-            if (!hasContactsPermission && contactSuggestions.isEmpty()) {
-                Surface(
-                    color = MaterialTheme.colorScheme.surfaceVariant,
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(horizontal = 16.dp, vertical = 8.dp)
+        }
+    ) { sourceModifier ->
+        LazyColumn(
+            modifier = sourceModifier
+                .fillMaxSize()
+                .testTag(SmsTestTags.COMPOSE_CONTACT_SUGGESTIONS),
+            contentPadding = androidx.compose.foundation.layout.PaddingValues(
+                top = topInset + 56.dp + 12.dp,
+                bottom = bottomInset + 96.dp
+            )
+        ) {
+            // The recipient field is a form field, not a search control: it belongs in the
+            // content, above the list it filters.
+            item(key = "recipient_field") {
+                Column(
+                    modifier = Modifier.padding(horizontal = 16.dp),
+                    verticalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp)
-                    ) {
-                        Text(
-                            text = "Grant Contacts permission for name lookup.",
-                            style = MaterialTheme.typography.bodySmall,
-                            modifier = Modifier.weight(1f)
-                        )
-                        TextButton(onClick = onRequestContactsPermission) {
-                            Text("Allow")
-                        }
-                    }
-                }
-            }
-
-            LazyColumn(
-                modifier = Modifier
-                    .weight(1f)
-                    .fillMaxWidth()
-                    .testTag(SmsTestTags.COMPOSE_CONTACT_SUGGESTIONS)
-            ) {
-                items(
-                    items = filteredSuggestions,
-                    key = { "${it.contactId}_${it.phoneNumber}" }
-                ) { suggestion ->
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
+                    androidx.compose.material3.OutlinedTextField(
+                        value = recipientInput,
+                        onValueChange = { newText ->
+                            recipientError = null
+                            if (newText.contains(',') || newText.contains(';')) {
+                                commitRecipientTokens(newText)
+                            } else {
+                                recipientInput = newText
+                                onRecipientQueryChange(newText)
+                            }
+                        },
+                        label = { Text("To") },
+                        placeholder = { Text("Name or phone number") },
+                        singleLine = true,
+                        shape = com.yilai.stuff.core.StuffRadii.mediumShape,
+                        keyboardOptions = KeyboardOptions(
+                            keyboardType = KeyboardType.Text,
+                            imeAction = ImeAction.Done
+                        ),
+                        keyboardActions = KeyboardActions(
+                            onDone = {
+                                if (recipientInput.isNotBlank()) {
+                                    commitRecipientTokens(recipientInput)
+                                }
+                            }
+                        ),
                         modifier = Modifier
                             .fillMaxWidth()
-                            .clickable {
-                                if (suggestion.phoneNumber !in recipients) {
-                                    recipients.add(suggestion.phoneNumber)
-                                }
-                                recipientInput = ""
-                                recipientError = null
-                                onRecipientQueryChange("")
+                            .testTag(SmsTestTags.COMPOSE_RECIPIENT_FIELD)
+                    )
+                    if (recipients.isNotEmpty()) {
+                        FlowRow(
+                            horizontalArrangement = Arrangement.spacedBy(6.dp),
+                            modifier = Modifier.fillMaxWidth()
+                        ) {
+                            recipients.forEach { addr ->
+                                InputChip(
+                                    selected = true,
+                                    onClick = {},
+                                    label = { Text(addr) },
+                                    trailingIcon = {
+                                        IconButton(
+                                            onClick = { recipients.remove(addr) },
+                                            modifier = Modifier.size(18.dp)
+                                        ) {
+                                            Icon(
+                                                Icons.Default.Close,
+                                                contentDescription = "Remove $addr",
+                                                modifier = Modifier.size(14.dp)
+                                            )
+                                        }
+                                    }
+                                )
                             }
-                            .padding(horizontal = 16.dp, vertical = 10.dp)
+                        }
+                    }
+                    recipientError?.let { err ->
+                        Text(
+                            text = err,
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.error,
+                            modifier = Modifier.testTag(SmsTestTags.COMPOSE_RECIPIENT_ERROR)
+                        )
+                    }
+                }
+            }
+            if (!hasContactsPermission && contactSuggestions.isEmpty()) {
+                item {
+                    Surface(
+                        color = MaterialTheme.colorScheme.surfaceVariant,
+                        shape = androidx.compose.foundation.shape.RoundedCornerShape(16.dp),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 16.dp, vertical = 8.dp)
                     ) {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp)
+                        ) {
+                            Text(
+                                text = "Grant Contacts permission for name lookup.",
+                                style = MaterialTheme.typography.bodySmall,
+                                modifier = Modifier.weight(1f)
+                            )
+                            TextButton(onClick = onRequestContactsPermission) {
+                                Text("Allow")
+                            }
+                        }
+                    }
+                }
+            }
+            items(
+                items = filteredSuggestions,
+                key = { "${it.contactId}_${it.phoneNumber}" }
+            ) { suggestion ->
+                com.yilai.stuff.kit.StuffListRow(
+                    title = suggestion.displayName,
+                    subtitle = suggestion.phoneNumber,
+                    leading = {
                         SmsContactAvatar(
                             displayName = suggestion.displayName,
                             photoUri = suggestion.photoUri,
-                            size = 42.dp
+                            size = 40.dp
                         )
-                        Spacer(Modifier.width(12.dp))
-                        Column {
-                            Text(
-                                text = suggestion.displayName,
-                                style = MaterialTheme.typography.bodyLarge,
-                                fontWeight = FontWeight.Medium
-                            )
-                            Text(
-                                text = suggestion.phoneNumber,
-                                style = MaterialTheme.typography.bodySmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant
-                            )
+                    },
+                    onClick = {
+                        if (suggestion.phoneNumber !in recipients) {
+                            recipients.add(suggestion.phoneNumber)
                         }
-                    }
-                }
+                        recipientInput = ""
+                        recipientError = null
+                        onRecipientQueryChange("")
+                    },
+                    modifier = Modifier
+                        .padding(horizontal = 16.dp)
+                        .padding(bottom = 8.dp)
+                )
             }
-
-            val hasContent = composerText.isNotBlank() || composerAttachments.isNotEmpty()
-            MessageComposerBar(
-                composerText = composerText,
-                composerAttachments = composerAttachments,
-                activeSubscriptions = activeSubscriptions,
-                selectedSubscriptionId = selectedSubscriptionId,
-                isSending = isSending,
-                sendEnabled = hasContent && !isSending,
-                onComposerTextChange = onComposerTextChange,
-                onCycleSim = onCycleSim,
-                onPickPhotoVideo = onPickPhotoVideo,
-                onPickFile = onPickFile,
-                onRemoveAttachment = onRemoveAttachment,
-                onSend = {
-                    if (recipientInput.isNotBlank()) {
-                        val ok = commitRecipientTokens(recipientInput)
-                        if (!ok) return@MessageComposerBar
-                    }
-                    if (recipients.isEmpty()) {
-                        recipientError = "Enter at least one valid recipient."
-                        return@MessageComposerBar
-                    }
-                    onSendToRecipients(recipients.toList())
-                }
-            )
         }
     }
 }

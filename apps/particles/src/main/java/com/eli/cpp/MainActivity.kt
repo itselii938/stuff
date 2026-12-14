@@ -46,7 +46,7 @@ open class MainActivity : ComponentActivity(), SensorEventListener {
     private var isMotionEnabled by mutableStateOf(false)
 
     override fun onCreate(savedInstanceState: Bundle?) {
-        super.onCreate(savedInstanceState)
+        super.onCreate(com.yilai.stuff.core.StuffResume.inject(this, savedInstanceState))
         enableEdgeToEdge()
 
         sensorManager = getSystemService(Context.SENSOR_SERVICE) as SensorManager
@@ -83,6 +83,46 @@ open class MainActivity : ComponentActivity(), SensorEventListener {
                     GLSurfaceView(context).apply {
                         glSurfaceView = this
                         setEGLContextClientVersion(3)
+                        val syncCutout = {
+                            val rect = rootWindowInsets?.displayCutout?.boundingRects?.firstOrNull()
+                            val loc = IntArray(2)
+                            getLocationOnScreen(loc)
+                            val ox = loc[0].toFloat()
+                            val oy = loc[1].toFloat()
+                            queueEvent {
+                                if (rect != null) {
+                                    setCutoutNative(
+                                        rect.left.toFloat() - ox,
+                                        rect.top.toFloat() - oy,
+                                        rect.right.toFloat() - ox,
+                                        rect.bottom.toFloat() - oy
+                                    )
+                                } else {
+                                    setCutoutNative(0f, 0f, 0f, 0f)
+                                }
+                            }
+                        }
+                        addOnLayoutChangeListener { _, _, _, _, _, _, _, _, _ -> syncCutout() }
+                        setOnApplyWindowInsetsListener { _, insets ->
+                            val rect = insets.displayCutout?.boundingRects?.firstOrNull()
+                            val loc = IntArray(2)
+                            getLocationOnScreen(loc)
+                            val ox = loc[0].toFloat()
+                            val oy = loc[1].toFloat()
+                            queueEvent {
+                                if (rect != null) {
+                                    setCutoutNative(
+                                        rect.left.toFloat() - ox,
+                                        rect.top.toFloat() - oy,
+                                        rect.right.toFloat() - ox,
+                                        rect.bottom.toFloat() - oy
+                                    )
+                                } else {
+                                    setCutoutNative(0f, 0f, 0f, 0f)
+                                }
+                            }
+                            insets
+                        }
                         setRenderer(object : GLSurfaceView.Renderer {
                             private var initialized = false
                             override fun onSurfaceCreated(gl: GL10?, config: EGLConfig?) {
@@ -96,6 +136,7 @@ open class MainActivity : ComponentActivity(), SensorEventListener {
                                 } else {
                                     resizeNative(width, height)
                                 }
+                                post { syncCutout() }
                             }
                             override fun onDrawFrame(gl: GL10?) {
                                 stepNative()
@@ -131,20 +172,19 @@ open class MainActivity : ComponentActivity(), SensorEventListener {
             )
 
             // UI Overlay
-            IconButton(
+            com.yilai.stuff.core.StuffGlassIconButton(
+                icon = Icons.Default.Menu,
+                contentDescription = "Settings",
                 onClick = { showSettings = true },
+                size = 48.dp,
+                iconSize = 24.dp,
+                tint = Color.White,
+                variant = com.yilai.stuff.core.StuffGlassVariant.CLEAR,
                 modifier = Modifier
                     .align(Alignment.TopEnd)
-                    .padding(top = 48.dp, end = 24.dp)
-                    .size(64.dp)
-            ) {
-                Icon(
-                    Icons.Default.Menu,
-                    contentDescription = "Settings",
-                    tint = Color.White,
-                    modifier = Modifier.size(32.dp)
-                )
-            }
+                    .statusBarsPadding()
+                    .padding(top = 12.dp, end = 16.dp)
+            )
 
             if (showSettings) {
                 SettingsDialog(
@@ -427,6 +467,7 @@ open class MainActivity : ComponentActivity(), SensorEventListener {
     external fun resizeNative(width: Int, height: Int)
     external fun setParticleCountNative(count: Int)
     external fun setInteractionNative(id: Int, x: Float, y: Float, active: Boolean)
+    external fun setCutoutNative(left: Float, top: Float, right: Float, bottom: Float)
     external fun setInteractionTypeNative(repulsive: Boolean)
     external fun setBackgroundColorNative(r: Float, g: Float, b: Float)
     external fun setParticleColorNative(r: Float, g: Float, b: Float)

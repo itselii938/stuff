@@ -1,4 +1,4 @@
 <resources>
     <string name="appstore_app_name">Commands</string>
-    <string name="accessibility_description">Automation service for force-killing selected apps in the background.</string>
+    <string name="accessibility_description">Force-stops the apps you pick.</string>
 </resources>

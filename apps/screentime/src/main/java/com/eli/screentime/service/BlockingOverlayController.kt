@@ -40,6 +40,9 @@ class BlockingOverlayController(
 
     private enum class Mode { BLOCKED, MINDFUL_PAUSE }
 
+    val isShowing: Boolean
+        get() = overlayView != null
+
     fun isShowingFor(packageName: String): Boolean =
         overlayView != null && displayedPackage == packageName
 
@@ -179,17 +182,18 @@ class BlockingOverlayController(
         continueBtn.isEnabled = false
         continueBtn.alpha = 0.5f
         progress.visibility = View.VISIBLE
+        progress.max = 1000
         progress.progress = 0
 
-        activeTimer = object : CountDownTimer(5_000L, 100L) {
+        activeTimer = object : CountDownTimer(5_000L, 50L) {
             override fun onTick(millisUntilFinished: Long) {
-                val secs = ((millisUntilFinished + 999) / 1000).toInt()
+                val secs = ((millisUntilFinished + 999) / 1000).toInt().coerceAtLeast(1)
                 continueBtn.text = "Continue in ${secs}s…"
-                progress.progress = (((5_000L - millisUntilFinished) * 100) / 5_000L).toInt()
+                progress.progress = (((5_000L - millisUntilFinished) * 1000L) / 5_000L).toInt().coerceIn(0, 1000)
             }
 
             override fun onFinish() {
-                progress.progress = 100
+                progress.progress = 1000
                 continueBtn.isEnabled = true
                 continueBtn.alpha = 1f
                 continueBtn.text = "Continue to $appLabel"
@@ -267,10 +271,17 @@ class BlockingOverlayController(
                 WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_SHORT_EDGES
         }
 
-        runCatching {
+        // Mark overlayView before addView so any immediate TYPE_WINDOW_STATE_CHANGED
+        // callback for our own overlay package knows the overlay is active.
+        overlayView = view
+        val added = runCatching {
             windowManager.addView(view, params)
-            view.requestFocus()
-            overlayView = view
+            view.post { view.requestFocus() }
+        }.isSuccess
+        if (!added) {
+            overlayView = null
+            displayedPackage = null
+            displayedMode = null
         }
     }
 }

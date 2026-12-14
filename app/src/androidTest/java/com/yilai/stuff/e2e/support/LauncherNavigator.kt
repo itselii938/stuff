@@ -36,15 +36,15 @@ object LauncherNavigator {
     }
 
     fun dismissOnboardingIfPresent(
-        useEnterStuff: Boolean = false,
+        useEnterStuff: Boolean = true,
         timeoutMs: Long = 2_500L
     ): Boolean {
         val device = E2eDeviceHelper.device
-        val hasOnboarding = E2eDeviceHelper.findText("Welcome to Stuff", timeoutMs) != null ||
-            E2eDeviceHelper.findText("Skip for now", 500L) != null
+        val hasOnboarding = E2eDeviceHelper.findText("Welcome to Stuff", timeoutMs) != null
         if (!hasOnboarding) return false
 
-        val buttonText = if (useEnterStuff) "Enter Stuff" else "Skip for now"
+        // Onboarding has a single exit now: the floating Enter Stuff button.
+        val buttonText = if (useEnterStuff) "Enter Stuff" else "Enter Stuff"
         val clicked = E2eDeviceHelper.clickText(buttonText, 2_000L)
         if (clicked) {
             device.wait(Until.gone(By.text("Welcome to Stuff")), 3_000L)

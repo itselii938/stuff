@@ -61,8 +61,8 @@ object PermissionDialogHelper {
         val welcome = device.wait(Until.findObject(By.text("Welcome to Stuff")), timeoutMs)
             ?: return false
         if (welcome.text == "Welcome to Stuff") {
-            val btn = device.findObject(By.text("Skip for now"))
-                ?: device.findObject(By.text("Enter Stuff"))
+            val btn = device.findObject(By.text("Enter Stuff"))
+                ?: device.findObject(By.text("Enter Stuff Beta"))
                 ?: return false
             btn.click()
             device.wait(Until.gone(By.text("Welcome to Stuff")), 3_000L)

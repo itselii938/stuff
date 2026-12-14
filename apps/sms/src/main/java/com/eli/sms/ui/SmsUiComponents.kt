@@ -1,10 +1,14 @@
 package com.eli.sms.ui
 
+import com.eli.sms.SmsMmsMessage
+
 import android.content.ClipData
 import android.content.ClipboardManager
+import android.content.ContentValues
 import android.content.Context
 import android.content.Intent
 import android.net.Uri
+import android.provider.MediaStore
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.isSystemInDarkTheme
@@ -261,4 +265,47 @@ fun LinkifiedChatText(
 fun copySmsText(context: Context, label: String, text: String) {
     val cb = context.getSystemService(ClipboardManager::class.java) ?: return
     cb.setPrimaryClip(ClipData.newPlainText(label, text))
+}
+
+/**
+ * Drops the selected messages' attachments into Download/Stuff through MediaStore, falling back to
+ * a plain text transcript when there is nothing attached. Returns a short line for the toast.
+ */
+fun saveSmsMessages(context: Context, messages: List<SmsMmsMessage>): String {
+    val resolver = context.contentResolver
+    fun insert(dest: ContentValues, write: (java.io.OutputStream) -> Unit): Boolean = runCatching {
+        val uri = resolver.insert(MediaStore.Downloads.EXTERNAL_CONTENT_URI, dest) ?: return@runCatching false
+        resolver.openOutputStream(uri)?.use(write) ?: return@runCatching false
+        val done = ContentValues().apply { put(MediaStore.Downloads.IS_PENDING, 0) }
+        resolver.update(uri, done, null, null)
+        true
+    }.getOrDefault(false)
+
+    var saved = 0
+    for (message in messages) {
+        for (att in message.attachments) {
+            val values = ContentValues().apply {
+                put(MediaStore.Downloads.DISPLAY_NAME, att.fileName?.takeIf { it.isNotBlank() } ?: "message-${message.id}-${att.partId}")
+                put(MediaStore.Downloads.MIME_TYPE, att.mimeType)
+                put(MediaStore.Downloads.RELATIVE_PATH, "Download/Stuff")
+                put(MediaStore.Downloads.IS_PENDING, 1)
+            }
+            val ok = insert(values) { out ->
+                resolver.openInputStream(Uri.parse(att.contentUri))?.use { it.copyTo(out) }
+            }
+            if (ok) saved++
+        }
+    }
+    if (saved > 0) return if (saved == 1) "Saved 1 attachment" else "Saved $saved attachments"
+
+    val text = messages.joinToString("\n") { it.body }.trim()
+    if (text.isEmpty()) return "Nothing to save"
+    val values = ContentValues().apply {
+        put(MediaStore.Downloads.DISPLAY_NAME, "messages-${System.currentTimeMillis()}.txt")
+        put(MediaStore.Downloads.MIME_TYPE, "text/plain")
+        put(MediaStore.Downloads.RELATIVE_PATH, "Download/Stuff")
+        put(MediaStore.Downloads.IS_PENDING, 1)
+    }
+    val ok = insert(values) { it.write(text.toByteArray()) }
+    return if (ok) "Saved text to Download/Stuff" else "Could not save"
 }

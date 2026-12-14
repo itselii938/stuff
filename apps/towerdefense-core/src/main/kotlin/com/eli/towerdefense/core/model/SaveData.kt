@@ -37,8 +37,10 @@ class InMemoryProgressStore : ProgressStore {
     }
 
     override fun isMapUnlocked(mapIndex: Int): Boolean {
-        if (mapIndex == 0 || mapIndex >= MapCatalog.CAMPAIGN_COUNT) return true
-        return getMapProgress(mapIndex - 1).beaten
+        val map = MapCatalog.MAPS.firstOrNull { it.index == mapIndex } ?: return true
+        if (map.isSandbox) return true
+        val prevIndex = MapCatalog.previousCampaignMapIndex(mapIndex) ?: return true
+        return getMapProgress(prevIndex).beaten
     }
 
     override fun getMapProgress(mapIndex: Int): MapProgress = progress[mapIndex] ?: MapProgress()
@@ -99,8 +101,10 @@ class GdxPreferencesStore : ProgressStore {
     }
 
     override fun isMapUnlocked(mapIndex: Int): Boolean {
-        if (mapIndex == 0 || mapIndex >= MapCatalog.CAMPAIGN_COUNT) return true
-        return getMapProgress(mapIndex - 1).beaten
+        val map = MapCatalog.MAPS.firstOrNull { it.index == mapIndex } ?: return true
+        if (map.isSandbox) return true
+        val prevIndex = MapCatalog.previousCampaignMapIndex(mapIndex) ?: return true
+        return getMapProgress(prevIndex).beaten
     }
 
     override fun getMapProgress(mapIndex: Int): MapProgress = MapProgress(

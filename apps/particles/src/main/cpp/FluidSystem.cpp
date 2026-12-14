@@ -69,6 +69,67 @@ void FluidSystem::update(float dt) {
         applyInteractionForces();
 
         runParallel([this, currentDT](int start, int end) { integrate(currentDT, start, end); });
+
+        applyCutoutObstacle();
+    }
+}
+
+void FluidSystem::applyCutoutObstacle() {
+    if (!cutoutActive) return;
+
+    // Model the camera cutout as a rounded pill/circle (matches punch-holes & pill notches)
+    // inflated slightly so particles flow cleanly around the physical bezel instead of clipping it.
+    const float PAD = 14.0f;
+    const float cx = 0.5f * (cutoutLeft + cutoutRight);
+    const float cy = 0.5f * (cutoutTop + cutoutBottom);
+    const float halfW = 0.5f * (cutoutRight - cutoutLeft);
+    const float halfH = 0.5f * (cutoutBottom - cutoutTop);
+    const float cornerR = std::min(halfW, halfH);
+    const float innerHalfW = std::max(0.0f, halfW - cornerR);
+    const float innerHalfH = std::max(0.0f, halfH - cornerR);
+    const float solidR = cornerR + PAD;
+    const float pushR = solidR + 12.0f;
+
+    for (auto& p : particles) {
+        // Signed distance to rounded rectangle (pill/circle)
+        float dx = p.position.x - cx;
+        float dy = p.position.y - cy;
+        float clampedX = std::max(-innerHalfW, std::min(innerHalfW, dx));
+        float clampedY = std::max(-innerHalfH, std::min(innerHalfH, dy));
+        float rx = dx - clampedX;
+        float ry = dy - clampedY;
+        float dist = std::sqrt(rx * rx + ry * ry);
+
+        if (dist >= pushR) continue;
+
+        float nx, ny;
+        if (dist > 0.001f) {
+            nx = rx / dist;
+            ny = ry / dist;
+        } else {
+            // Particle landed right on the inner spine; push downward/outward
+            nx = (dx >= 0.0f) ? 1.0f : -1.0f;
+            ny = 1.0f;
+            float inv = 1.0f / std::sqrt(nx * nx + ny * ny);
+            nx *= inv;
+            ny *= inv;
+        }
+
+        if (dist < solidR) {
+            // Hard boundary ejection + slip tangent so fluid flows around the cutout smoothly
+            p.position.x = cx + clampedX + nx * solidR;
+            p.position.y = cy + clampedY + ny * solidR;
+            float vn = p.velocity.x * nx + p.velocity.y * ny;
+            if (vn < 0.0f) {
+                p.velocity.x -= 1.35f * vn * nx;
+                p.velocity.y -= 1.35f * vn * ny;
+            }
+        } else {
+            // Gentle cushion just outside the rim to deflect approaching particles around the curve
+            float t = (pushR - dist) / (pushR - solidR);
+            p.velocity.x += nx * t * 18.0f;
+            p.velocity.y += ny * t * 18.0f;
+        }
     }
 }
 

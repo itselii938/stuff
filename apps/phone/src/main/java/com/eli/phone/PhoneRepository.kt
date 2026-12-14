@@ -49,6 +49,7 @@ class PhoneRepository(private val context: Context) {
             val id: Long,
             val displayName: String,
             val numbers: MutableList<String>,
+            val emails: MutableList<String> = mutableListOf(),
             val isFavorite: Boolean,
             val photoUri: String?
         )
@@ -83,10 +84,30 @@ class PhoneRepository(private val context: Context) {
                     val photo = if (photoIdx >= 0) c.getString(photoIdx)?.takeIf { it.isNotBlank() } else null
                     val existing = byId[id]
                     if (existing == null) {
-                        byId[id] = MutableContact(id, name, mutableListOf(num), starred, photo)
+                        byId[id] = MutableContact(id, name, mutableListOf(num), isFavorite = starred, photoUri = photo)
                     } else if (num !in existing.numbers) {
                         existing.numbers.add(num)
                     }
+                }
+            }
+        }
+        runCatching {
+            context.contentResolver.query(
+                ContactsContract.CommonDataKinds.Email.CONTENT_URI,
+                arrayOf(
+                    ContactsContract.CommonDataKinds.Email.CONTACT_ID,
+                    ContactsContract.CommonDataKinds.Email.ADDRESS
+                ),
+                null, null, null
+            )?.use { c ->
+                val idIdx = c.getColumnIndexOrThrow(ContactsContract.CommonDataKinds.Email.CONTACT_ID)
+                val addrIdx = c.getColumnIndexOrThrow(ContactsContract.CommonDataKinds.Email.ADDRESS)
+                while (c.moveToNext()) {
+                    val id = c.getLong(idIdx)
+                    val addr = c.getString(addrIdx)?.trim().orEmpty()
+                    if (addr.isEmpty()) continue
+                    val existing = byId[id] ?: continue
+                    if (addr !in existing.emails) existing.emails.add(addr)
                 }
             }
         }
@@ -95,6 +116,7 @@ class PhoneRepository(private val context: Context) {
                 id = it.id,
                 displayName = it.displayName,
                 numbers = it.numbers,
+                emails = it.emails,
                 isFavorite = it.isFavorite,
                 photoUri = it.photoUri
             )
@@ -140,11 +162,15 @@ class PhoneRepository(private val context: Context) {
         }.getOrDefault(false)
     }
 
-    fun addContact(name: String, phone: String): Boolean {
+    fun addContact(name: String, phone: String): Boolean =
+        addContact(name, listOf(phone), emptyList())
+
+    fun addContact(name: String, phones: List<String>, emails: List<String>): Boolean {
         if (!hasPermission(Manifest.permission.WRITE_CONTACTS)) return false
         val cleanName = name.trim()
-        val cleanPhone = phone.trim()
-        if (cleanName.isEmpty() || cleanPhone.isEmpty()) return false
+        val cleanPhones = phones.map { it.trim() }.filter { it.isNotEmpty() }
+        val cleanEmails = emails.map { it.trim() }.filter { it.isNotEmpty() }
+        if (cleanName.isEmpty() || cleanPhones.isEmpty()) return false
         val ops = arrayListOf(
             ContentProviderOperation.newInsert(ContactsContract.RawContacts.CONTENT_URI)
                 .withValue(ContactsContract.RawContacts.ACCOUNT_TYPE, null as String?)
@@ -164,50 +190,110 @@ class PhoneRepository(private val context: Context) {
                     ContactsContract.Data.MIMETYPE,
                     ContactsContract.CommonDataKinds.Phone.CONTENT_ITEM_TYPE
                 )
-                .withValue(ContactsContract.CommonDataKinds.Phone.NUMBER, cleanPhone)
+                .withValue(ContactsContract.CommonDataKinds.Phone.NUMBER, cleanPhones.first())
                 .withValue(
                     ContactsContract.CommonDataKinds.Phone.TYPE,
                     ContactsContract.CommonDataKinds.Phone.TYPE_MOBILE
                 )
                 .build()
         )
+        cleanPhones.drop(1).forEach { num ->
+            ops.add(
+                ContentProviderOperation.newInsert(ContactsContract.Data.CONTENT_URI)
+                    .withValueBackReference(ContactsContract.Data.RAW_CONTACT_ID, 0)
+                    .withValue(ContactsContract.Data.MIMETYPE, ContactsContract.CommonDataKinds.Phone.CONTENT_ITEM_TYPE)
+                    .withValue(ContactsContract.CommonDataKinds.Phone.NUMBER, num)
+                    .withValue(ContactsContract.CommonDataKinds.Phone.TYPE, ContactsContract.CommonDataKinds.Phone.TYPE_OTHER)
+                    .build()
+            )
+        }
+        cleanEmails.forEach { addr ->
+            ops.add(
+                ContentProviderOperation.newInsert(ContactsContract.Data.CONTENT_URI)
+                    .withValueBackReference(ContactsContract.Data.RAW_CONTACT_ID, 0)
+                    .withValue(ContactsContract.Data.MIMETYPE, ContactsContract.CommonDataKinds.Email.CONTENT_ITEM_TYPE)
+                    .withValue(ContactsContract.CommonDataKinds.Email.ADDRESS, addr)
+                    .withValue(ContactsContract.CommonDataKinds.Email.TYPE, ContactsContract.CommonDataKinds.Email.TYPE_HOME)
+                    .build()
+            )
+        }
         return runCatching {
             context.contentResolver.applyBatch(ContactsContract.AUTHORITY, ops)
             true
         }.getOrDefault(false)
     }
 
-    fun updateContact(contactId: Long, newName: String, newPrimaryPhone: String): Boolean {
+    fun updateContact(contactId: Long, newName: String, newPrimaryPhone: String): Boolean =
+        updateContact(contactId, newName, listOf(newPrimaryPhone), emptyList())
+
+    fun updateContact(contactId: Long, newName: String, phones: List<String>, emails: List<String>): Boolean {
         if (!hasPermission(Manifest.permission.WRITE_CONTACTS)) return false
         val cleanName = newName.trim()
-        val cleanPhone = newPrimaryPhone.trim()
-        if (cleanName.isEmpty() || cleanPhone.isEmpty()) return false
+        val cleanPhones = phones.map { it.trim() }.filter { it.isNotEmpty() }
+        val cleanEmails = emails.map { it.trim() }.filter { it.isNotEmpty() }
+        if (cleanName.isEmpty() || cleanPhones.isEmpty()) return false
         val ops = arrayListOf(
             ContentProviderOperation.newUpdate(ContactsContract.Data.CONTENT_URI)
                 .withSelection(
                     "${ContactsContract.Data.CONTACT_ID} = ? AND ${ContactsContract.Data.MIMETYPE} = ?",
-                    arrayOf(
-                        contactId.toString(),
-                        ContactsContract.CommonDataKinds.StructuredName.CONTENT_ITEM_TYPE
-                    )
+                    arrayOf(contactId.toString(), ContactsContract.CommonDataKinds.StructuredName.CONTENT_ITEM_TYPE)
                 )
                 .withValue(ContactsContract.CommonDataKinds.StructuredName.DISPLAY_NAME, cleanName)
                 .build(),
-            ContentProviderOperation.newUpdate(ContactsContract.Data.CONTENT_URI)
+            ContentProviderOperation.newDelete(ContactsContract.Data.CONTENT_URI)
                 .withSelection(
                     "${ContactsContract.Data.CONTACT_ID} = ? AND ${ContactsContract.Data.MIMETYPE} = ?",
-                    arrayOf(
-                        contactId.toString(),
-                        ContactsContract.CommonDataKinds.Phone.CONTENT_ITEM_TYPE
-                    )
+                    arrayOf(contactId.toString(), ContactsContract.CommonDataKinds.Phone.CONTENT_ITEM_TYPE)
                 )
-                .withValue(ContactsContract.CommonDataKinds.Phone.NUMBER, cleanPhone)
+                .build(),
+            ContentProviderOperation.newDelete(ContactsContract.Data.CONTENT_URI)
+                .withSelection(
+                    "${ContactsContract.Data.CONTACT_ID} = ? AND ${ContactsContract.Data.MIMETYPE} = ?",
+                    arrayOf(contactId.toString(), ContactsContract.CommonDataKinds.Email.CONTENT_ITEM_TYPE)
+                )
                 .build()
         )
+        cleanPhones.forEachIndexed { idx, num ->
+            ops.add(
+                ContentProviderOperation.newInsert(ContactsContract.Data.CONTENT_URI)
+                    .withValue(ContactsContract.Data.RAW_CONTACT_ID, rawContactIdFor(contactId))
+                    .withValue(ContactsContract.Data.MIMETYPE, ContactsContract.CommonDataKinds.Phone.CONTENT_ITEM_TYPE)
+                    .withValue(ContactsContract.CommonDataKinds.Phone.NUMBER, num)
+                    .withValue(
+                        ContactsContract.CommonDataKinds.Phone.TYPE,
+                        if (idx == 0) ContactsContract.CommonDataKinds.Phone.TYPE_MOBILE else ContactsContract.CommonDataKinds.Phone.TYPE_OTHER
+                    )
+                    .build()
+            )
+        }
+        cleanEmails.forEach { addr ->
+            ops.add(
+                ContentProviderOperation.newInsert(ContactsContract.Data.CONTENT_URI)
+                    .withValue(ContactsContract.Data.RAW_CONTACT_ID, rawContactIdFor(contactId))
+                    .withValue(ContactsContract.Data.MIMETYPE, ContactsContract.CommonDataKinds.Email.CONTENT_ITEM_TYPE)
+                    .withValue(ContactsContract.CommonDataKinds.Email.ADDRESS, addr)
+                    .withValue(ContactsContract.CommonDataKinds.Email.TYPE, ContactsContract.CommonDataKinds.Email.TYPE_HOME)
+                    .build()
+            )
+        }
         return runCatching {
             context.contentResolver.applyBatch(ContactsContract.AUTHORITY, ops)
             true
         }.getOrDefault(false)
+    }
+
+    private fun rawContactIdFor(contactId: Long): Long {
+        var rawId = -1L
+        runCatching {
+            context.contentResolver.query(
+                ContactsContract.RawContacts.CONTENT_URI,
+                arrayOf(ContactsContract.RawContacts._ID),
+                "${ContactsContract.RawContacts.CONTACT_ID} = ?",
+                arrayOf(contactId.toString()),
+                null
+            )?.use { c -> if (c.moveToFirst()) rawId = c.getLong(0) }
+        }
+        return rawId
     }
 
     fun deleteContact(contactId: Long): Boolean {

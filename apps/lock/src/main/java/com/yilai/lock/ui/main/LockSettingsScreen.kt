@@ -19,6 +19,9 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.asPaddingValues
+import androidx.compose.foundation.layout.navigationBars
+import androidx.compose.foundation.layout.statusBars
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
@@ -82,6 +85,7 @@ import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.zIndex
 import androidx.core.net.toUri
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
@@ -93,6 +97,10 @@ import com.yilai.lock.data.LockPreferences
 import com.yilai.lock.data.RelockMode
 import com.yilai.lock.service.AppLockAccessibilityService
 import com.yilai.lock.ui.components.AppIconImage
+import androidx.compose.material.icons.rounded.MoreVert
+import androidx.compose.material.icons.rounded.SearchOff
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
 
 data class SetupStatus(
     val isAccessibilityRunning: Boolean,
@@ -175,82 +183,99 @@ fun LockSettingsScreen(
         )
     }
 
-    Scaffold(
-        topBar = {
-            TopAppBar(
-                title = {
-                    Column {
-                        Text(
-                            text = "Lock",
-                            fontWeight = FontWeight.SemiBold
-                        )
-                        Text(
-                            text = if (isLockerEnabled) {
-                                "${lockedPackages.size} protected"
-                            } else {
-                                "Protection paused"
-                            },
-                            style = MaterialTheme.typography.labelMedium,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
-                        )
-                    }
-                },
-                actions = {
-                    IconButton(onClick = { showBehaviorDialog = true }) {
-                        Icon(
-                            imageVector = Icons.Rounded.Tune,
-                            contentDescription = "Lock Behaviour"
-                        )
-                    }
-                    IconButton(onClick = { showLaunchInfoDialog = true }) {
-                        Icon(
-                            imageVector = Icons.Rounded.Info,
-                            contentDescription = "Intent Launch Info"
-                        )
-                    }
-                }
-            )
+    val topInset = androidx.compose.foundation.layout.WindowInsets.statusBars
+        .asPaddingValues().calculateTopPadding()
+    val bottomInset = androidx.compose.foundation.layout.WindowInsets.navigationBars
+        .asPaddingValues().calculateBottomPadding()
+    val listState = androidx.compose.foundation.lazy.rememberLazyListState()
+    // Kept as a State so the header and the content padding each read it in their own scope.
+    val collapseState = remember {
+        androidx.compose.runtime.derivedStateOf {
+            val offset = if (listState.firstVisibleItemIndex > 0) {
+                com.yilai.stuff.kit.StuffCollapseDistance
+            } else {
+                listState.firstVisibleItemScrollOffset.toFloat()
+            }
+            (offset / com.yilai.stuff.kit.StuffCollapseDistance).coerceIn(0f, 1f)
         }
-    ) { innerPadding ->
-        Column(
-            modifier = Modifier
-                .fillMaxSize()
-                .padding(innerPadding)
-        ) {
-            OutlinedTextField(
-                value = searchQuery,
-                onValueChange = { searchQuery = it },
+    }
+    var searchFocused by remember { androidx.compose.runtime.mutableStateOf(false) }
+    var showMoreMenu by remember { androidx.compose.runtime.mutableStateOf(false) }
+
+    com.yilai.stuff.core.StuffGlassHost(
+        modifier = Modifier.fillMaxSize(),
+        overlay = {
+            val collapse by collapseState
+            Column(
                 modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = 16.dp, vertical = 8.dp),
-                placeholder = { Text("Search apps or package name...") },
-                leadingIcon = {
-                    Icon(
-                        imageVector = Icons.Rounded.Search,
-                        contentDescription = null
-                    )
-                },
-                trailingIcon = {
-                    if (searchQuery.isNotEmpty()) {
-                        IconButton(onClick = { searchQuery = "" }) {
-                            Icon(
-                                imageVector = Icons.Rounded.Close,
-                                contentDescription = "Clear search"
+                    .align(Alignment.TopCenter)
+                    .fillMaxWidth(),
+                verticalArrangement = Arrangement.spacedBy(6.dp)
+            ) {
+                com.yilai.stuff.kit.StuffMiniAppHeader(
+                    title = "Lock",
+                    subtitle = if (isLockerEnabled) {
+                        "${lockedPackages.size} protected"
+                    } else {
+                        "Protection paused"
+                    },
+                    search = com.yilai.stuff.kit.StuffSearchSpec(
+                        query = searchQuery,
+                        onQueryChange = { searchQuery = it },
+                        placeholder = "Search apps"
+                    ),
+                    collapse = collapse,
+                    onFocusChange = { searchFocused = it },
+                    actions = {
+                        com.yilai.stuff.core.StuffGlassIconButton(
+                            icon = Icons.Rounded.Tune,
+                            contentDescription = "Lock behaviour",
+                            onClick = { showBehaviorDialog = true }
+                        )
+                        Box {
+                            com.yilai.stuff.core.StuffGlassIconButton(
+                                icon = Icons.Rounded.MoreVert,
+                                contentDescription = "More",
+                                onClick = { showMoreMenu = true }
                             )
+                            DropdownMenu(expanded = showMoreMenu, onDismissRequest = { showMoreMenu = false }) {
+                                DropdownMenuItem(
+                                    text = { Text("How launching works") },
+                                    leadingIcon = { Icon(Icons.Rounded.Info, null) },
+                                    onClick = {
+                                        showMoreMenu = false
+                                        showLaunchInfoDialog = true
+                                    }
+                                )
+                            }
                         }
                     }
-                },
-                singleLine = true,
-                shape = RoundedCornerShape(28.dp)
-            )
-
-            LazyColumn(
-                modifier = Modifier
-                    .weight(1f)
-                    .fillMaxWidth(),
-                contentPadding = PaddingValues(horizontal = 16.dp, vertical = 8.dp),
-                verticalArrangement = Arrangement.spacedBy(12.dp)
-            ) {
+                )
+            }
+        }
+    ) { glassSource ->
+        val collapse by collapseState
+        val chromeT = com.yilai.stuff.kit.rememberStuffChromeFraction(
+            collapse,
+            searchFocused || searchQuery.isNotEmpty()
+        )
+        LazyColumn(
+            state = listState,
+            modifier = Modifier
+                .fillMaxSize()
+                .then(glassSource),
+            contentPadding = PaddingValues(
+                start = 16.dp,
+                end = 16.dp,
+                top = topInset + androidx.compose.ui.unit.lerp(
+                    com.yilai.stuff.kit.stuffHeaderHeight(true),
+                    com.yilai.stuff.kit.StuffSpace.header,
+                    chromeT
+                ) + com.yilai.stuff.kit.StuffSpace.gap,
+                bottom = bottomInset + 24.dp
+            ),
+            verticalArrangement = Arrangement.spacedBy(12.dp)
+        ) {
                 item(key = "master_toggle") {
                     MasterStatusCard(
                         isLockerEnabled = isLockerEnabled,
@@ -332,29 +357,20 @@ fun LockSettingsScreen(
 
             if (isLoadingApps) {
                 item(key = "loading") {
-                    Box(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(vertical = 36.dp),
-                        contentAlignment = Alignment.Center
-                    ) {
-                        CircularProgressIndicator()
-                    }
+                    com.yilai.stuff.kit.StuffStateView(
+                        state = com.yilai.stuff.kit.StuffScreenState.Loading,
+                        compact = true
+                    )
                 }
             } else if (filteredApps.isEmpty()) {
                 item(key = "empty") {
-                    Box(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(vertical = 36.dp),
-                        contentAlignment = Alignment.Center
-                    ) {
-                        Text(
-                            text = "No matching apps found",
-                            style = MaterialTheme.typography.bodyMedium,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
-                        )
-                    }
+                    com.yilai.stuff.kit.StuffStateView(
+                        state = com.yilai.stuff.kit.StuffScreenState.Empty(
+                            glyph = Icons.Rounded.SearchOff,
+                            message = if (searchQuery.isBlank()) "No apps to lock." else "Nothing matches \"$searchQuery\"."
+                        ),
+                        compact = true
+                    )
                 }
             } else {
                 items(
@@ -368,7 +384,6 @@ fun LockSettingsScreen(
                         onToggle = { preferences.togglePackage(app.packageName) }
                     )
                 }
-            }
             }
         }
     }
@@ -553,7 +568,7 @@ private fun SetupChecklistCard(
                                 verticalArrangement = Arrangement.spacedBy(6.dp)
                             ) {
                                 Text(
-                                    text = "If Accessibility keeps turning off, disable Advanced Protection in App Info. If the toggle is grayed out, use ⋮ > Allow restricted settings there.",
+                                    text = "If it keeps turning off, open App Info and turn off Advanced Protection. If the toggle is grayed out, use the three-dot menu there and pick Allow restricted settings.",
                                     style = MaterialTheme.typography.bodySmall,
                                     color = MaterialTheme.colorScheme.onSurfaceVariant
                                 )
@@ -669,7 +684,7 @@ private fun AppLockRow(
     onToggle: () -> Unit
 ) {
     Surface(
-        shape = RoundedCornerShape(14.dp),
+        shape = com.yilai.stuff.core.StuffRadii.largeShape,
         color = if (isLocked) {
             MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.35f)
         } else {
@@ -835,7 +850,7 @@ private fun LaunchIntentInfoDialog(
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 Text(
-                    text = "Lock does not show an icon in your app drawer. Launch it from another app (Modes & Routines, Good Lock, Tasker, or Activity Launcher) or via Accessibility Settings:",
+                    text = "Lock has no icon in the app drawer. Open it from Modes & Routines, Good Lock, Tasker or Activity Launcher, or start this component:",
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )

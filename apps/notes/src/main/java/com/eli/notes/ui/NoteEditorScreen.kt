@@ -2,6 +2,8 @@ package com.eli.notes.ui
 
 import android.content.Intent
 import androidx.activity.compose.BackHandler
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
@@ -9,6 +11,10 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.asPaddingValues
+import androidx.compose.foundation.layout.navigationBars
+import androidx.compose.foundation.layout.statusBars
+import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -18,27 +24,36 @@ import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.union
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.automirrored.filled.FormatListBulleted
 import androidx.compose.material.icons.filled.ArrowDropDown
+import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.CheckBox
+import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Code
 import androidx.compose.material.icons.filled.DeleteOutline
 import androidx.compose.material.icons.filled.Edit
+import androidx.compose.material.icons.filled.FolderOpen
 import androidx.compose.material.icons.filled.FormatBold
 import androidx.compose.material.icons.filled.FormatItalic
 import androidx.compose.material.icons.filled.FormatQuote
+import androidx.compose.material.icons.filled.KeyboardArrowDown
+import androidx.compose.material.icons.filled.KeyboardArrowUp
 import androidx.compose.material.icons.filled.Link
 import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material.icons.filled.PushPin
+import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.Share
 import androidx.compose.material.icons.filled.Visibility
 import androidx.compose.material.icons.outlined.PushPin
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.ColorScheme
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
@@ -62,6 +77,9 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.onSizeChanged
@@ -116,7 +134,12 @@ fun NoteEditorScreen(
 
     val context = LocalContext.current
     var showFolderMenu by remember { mutableStateOf(false) }
+    var showFolderPickerDialog by remember { mutableStateOf(false) }
     var showMoreMenu by remember { mutableStateOf(false) }
+    var showFindReplace by remember { mutableStateOf(false) }
+    var findQuery by remember { mutableStateOf("") }
+    var replaceQuery by remember { mutableStateOf("") }
+    var matchCursor by remember { mutableStateOf(0) }
 
     var textFieldValue by remember(editor.noteId) {
         mutableStateOf(
@@ -140,9 +163,71 @@ fun NoteEditorScreen(
         }
     }
 
+    val findMatches = remember(textFieldValue.text, findQuery) {
+        if (findQuery.isEmpty()) {
+            emptyList()
+        } else {
+            buildList {
+                var hit = textFieldValue.text.indexOf(findQuery, ignoreCase = true)
+                while (hit >= 0) {
+                    add(hit)
+                    hit = textFieldValue.text.indexOf(findQuery, hit + 1, ignoreCase = true)
+                }
+            }
+        }
+    }
+    val findSelection = textFieldValue.selection
+    val selectionIsMatch = findQuery.isNotEmpty() &&
+        !findSelection.collapsed &&
+        findSelection.start >= 0 &&
+        findSelection.end <= textFieldValue.text.length &&
+        textFieldValue.text.substring(findSelection.start, findSelection.end)
+            .equals(findQuery, ignoreCase = true)
+
+    fun jumpToMatch(index: Int) {
+        if (findMatches.isEmpty()) return
+        val clamped = ((index % findMatches.size) + findMatches.size) % findMatches.size
+        matchCursor = clamped
+        val start = findMatches[clamped]
+        textFieldValue = textFieldValue.copy(
+            selection = TextRange(start, start + findQuery.length)
+        )
+    }
+
+    fun replaceCurrent() {
+        if (!selectionIsMatch) return
+        val newText = textFieldValue.text.replaceRange(
+            findSelection.start,
+            findSelection.end,
+            replaceQuery
+        )
+        textFieldValue = TextFieldValue(
+            text = newText,
+            selection = TextRange(findSelection.start + replaceQuery.length)
+        )
+        onContentChange(newText)
+    }
+
+    fun replaceEveryMatch() {
+        if (findMatches.isEmpty()) return
+        val newText = textFieldValue.text.replace(findQuery, replaceQuery, ignoreCase = true)
+        textFieldValue = TextFieldValue(text = newText, selection = TextRange(newText.length))
+        onContentChange(newText)
+    }
+
+    // Select the first hit when the query changes. Kept in an effect so it runs after the
+    // match list has been recomputed for the new query.
+    LaunchedEffect(findQuery) {
+        if (findQuery.isNotEmpty() && findMatches.isNotEmpty()) {
+            val start = findMatches[matchCursor.coerceIn(0, findMatches.lastIndex)]
+            textFieldValue = textFieldValue.copy(
+                selection = TextRange(start, start + findQuery.length)
+            )
+        }
+    }
+
     val currentNoteSnapshot = remember(editor) {
-        NoteItem(
-            id = editor.noteId,
+        NoteItem(            id = editor.noteId,
             title = editor.title,
             content = editor.content,
             folderId = editor.folderId,
@@ -156,37 +241,79 @@ fun NoteEditorScreen(
         NotesRepository.folderDisplayName(editor.folderId, folders)
     }
 
+    val topInset = androidx.compose.foundation.layout.WindowInsets.statusBars
+        .asPaddingValues().calculateTopPadding()
+    val bottomInset = androidx.compose.foundation.layout.WindowInsets.navigationBars
+        .asPaddingValues().calculateBottomPadding()
+
     Scaffold(
         modifier = modifier.fillMaxSize(),
         snackbarHost = { SnackbarHost(hostState = snackbarHostState) },
-        topBar = {
-            TopAppBar(
-                navigationIcon = {
-                    IconButton(
+        contentWindowInsets = androidx.compose.foundation.layout.WindowInsets(0, 0, 0, 0),
+        bottomBar = {
+            if (editor.editorMode != EditorMode.PREVIEW) {
+                FormattingToolbar(
+                    onFormat = { action ->
+                        val result = MarkdownFormatter.apply(
+                            text = textFieldValue.text,
+                            selectionStart = textFieldValue.selection.start,
+                            selectionEnd = textFieldValue.selection.end,
+                            action = action
+                        )
+                        textFieldValue = TextFieldValue(
+                            text = result.text,
+                            selection = TextRange(result.selectionStart, result.selectionEnd)
+                        )
+                        onContentChange(result.text)
+                    }
+                )
+            }
+        }
+    ) { innerPadding ->
+        com.yilai.stuff.core.StuffGlassHost(
+            modifier = Modifier.fillMaxSize(),
+            overlay = {
+                Row(
+                    modifier = Modifier
+                        .align(Alignment.TopCenter)
+                        .fillMaxWidth()
+                        .statusBarsPadding()
+                        .padding(horizontal = 16.dp, vertical = 8.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    com.yilai.stuff.core.StuffGlassIconButton(
+                        icon = Icons.AutoMirrored.Filled.ArrowBack,
+                        contentDescription = "Back",
                         onClick = onBack,
                         modifier = Modifier.testTag("editor_back_button")
-                    ) {
-                        Icon(
-                            imageVector = Icons.AutoMirrored.Filled.ArrowBack,
-                            contentDescription = "Back"
-                        )
-                    }
-                },
-                title = {
+                    )
                     Box {
-                        TextButton(
-                            onClick = { showFolderMenu = true },
-                            modifier = Modifier.testTag("editor_folder_selector")
+                        com.yilai.stuff.core.StuffLiquidGlassSurface(
+                            modifier = Modifier.height(44.dp),
+                            shape = androidx.compose.foundation.shape.CircleShape
                         ) {
-                            Text(
-                                text = folderDisplayName,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis
-                            )
-                            Icon(
-                                imageVector = Icons.Default.ArrowDropDown,
-                                contentDescription = "Select folder"
-                            )
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                modifier = Modifier
+                                    .clip(androidx.compose.foundation.shape.CircleShape)
+                                    .clickable { showFolderMenu = true }
+                                    .padding(start = 14.dp, end = 8.dp)
+                                    .height(44.dp)
+                                    .testTag("editor_folder_selector")
+                            ) {
+                                Text(
+                                    text = folderDisplayName,
+                                    style = MaterialTheme.typography.labelLarge,
+                                    fontWeight = FontWeight.SemiBold,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                                Icon(
+                                    imageVector = Icons.Default.ArrowDropDown,
+                                    contentDescription = "Select folder"
+                                )
+                            }
                         }
                         DropdownMenu(
                             expanded = showFolderMenu,
@@ -212,33 +339,29 @@ fun NoteEditorScreen(
                             }
                         }
                     }
-                },
-                actions = {
-                    IconButton(
+                    Spacer(Modifier.weight(1f))
+                    com.yilai.stuff.core.StuffGlassIconButton(
+                        icon = if (editor.isPinned) {
+                            Icons.Default.PushPin
+                        } else {
+                            Icons.Outlined.PushPin
+                        },
+                        contentDescription = if (editor.isPinned) "Unpin note" else "Pin note",
+                        tint = if (editor.isPinned) {
+                            MaterialTheme.colorScheme.primary
+                        } else {
+                            MaterialTheme.colorScheme.onSurface
+                        },
                         onClick = onTogglePin,
                         modifier = Modifier.testTag("editor_pin_button")
-                    ) {
-                        Icon(
-                            imageVector = if (editor.isPinned) {
-                                Icons.Default.PushPin
-                            } else {
-                                Icons.Outlined.PushPin
-                            },
-                            contentDescription = if (editor.isPinned) "Unpin note" else "Pin note",
-                            tint = if (editor.isPinned) {
-                                MaterialTheme.colorScheme.primary
-                            } else {
-                                MaterialTheme.colorScheme.onSurfaceVariant
-                            }
-                        )
-                    }
+                    )
                     Box {
-                        IconButton(
+                        com.yilai.stuff.core.StuffGlassIconButton(
+                            icon = Icons.Default.MoreVert,
+                            contentDescription = "More options",
                             onClick = { showMoreMenu = true },
                             modifier = Modifier.testTag("editor_more_menu")
-                        ) {
-                            Icon(Icons.Default.MoreVert, contentDescription = "More options")
-                        }
+                        )
                         DropdownMenu(
                             expanded = showMoreMenu,
                             onDismissRequest = { showMoreMenu = false }
@@ -270,6 +393,31 @@ fun NoteEditorScreen(
                                 modifier = Modifier.testTag("editor_toggle_reading_view")
                             )
                             DropdownMenuItem(
+                                text = { Text("Move to folder") },
+                                leadingIcon = {
+                                    Icon(Icons.Default.FolderOpen, contentDescription = null)
+                                },
+                                onClick = {
+                                    showMoreMenu = false
+                                    showFolderPickerDialog = true
+                                },
+                                modifier = Modifier.testTag("editor_more_move_folder")
+                            )
+                            DropdownMenuItem(
+                                text = { Text("Find and replace") },
+                                leadingIcon = {
+                                    Icon(Icons.Default.Search, contentDescription = null)
+                                },
+                                onClick = {
+                                    showMoreMenu = false
+                                    if (editor.editorMode == EditorMode.PREVIEW) {
+                                        onModeChange(EditorMode.EDIT)
+                                    }
+                                    showFindReplace = true
+                                },
+                                modifier = Modifier.testTag("editor_find_replace")
+                            )
+                            DropdownMenuItem(
                                 text = { Text("Share as text") },
                                 leadingIcon = {
                                     Icon(Icons.Default.Share, contentDescription = null)
@@ -277,9 +425,7 @@ fun NoteEditorScreen(
                                 onClick = {
                                     showMoreMenu = false
                                     val shareIntent = NotesExporter.createPlainTextShareIntent(currentNoteSnapshot)
-                                    val chooser = Intent.createChooser(shareIntent, "Share note")
-                                    runCatching { context.startActivity(chooser) }
-                                        .onFailure { onShowMessage("No app available to share text") }
+                                    com.yilai.stuff.core.StuffShareSheet.shareIntent(context, shareIntent, "Share note")
                                 },
                                 modifier = Modifier.testTag("editor_share_text")
                             )
@@ -320,34 +466,36 @@ fun NoteEditorScreen(
                         }
                     }
                 }
-            )
-        },
-        bottomBar = {
-            if (editor.editorMode != EditorMode.PREVIEW) {
-                FormattingToolbar(
-                    onFormat = { action ->
-                        val result = MarkdownFormatter.apply(
-                            text = textFieldValue.text,
-                            selectionStart = textFieldValue.selection.start,
-                            selectionEnd = textFieldValue.selection.end,
-                            action = action
-                        )
-                        textFieldValue = TextFieldValue(
-                            text = result.text,
-                            selection = TextRange(result.selectionStart, result.selectionEnd)
-                        )
-                        onContentChange(result.text)
-                    }
-                )
             }
-        }
-    ) { innerPadding ->
-        Column(
-            modifier = Modifier
-                .fillMaxSize()
-                .padding(innerPadding)
-        ) {
+        ) { sourceModifier ->
+            Column(
+                modifier = sourceModifier
+                    .fillMaxSize()
+                    .padding(
+                        top = topInset + 64.dp,
+                        bottom = maxOf(innerPadding.calculateBottomPadding(), bottomInset)
+                    )
+            ) {
             if (editor.editorMode != EditorMode.PREVIEW) {
+                if (showFindReplace) {
+                    FindReplaceBar(
+                        findQuery = findQuery,
+                        onFindQueryChange = {
+                            findQuery = it
+                            matchCursor = 0
+                        },
+                        replaceQuery = replaceQuery,
+                        onReplaceQueryChange = { replaceQuery = it },
+                        matchCount = findMatches.size,
+                        matchPosition = if (findMatches.isEmpty()) 0 else matchCursor + 1,
+                        onPrevious = { jumpToMatch(matchCursor - 1) },
+                        onNext = { jumpToMatch(matchCursor + 1) },
+                        onReplace = { replaceCurrent() },
+                        onReplaceAll = { replaceEveryMatch() },
+                        canReplace = selectionIsMatch,
+                        onClose = { showFindReplace = false }
+                    )
+                }
                 TitleField(
                     title = editor.title,
                     onTitleChange = onTitleChange,
@@ -386,7 +534,184 @@ fun NoteEditorScreen(
                         .weight(1f)
                 )
             }
+            }
         }
+    }
+
+    if (showFolderPickerDialog) {
+        AlertDialog(
+            onDismissRequest = { showFolderPickerDialog = false },
+            title = { Text("Move to folder") },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clip(RoundedCornerShape(10.dp))
+                            .clickable {
+                                onFolderChange(null)
+                                showFolderPickerDialog = false
+                            }
+                            .padding(horizontal = 12.dp, vertical = 10.dp)
+                            .testTag("editor_folder_dialog_unfiled"),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Text(
+                            text = FOLDER_UNFILED_NAME,
+                            style = MaterialTheme.typography.bodyLarge,
+                            modifier = Modifier.weight(1f)
+                        )
+                        if (editor.folderId == null) {
+                            Icon(
+                                imageVector = Icons.Default.Check,
+                                contentDescription = "Selected",
+                                tint = MaterialTheme.colorScheme.primary
+                            )
+                        }
+                    }
+                    folders.forEach { folder ->
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clip(RoundedCornerShape(10.dp))
+                                .clickable {
+                                    onFolderChange(folder.id)
+                                    showFolderPickerDialog = false
+                                }
+                                .padding(horizontal = 12.dp, vertical = 10.dp)
+                                .testTag("editor_folder_dialog_${folder.id}"),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Text(
+                                text = folder.name,
+                                style = MaterialTheme.typography.bodyLarge,
+                                modifier = Modifier.weight(1f)
+                            )
+                            if (editor.folderId == folder.id) {
+                                Icon(
+                                    imageVector = Icons.Default.Check,
+                                    contentDescription = "Selected",
+                                    tint = MaterialTheme.colorScheme.primary
+                                )
+                            }
+                        }
+                    }
+                }
+            },
+            confirmButton = {
+                TextButton(onClick = { showFolderPickerDialog = false }) {
+                    Text("Close")
+                }
+            }
+        )
+    }
+}
+
+@Composable
+private fun FindReplaceBar(
+    findQuery: String,
+    onFindQueryChange: (String) -> Unit,
+    replaceQuery: String,
+    onReplaceQueryChange: (String) -> Unit,
+    matchCount: Int,
+    matchPosition: Int,
+    onPrevious: () -> Unit,
+    onNext: () -> Unit,
+    onReplace: () -> Unit,
+    onReplaceAll: () -> Unit,
+    canReplace: Boolean,
+    onClose: () -> Unit
+) {
+    Surface(color = MaterialTheme.colorScheme.surfaceContainerLow) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 12.dp, vertical = 8.dp),
+            verticalArrangement = Arrangement.spacedBy(6.dp)
+        ) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                FindField(
+                    value = findQuery,
+                    onValueChange = onFindQueryChange,
+                    placeholder = "Find in note",
+                    autoFocus = true,
+                    modifier = Modifier.weight(1f)
+                )
+                Text(
+                    text = if (matchCount == 0) "0/0" else "$matchPosition/$matchCount",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.padding(horizontal = 8.dp)
+                )
+                IconButton(onClick = onPrevious, enabled = matchCount > 0) {
+                    Icon(Icons.Default.KeyboardArrowUp, contentDescription = "Previous match")
+                }
+                IconButton(onClick = onNext, enabled = matchCount > 0) {
+                    Icon(Icons.Default.KeyboardArrowDown, contentDescription = "Next match")
+                }
+                IconButton(onClick = onClose) {
+                    Icon(Icons.Default.Close, contentDescription = "Close find")
+                }
+            }
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                FindField(
+                    value = replaceQuery,
+                    onValueChange = onReplaceQueryChange,
+                    placeholder = "Replace with",
+                    modifier = Modifier.weight(1f)
+                )
+                TextButton(onClick = onReplace, enabled = canReplace) {
+                    Text("Replace")
+                }
+                TextButton(onClick = onReplaceAll, enabled = matchCount > 0) {
+                    Text("All")
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun FindField(
+    value: String,
+    onValueChange: (String) -> Unit,
+    placeholder: String,
+    autoFocus: Boolean = false,
+    modifier: Modifier = Modifier
+) {
+    val focusRequester = remember { FocusRequester() }
+    LaunchedEffect(autoFocus) {
+        if (autoFocus) {
+            kotlinx.coroutines.delay(60)
+            focusRequester.requestFocus()
+        }
+    }
+    Box(
+        modifier = modifier
+            .clip(RoundedCornerShape(10.dp))
+            .background(MaterialTheme.colorScheme.surfaceContainerHigh)
+            .clickable { focusRequester.requestFocus() }
+            .padding(horizontal = 10.dp, vertical = 8.dp)
+    ) {
+        if (value.isEmpty()) {
+            Text(
+                text = placeholder,
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+        }
+        BasicTextField(
+            value = value,
+            onValueChange = onValueChange,
+            singleLine = true,
+            textStyle = MaterialTheme.typography.bodyMedium.copy(
+                color = MaterialTheme.colorScheme.onSurface
+            ),
+            cursorBrush = SolidColor(MaterialTheme.colorScheme.primary),
+            modifier = Modifier
+                .fillMaxWidth()
+                .focusRequester(focusRequester)
+        )
     }
 }
 

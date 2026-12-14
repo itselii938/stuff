@@ -9,7 +9,7 @@ class StuffCoreHubTest {
     @Test
     fun stateRoundTrip() {
         val original = StuffHubState(
-            isolatedAppIds = setOf("shallowseek", "particles", "lan"),
+            isolatedAppIds = setOf("shallowfind", "particles", "lan"),
             permissionDecisions = mapOf(
                 "pao" to mapOf(StuffPermissionGroup.LOCATION.id to InternalPermissionDecision.ALLOW),
                 "camera" to mapOf(StuffPermissionGroup.CAMERA.id to InternalPermissionDecision.DENY),
@@ -24,8 +24,7 @@ class StuffCoreHubTest {
             surfacePalette = StuffSurfacePalette.MIDNIGHT,
             glassDarkness = 0.72f,
             glassBlurDp = 18f,
-            onboardingDone = true,
-            otaBaseUrl = "https://ota-wogongzuo.cloud.run"
+            onboardingDone = true
         )
         val encoded = StuffHubProvider.encodeState(original)
         val decoded = StuffHubProvider.decodeState(encoded)
@@ -308,41 +307,5 @@ class StuffCoreHubTest {
             ),
             merged
         )
-    }
-
-    @Test
-    fun extractApkFromZip_extractsValidApkAndRejectsPathTraversal() {
-        val tempDir = java.nio.file.Files.createTempDirectory("stuff_ota_zip_test").toFile()
-        try {
-            val zipFile = java.io.File(tempDir, "app.apk.zip")
-            java.util.zip.ZipOutputStream(zipFile.outputStream()).use { zos ->
-                zos.putNextEntry(java.util.zip.ZipEntry("META-INF/note.txt"))
-                zos.write("ignore".toByteArray())
-                zos.closeEntry()
-                zos.putNextEntry(java.util.zip.ZipEntry("app.apk"))
-                zos.write("fake-apk-payload".toByteArray())
-                zos.closeEntry()
-            }
-            val destApk = java.io.File(tempDir, "extracted.apk")
-            val out = StuffOtaUpdater.extractApkFromZip(zipFile, destApk)
-            assertEquals("fake-apk-payload", out.readText())
-            assertTrue(StuffOtaUpdater.isZipArchive(zipFile))
-
-            val unsafeZip = java.io.File(tempDir, "unsafe.apk.zip")
-            java.util.zip.ZipOutputStream(unsafeZip.outputStream()).use { zos ->
-                zos.putNextEntry(java.util.zip.ZipEntry("../evil.apk"))
-                zos.write("bad".toByteArray())
-                zos.closeEntry()
-            }
-            var threw = false
-            try {
-                StuffOtaUpdater.extractApkFromZip(unsafeZip, java.io.File(tempDir, "unsafe.apk"))
-            } catch (_: IllegalStateException) {
-                threw = true
-            }
-            assertTrue(threw)
-        } finally {
-            tempDir.deleteRecursively()
-        }
     }
 }

@@ -8,11 +8,18 @@ import android.content.Context
 import android.content.Intent
 import android.os.Bundle
 import android.widget.Toast
+import androidx.activity.ComponentActivity
+import android.view.KeyEvent
+import android.view.Window
 
 object MiniAppWindowLauncher {
 
     fun launch(context: Context, appId: String, extras: (Intent.() -> Unit)? = null): Boolean {
         val spec = MiniAppRegistry.byId(appId) ?: return false
+        if (!MiniAppController.isEnabled(context, appId)) {
+            Toast.makeText(context, "${spec.name} is disabled", Toast.LENGTH_SHORT).show()
+            return false
+        }
         val isolated = StuffHubPrefs.isIsolated(context, appId)
         val targetClass = if (isolated) spec.isolatedActivityClass else spec.mainActivityClass
         val intent = Intent().apply {
@@ -50,7 +57,11 @@ object MiniAppWindowLauncher {
  * Automatically brands each mini-app's Recents card with its own title and icon.
  */
 class StuffTaskBrandingCallback : Application.ActivityLifecycleCallbacks {
+
+    private val originalWindows = HashMap<Activity, Window.Callback>()
+
     override fun onActivityCreated(activity: Activity, savedInstanceState: Bundle?) {
+        if (MiniAppController.blockIfDisabled(activity)) return
         val spec = MiniAppRegistry.byActivityClass(activity.javaClass.name) ?: return
         runCatching {
             val desc = ActivityManager.TaskDescription.Builder()
@@ -62,11 +73,45 @@ class StuffTaskBrandingCallback : Application.ActivityLifecycleCallbacks {
     }
 
     override fun onActivityStarted(activity: Activity) = Unit
+
     override fun onActivityResumed(activity: Activity) {
         StuffHubPrefs.refresh(activity)
+        if (MiniAppRegistry.byActivityClass(activity.javaClass.name) == null) return
+        val component = activity as? ComponentActivity ?: return
+        if (!StuffResume.enabled(activity)) return
+        if (originalWindows.containsKey(activity)) return
+
+        // Back keys are taken at the window level: the app's own Compose BackHandlers would pop a
+        // screen before anything else sees the press, and the dispatcher has no way to jump ahead.
+        runCatching {
+            val original = activity.window.callback
+            activity.window.callback = object : Window.Callback by original {
+                override fun dispatchKeyEvent(event: KeyEvent): Boolean {
+                    if (event.keyCode == KeyEvent.KEYCODE_BACK) {
+                        if (event.action == KeyEvent.ACTION_UP) {
+                            StuffResume.pressBack(activity, component.onBackPressedDispatcher)
+                        }
+                        return true
+                    }
+                    return original.dispatchKeyEvent(event)
+                }
+            }
+            originalWindows[activity] = original
+        }
     }
-    override fun onActivityPaused(activity: Activity) = Unit
+
+    override fun onActivityPaused(activity: Activity) {
+        runCatching {
+            originalWindows.remove(activity)?.let { activity.window.callback = it }
+        }
+    }
+
     override fun onActivityStopped(activity: Activity) = Unit
-    override fun onActivitySaveInstanceState(activity: Activity, outState: Bundle) = Unit
+
+    override fun onActivitySaveInstanceState(activity: Activity, outState: Bundle) {
+        if (MiniAppRegistry.byActivityClass(activity.javaClass.name) == null) return
+        runCatching { StuffResume.saveFromSystem(activity, outState) }
+    }
+
     override fun onActivityDestroyed(activity: Activity) = Unit
 }

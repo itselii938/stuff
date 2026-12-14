@@ -1,5 +1,6 @@
 package com.yilai.stuff.core
 
+import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.spring
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -9,12 +10,23 @@ import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import kotlinx.coroutines.launch
 
 /**
  * Curated accent palettes. Paper & Ink is the neutral default; the rest are user choices.
@@ -48,19 +60,26 @@ object StuffRadii {
  * effect specs (color / opacity) never overshoot. Replaces the old single ease-in-out tween.
  */
 object StuffSprings {
+    // Dev-option animation length: spring settle time scales with 1/sqrt(stiffness), so an Nx
+    // duration multiplier means stiffness / N^2. 1x leaves the tuned values untouched.
+    private fun scaled(stiffness: Float): Float {
+        val n = StuffHubPrefs.stateFlow.value.animDurationScale.coerceIn(0.25f, 2f)
+        return stiffness / (n * n)
+    }
+
     fun <T> spatial() = spring<T>(
         dampingRatio = Spring.DampingRatioLowBouncy,
-        stiffness = Spring.StiffnessMediumLow
+        stiffness = scaled(Spring.StiffnessMediumLow)
     )
 
     fun <T> spatialFast() = spring<T>(
         dampingRatio = Spring.DampingRatioNoBouncy,
-        stiffness = Spring.StiffnessMedium
+        stiffness = scaled(Spring.StiffnessMedium)
     )
 
     fun <T> effect() = spring<T>(
         dampingRatio = Spring.DampingRatioNoBouncy,
-        stiffness = Spring.StiffnessMedium
+        stiffness = scaled(Spring.StiffnessMedium)
     )
 }
 
@@ -169,10 +188,11 @@ private fun accentDark(accent: StuffAccent): ColorScheme = when (accent) {
 /** Neutral surfaces: warm porcelain in light, graphite in dark. No tinted backgrounds. */
 private fun neutralizeSurfaces(base: ColorScheme, dark: Boolean): ColorScheme = if (dark) {
     base.copy(
-        background = Color(0xFF0A0A0B),
-        surface = Color(0xFF0A0A0B),
+        // Pure black on OLED: if it looks black it must BE black, anything else just glows.
+        background = Color(0xFF000000),
+        surface = Color(0xFF000000),
         surfaceVariant = Color(0xFF2A2C31),
-        surfaceContainerLowest = Color(0xFF050506),
+        surfaceContainerLowest = Color(0xFF000000),
         surfaceContainerLow = Color(0xFF141518),
         surfaceContainer = Color(0xFF1E2023),
         surfaceContainerHigh = Color(0xFF26282D),
@@ -250,6 +270,7 @@ public fun stuffSyncSystemBars(dark: Boolean) {
             isAppearanceLightStatusBars = !dark
             isAppearanceLightNavigationBars = !dark
         }
+        StuffEdgeFade.refresh(activity)
     }
 }
 
@@ -260,7 +281,9 @@ public fun stuffSyncSystemBars(dark: Boolean) {
 @Composable
 fun StuffThemeRoot(content: @Composable () -> Unit) {
     val scheme = rememberStuffColorScheme()
+    val hubState by StuffHubPrefs.stateFlow.collectAsState()
     val view = androidx.compose.ui.platform.LocalView.current
+    val context = androidx.compose.ui.platform.LocalContext.current
     if (!view.isInEditMode) {
         androidx.compose.runtime.SideEffect {
             val activity = view.context as? android.app.Activity ?: return@SideEffect
@@ -269,10 +292,162 @@ fun StuffThemeRoot(content: @Composable () -> Unit) {
             )
         }
     }
+    StuffSystemBarController(unifiedEnabled = hubState.unifiedStatusBarEnabled)
+
+    val capsules = if (hubState.unifiedStatusBarEnabled) rememberLiveCapsules(context) else emptyList()
+    val notifications = if (hubState.unifiedStatusBarEnabled) rememberStuffNotifications(context) else emptyList()
+    val superHubItems = if (hubState.superHubEnabled) rememberSuperHubItems(context) else emptyList()
+    val scope = rememberCoroutineScope()
+    val shadeProgress = remember { Animatable(0f) }
+    val shadeSpring = remember { spring<Float>(dampingRatio = 0.88f, stiffness = 400f) }
+    var showLiveDeck by remember { mutableStateOf(false) }
+    var showSuperHub by remember { mutableStateOf(false) }
+    var shadeAnimJob by remember { mutableStateOf<kotlinx.coroutines.Job?>(null) }
+    var superHubHandleOffsetY by remember { mutableFloatStateOf(0f) }
+    var shadeInitialPage by remember { mutableIntStateOf(0) }
+
+    LaunchedEffect(Unit) {
+        StuffOsShell.shadeCommands.collect { cmd ->
+            when (cmd) {
+                is ShadeCommand.StartDrag -> {
+                    shadeAnimJob?.cancel()
+                    showLiveDeck = false
+                    showSuperHub = false
+                    shadeInitialPage = cmd.page
+                }
+                is ShadeCommand.DragBy -> {
+                    shadeAnimJob?.cancel()
+                    shadeAnimJob = scope.launch {
+                        shadeProgress.snapTo((shadeProgress.value + cmd.deltaFraction).coerceIn(0f, 1f))
+                    }
+                }
+                is ShadeCommand.EndDrag -> {
+                    // Only a decisive flick up, or a drag that genuinely reached the top, closes
+                    // the shade. Anything in between springs back open so it never rests
+                    // half-shut, where the content underneath would still scroll.
+                    val target = when {
+                        cmd.lastDeltaPx > 10f -> 1f
+                        cmd.lastDeltaPx < -24f -> 0f
+                        shadeProgress.value < 0.12f -> 0f
+                        else -> 1f
+                    }
+                    shadeAnimJob?.cancel()
+                    shadeAnimJob = scope.launch {
+                        shadeProgress.animateTo(target, shadeSpring)
+                    }
+                }
+                is ShadeCommand.Open -> {
+                    showLiveDeck = false
+                    showSuperHub = false
+                    shadeInitialPage = cmd.page
+                    shadeAnimJob?.cancel()
+                    shadeAnimJob = scope.launch {
+                        shadeProgress.animateTo(1f, shadeSpring)
+                    }
+                }
+                ShadeCommand.Close -> {
+                    shadeAnimJob?.cancel()
+                    shadeAnimJob = scope.launch {
+                        shadeProgress.animateTo(0f, shadeSpring)
+                    }
+                }
+            }
+        }
+    }
+    LaunchedEffect(Unit) {
+        StuffOsShell.superHubRequests.collect {
+            showLiveDeck = false
+            shadeAnimJob?.cancel()
+            shadeAnimJob = scope.launch { shadeProgress.snapTo(0f) }
+            showSuperHub = true
+        }
+    }
+
     androidx.compose.material3.MaterialTheme(colorScheme = scheme) {
         androidx.compose.material3.Surface(
             color = scheme.background,
             modifier = Modifier.fillMaxSize()
-        ) { content() }
+        ) {
+            StuffGlassHost(
+                modifier = Modifier.fillMaxSize(),
+                overlay = {
+                    if (hubState.unifiedStatusBarEnabled) {
+                        StuffLiveDeckOverlay(
+                            visible = showLiveDeck,
+                            capsules = capsules,
+                            onDismiss = { showLiveDeck = false }
+                        )
+                        val screenHeightPx = context.resources.displayMetrics.heightPixels.toFloat().coerceAtLeast(1f)
+                        StuffSplitShadeOverlay(
+                            revealProgress = shadeProgress.value,
+                            initialPage = shadeInitialPage,
+                            notifications = notifications,
+                            onDragDelta = { deltaPx ->
+                                StuffOsShell.dragShadeBy(deltaPx * StuffOsShell.SHADE_DRAG_MULTIPLIER / screenHeightPx)
+                            },
+                            onDragEnd = { lastDeltaPx ->
+                                StuffOsShell.endShadeDrag(lastDeltaPx)
+                            },
+                            onDismiss = {
+                                StuffOsShell.closeShade()
+                            }
+                        )
+                    }
+                    if (hubState.superHubEnabled) {
+                        StuffSuperHubEdgeTab(
+                            itemCount = superHubItems.size,
+                            onLeft = hubState.superHubOnLeft,
+                            offsetY = superHubHandleOffsetY,
+                            onOffsetYChange = { superHubHandleOffsetY = it },
+                            onOpen = { showSuperHub = true },
+                            modifier = Modifier.align(
+                                if (hubState.superHubOnLeft) androidx.compose.ui.Alignment.CenterStart
+                                else androidx.compose.ui.Alignment.CenterEnd
+                            )
+                        )
+                        StuffSuperHubDrawer(
+                            visible = showSuperHub,
+                            items = superHubItems,
+                            onLeft = hubState.superHubOnLeft,
+                            anchorOffsetY = superHubHandleOffsetY,
+                            onDismiss = { showSuperHub = false }
+                        )
+                    }
+                    StuffBannerHost(
+                        modifier = Modifier.align(androidx.compose.ui.Alignment.TopCenter)
+                    )
+                }
+            ) { sourceModifier ->
+                Box(modifier = sourceModifier.fillMaxSize()) {
+                    content()
+                    if (hubState.unifiedStatusBarEnabled) {
+                        StuffUnifiedStatusBar(
+                            capsules = capsules,
+                            notificationCount = notifications.size,
+                            onOpenLiveDeck = {
+                                scope.launch { shadeProgress.snapTo(0f) }
+                                showLiveDeck = !showLiveDeck
+                            },
+                            onOpenShade = { page ->
+                                StuffOsShell.openShade(page)
+                            },
+                            modifier = Modifier.align(androidx.compose.ui.Alignment.TopCenter),
+                            showLiveCapsules = !hubState.dynamicIslandEnabled
+                        )
+                    }
+                    if (hubState.dynamicIslandEnabled) {
+                        StuffDynamicIsland(
+                            modifier = Modifier.align(androidx.compose.ui.Alignment.TopCenter),
+                            geometry = StuffIslandGeometry.resolve(
+                                offsetY = hubState.dynamicIslandOffsetY,
+                                widthScale = hubState.dynamicIslandWidthScale,
+                                heightDp = hubState.dynamicIslandHeightDp
+                            ),
+                            idlePill = hubState.dynamicIslandIdlePill
+                        )
+                    }
+                }
+            }
+        }
     }
 }

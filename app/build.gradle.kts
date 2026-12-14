@@ -1,6 +1,40 @@
+import java.util.Properties
+
 plugins {
     alias(libs.plugins.android.application)
     alias(libs.plugins.kotlin.compose)
+}
+
+val keystorePropsFile = rootProject.file("keystore.properties")
+val keystoreProps = Properties().apply {
+    if (keystorePropsFile.exists()) {
+        keystorePropsFile.inputStream().use { load(it) }
+    }
+}
+
+// Stable version code. Beta builds add on top of this.
+val stableVersionCode = 16
+
+// Beta build number. Stable stays on versionCode 16; each beta bump adds one.
+// Example: ./gradlew :app:assembleBetaRelease -PbetaBuild=3
+val betaBuild = providers.gradleProperty("betaBuild").orNull
+    ?.toIntOrNull()
+    ?.coerceAtLeast(1)
+    ?: 1
+
+// Stable merge preparation builds. These are still delivered over the beta channel, they just are
+// not betas: they exist to get the tree ready for the stable merge. numbering continues where
+// beta100 stopped (115), so smp1 is 116.
+// Example: ./gradlew :app:assembleBetaRelease -PsmpBuild=1
+val smpBuild = providers.gradleProperty("smpBuild").orNull
+    ?.toIntOrNull()
+    ?.coerceAtLeast(1)
+
+val channelBuildLabel = smpBuild?.let { "smp$it" } ?: "beta$betaBuild"
+val channelVersionCode = if (smpBuild != null) {
+    stableVersionCode + 99 + smpBuild
+} else {
+    stableVersionCode + betaBuild - 1
 }
 
 android {
@@ -11,12 +45,37 @@ android {
         applicationId = "com.yilai.stuff"
         minSdk = 33
         targetSdk = 37
-        versionCode = 15
-        versionName = "1.5.15"
+        versionCode = stableVersionCode
+        versionName = "1.6.0"
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
 
         ndk {
-            abiFilters += listOf("arm64-v8a", "x86_64")
+            abiFilters += listOf("arm64-v8a")
+        }
+    }
+
+    signingConfigs {
+        create("betaRelease") {
+            if (keystorePropsFile.exists()) {
+                storeFile = file(keystoreProps.getProperty("storeFile"))
+                storePassword = keystoreProps.getProperty("storePassword")
+                keyAlias = keystoreProps.getProperty("keyAlias")
+                keyPassword = keystoreProps.getProperty("keyPassword")
+            }
+        }
+    }
+
+    flavorDimensions += "channel"
+    productFlavors {
+        create("beta") {
+            dimension = "channel"
+            applicationIdSuffix = ".beta"
+            versionCode = channelVersionCode
+            versionNameSuffix = "-$channelBuildLabel"
+            signingConfig = signingConfigs.getByName("betaRelease")
+        }
+        create("fdroid") {
+            dimension = "channel"
         }
     }
 
@@ -28,7 +87,6 @@ android {
                 getDefaultProguardFile("proguard-android-optimize.txt"),
                 "proguard-rules.pro"
             )
-            signingConfig = signingConfigs.getByName("debug")
         }
     }
 
@@ -39,6 +97,7 @@ android {
 
     buildFeatures {
         compose = true
+        buildConfig = true
     }
 
     packaging {
@@ -63,26 +122,24 @@ android {
 dependencies {
     implementation(project(":core-hub"))
     implementation(project(":feature-launcher"))
+    // Only the beta app knows how to update itself or report anything.
+    "betaImplementation"(project(":channel-beta"))
 
     implementation(project(":app-calculator"))
     implementation(project(":app-camera"))
     implementation(project(":app-photos"))
-    implementation(project(":app-translate"))
     implementation(project(":app-hotspot"))
     implementation(project(":app-pao"))
-    implementation(project(":app-blooket-td2"))
     implementation(project(":app-towerdefense"))
     implementation(project(":app-particles"))
-    implementation(project(":app-shallowseek"))
+    implementation(project(":app-shallowfind"))
     implementation(project(":app-che1"))
     implementation(project(":app-clock"))
     implementation(project(":app-lan"))
     implementation(project(":app-files"))
     implementation(project(":app-screentime"))
     implementation(project(":app-keyboard"))
-    implementation(project(":app-revenge"))
     implementation(project(":app-appstore"))
-    implementation(project(":app-worker"))
     implementation(project(":app-sms"))
     implementation(project(":app-notes"))
     implementation(project(":app-lock"))
@@ -91,6 +148,13 @@ dependencies {
     implementation(project(":app-calendar"))
     implementation(project(":app-recorder"))
     implementation(project(":app-weather"))
+    implementation(project(":core-vault"))
+    implementation(project(":app-passwords"))
+    implementation(project(":app-authenticator"))
+    implementation(project(":app-email"))
+    implementation(project(":app-maps"))
+    implementation(project(":app-translate"))
+    implementation(project(":app-feedback"))
 
     implementation(libs.androidx.core.ktx)
     implementation(libs.androidx.appcompat)
@@ -111,4 +175,9 @@ dependencies {
     androidTestImplementation(libs.androidx.compose.ui.test.junit4)
     debugImplementation(platform(libs.androidx.compose.bom))
     debugImplementation(libs.androidx.compose.ui.test.manifest)
+}
+
+// Beta releases only: the contract is about the shipped UI, and this keeps debug loops fast.
+tasks.matching { it.name == "assembleBetaRelease" }.configureEach {
+    dependsOn(rootProject.tasks.named("designCheck"))
 }

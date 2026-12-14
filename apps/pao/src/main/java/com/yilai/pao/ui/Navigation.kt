@@ -77,14 +77,36 @@ fun AppNavigation(
 
     val showBottomBar = currentRoute in bottomNavItems.map { it.route }
 
-    StuffGlassHost(modifier = Modifier.fillMaxSize()) { sourceModifier ->
+    StuffGlassHost(
+        modifier = Modifier.fillMaxSize(),
+        overlay = {
+            if (showBottomBar) {
+                StuffFloatingNavBar(
+                    tabs = bottomNavItems.map { StuffNavTab(it.route, it.title, it.icon) },
+                    selectedId = currentRoute ?: BottomNavItem.Home.route,
+                    onSelect = { route ->
+                        navController.navigate(route) {
+                            popUpTo(navController.graph.findStartDestination().id) {
+                                saveState = true
+                            }
+                            launchSingleTop = true
+                            restoreState = true
+                        }
+                    },
+                    modifier = Modifier
+                        .align(Alignment.BottomCenter)
+                        .navigationBarsPadding()
+                        .padding(horizontal = 24.dp, vertical = 12.dp)
+                )
+            }
+        }
+    ) { sourceModifier ->
         NavHost(
             navController = navController,
             startDestination = BottomNavItem.Home.route,
             modifier = Modifier
                 .fillMaxSize()
                 .then(sourceModifier)
-                .padding(bottom = if (showBottomBar) 82.dp else 0.dp)
         ) {
             composable(BottomNavItem.Home.route) {
                 HomeScreen(
@@ -142,26 +164,6 @@ fun AppNavigation(
                     }
                 )
             }
-        }
-
-        if (showBottomBar) {
-            StuffFloatingNavBar(
-                tabs = bottomNavItems.map { StuffNavTab(it.route, it.title, it.icon) },
-                selectedId = currentRoute ?: BottomNavItem.Home.route,
-                onSelect = { route ->
-                    navController.navigate(route) {
-                        popUpTo(navController.graph.findStartDestination().id) {
-                            saveState = true
-                        }
-                        launchSingleTop = true
-                        restoreState = true
-                    }
-                },
-                modifier = Modifier
-                    .align(Alignment.BottomCenter)
-                    .navigationBarsPadding()
-                    .padding(horizontal = 24.dp, vertical = 12.dp)
-            )
         }
     }
 }

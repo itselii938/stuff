@@ -53,7 +53,7 @@ object ShizukuHelper {
         if (!hasPermission()) {
             return@withContext ShellResult(-1, "", "Shizuku permission not granted")
         }
-        try {
+        val process = try {
             val method = Shizuku::class.java.getDeclaredMethod(
                 "newProcess",
                 Array<String>::class.java,
@@ -61,12 +61,53 @@ object ShizukuHelper {
                 String::class.java
             )
             method.isAccessible = true
-            val process = method.invoke(null, arrayOf("sh", "-c", command), null, null) as Process
+            method.invoke(null, arrayOf("sh", "-c", command), null, null) as Process
+        } catch (t: Throwable) {
+            return@withContext ShellResult(-1, "", t.message ?: t.javaClass.simpleName)
+        }
+        readProcess(process)
+    }
 
-            val stdout = BufferedReader(InputStreamReader(process.inputStream)).use { it.readText() }
-            val stderr = BufferedReader(InputStreamReader(process.errorStream)).use { it.readText() }
-            val exitCode = process.waitFor()
-            ShellResult(exitCode, stdout, stderr)
+    /**
+     * Reads both pipes on their own threads and gives up after a timeout.
+     * Reading stdout then stderr in order deadlocks as soon as one pipe fills.
+     */
+    internal fun readProcess(process: Process, timeoutSeconds: Long = 20L): ShellResult {
+        val out = StringBuilder()
+        val err = StringBuilder()
+        val outThread = Thread {
+            runCatching { process.inputStream.bufferedReader().use { out.append(it.readText()) } }
+        }
+        val errThread = Thread {
+            runCatching { process.errorStream.bufferedReader().use { err.append(it.readText()) } }
+        }
+        outThread.start()
+        errThread.start()
+        val finished = runCatching {
+            process.waitFor(timeoutSeconds, java.util.concurrent.TimeUnit.SECONDS)
+        }.getOrDefault(false)
+        if (!finished) {
+            runCatching { process.destroyForcibly() }
+            return ShellResult(-1, out.toString().take(4000), "Timed out after ${timeoutSeconds}s")
+        }
+        runCatching { outThread.join(1000) }
+        runCatching { errThread.join(1000) }
+        val code = runCatching { process.exitValue() }.getOrDefault(-1)
+        return ShellResult(code, out.toString().take(8000), err.toString().take(8000))
+    }
+}
+
+/**
+ * Plain shell for the common case: no Shizuku, commands run as this app's own
+ * Linux user. Enough for toybox basics, getprop and its own sandbox.
+ */
+object LocalShell {
+    suspend fun run(command: String): ShellResult = withContext(Dispatchers.IO) {
+        try {
+            val process = ProcessBuilder("sh", "-c", command)
+                .redirectErrorStream(true)
+                .start()
+            ShizukuHelper.readProcess(process)
         } catch (t: Throwable) {
             ShellResult(-1, "", t.message ?: t.javaClass.simpleName)
         }

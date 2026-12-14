@@ -39,6 +39,7 @@ import com.eli.launcher.data.SettingsRepository
 import com.eli.launcher.model.AppInfo
 import com.eli.launcher.model.FileSearchResult
 import com.yilai.stuff.core.MiniAppRegistry
+import com.yilai.stuff.core.StuffHubPrefs
 import com.yilai.stuff.core.MiniAppWindowLauncher
 import com.yilai.stuff.core.StuffLiveCardStore
 import com.yilai.stuff.core.StuffLiveCardsSnapshot
@@ -53,6 +54,7 @@ import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.debounce
 import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -110,8 +112,14 @@ class LauncherViewModel(context: Context) : ViewModel() {
         _allApps,
         _searchQuery.debounce(100)
     ) { apps, query ->
-        if (query.isBlank()) apps
-        else apps.filter { it.label.contains(query, ignoreCase = true) }
+        val trimmed = query.trim()
+        if (trimmed.isBlank()) apps
+        else apps
+            .filter { it.label.contains(trimmed, ignoreCase = true) }
+            .sortedWith(
+                compareBy<AppInfo> { !it.label.startsWith(trimmed, ignoreCase = true) }
+                    .thenBy { it.label.lowercase() }
+            )
     }.stateIn(viewModelScope, SharingStarted.Lazily, emptyList())
 
     private var isAppsLoaded = false
@@ -153,6 +161,16 @@ class LauncherViewModel(context: Context) : ViewModel() {
 
     init {
         refreshApps()
+        viewModelScope.launch { repository.migrateWidgetLayout() }
+
+        // Turning a mini-app off in settings has to remove it from home, dock, drawer and search
+        // immediately, not on the next process start.
+        viewModelScope.launch {
+            StuffHubPrefs.stateFlow
+                .map { it.disabledAppIds }
+                .distinctUntilChanged()
+                .collect { refreshApps() }
+        }
 
         // Search files safely on IO
         viewModelScope.launch(Dispatchers.IO) {
@@ -195,8 +213,9 @@ class LauncherViewModel(context: Context) : ViewModel() {
                     if (seenPinnedIds.add(app.appId)) {
                         val col = pinned.col.coerceIn(0, HOME_COLUMNS - 1)
                         val row = pinned.row.coerceIn(0, HOME_ROWS - 1)
-                        resolvedPinned.add(app.copy(homeScreenPos = IntOffset(col, row)))
-                        cleanedPinned.add(PinnedApp(app.appId, col, row))
+                        val page = pinned.page.coerceIn(0, 5)
+                        resolvedPinned.add(app.copy(homeScreenPos = IntOffset(col, row), homeScreenPage = page))
+                        cleanedPinned.add(PinnedApp(app.appId, col, row, page))
                     }
                 }
                 _pinnedApps.value = resolvedPinned
@@ -213,16 +232,18 @@ class LauncherViewModel(context: Context) : ViewModel() {
                     if (appsInFolder.isNotEmpty()) {
                         val col = folder.col.coerceIn(0, HOME_COLUMNS - 1)
                         val row = folder.row.coerceIn(0, HOME_ROWS - 1)
+                        val page = folder.page.coerceIn(0, 5)
                         resolvedFolders.add(
                             ResolvedFolder(
                                 id = folder.id,
                                 name = folder.name,
                                 apps = appsInFolder,
                                 col = col,
-                                row = row
+                                row = row,
+                                page = page
                             )
                         )
-                        cleanedFolders.add(folder.copy(appIds = appsInFolder.map { it.appId }, col = col, row = row))
+                        cleanedFolders.add(folder.copy(appIds = appsInFolder.map { it.appId }, col = col, row = row, page = page))
                     }
                 }
                 _folders.value = resolvedFolders
@@ -232,7 +253,7 @@ class LauncherViewModel(context: Context) : ViewModel() {
 
                 // Seed default Stuff folders on very first launch
                 if (currentSettings.pinnedApps.isEmpty() && currentSettings.folders.isEmpty()) {
-                    val grouped = MiniAppRegistry.allApps.groupBy { it.defaultFolder }
+                    val grouped = MiniAppRegistry.drawerApps().groupBy { it.defaultFolder }
                     val folderOrder = listOf("AI", "Utilities", "Media", "Games", "System")
                     val seeded = folderOrder.mapIndexedNotNull { idx, folderName ->
                         val ids = grouped[folderName]?.map { it.id }.orEmpty()
@@ -252,7 +273,7 @@ class LauncherViewModel(context: Context) : ViewModel() {
 
                 // Dock apps
                 if (!currentSettings.isDockCustomized && currentSettings.dockApps.isEmpty()) {
-                    val defaultDockIds = listOf("shallowseek", "lan", "camera", "files", "clock")
+                    val defaultDockIds = listOf("shallowfind", "lan", "camera", "files", "clock")
                     val defaultDock = defaultDockIds.mapNotNull(::resolveApp)
                     _dockApps.value = defaultDock.ifEmpty { all.take(5) }
                 } else {
@@ -315,7 +336,7 @@ class LauncherViewModel(context: Context) : ViewModel() {
         if (!isRefreshing.compareAndSet(false, true)) return
         viewModelScope.launch(Dispatchers.IO) {
             try {
-                val appList = MiniAppRegistry.allApps.map { spec ->
+                val appList = MiniAppRegistry.drawerApps().map { spec ->
                     val cachedBitmap = iconCache.get(spec.id) ?: run {
                         val decoded = try {
                             ContextCompat.getDrawable(appContext, spec.iconRes)
@@ -341,7 +362,8 @@ class LauncherViewModel(context: Context) : ViewModel() {
                     )
                 }.sortedBy { it.label.lowercase() }
 
-                _allApps.value = appList
+                val disabled = MiniAppRegistry.effectiveDisabledIds(StuffHubPrefs.stateFlow.value.disabledAppIds)
+                _allApps.value = appList.filter { it.appId !in disabled }
                 isAppsLoaded = true
             } catch (e: Exception) {
                 Log.e(TAG, "Error loading bundled mini-apps", e)
@@ -405,7 +427,7 @@ class LauncherViewModel(context: Context) : ViewModel() {
     }
 
     fun launchApp(context: Context, app: AppInfo) {
-        com.yilai.stuff.core.telemetry.StuffTelemetry.recordLaunch(context, app.appId)
+        com.yilai.stuff.core.StuffChannels.current.onAppLaunch(context, app.appId)
         MiniAppWindowLauncher.launch(context, app.appId)
     }
 
@@ -452,9 +474,9 @@ class LauncherViewModel(context: Context) : ViewModel() {
         _searchQuery.value = query
     }
 
-    fun pinApp(appId: String, position: IntOffset, mergeIntoFolder: Boolean = true) {
+    fun pinApp(appId: String, position: IntOffset, mergeIntoFolder: Boolean = true, page: Int = 0) {
         viewModelScope.launch {
-            repository.pinApp(appId, position.x, position.y, HOME_COLUMNS, HOME_ROWS, mergeIntoFolder)
+            repository.pinApp(appId, position.x, position.y, HOME_COLUMNS, HOME_ROWS, mergeIntoFolder, page)
         }
     }
 
@@ -464,15 +486,37 @@ class LauncherViewModel(context: Context) : ViewModel() {
         }
     }
 
+    fun setDevOptionsUnlocked(unlocked: Boolean) {
+        viewModelScope.launch { repository.setDevOptionsUnlocked(unlocked) }
+    }
+
+    fun setUseParticlesWallpaper(enabled: Boolean) {
+        viewModelScope.launch { repository.setUseParticlesWallpaper(enabled) }
+    }
+
+    fun setHomePageCount(count: Int) {
+        viewModelScope.launch { repository.setHomePageCount(count) }
+    }
+
+    fun updateQuickPanelConfig(config: com.eli.launcher.data.QuickPanelConfig) {
+        viewModelScope.launch { repository.updateQuickPanelConfig(config) }
+    }
+
     fun createFolder(name: String, appIds: List<String>, position: IntOffset = IntOffset(0, 0)) {
         viewModelScope.launch {
             repository.createFolder(name, appIds, position.x, position.y, HOME_COLUMNS, HOME_ROWS)
         }
     }
 
-    fun moveFolder(folderId: String, position: IntOffset) {
+    fun moveWidget(widgetId: String, col: Int, row: Int, page: Int = 0) {
         viewModelScope.launch {
-            repository.moveFolder(folderId, position.x, position.y, HOME_COLUMNS, HOME_ROWS)
+            repository.moveWidget(widgetId, col, row, WIDGET_COLUMNS, WIDGET_ROWS, HOME_COLUMNS, page)
+        }
+    }
+
+    fun moveFolder(folderId: String, position: IntOffset, page: Int = 0) {
+        viewModelScope.launch {
+            repository.moveFolder(folderId, position.x, position.y, HOME_COLUMNS, HOME_ROWS, page)
         }
     }
 
@@ -561,7 +605,7 @@ class LauncherViewModel(context: Context) : ViewModel() {
                 val idIdx = cursor.getColumnIndexOrThrow(MediaStore.Files.FileColumns._ID)
                 val nameIdx = cursor.getColumnIndexOrThrow(MediaStore.Files.FileColumns.DISPLAY_NAME)
                 val mimeIdx = cursor.getColumnIndexOrThrow(MediaStore.Files.FileColumns.MIME_TYPE)
-                while (cursor.moveToNext() && results.size < 10) {
+                while (cursor.moveToNext() && results.size < 40) {
                     val name = cursor.getString(nameIdx) ?: continue
                     val id = cursor.getLong(idIdx)
                     val mime = cursor.getString(mimeIdx)
@@ -580,6 +624,11 @@ class LauncherViewModel(context: Context) : ViewModel() {
             Log.e(TAG, "Error searching files", e)
         }
         return results
+            .sortedWith(
+                compareBy<FileSearchResult> { !it.displayName.startsWith(query, ignoreCase = true) }
+                    .thenBy { it.displayName.lowercase() }
+            )
+            .take(10)
     }
 
     fun openFileResult(context: Context, file: FileSearchResult) {
@@ -653,11 +702,14 @@ class LauncherViewModel(context: Context) : ViewModel() {
     }
 
     fun sortDrawerAlphabetically() {
-        val sorted = _allApps.value.sortedBy { it.label.lowercase() }.map { it.appId }
-        if (sorted.isEmpty()) return
-        val pages = sorted.chunked(20)
+        val currentPages = _drawerPages.value
+        if (currentPages.isEmpty()) return
+        // Sort alphabetically *within each page* so the user's page grouping is preserved.
+        val sortedPages = currentPages.map { page ->
+            page.sortedBy { it.label.lowercase() }.map { it.appId }
+        }
         viewModelScope.launch {
-            repository.updateDrawerPages(pages)
+            repository.updateDrawerPages(sortedPages)
         }
     }
 
@@ -673,6 +725,26 @@ class LauncherViewModel(context: Context) : ViewModel() {
 
     fun setWidgetVisibility(widgetId: String, visible: Boolean) {
         viewModelScope.launch { repository.setWidgetVisibility(widgetId, visible) }
+    }
+
+    fun addAppWidget(appWidgetId: Int) {
+        viewModelScope.launch {
+            val placed = repository.addAppWidget("aw:$appWidgetId")
+            if (!placed) {
+                // No free two-row band on any page: drop the binding instead of leaking it.
+                com.eli.launcher.AppWidgetBridge.deleteId(appContext, appWidgetId)
+                android.widget.Toast.makeText(
+                    appContext,
+                    "No room on the home screen for this widget",
+                    android.widget.Toast.LENGTH_LONG
+                ).show()
+            }
+        }
+    }
+
+    fun removeAppWidget(appWidgetId: Int) {
+        viewModelScope.launch { repository.removeWidget("aw:$appWidgetId") }
+        com.eli.launcher.AppWidgetBridge.deleteId(appContext, appWidgetId)
     }
 
     fun refreshLiveCards(forceWeather: Boolean = false) {
@@ -863,7 +935,8 @@ class LauncherViewModel(context: Context) : ViewModel() {
         val name: String,
         val apps: List<AppInfo>,
         val col: Int,
-        val row: Int
+        val row: Int,
+        val page: Int = 0
     )
 
     private data class RawAppEntry(
@@ -881,6 +954,8 @@ class LauncherViewModel(context: Context) : ViewModel() {
     companion object {
         private const val TAG = "LauncherViewModel"
         private const val WALLPAPER_FILE_NAME = "custom_wallpaper"
+        const val WIDGET_COLUMNS = 2
+        const val WIDGET_ROWS = 5
         const val HOME_COLUMNS = 4
         const val HOME_ROWS = 5
     }

@@ -2,24 +2,23 @@ package com.eli.lan.ui
 
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
-import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.Clear
-import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.DeleteSweep
 import androidx.compose.material.icons.filled.History
-import androidx.compose.material.icons.filled.Search
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.eli.lan.data.db.dao.HistoryDao
 import com.eli.lan.data.db.entities.HistoryEntity
+import com.yilai.stuff.kit.StuffListRow
+import com.yilai.stuff.kit.StuffMiniAppScreen
+import com.yilai.stuff.kit.StuffScreenState
+import com.yilai.stuff.kit.StuffSearchSpec
 import kotlinx.coroutines.launch
 import java.text.SimpleDateFormat
 import java.util.*
@@ -41,77 +40,43 @@ fun HistoryScreen(
 
     var showClearDialog by remember { mutableStateOf(false) }
 
-    Scaffold(
-        topBar = {
-            TopAppBar(
-                title = {
-                    TextField(
-                        value = searchQuery,
-                        onValueChange = { searchQuery = it },
-                        placeholder = { Text("Search history") },
-                        modifier = Modifier.fillMaxWidth(),
-                        singleLine = true,
-                        leadingIcon = { Icon(Icons.Default.Search, null) },
-                        trailingIcon = {
-                            if (searchQuery.isNotEmpty()) {
-                                IconButton(onClick = { searchQuery = "" }) {
-                                    Icon(Icons.Default.Clear, null)
-                                }
-                            }
-                        },
-                        colors = TextFieldDefaults.colors(
-                            focusedIndicatorColor = Color.Transparent,
-                            unfocusedIndicatorColor = Color.Transparent
-                        )
-                    )
-                },
-                navigationIcon = {
-                    IconButton(onClick = onBack) {
-                        Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back")
-                    }
-                },
-                actions = {
-                    if (historyEntries.isNotEmpty()) {
-                        IconButton(onClick = { showClearDialog = true }) {
-                            Icon(Icons.Default.DeleteSweep, contentDescription = "Clear history")
-                        }
+    StuffMiniAppScreen(
+        title = "History",
+        subtitle = if (historyEntries.isEmpty()) "Nothing stored" else "${historyEntries.size} entries",
+        onBack = onBack,
+        search = StuffSearchSpec(
+            query = searchQuery,
+            onQueryChange = { searchQuery = it },
+            placeholder = "Search history"
+        ),
+        actions = {
+            if (historyEntries.isNotEmpty()) {
+                com.yilai.stuff.core.StuffGlassIconButton(
+                    icon = Icons.Default.DeleteSweep,
+                    contentDescription = "Clear history",
+                    onClick = { showClearDialog = true }
+                )
+            }
+        },
+        state = if (historyEntries.isEmpty()) {
+            StuffScreenState.Empty(
+                glyph = Icons.Default.History,
+                message = if (searchQuery.isBlank()) "No history recorded" else "No matching history found"
+            )
+        } else {
+            StuffScreenState.Ready
+        }
+    ) {
+        items(historyEntries, key = { it.id }) { entry ->
+            HistoryItem(
+                entry = entry,
+                onClick = { onNavigateToUrl(entry.url) },
+                onDelete = {
+                    coroutineScope.launch {
+                        historyDao.delete(entry)
                     }
                 }
             )
-        }
-    ) { innerPadding ->
-        if (historyEntries.isEmpty()) {
-            Box(
-                Modifier
-                    .fillMaxSize()
-                    .padding(innerPadding),
-                contentAlignment = Alignment.Center
-            ) {
-                Text(
-                    text = if (searchQuery.isBlank()) "No history recorded" else "No matching history found",
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                )
-            }
-        } else {
-            LazyColumn(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .padding(innerPadding),
-                contentPadding = PaddingValues(bottom = 16.dp)
-            ) {
-                items(historyEntries, key = { it.id }) { entry ->
-                    HistoryItem(
-                        entry = entry,
-                        onClick = { onNavigateToUrl(entry.url) },
-                        onDelete = {
-                            coroutineScope.launch {
-                                historyDao.delete(entry)
-                            }
-                        }
-                    )
-                    HorizontalDivider(modifier = Modifier.padding(horizontal = 16.dp))
-                }
-            }
         }
     }
 
@@ -176,37 +141,23 @@ fun HistoryItem(
     val dateFormat = remember { SimpleDateFormat("d MMM yyyy, HH:mm", Locale.UK) }
     val dateString = remember(entry.timestamp) { dateFormat.format(Date(entry.timestamp)) }
 
-    ListItem(
-        modifier = Modifier.clickable { onClick() },
-        leadingContent = {
-            Icon(Icons.Default.History, contentDescription = null, tint = MaterialTheme.colorScheme.onSurfaceVariant)
-        },
-        headlineContent = {
-            Text(
-                text = entry.title.ifBlank { entry.url },
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis
+    StuffListRow(
+        title = entry.title.ifBlank { entry.url },
+        subtitle = "$dateString  •  ${entry.visitCount} visits",
+        leading = {
+            Icon(
+                imageVector = Icons.Default.History,
+                contentDescription = null,
+                tint = MaterialTheme.colorScheme.onSurfaceVariant
             )
         },
-        supportingContent = {
-            Column {
-                Text(
-                    text = entry.url,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                    style = MaterialTheme.typography.bodySmall
-                )
-                Text(
-                    text = "$dateString • ${entry.visitCount} visits",
-                    style = MaterialTheme.typography.labelSmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                )
-            }
+        trailing = {
+            com.yilai.stuff.core.StuffGlassIconButton(
+                icon = Icons.Default.Clear,
+                contentDescription = "Remove",
+                onClick = onDelete
+            )
         },
-        trailingContent = {
-            IconButton(onClick = onDelete) {
-                Icon(Icons.Default.Clear, contentDescription = "Remove")
-            }
-        }
+        onClick = onClick
     )
 }

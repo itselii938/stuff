@@ -5,7 +5,11 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.asPaddingValues
+import androidx.compose.foundation.layout.navigationBars
+import androidx.compose.foundation.layout.statusBars
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
@@ -80,14 +84,20 @@ fun SettingsScreen(
     val perms = state.permissions
     val isSamsung = Build.MANUFACTURER.equals("samsung", ignoreCase = true)
 
-    Column(modifier = Modifier.fillMaxSize()) {
-        TopAppBar(
-            title = { Text("Settings & Health", fontWeight = FontWeight.Bold) }
-        )
+    val topInset = androidx.compose.foundation.layout.WindowInsets.statusBars
+        .asPaddingValues().calculateTopPadding()
+    val bottomInset = androidx.compose.foundation.layout.WindowInsets.navigationBars
+        .asPaddingValues().calculateBottomPadding()
 
+    Box(modifier = Modifier.fillMaxSize()) {
         LazyColumn(
             modifier = Modifier.fillMaxSize(),
-            contentPadding = PaddingValues(16.dp),
+            contentPadding = PaddingValues(
+                start = 16.dp,
+                end = 16.dp,
+                top = topInset + 68.dp,
+                bottom = bottomInset + 104.dp
+            ),
             verticalArrangement = Arrangement.spacedBy(14.dp)
         ) {
             // Goals & Day Boundary
@@ -174,7 +184,7 @@ fun SettingsScreen(
                             Column {
                                 Text("PIN Lock", style = MaterialTheme.typography.bodyLarge)
                                 Text(
-                                    if (settings.hasPin) "Required to loosen/remove limits or end Focus" else "Off — tap to protect your rules",
+                                    if (settings.hasPin) "Required to loosen/remove limits or end Focus" else "Off, tap to protect your rules",
                                     style = MaterialTheme.typography.bodySmall,
                                     color = MaterialTheme.colorScheme.onSurfaceVariant
                                 )
@@ -261,7 +271,7 @@ fun SettingsScreen(
                     if (isSamsung) {
                         Spacer(modifier = Modifier.height(6.dp))
                         Text(
-                            text = "Samsung One UI tip: In Settings → Battery → Background usage limits → Never auto sleeping apps, add Screen Time so One UI won't disable the service overnight.",
+                            text = "One UI tip: Settings → Battery → Background usage limits → Never auto sleeping apps, add Screen Time. Otherwise it may stop overnight.",
                             style = MaterialTheme.typography.labelSmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )

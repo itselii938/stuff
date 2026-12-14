@@ -1,6 +1,7 @@
 package com.eli.launcher.ui
 
 import android.content.ActivityNotFoundException
+import android.content.ClipData
 import android.content.Intent
 import android.provider.Settings
 import android.widget.Toast
@@ -9,15 +10,21 @@ import androidx.biometric.BiometricPrompt
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.ExperimentalFoundationApi
+import androidx.compose.foundation.draganddrop.dragAndDropSource
+import androidx.compose.foundation.draganddrop.dragAndDropTarget
+import androidx.compose.foundation.gestures.detectDragGesturesAfterLongPress
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -25,12 +32,16 @@ import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
+import androidx.compose.foundation.pager.HorizontalPager
+import androidx.compose.foundation.pager.rememberPagerState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Pause
@@ -45,6 +56,7 @@ import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import com.yilai.stuff.core.StuffHandoffs
 import com.yilai.stuff.core.StuffLiveCardsSnapshot
+import com.yilai.stuff.core.uiSlab
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
@@ -55,10 +67,15 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draganddrop.DragAndDropEvent
+import androidx.compose.ui.draganddrop.DragAndDropTarget
+import androidx.compose.ui.draganddrop.DragAndDropTransferData
 import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.geometry.Offset
@@ -80,6 +97,9 @@ import com.eli.launcher.ui.components.FolderDialog
 import com.eli.launcher.ui.components.FolderIcon
 import com.eli.launcher.ui.components.LocalDragController
 import com.eli.launcher.ui.components.SecurityChallenge
+import com.eli.launcher.ui.components.withDragTracking
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.launch
 
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
@@ -253,95 +273,266 @@ fun HomeScreen(
                         delay(15_000L)
                     }
                 }
-                // Single BoxWithConstraints for the pinned home grid (above dock)
-                BoxWithConstraints(
+                val homePageCount = settings.homePageCount.coerceIn(1, 6)
+                val homePagerState = rememberPagerState(pageCount = { homePageCount })
+                val pagerScope = rememberCoroutineScope()
+
+                LaunchedEffect(homePagerState.currentPage) {
+                    dragController?.currentHomePage = homePagerState.currentPage
+                }
+                LaunchedEffect(homePageCount) {
+                    if (homePagerState.currentPage >= homePageCount) {
+                        homePagerState.scrollToPage((homePageCount - 1).coerceAtLeast(0))
+                    }
+                }
+
+                // Multi-page Home Screen pager (above dock)
+                Box(
                     modifier = Modifier
                         .weight(1f)
                         .fillMaxWidth()
                         .onGloballyPositioned { dragController?.homeGridCoordinates = it }
                 ) {
-                    val cellWidth = maxWidth / columns
-                    val cellHeight = maxHeight / rows
+                    HorizontalPager(
+                        state = homePagerState,
+                        modifier = Modifier.fillMaxSize()
+                    ) { pageIndex ->
+                        val pagePinnedApps = pinnedApps.filter { it.homeScreenPage == pageIndex }
+                        val pageFolders = folders.filter { it.page == pageIndex }
+                        LaunchedEffect(pageFolders.map { it.id }) {
+                            com.yilai.stuff.core.StuffUiScene.removeStale(
+                                "folder:$pageIndex:",
+                                pageFolders.map { "folder:$pageIndex:${it.id}" }.toSet()
+                            )
+                        }
+                        DisposableEffect(pageIndex) {
+                            onDispose {
+                                com.yilai.stuff.core.StuffUiScene.removeStale("folder:$pageIndex:", emptySet())
+                            }
+                        }
 
-                    pinnedApps.forEach { app ->
-                        key(app.uniqueKey) {
-                            val pos = app.homeScreenPos ?: IntOffset.Zero
+                        BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
+                            val pageWidth = maxWidth
+                            val cellWidth = pageWidth / columns
+                            // Split-screen and freeform windows hand the launcher a sliver of a
+                            // screen. Keep the grid's cells at a usable size and let the page
+                            // scroll instead of crushing every icon and widget to fit.
+                            val minCellHeight = 88.dp
+                            val cellHeight = maxOf(maxHeight / rows, minCellHeight)
+                            val contentHeight = cellHeight * rows
+                            val pageScroll = rememberScrollState()
                             Box(
                                 modifier = Modifier
-                                    .size(cellWidth, cellHeight)
-                                    .offset(
-                                        x = cellWidth * pos.x,
-                                        y = cellHeight * pos.y
-                                    ),
-                                contentAlignment = Alignment.Center
+                                    .fillMaxSize()
+                                    .verticalScroll(pageScroll, enabled = contentHeight > maxHeight)
                             ) {
-                                AppIcon(
-                                    app = app,
-                                    iconShape = settings.iconShape,
-                                    notificationCount = notificationCounts[app.packageName] ?: 0,
-                                    labelColor = labelColor,
-                                    labelShadow = labelShadow,
-                                    instanceKey = "home_${app.uniqueKey}",
-                                    dragPayload = DragPayload.HomeApp(app.appId),
-                                    showRemoveOption = true,
-                                    onRemove = { viewModel.unpinApp(app.appId) },
-                                    showPinToDockOption = dockApps.none { it.appId == app.appId },
-                                    onPinToDock = { viewModel.pinToDock(app.appId) },
-                                    onClick = { viewModel.launchApp(context, app) }
-                                )
+                            Box(modifier = Modifier.fillMaxWidth().height(contentHeight)) {
+
+                            pagePinnedApps.forEach { app ->
+                                key(app.uniqueKey) {
+                                    val pos = app.homeScreenPos ?: IntOffset.Zero
+                                    Box(
+                                        modifier = Modifier
+                                            .size(cellWidth, cellHeight)
+                                            .offset(
+                                                x = cellWidth * pos.x,
+                                                y = cellHeight * pos.y
+                                            ),
+                                        contentAlignment = Alignment.Center
+                                    ) {
+                                        AppIcon(
+                                            app = app,
+                                            iconShape = settings.iconShape,
+                                            notificationCount = notificationCounts[app.packageName] ?: 0,
+                                            labelColor = labelColor,
+                                            labelShadow = labelShadow,
+                                            instanceKey = "home_${app.uniqueKey}",
+                                            dragPayload = DragPayload.HomeApp(app.appId),
+                                            showRemoveOption = true,
+                                            onRemove = { viewModel.unpinApp(app.appId) },
+                                            showPinToDockOption = dockApps.none { it.appId == app.appId },
+                                            onPinToDock = { viewModel.pinToDock(app.appId) },
+                                            onClick = { viewModel.launchApp(context, app) }
+                                        )
+                                    }
+                                }
+                            }
+
+                            pageFolders.forEach { folder ->
+                                key(folder.id) {
+                                    Box(
+                                        modifier = Modifier
+                                            .size(cellWidth, cellHeight)
+                                            .offset(
+                                                x = cellWidth * folder.col,
+                                                y = cellHeight * folder.row
+                                            ),
+                                        contentAlignment = Alignment.Center
+                                    ) {
+                                        // The traced plate has to hug the folder tile, not the whole
+                                        // cell, or the wall turns into a grid of big bright panels.
+                                        Box(
+                                            Modifier
+                                                .fillMaxSize()
+                                                .padding(horizontal = 12.dp, vertical = 16.dp)
+                                                .uiSlab(
+                                                    "folder:$pageIndex:${folder.id}",
+                                                    color = Color(0xFF26272E),
+                                                    height = 0.016f,
+                                                    corner = 0.055f
+                                                )
+                                        )
+                                        val badgeSum = folder.apps.sumOf { notificationCounts[it.packageName] ?: 0 }
+                                        FolderIcon(
+                                            folder = folder,
+                                            iconShape = settings.iconShape,
+                                            notificationCount = badgeSum,
+                                            labelColor = labelColor,
+                                            labelShadow = labelShadow,
+                                            onClick = {
+                                                openFolderInRenameMode = false
+                                                openFolderId = folder.id
+                                            },
+                                            onRenameRequest = {
+                                                openFolderInRenameMode = true
+                                                openFolderId = folder.id
+                                            },
+                                            onDeleteFolder = { viewModel.deleteFolder(folder.id) }
+                                        )
+                                    }
+                                }
+                            }
+
+                            HomeWidgetLayer(
+                                pageIndex = pageIndex,
+                                cellWidth = pageWidth / LauncherViewModel.WIDGET_COLUMNS,
+                                cellHeight = contentHeight / LauncherViewModel.WIDGET_ROWS,
+                                snapshot = liveCards,
+                                settings = settings,
+                                onMusicPlayPause = { viewModel.sendMusicWidgetAction("com.eli.music.ACTION_PLAY_PAUSE") },
+                                onMusicNext = { viewModel.sendMusicWidgetAction("com.eli.music.ACTION_NEXT") },
+                                onOpenMiniApp = { id -> StuffHandoffs.openMiniApp(context, id) }
+                            )
+                            AppWidgetLayer(
+                                pageIndex = pageIndex,
+                                cellWidth = pageWidth / LauncherViewModel.WIDGET_COLUMNS,
+                                cellHeight = contentHeight / LauncherViewModel.WIDGET_ROWS,
+                                settings = settings
+                            )
+                            }
                             }
                         }
                     }
 
-                    folders.forEach { folder ->
-                        key(folder.id) {
+                    // Drag-to-edge page flip zones (also auto-adds a new Home page on right edge up to 6)
+                    if (dragController?.activePayload != null) {
+                        var leftHoverJob by remember { mutableStateOf<Job?>(null) }
+                        var rightHoverJob by remember { mutableStateOf<Job?>(null) }
+                        Row(Modifier.fillMaxSize()) {
                             Box(
                                 modifier = Modifier
-                                    .size(cellWidth, cellHeight)
-                                    .offset(
-                                        x = cellWidth * folder.col,
-                                        y = cellHeight * folder.row
-                                    ),
-                                contentAlignment = Alignment.Center
-                            ) {
-                                val badgeSum = folder.apps.sumOf { notificationCounts[it.packageName] ?: 0 }
-                                FolderIcon(
-                                    folder = folder,
-                                    iconShape = settings.iconShape,
-                                    notificationCount = badgeSum,
-                                    labelColor = labelColor,
-                                    labelShadow = labelShadow,
-                                    onClick = {
-                                        openFolderInRenameMode = false
-                                        openFolderId = folder.id
-                                    },
-                                    onRenameRequest = {
-                                        openFolderInRenameMode = true
-                                        openFolderId = folder.id
-                                    },
-                                    onDeleteFolder = { viewModel.deleteFolder(folder.id) }
-                                )
-                            }
+                                    .fillMaxHeight()
+                                    .width(44.dp)
+                                    .dragAndDropTarget(
+                                        shouldStartDragAndDrop = { homePagerState.currentPage > 0 },
+                                        target = remember(dragController, homePagerState) {
+                                            object : DragAndDropTarget {
+                                                override fun onEntered(event: DragAndDropEvent) {
+                                                    if (leftHoverJob?.isActive == true) return
+                                                    leftHoverJob = pagerScope.launch {
+                                                        delay(400)
+                                                        if (homePagerState.currentPage > 0) {
+                                                            homePagerState.animateScrollToPage(homePagerState.currentPage - 1)
+                                                        }
+                                                    }
+                                                }
+                                                override fun onExited(event: DragAndDropEvent) {
+                                                    leftHoverJob?.cancel()
+                                                    leftHoverJob = null
+                                                }
+                                                override fun onEnded(event: DragAndDropEvent) {
+                                                    leftHoverJob?.cancel()
+                                                    leftHoverJob = null
+                                                }
+                                                override fun onDrop(event: DragAndDropEvent): Boolean = false
+                                            }.withDragTracking(dragController)
+                                        }
+                                    )
+                            )
+                            Spacer(Modifier.weight(1f))
+                            Box(
+                                modifier = Modifier
+                                    .fillMaxHeight()
+                                    .width(44.dp)
+                                    .dragAndDropTarget(
+                                        shouldStartDragAndDrop = { homePagerState.currentPage < 5 },
+                                        target = remember(dragController, homePagerState, homePageCount) {
+                                            object : DragAndDropTarget {
+                                                override fun onEntered(event: DragAndDropEvent) {
+                                                    if (rightHoverJob?.isActive == true) return
+                                                    rightHoverJob = pagerScope.launch {
+                                                        delay(400)
+                                                        val next = homePagerState.currentPage + 1
+                                                        if (next < homePageCount) {
+                                                            homePagerState.animateScrollToPage(next)
+                                                        } else if (homePageCount < 6) {
+                                                            viewModel.setHomePageCount(homePageCount + 1)
+                                                            delay(120)
+                                                            homePagerState.animateScrollToPage(next)
+                                                        }
+                                                    }
+                                                }
+                                                override fun onExited(event: DragAndDropEvent) {
+                                                    rightHoverJob?.cancel()
+                                                    rightHoverJob = null
+                                                }
+                                                override fun onEnded(event: DragAndDropEvent) {
+                                                    rightHoverJob?.cancel()
+                                                    rightHoverJob = null
+                                                }
+                                                override fun onDrop(event: DragAndDropEvent): Boolean = false
+                                            }.withDragTracking(dragController)
+                                        }
+                                    )
+                            )
                         }
                     }
                 }
 
-                LiveCardsStrip(
-                    snapshot = liveCards,
-                    showWeather = settings.showWeatherWidget,
-                    showMusic = settings.showMusicWidget,
-                    showCalendar = settings.showCalendarWidget,
-                    showNotes = settings.showNotesWidget,
-                    onMusicPlayPause = { viewModel.sendMusicWidgetAction("com.eli.music.ACTION_PLAY_PAUSE") },
-                    onMusicNext = { viewModel.sendMusicWidgetAction("com.eli.music.ACTION_NEXT") },
-                    onOpenMiniApp = { id -> StuffHandoffs.openMiniApp(context, id) }
-                )
+                if (homePageCount > 1) {
+                    Row(
+                        modifier = Modifier
+                            .align(Alignment.CenterHorizontally)
+                            .padding(vertical = 4.dp),
+                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        repeat(homePageCount) { idx ->
+                            val selected = homePagerState.currentPage == idx
+                            Box(
+                                modifier = Modifier
+                                    .size(if (selected) 7.dp else 5.dp)
+                                    .background(
+                                        color = if (selected) labelColor else labelColor.copy(alpha = 0.35f),
+                                        shape = CircleShape
+                                    )
+                            )
+                        }
+                    }
+                }
+
+                LaunchedEffect(settings.showDock) {
+                    if (!settings.showDock) {
+                        com.yilai.stuff.core.StuffUiScene.removeExact("dock")
+                    }
+                }
 
                 // Dock at the bottom (toggleable in Settings)
                 if (settings.showDock) {
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
+                            .uiSlab("dock", glass = true, color = Color(0xFF8E98A8), height = 0.006f, corner = 0.06f)
                             .onGloballyPositioned { dragController?.dockCoordinates = it }
                             .padding(horizontal = 16.dp, vertical = 12.dp),
                         horizontalArrangement = Arrangement.SpaceEvenly,
@@ -424,13 +615,18 @@ private data class WidgetSkin(
     val border: Color
 )
 
+/**
+ * Home widgets sit on their own coarse grid and can be long pressed and dragged anywhere on the
+ * home screen, the same way icons and folders move. Positions persist per widget.
+ */
+@OptIn(ExperimentalFoundationApi::class)
 @Composable
-private fun LiveCardsStrip(
+private fun HomeWidgetLayer(
+    pageIndex: Int,
+    cellWidth: androidx.compose.ui.unit.Dp,
+    cellHeight: androidx.compose.ui.unit.Dp,
     snapshot: StuffLiveCardsSnapshot,
-    showWeather: Boolean,
-    showMusic: Boolean,
-    showCalendar: Boolean,
-    showNotes: Boolean,
+    settings: com.eli.launcher.data.LauncherSettings,
     onMusicPlayPause: () -> Unit,
     onMusicNext: () -> Unit,
     onOpenMiniApp: (String) -> Unit
@@ -442,7 +638,7 @@ private fun LiveCardsStrip(
     val borderColor = if (isDark) Color.White.copy(alpha = 0.18f) else Color.Black.copy(alpha = 0.12f)
 
     val cards = buildList {
-        if (showWeather) {
+        if (settings.showWeatherWidget) {
             if (!snapshot.weatherTemp.isNullOrBlank()) {
                 val skin = if (snapshot.weatherCode >= 0) {
                     val (start, end) = com.yilai.stuff.core.StuffWeatherPalette.gradient(
@@ -469,7 +665,7 @@ private fun LiveCardsStrip(
                 add(BottomWidgetItem("weather", "Weather", "Tap for forecast"))
             }
         }
-        if (showMusic) {
+        if (settings.showMusicWidget) {
             if (!snapshot.musicTitle.isNullOrBlank()) {
                 val art = snapshot.musicArtColor?.let { Color(it) }
                 val artSkin = art?.let {
@@ -495,7 +691,7 @@ private fun LiveCardsStrip(
                 add(BottomWidgetItem("music", "Music", "Nothing playing"))
             }
         }
-        if (showCalendar) {
+        if (settings.showCalendarWidget) {
             if (!snapshot.nextEventTitle.isNullOrBlank()) {
                 add(
                     BottomWidgetItem(
@@ -508,7 +704,7 @@ private fun LiveCardsStrip(
                 add(BottomWidgetItem("calendar", "Calendar", "No upcoming events"))
             }
         }
-        if (showNotes) {
+        if (settings.showNotesWidget) {
             add(
                 BottomWidgetItem(
                     appId = "notes",
@@ -520,78 +716,209 @@ private fun LiveCardsStrip(
     }
     if (cards.isEmpty()) return
 
-    val fadeTo = MaterialTheme.colorScheme.background
-    LazyRow(
-        horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.End),
-        contentPadding = PaddingValues(end = 10.dp),
-        modifier = Modifier
-            .fillMaxWidth()
-            .padding(horizontal = 14.dp, vertical = 6.dp)
-            .drawWithContent {
-                drawContent()
-                val fadeWidth = 26.dp.toPx()
-                drawRect(
-                    brush = Brush.horizontalGradient(
-                        colors = listOf(Color.Transparent, fadeTo),
-                        startX = size.width - fadeWidth,
-                        endX = size.width
-                    ),
-                    topLeft = Offset(size.width - fadeWidth, 0f),
-                    size = Size(fadeWidth, size.height)
-                )
-            }
-    ) {
-        items(cards.size) { index ->
-            val card = cards[index]
+    val dragController = LocalDragController.current
+    val defaults = mapOf(
+        "weather" to IntOffset(0, 3),
+        "music" to IntOffset(1, 3),
+        "calendar" to IntOffset(0, 4),
+        "notes" to IntOffset(1, 4)
+    )
+    val stored = settings.widgetPositions.associateBy { it.id }
+    val visibleWidgetIds = cards
+        .filter { (stored[it.appId]?.page ?: 0) == pageIndex }
+        .map { "widget:$pageIndex:${it.appId}" }
+        .toSet()
+    LaunchedEffect(visibleWidgetIds) {
+        com.yilai.stuff.core.StuffUiScene.removeStale("widget:$pageIndex:", visibleWidgetIds)
+    }
+    DisposableEffect(pageIndex) {
+        onDispose {
+            com.yilai.stuff.core.StuffUiScene.removeStale("widget:$pageIndex:", emptySet())
+        }
+    }
+
+    cards.forEach { card ->
+        val widgetPage = stored[card.appId]?.page ?: 0
+        if (widgetPage != pageIndex) return@forEach
+        key(card.appId) {
+            val pos = stored[card.appId]?.let { IntOffset(it.col, it.row) }
+                ?: defaults[card.appId]
+                ?: IntOffset(0, 4)
+            val isDragging = dragController?.activeInstanceKey == "widget_${card.appId}"
+            val payload = remember(card.appId) { DragPayload.HomeWidget(card.appId) }
             val skin = card.skin
             val labelColor = skin?.content ?: titleColor
             val subLabelColor = skin?.content?.copy(alpha = 0.72f) ?: subColor
-            Surface(
-                onClick = { onOpenMiniApp(card.appId) },
-                shape = RoundedCornerShape(14.dp),
-                color = if (skin == null) containerColor else Color.Transparent,
-                contentColor = labelColor,
-                border = BorderStroke(1.dp, skin?.border ?: borderColor)
+
+            Box(
+                modifier = Modifier
+                    .size(cellWidth, cellHeight)
+                    .offset(x = cellWidth * pos.x, y = cellHeight * pos.y)
+                    .padding(4.dp),
+                contentAlignment = Alignment.Center
             ) {
-                Row(
+                Surface(
+                    shape = RoundedCornerShape(16.dp),
+                    color = if (skin == null) containerColor else Color.Transparent,
+                    contentColor = labelColor,
+                    border = BorderStroke(1.dp, skin?.border ?: borderColor),
                     modifier = Modifier
-                        .then(
-                            if (skin == null) Modifier
-                            else Modifier.background(
-                                androidx.compose.ui.graphics.Brush.linearGradient(
-                                    listOf(skin.start, skin.end)
+                        .fillMaxWidth()
+                        .uiSlab("widget:$pageIndex:${card.appId}", color = skin?.start ?: containerColor, height = 0.014f)
+                        .graphicsLayer {
+                            alpha = if (isDragging) 0.45f else 1f
+                            scaleX = if (isDragging) 0.94f else 1f
+                            scaleY = if (isDragging) 0.94f else 1f
+                        }
+                        .dragAndDropSource(
+                            block = {
+                            detectTapGestures(
+                                onTap = { onOpenMiniApp(card.appId) },
+                                onLongPress = {
+                                    val controller = dragController ?: return@detectTapGestures
+                                    controller.onDragInitiated("widget_${card.appId}", payload)
+                                    startTransfer(
+                                        DragAndDropTransferData(
+                                            clipData = ClipData.newPlainText("launcher_widget", payload.toClipText()),
+                                            localState = payload,
+                                            flags = 0
+                                        )
+                                    )
+                                }
+                            )
+                            }
+                        )
+                ) {
+                    Row(
+                        modifier = Modifier
+                            .then(
+                                if (skin == null) Modifier
+                                else Modifier.background(
+                                    Brush.linearGradient(listOf(skin.start, skin.end))
                                 )
                             )
-                        )
-                        .padding(horizontal = 12.dp, vertical = 8.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(6.dp)
-                ) {
-                    Column(modifier = Modifier.widthIn(min = 84.dp, max = 196.dp)) {
-                        Text(card.title, style = MaterialTheme.typography.labelLarge, color = labelColor, maxLines = 1)
-                        Text(card.subtitle, style = MaterialTheme.typography.labelSmall, color = subLabelColor, maxLines = 1)
-                    }
-                    if (card.isMusicControls) {
-                        IconButton(
-                            onClick = onMusicPlayPause,
-                            modifier = Modifier.size(28.dp)
-                        ) {
-                            Icon(
-                                imageVector = if (snapshot.musicPlaying) Icons.Rounded.Pause else Icons.Rounded.PlayArrow,
-                                contentDescription = if (snapshot.musicPlaying) "Pause" else "Play",
-                                tint = labelColor,
-                                modifier = Modifier.size(18.dp)
+                            .padding(horizontal = 12.dp, vertical = 10.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(6.dp)
+                    ) {
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(
+                                card.title,
+                                style = MaterialTheme.typography.labelLarge,
+                                color = labelColor,
+                                maxLines = 1,
+                                overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis
+                            )
+                            Text(
+                                card.subtitle,
+                                style = MaterialTheme.typography.labelSmall,
+                                color = subLabelColor,
+                                maxLines = 1,
+                                overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis
                             )
                         }
-                        IconButton(
-                            onClick = onMusicNext,
-                            modifier = Modifier.size(28.dp)
+                        if (card.isMusicControls) {
+                            IconButton(onClick = onMusicPlayPause, modifier = Modifier.size(28.dp)) {
+                                Icon(
+                                    imageVector = if (snapshot.musicPlaying) Icons.Rounded.Pause else Icons.Rounded.PlayArrow,
+                                    contentDescription = if (snapshot.musicPlaying) "Pause" else "Play",
+                                    tint = labelColor,
+                                    modifier = Modifier.size(18.dp)
+                                )
+                            }
+                            IconButton(onClick = onMusicNext, modifier = Modifier.size(28.dp)) {
+                                Icon(
+                                    imageVector = Icons.Rounded.SkipNext,
+                                    contentDescription = "Next track",
+                                    tint = labelColor,
+                                    modifier = Modifier.size(18.dp)
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+/**
+ * Third-party Android widgets on the home screen. Each occupies 2 widget columns x 2 rows
+ * (the full widget-band width). Long press starts a drag like the built-in widgets; the
+ * widget itself keeps normal touch handling for its own controls.
+ */
+@OptIn(ExperimentalFoundationApi::class)
+@Composable
+private fun AppWidgetLayer(
+    pageIndex: Int,
+    cellWidth: androidx.compose.ui.unit.Dp,
+    cellHeight: androidx.compose.ui.unit.Dp,
+    settings: com.eli.launcher.data.LauncherSettings
+) {
+    val context = LocalContext.current
+    val dragController = LocalDragController.current
+    val widgets = settings.widgetPositions.filter {
+        it.id.startsWith("aw:") && it.page == pageIndex
+    }
+    widgets.forEach { pos ->
+        val appWidgetId = pos.id.removePrefix("aw:").toIntOrNull() ?: return@forEach
+        key(pos.id) {
+            val row = pos.row.coerceIn(0, LauncherViewModel.WIDGET_ROWS - 2)
+            val isDragging = dragController?.activeInstanceKey == "widget_${pos.id}"
+            val payload = remember(pos.id) { DragPayload.HomeWidget(pos.id) }
+            val hostView = remember(appWidgetId) {
+                com.eli.launcher.AppWidgetBridge.createView(context, appWidgetId)
+            }
+            Box(
+                modifier = Modifier
+                    .size(cellWidth * 2, cellHeight * 2)
+                    .offset(x = 0.dp, y = cellHeight * row)
+                    .padding(4.dp)
+                    .graphicsLayer {
+                        alpha = if (isDragging) 0.45f else 1f
+                        scaleX = if (isDragging) 0.96f else 1f
+                        scaleY = if (isDragging) 0.96f else 1f
+                    }
+                    .dragAndDropSource(
+                        block = {
+                            detectDragGesturesAfterLongPress(
+                                onDragStart = {
+                                    val controller = dragController ?: return@detectDragGesturesAfterLongPress
+                                    controller.onDragInitiated("widget_${pos.id}", payload)
+                                    startTransfer(
+                                        DragAndDropTransferData(
+                                            clipData = ClipData.newPlainText("launcher_widget", payload.toClipText()),
+                                            localState = payload,
+                                            flags = 0
+                                        )
+                                    )
+                                },
+                                onDrag = { change, _ -> change.consume() },
+                                onDragEnd = {},
+                                onDragCancel = {}
+                            )
+                        }
+                    )
+            ) {
+                if (hostView != null) {
+                    androidx.compose.ui.viewinterop.AndroidView(
+                        factory = { hostView },
+                        modifier = Modifier.fillMaxSize()
+                    )
+                } else {
+                    com.yilai.stuff.core.StuffLiquidGlassSurface(
+                        modifier = Modifier.fillMaxSize(),
+                        shape = RoundedCornerShape(16.dp),
+                        variant = com.yilai.stuff.core.StuffGlassVariant.REGULAR
+                    ) {
+                        androidx.compose.foundation.layout.Box(
+                            modifier = Modifier.fillMaxSize(),
+                            contentAlignment = Alignment.Center
                         ) {
-                            Icon(
-                                imageVector = Icons.Rounded.SkipNext,
-                                contentDescription = "Next track",
-                                tint = labelColor,
-                                modifier = Modifier.size(18.dp)
+                            Text(
+                                "Widget unavailable",
+                                style = MaterialTheme.typography.labelMedium,
+                                color = Color.White.copy(alpha = 0.6f)
                             )
                         }
                     }

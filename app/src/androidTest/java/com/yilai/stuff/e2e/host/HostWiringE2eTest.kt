@@ -167,8 +167,9 @@ class HostWiringE2eTest {
                 dismissOnboarding = false
             )
             E2eDeviceHelper.requireText("Welcome to Stuff", 5_000L)
-            E2eDeviceHelper.requireText("Skip for now", 3_000L)
-            E2eDeviceHelper.requireText("Enter Stuff", 3_000L)
+            val enter = E2eDeviceHelper.findText("Enter Stuff", 2_000L) != null ||
+                E2eDeviceHelper.findText("Enter Stuff Beta", 2_000L) != null
+            assertTrue("Onboarding needs an Enter Stuff button", enter)
             assertNoCrashDialogVisible()
         } finally {
             HubStateHelper.ensureOnboardingDone(context, snapshot.state.onboardingDone)

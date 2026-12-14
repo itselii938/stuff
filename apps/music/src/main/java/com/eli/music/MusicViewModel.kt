@@ -1,9 +1,11 @@
 package com.eli.music
 
 import android.app.Application
+import android.content.BroadcastReceiver
 import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
+import android.content.IntentFilter
 import android.content.ServiceConnection
 import android.media.AudioAttributes
 import android.media.AudioFocusRequest
@@ -43,7 +45,7 @@ data class MusicUiState(
     val positionMs: Long = 0L,
     val durationMs: Long = 0L,
     val shuffleEnabled: Boolean = false,
-    val repeatMode: RepeatMode = RepeatMode.OFF,
+    val repeatMode: RepeatMode = RepeatMode.ALL,
     val playbackSpeed: Float = 1.0f,
     val eqPreset: EqualizerPreset = EqualizerPreset.NORMAL,
     val sleepTimerRemainingSec: Int = 0,
@@ -76,13 +78,33 @@ data class MusicUiState(
         }
 }
 
+/**
+ * Playback outlives the screen. This model is held for the process rather than the activity, so
+ * backing out of Music keeps the queue, the player and the notification alive. The activity scoped
+ * model this replaced was cleared on finish, which killed the song the first time you left.
+ */
 class MusicViewModel(application: Application) : AndroidViewModel(application) {
 
+    companion object {
+        @Volatile
+        private var instance: MusicViewModel? = null
+
+        fun obtain(app: Application): MusicViewModel =
+            instance ?: synchronized(this) {
+                instance ?: MusicViewModel(app).also { instance = it }
+            }
+    }
+
     private val repository = MusicRepository(application)
+    private val statsStore = ListeningStatsStore(application)
     private val audioManager = application.getSystemService(AudioManager::class.java)
 
     private val _uiState = MutableStateFlow(MusicUiState())
     val uiState: StateFlow<MusicUiState> = _uiState.asStateFlow()
+
+    private val _listeningStats = MutableStateFlow(ListeningStatsSummary())
+    val listeningStats: StateFlow<ListeningStatsSummary> = _listeningStats.asStateFlow()
+    private var lastRecordedPlayUri: String? = null
 
     private var mediaPlayer: MediaPlayer? = null
     private var equalizer: Equalizer? = null
@@ -100,6 +122,7 @@ class MusicViewModel(application: Application) : AndroidViewModel(application) {
             svc.onActionNext = { skipNext() }
             svc.onActionPrev = { skipPrevious() }
             svc.onActionSeekTo = { seekTo(it) }
+            svc.onActionStop = { stopPlayback() }
             playbackService = svc
             syncMediaNotification()
         }
@@ -132,14 +155,33 @@ class MusicViewModel(application: Application) : AndroidViewModel(application) {
         .setOnAudioFocusChangeListener(audioFocusListener)
         .build()
 
+    private val controlReceiver = object : BroadcastReceiver() {
+        override fun onReceive(context: Context?, intent: Intent?) {
+            when (intent?.getStringExtra(MusicPlaybackService.EXTRA_CONTROL_ACTION)) {
+                MusicPlaybackService.ACTION_PLAY_PAUSE -> togglePlayPause()
+                MusicPlaybackService.ACTION_NEXT -> skipNext()
+                MusicPlaybackService.ACTION_PREV -> skipPrevious()
+                MusicPlaybackService.ACTION_STOP -> stopPlayback()
+            }
+        }
+    }
+
     init {
         val app = getApplication<Application>()
+        runCatching {
+            app.registerReceiver(
+                controlReceiver,
+                IntentFilter(MusicPlaybackService.BROADCAST_CONTROL),
+                Context.RECEIVER_NOT_EXPORTED
+            )
+        }
         runCatching {
             val svcIntent = Intent(app, MusicPlaybackService::class.java)
             app.bindService(svcIntent, serviceConnection, Context.BIND_AUTO_CREATE)
             serviceBound = true
         }
         viewModelScope.launch(Dispatchers.IO) {
+            _listeningStats.value = statsStore.loadSummary()
             val persisted = repository.loadPersistedState()
             importedTracks = persisted.importedTracks
             _uiState.update {
@@ -397,12 +439,14 @@ class MusicViewModel(application: Application) : AndroidViewModel(application) {
             }
             player.setOnCompletionListener { onTrackCompleted() }
             player.setOnErrorListener { _, what, extra ->
+                tickerJob?.cancel()
                 _uiState.update {
                     it.copy(
                         isPlaying = false,
                         errorMessage = "Unable to play '${track.title}' (code $what/$extra)"
                     )
                 }
+                syncMediaNotification()
                 true
             }
             player.prepareAsync()
@@ -601,14 +645,51 @@ class MusicViewModel(application: Application) : AndroidViewModel(application) {
     private fun startTicker() {
         tickerJob?.cancel()
         tickerJob = viewModelScope.launch {
-            while (true) {
-                val mp = mediaPlayer
-                if (mp != null && _uiState.value.isPlaying) {
-                    val pos = runCatching { mp.currentPosition.toLong() }.getOrDefault(_uiState.value.positionMs)
-                    _uiState.update { it.copy(positionMs = pos) }
+            var sinceSync = 0L
+            var sinceStats = 0L
+            while (_uiState.value.isPlaying) {
+                val mp = mediaPlayer ?: break
+                val track = _uiState.value.currentTrack
+                if (track != null && track.uriString != lastRecordedPlayUri) {
+                    lastRecordedPlayUri = track.uriString
+                    withContext(Dispatchers.IO) {
+                        _listeningStats.value = statsStore.recordTrackPlay(track)
+                    }
+                }
+                val pos = runCatching { mp.currentPosition.toLong() }.getOrDefault(_uiState.value.positionMs)
+                _uiState.update { it.copy(positionMs = pos) }
+                // The notification and the home card used to keep the position from the last
+                // play/pause tap, so the seekbar drifted away from what was actually playing.
+                sinceSync += 250L
+                sinceStats += 250L
+                if (sinceSync >= 1_000L) {
+                    sinceSync = 0L
+                    syncMediaNotification()
+                }
+                if (sinceStats >= 5_000L) {
+                    sinceStats = 0L
+                    withContext(Dispatchers.IO) {
+                        _listeningStats.value = statsStore.recordListeningSeconds(5)
+                    }
                 }
                 delay(250L)
             }
+        }
+    }
+
+    /** Full stop, used by the notification's dismiss and stop actions. */
+    fun stopPlayback() {
+        tickerJob?.cancel()
+        stopMediaPlayerOnly()
+        _uiState.update { it.copy(isPlaying = false, positionMs = 0L) }
+        val app = getApplication<Application>()
+        StuffLiveCardStore.updateMusic(app, null, null, false, null)
+        runCatching {
+            app.startService(
+                Intent(app, MusicPlaybackService::class.java).apply {
+                    action = MusicPlaybackService.ACTION_STOP
+                }
+            )
         }
     }
 
@@ -627,7 +708,9 @@ class MusicViewModel(application: Application) : AndroidViewModel(application) {
         val artColor = TrackArtColors.cachedArgb(app, track.albumArtUri)
         StuffLiveCardStore.updateMusic(app, track.title, track.artist, state.isPlaying, artColor)
         runCatching {
-            app.startForegroundService(Intent(app, MusicPlaybackService::class.java))
+            if (playbackService == null) {
+                app.startForegroundService(Intent(app, MusicPlaybackService::class.java))
+            }
             playbackService?.updatePlaybackNotification(
                 title = track.title,
                 artist = track.artist,
@@ -646,6 +729,7 @@ class MusicViewModel(application: Application) : AndroidViewModel(application) {
         sleepTimerJob?.cancel()
         stopMediaPlayerOnly()
         audioManager?.abandonAudioFocusRequest(focusRequest)
+        runCatching { getApplication<Application>().unregisterReceiver(controlReceiver) }
         if (serviceBound) {
             runCatching { getApplication<Application>().unbindService(serviceConnection) }
             serviceBound = false

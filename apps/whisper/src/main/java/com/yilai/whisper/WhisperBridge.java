@@ -4,7 +4,7 @@ package com.yilai.whisper;
 public final class WhisperBridge {
 
     static {
-        System.loadLibrary("shallowseek_whisper");
+        System.loadLibrary("shallowfind_whisper");
     }
 
     private WhisperBridge() {}

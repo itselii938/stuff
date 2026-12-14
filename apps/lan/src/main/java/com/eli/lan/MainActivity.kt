@@ -30,7 +30,7 @@ open class MainActivity : ComponentActivity() {
     private var intentState = mutableStateOf<Intent?>(null)
 
     override fun onCreate(savedInstanceState: Bundle?) {
-        super.onCreate(savedInstanceState)
+        super.onCreate(com.yilai.stuff.core.StuffResume.inject(this, savedInstanceState))
         intentState.value = intent
         enableEdgeToEdge()
         setContent {

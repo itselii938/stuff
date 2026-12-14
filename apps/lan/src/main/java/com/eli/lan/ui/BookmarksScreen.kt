@@ -23,6 +23,10 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.eli.lan.data.db.LanDatabase
 import com.eli.lan.data.db.entities.BookmarkEntity
+import com.yilai.stuff.kit.StuffListRow
+import com.yilai.stuff.kit.StuffMiniAppScreen
+import com.yilai.stuff.kit.StuffScreenState
+import com.yilai.stuff.kit.StuffSearchSpec
 import kotlinx.coroutines.launch
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -45,100 +49,59 @@ fun BookmarksScreen(
 
     var showAddDialog by remember { mutableStateOf(false) }
 
-    Scaffold(
-        topBar = {
-            TopAppBar(
-                title = {
-                    TextField(
-                        value = searchQuery,
-                        onValueChange = { searchQuery = it },
-                        placeholder = { Text("Search bookmarks") },
-                        modifier = Modifier.fillMaxWidth(),
-                        singleLine = true,
-                        leadingIcon = { Icon(Icons.Default.Search, null) },
-                        trailingIcon = {
-                            if (searchQuery.isNotEmpty()) {
-                                IconButton(onClick = { searchQuery = "" }) {
-                                    Icon(Icons.Default.Clear, null)
-                                }
-                            }
-                        },
-                        colors = TextFieldDefaults.colors(
-                            focusedIndicatorColor = Color.Transparent,
-                            unfocusedIndicatorColor = Color.Transparent
-                        )
+    StuffMiniAppScreen(
+        title = "Bookmarks",
+        subtitle = if (bookmarks.isEmpty()) "Nothing saved" else "${bookmarks.size} saved",
+        onBack = onBack,
+        search = StuffSearchSpec(
+            query = searchQuery,
+            onQueryChange = { searchQuery = it },
+            placeholder = "Search bookmarks"
+        ),
+        actions = {
+            com.yilai.stuff.core.StuffGlassIconButton(
+                icon = Icons.Default.Add,
+                contentDescription = "Add bookmark",
+                onClick = { showAddDialog = true }
+            )
+        },
+        state = if (bookmarks.isEmpty()) {
+            StuffScreenState.Empty(
+                glyph = Icons.Default.Bookmark,
+                message = if (searchQuery.isBlank()) "No bookmarks" else "No matching bookmarks"
+            )
+        } else {
+            StuffScreenState.Ready
+        }
+    ) {
+        items(bookmarks, key = { it.id }) { bookmark ->
+            StuffListRow(
+                title = bookmark.title,
+                subtitle = bookmark.url,
+                leading = {
+                    Icon(
+                        imageVector = if (bookmark.isSpeedDial) Icons.Default.Star else Icons.Default.Bookmark,
+                        contentDescription = null,
+                        tint = if (bookmark.isSpeedDial) {
+                            MaterialTheme.colorScheme.primary
+                        } else {
+                            MaterialTheme.colorScheme.onSurfaceVariant
+                        }
                     )
                 },
-                navigationIcon = {
-                    IconButton(onClick = onBack) {
-                        Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back")
-                    }
-                },
-                actions = {
-                    IconButton(onClick = { showAddDialog = true }) {
-                        Icon(Icons.Default.Add, contentDescription = "Add bookmark")
-                    }
-                }
-            )
-        }
-    ) { innerPadding ->
-        if (bookmarks.isEmpty()) {
-            Box(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .padding(innerPadding),
-                contentAlignment = Alignment.Center
-            ) {
-                Text(
-                    text = if (searchQuery.isBlank()) "No bookmarks" else "No matching bookmarks",
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                )
-            }
-        } else {
-            LazyColumn(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .padding(innerPadding),
-                contentPadding = PaddingValues(bottom = 16.dp)
-            ) {
-                items(bookmarks, key = { it.id }) { bookmark ->
-                    ListItem(
-                        modifier = Modifier.clickable { onNavigateToUrl(bookmark.url) },
-                        headlineContent = {
-                            Text(
-                                text = bookmark.title,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis
-                            )
-                        },
-                        supportingContent = {
-                            Text(
-                                text = bookmark.url,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis,
-                                style = MaterialTheme.typography.bodySmall
-                            )
-                        },
-                        leadingContent = {
-                            Icon(
-                                if (bookmark.isSpeedDial) Icons.Default.Star else Icons.Default.Bookmark,
-                                contentDescription = null,
-                                tint = if (bookmark.isSpeedDial) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant
-                            )
-                        },
-                        trailingContent = {
-                            IconButton(onClick = {
-                                coroutineScope.launch {
-                                    bookmarkDao.delete(bookmark)
-                                }
-                            }) {
-                                Icon(Icons.Default.Delete, contentDescription = "Delete")
+                trailing = {
+                    com.yilai.stuff.core.StuffGlassIconButton(
+                        icon = Icons.Default.Delete,
+                        contentDescription = "Delete",
+                        onClick = {
+                            coroutineScope.launch {
+                                bookmarkDao.delete(bookmark)
                             }
                         }
                     )
-                    HorizontalDivider(modifier = Modifier.padding(horizontal = 16.dp))
-                }
-            }
+                },
+                onClick = { onNavigateToUrl(bookmark.url) }
+            )
         }
     }
 
