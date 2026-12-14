@@ -23,26 +23,35 @@ class StuffApplication : ScreenTimeApp(), Configuration.Provider {
 
     override fun onCreate() {
         // Fallback for the rare case the guard provider never ran. It is a no-op once the provider
-        // has counted this process, and it sits above everything else so a failure further down
-        // still leaves the attempt on record.
-        runCatching { com.yilai.stuff.core.StuffSafeBoot.onProcessCreate(this) }
+        // has opened the gate, and it sits above everything else so a failure further down still
+        // leaves the attempt on record.
+        runCatching { com.yilai.stuff.core.StuffBootGate.onProcessCreate(this) }
         // Deliberately outside any catch. Also only ever throws in a build that ships an injector
         // and only when it has been armed from developer options.
         com.yilai.stuff.core.StuffChannels.current.onStartupStage(com.yilai.stuff.core.StuffStartupStage.APPLICATION)
         registerMiniApps()
         super.onCreate()
+        val overrides = com.yilai.stuff.core.StuffBootGate.overrides(this)
         if (applicationInfo.processName == packageName) {
             runCatching { MiniAppController.applyAll(this) }
         }
         registerActivityLifecycleCallbacks(StuffTaskBrandingCallback())
         registerActivityLifecycleCallbacks(StuffEdgeFadeCallback())
-        StuffForeground.attach(this)
+        runCatching { StuffForeground.attach(this) }
         ChannelInstaller.install(this)
+        // Optional subsystems. Anything the gate told us to skip stays skipped for this run, and
+        // anything that throws here is something the user can live without for one boot.
         if (applicationInfo.processName == packageName) {
-            StuffPush.ensureChannels(this)
-            StuffConnectivityWatcher.attach(this)
-            if (StuffHubPrefs.stateFlow.value.aiSessionToken.isNotBlank()) {
-                StuffPush.schedule(this)
+            if (!overrides.pushOff) {
+                runCatching {
+                    StuffPush.ensureChannels(this)
+                    if (StuffHubPrefs.stateFlow.value.aiSessionToken.isNotBlank()) {
+                        StuffPush.schedule(this)
+                    }
+                }
+            }
+            if (!overrides.connectivityOff) {
+                runCatching { StuffConnectivityWatcher.attach(this) }
             }
         }
     }

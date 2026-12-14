@@ -136,7 +136,7 @@ object StuffCrashLog {
             message = error.message ?: "",
             frames = error.stackTrace.take(12).map { it.toString() },
             layer = triggeringStage?.name,
-            tier = StuffSafeBoot.tier(context),
+            tier = StuffBootGate.tier(context),
             exitReason = "crash",
             version = version(context),
         )

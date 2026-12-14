@@ -95,3 +95,92 @@ class StuffBootGuardDecisionTest {
         assertFalse(StuffProcessExit.readsAsCrash("stopped by you"))
     }
 }
+class StuffBootRestartTest {
+
+    private fun restart(tier: Int, used: Int, age: Long = 0L) =
+        StuffBootGuardDecision.restart(tier, used, age)
+
+    @Test
+    fun `a crash with budget left asks for one tier higher and a relaunch`() {
+        val plan = restart(tier = 0, used = 0)
+        assertEquals(StuffBootGuardDecision.Restart.SHELL, plan.action)
+        assertEquals(1, plan.nextTier)
+        assertEquals(1, plan.restartsUsed)
+    }
+
+    @Test
+    fun `the third tier is the last repair, not a relaunch into the curtain`() {
+        val plan = restart(tier = 2, used = 1)
+        assertEquals(StuffBootGuardDecision.Restart.SHELL, plan.action)
+        assertEquals(3, plan.nextTier)
+    }
+
+    @Test
+    fun `crashed once more after the last tier and the curtain comes up`() {
+        val plan = restart(tier = 3, used = 2)
+        assertEquals(StuffBootGuardDecision.Restart.CURTAIN, plan.action)
+        assertEquals(4, plan.nextTier)
+    }
+
+    @Test
+    fun `a spent budget goes straight to the curtain`() {
+        val plan = restart(tier = 1, used = StuffBootGuardDecision.RESTART_BUDGET)
+        assertEquals(StuffBootGuardDecision.Restart.CURTAIN, plan.action)
+    }
+
+    @Test
+    fun `an old spree starts counting again`() {
+        val plan = restart(tier = 0, used = 9, age = StuffBootGuardDecision.RESTART_WINDOW_MS + 1)
+        assertTrue(plan.freshWindow)
+        assertEquals(1, plan.restartsUsed)
+        assertEquals(StuffBootGuardDecision.Restart.SHELL, plan.action)
+    }
+
+    @Test
+    fun `a spree inside the window keeps its count`() {
+        val plan = restart(tier = 1, used = 2, age = 1_000L)
+        assertFalse(plan.freshWindow)
+        assertEquals(3, plan.restartsUsed)
+    }
+}
+
+class StuffBootOverridesTest {
+
+    @Test
+    fun `a healthy boot is told nothing`() {
+        assertEquals(StuffBootOverrides(), StuffBootOverrides.of(0))
+    }
+
+    @Test
+    fun `tier one only puts the island back`() {
+        val o = StuffBootOverrides.of(1)
+        assertTrue(o.islandGeometryReset)
+        assertFalse(o.islandOff)
+        assertFalse(o.pushOff)
+    }
+
+    @Test
+    fun `tier two turns the heavy surfaces off`() {
+        val o = StuffBootOverrides.of(2)
+        assertTrue(o.islandOff)
+        assertTrue(o.pathTracerOff)
+        assertTrue(o.unifiedStatusBarOff)
+        assertTrue(o.resumeOff)
+        assertTrue(o.glassOff)
+        assertFalse(o.pushOff)
+    }
+
+    @Test
+    fun `tier three drops the things that do not have to run`() {
+        val o = StuffBootOverrides.of(3)
+        assertTrue(o.preloadOff)
+        assertTrue(o.widgetsOff)
+        assertTrue(o.pushOff)
+        assertTrue(o.connectivityOff)
+    }
+
+    @Test
+    fun `the curtain keeps everything off`() {
+        assertEquals(StuffBootOverrides.of(4), StuffBootOverrides.of(3))
+    }
+}

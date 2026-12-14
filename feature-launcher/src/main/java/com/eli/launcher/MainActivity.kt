@@ -1,5 +1,6 @@
 package com.eli.launcher
 
+import android.content.Intent
 import android.os.Bundle
 import android.widget.Toast
 import androidx.activity.compose.setContent
@@ -9,19 +10,15 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.withFrameNanos
-import androidx.compose.foundation.isSystemInDarkTheme
-import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.darkColorScheme
-import androidx.compose.material3.lightColorScheme
 import androidx.fragment.app.FragmentActivity
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.ViewModelProvider
+import com.yilai.stuff.core.StuffBootGate
+import com.yilai.stuff.core.StuffBootRecovery
 import com.yilai.stuff.core.StuffChannels
 import com.yilai.stuff.core.StuffStartupStage
-import com.yilai.stuff.core.StuffSafeBoot
 import kotlinx.coroutines.delay
 import com.eli.launcher.ui.LauncherApp
-import com.eli.launcher.ui.StuffRecoveryScreen
 import com.eli.launcher.ui.StuffOnboardingScreen
 import com.eli.launcher.ui.theme.LauncherTheme
 import com.yilai.stuff.core.StuffHubPrefs
@@ -40,59 +37,41 @@ open class MainActivity : FragmentActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+
+        // The BIOS gets the first word, and the only thing it can ask for here is the curtain.
+        // Nothing below this line runs when it does: no miniOS state, no shell, no theme.
+        if (StuffBootGate.curtain(this)) {
+            runCatching { startActivity(Intent(this, StuffRecoveryActivity::class.java)) }
+            finish()
+            return
+        }
+
         enableEdgeToEdge()
 
         // Nothing catches this. If the build has an injector armed for the shell, start-up dies
         // here the same way a real fault in the shell would.
         StuffChannels.current.onStartupStage(StuffStartupStage.SHELL_ONCREATE)
 
-        val activity = this
-        val safeMode = StuffSafeBoot.safeMode(this)
-        val exitReason = if (safeMode) StuffSafeBoot.lastExitReason(this) else ""
-        val crashes = if (safeMode) StuffSafeBoot.crashes(this) else emptyList()
+        // Whatever the gate decided miniOS has to live without, applied before anything reads state
+        // or composes a pixel. This is the whole reason the gate exists.
+        StuffBootRecovery.apply(this, StuffBootGate.overrides(this))
 
-        if (!safeMode) {
-            StuffHubPrefs.refresh(this)
-            StuffProfileSyncBridge.install(this)
-            viewModel.loadApps()
-            StuffSafeBoot.consumeNotice(this)?.let { notice ->
-                val what = when {
-                    notice.fromCrash && notice.tier >= 2 ->
-                        "Stuff crashed on start, so the island and render settings were reset."
-                    notice.fromCrash ->
-                        "Stuff crashed on start, so the island size and position were reset."
-                    else ->
-                        "Stuff did not finish starting (${notice.exitReason}), so island settings were reset."
-                }
-                Toast.makeText(this, what, Toast.LENGTH_LONG).show()
+        StuffHubPrefs.refresh(this)
+        StuffProfileSyncBridge.install(this)
+        viewModel.loadApps()
+        StuffBootGate.consumeNotice(this)?.let { notice ->
+            val what = when {
+                notice.fromCrash && notice.tier >= 2 ->
+                    "Stuff crashed on start. Island and the heavier effects are off for now."
+                notice.fromCrash ->
+                    "Stuff crashed on start. Island size and position went back to default."
+                else ->
+                    "Stuff did not finish starting (${notice.exitReason}). Island settings went back to default."
             }
+            Toast.makeText(this, what, Toast.LENGTH_LONG).show()
         }
 
         setContent {
-            if (safeMode) {
-                // Nothing from the shell is composed here: no islands, no glass, no path tracer,
-                // no hub state. Plain Material controls only, so this screen cannot inherit the
-                // fault that took the home screen down.
-                MaterialTheme(
-                    colorScheme = if (isSystemInDarkTheme()) darkColorScheme() else lightColorScheme()
-                ) {
-                    StuffRecoveryScreen(
-                        exitReason = exitReason,
-                        tier = StuffSafeBoot.tier(activity),
-                        crashes = crashes,
-                        onResetVisuals = {
-                            StuffSafeBoot.clearSafeMode(activity, resetVisuals = true)
-                            activity.recreate()
-                        },
-                        onContinueWithoutIsland = {
-                            StuffSafeBoot.clearSafeMode(activity, resetVisuals = false)
-                            activity.recreate()
-                        }
-                    )
-                }
-                return@setContent
-            }
-
             val hubState by StuffHubPrefs.stateFlow.collectAsState()
             val appContext = applicationContext
             LaunchedEffect(Unit) {
@@ -100,7 +79,7 @@ open class MainActivity : FragmentActivity() {
                 withFrameNanos { }
                 withFrameNanos { }
                 delay(300)
-                StuffSafeBoot.markHealthy(appContext)
+                StuffBootGate.markHealthy(appContext)
             }
             LauncherTheme(
                 darkTheme = StuffThemeHelper.isDarkTheme()
@@ -121,11 +100,9 @@ open class MainActivity : FragmentActivity() {
             }
         }
 
-        if (!safeMode) {
-            // Composition runs on the frame loop, after onCreate has already returned, so this
-            // fires where a try/catch around onCreate would never see it.
-            window.decorView.post { StuffChannels.current.onStartupStage(StuffStartupStage.SHELL_COMPOSE) }
-        }
+        // Composition runs on the frame loop, after onCreate has already returned, so this fires
+        // where a try/catch around onCreate would never see it.
+        window.decorView.post { StuffChannels.current.onStartupStage(StuffStartupStage.SHELL_COMPOSE) }
     }
 
     override fun onResume() {
@@ -136,7 +113,7 @@ open class MainActivity : FragmentActivity() {
 
     override fun onStart() {
         super.onStart()
-        AppWidgetBridge.startListening(this)
+        if (!StuffBootGate.overrides(this).widgetsOff) AppWidgetBridge.startListening(this)
     }
 
     override fun onStop() {

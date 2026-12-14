@@ -36,4 +36,45 @@ internal object StuffBootGuardDecision {
         verdict == StuffProcessExit.Verdict.CRASH -> Next(attempts + 1, SAFE_THRESHOLD, clearTier = false)
         else -> Next(attempts + 1, BLIND_THRESHOLD, clearTier = false)
     }
+
+    /** How many times the gate may relaunch a dying process inside one window. */
+    const val RESTART_BUDGET = 3
+
+    /** Long enough to get through every tier, short enough that an old spree does not count. */
+    const val RESTART_WINDOW_MS = 60_000L
+
+    enum class Restart { SHELL, CURTAIN, GIVE_UP }
+
+    data class RestartPlan(
+        val action: Restart,
+        val nextTier: Int,
+        val restartsUsed: Int,
+        val freshWindow: Boolean,
+    )
+
+    /**
+     * What to do when the process is about to die with no working screen.
+     *
+     * The aim is that a launch crash is never seen as a crash: the process asks for one tier higher
+     * and starts again. The budget is what stops a fault that survives every tier from turning into
+     * a relaunch loop, and the window is what stops three unrelated crashes an hour apart from
+     * adding up to a curtain.
+     *
+     * @param windowAgeMs how long ago the current restart spree began, or [RESTART_WINDOW_MS] + 1
+     *   when there is no spree.
+     */
+    fun restart(currentTier: Int, restartsUsed: Int, windowAgeMs: Long): RestartPlan {
+        val freshWindow = windowAgeMs > RESTART_WINDOW_MS
+        val used = if (freshWindow) 0 else restartsUsed
+        if (used >= RESTART_BUDGET) {
+            return RestartPlan(Restart.CURTAIN, 4, used, freshWindow)
+        }
+        val next = (currentTier + 1).coerceAtMost(4)
+        return RestartPlan(
+            action = if (next >= 4) Restart.CURTAIN else Restart.SHELL,
+            nextTier = next,
+            restartsUsed = used + 1,
+            freshWindow = freshWindow,
+        )
+    }
 }

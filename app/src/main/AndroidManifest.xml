@@ -35,11 +35,25 @@
             </intent-filter>
         </activity>
 
-        <!-- Earliest code Stuff runs. Bumps the boot guard counter before any start-up work. -->
+        <!-- Earliest code Stuff runs. Decides whether miniOS is allowed to start at all, so it has
+             to be created before the hub provider, which is the first thing that can be broken by
+             a bad state file. Providers are created highest initOrder first; the hub provider is
+             declared without one, and the beta channel provider is above this. -->
         <provider
             android:name="com.yilai.stuff.core.StuffBootGuardProvider"
             android:authorities="${applicationId}.bootguard"
-            android:exported="false" />
+            android:exported="false"
+            android:initOrder="50" />
+
+        <!-- The curtain. Framework views only: no Compose, no miniOS theme, no hub state. -->
+        <activity
+            android:name="com.eli.launcher.StuffRecoveryActivity"
+            android:exported="false"
+            android:excludeFromRecents="true"
+            android:label="@string/app_name"
+            android:launchMode="singleTask"
+            android:taskAffinity="${applicationId}.task.recovery"
+            android:theme="@android:style/Theme.DeviceDefault.DayNight" />
 
         <!-- Unified FileProvider across all bundled mini-apps -->
         <provider

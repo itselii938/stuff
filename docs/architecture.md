@@ -112,12 +112,30 @@ keeping in the doc, because each one changes how the shell is built.
 
 ## Recovery
 
-Boot guard runs in `StuffBootGuardProvider`, which the framework instantiates before
-`Application.onCreate`, so the attempt counter and the crash handler exist before anything else
-Stuff does. A start that never draws a frame counts as a failure. Two failures in a row escalate
-one tier: island defaults, then island off plus path tracer and resume off, then a plain recovery
-screen with nothing from the shell composed on it. Only display preferences are touched; no user
-data is ever read, moved or cleared. Exact behaviour lives in `StuffSafeBoot.kt`.
+The BIOS is `StuffBootGate`, and it runs in `StuffBootGuardProvider`, which the framework
+instantiates before `Application.onCreate`, before the hub provider, and before any of the app's
+own classes. It is the only part of Stuff that miniOS does not own, and it must stay that way: no
+Compose, no hub state, no mini-app registry, no theme. Its whole vocabulary is one preferences
+file, the crash buffer, and three files it may move aside.
+
+A start counts as a failure only when the system says the app crashed, or when our own handler
+wrote a record after the previous start. A low-memory kill, an update, a force stop or a swipe away
+resets the streak instead of climbing. With no evidence at all, nothing is counted.
+
+Each escalation tells miniOS what to live without before it composes anything: island geometry,
+then the island itself plus path tracing, the unified status bar, resume and glass, then hub state
+quarantined and rebuilt with preload, widgets, push and connectivity skipped. The last tier is the
+curtain, `StuffRecoveryActivity`, built from framework views only. It is free of Compose and of
+miniOS, so the one screen that has to work cannot inherit the fault that brought the user there.
+
+A crash before the shell has drawn also relaunches the entry activity one tier higher instead of
+dying, inside a budget of three restarts a minute. A crash after the shell marks itself healthy is
+left alone: at that point the user was doing something, and replacing their screen would be worse
+than the crash. Crashes before the gate itself exists, at process start, cannot be recovered by
+anything inside the process.
+
+Only derived state is ever thrown away. Notes, messages, photos, calendar, passwords,
+authenticator seeds and screen time are never opened by the gate.
 
 ## Non-negotiables
 

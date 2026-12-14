@@ -20,7 +20,7 @@ class StuffBootGuardProvider : ContentProvider() {
         // Not wrapped in runCatching, on purpose: an armed crash injector has to kill the process
         // here exactly as a real fault would, before the guard gets to soften anything.
         StuffChannels.current.onStartupStage(StuffStartupStage.PROCESS_START)
-        runCatching { StuffSafeBoot.onProcessCreate(ctx) }
+        runCatching { StuffBootGate.onProcessCreate(ctx) }
         return true
     }
 
