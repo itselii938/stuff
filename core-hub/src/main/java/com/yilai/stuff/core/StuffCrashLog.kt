@@ -1,0 +1,239 @@
+package com.yilai.stuff.core
+
+import android.app.ActivityManager
+import android.app.ApplicationExitInfo
+import android.content.Context
+import org.json.JSONArray
+import org.json.JSONObject
+import java.io.File
+
+/**
+ * Where a crash was fired from. Only the dev-options injector names a layer; real crashes leave it
+ * null, because by the time the handler runs nobody knows which subsystem was at fault.
+ */
+enum class StuffStartupStage(val label: String) {
+    /** Inside the boot guard provider, before Application.onCreate. Nothing can recover from this. */
+    PROCESS_START("process start"),
+
+    /** Inside Application.onCreate. The shell has not been built yet. */
+    APPLICATION("application start"),
+
+    /** Inside the shell activity before it composed anything. */
+    SHELL_ONCREATE("shell onCreate"),
+
+    /** On the composition frame loop, after onCreate already returned. */
+    SHELL_COMPOSE("shell composition"),;
+
+    companion object {
+        fun byName(name: String?): StuffStartupStage? = entries.firstOrNull { it.name == name }
+    }
+}
+
+/** One process death, either caught by our handler or reported afterwards by the system. */
+data class StuffCrash(
+    val whenMs: Long,
+    val exception: String,
+    val message: String,
+    val frames: List<String>,
+    val layer: String?,
+    val tier: Int,
+    val exitReason: String,
+    val version: String,
+) {
+    /** Two or three lines, the way the recovery screen and the report want it. */
+    fun summary(): String = buildString {
+        append(exception.substringAfterLast('.'))
+        if (message.isNotBlank()) append(": ").append(message.take(160))
+        if (frames.isNotEmpty()) append("\n  at ").append(frames.first().take(160))
+        layer?.let { append("\n  stage: ").append(it) }
+        append("\n  exit: ").append(exitReason)
+    }
+
+    fun toJson(): JSONObject = JSONObject()
+        .put("ts", whenMs)
+        .put("exception", exception)
+        .put("message", message)
+        .put("frames", JSONArray(frames))
+        .put("layer", layer ?: JSONObject.NULL)
+        .put("tier", tier)
+        .put("exitReason", exitReason)
+        .put("version", version)
+
+    companion object {
+        fun fromJson(json: JSONObject): StuffCrash = StuffCrash(
+            whenMs = json.optLong("ts"),
+            exception = json.optString("exception"),
+            message = json.optString("message"),
+            frames = json.optJSONArray("frames")?.let { arr ->
+                (0 until arr.length()).map { arr.optString(it) }
+            }.orEmpty(),
+            layer = json.optString("layer").takeIf { it.isNotBlank() && it != "null" },
+            tier = json.optInt("tier"),
+            exitReason = json.optString("exitReason").ifBlank { "unknown" },
+            version = json.optString("version"),
+        )
+    }
+}
+
+/**
+ * The last two crashes, newest first, in one small file.
+ *
+ * Two is deliberate: one crash is often a coincidence, a repeat of the same top frame is a pattern,
+ * and anything older is not worth the bytes on a phone that is already misbehaving. Records carry
+ * the build they happened on, so a report from a phone several updates behind still means something.
+ */
+object StuffCrashLog {
+
+    private const val FILE = "crash_history.json"
+    private const val KEEP = 2
+
+    /** Set by the dev-options injector immediately before it throws. Cleared with the process. */
+    @Volatile
+    var triggeringStage: StuffStartupStage? = null
+
+    fun all(context: Context): List<StuffCrash> {
+        val file = File(context.filesDir, FILE)
+        if (!file.exists()) return emptyList()
+        return runCatching {
+            val arr = JSONArray(file.readText())
+            (0 until arr.length()).mapNotNull { i -> arr.optJSONObject(i)?.let(StuffCrash::fromJson) }
+        }.getOrDefault(emptyList())
+    }
+
+    fun latest(context: Context): StuffCrash? = all(context).firstOrNull()
+
+    /** Push a record to the front and drop everything past [KEEP]. */
+    fun record(context: Context, crash: StuffCrash) {
+        val next = merge(all(context), crash)
+        val arr = JSONArray().apply { next.forEach { put(it.toJson()) } }
+        runCatching { File(context.filesDir, FILE).writeText(arr.toString()) }
+    }
+
+    /** Newest first, at most [KEEP] of them. Split out so the ordering can be checked on a JVM. */
+    internal fun merge(existing: List<StuffCrash>, crash: StuffCrash): List<StuffCrash> =
+        (listOf(crash) + existing).take(KEEP)
+
+    /** True when this exact death has already been recorded, so the boot count does not double it. */
+    fun has(context: Context, whenMs: Long): Boolean =
+        all(context).any { kotlin.math.abs(it.whenMs - whenMs) < 2_000 }
+
+    fun clear(context: Context) {
+        runCatching { File(context.filesDir, FILE).delete() }
+    }
+
+    /** "1.7.0-beta3 (121)", for the report header. Cheap enough to ask twice. */
+    fun version(context: Context): String = runCatching {
+        val info = context.packageManager.getPackageInfo(context.packageName, 0)
+        "${info.versionName} (${info.longVersionCode})"
+    }.getOrDefault("unknown")
+
+    /** The handler runs on a dying thread, so this must survive anything. */
+    fun capture(context: Context, thread: Thread, error: Throwable) {
+        val state = runCatching { StuffHubPrefs.stateFlow.value }.getOrNull()
+        val crash = StuffCrash(
+            whenMs = System.currentTimeMillis(),
+            exception = error.javaClass.name,
+            message = error.message ?: "",
+            frames = error.stackTrace.take(12).map { it.toString() },
+            layer = triggeringStage?.name,
+            tier = StuffSafeBoot.tier(context),
+            exitReason = "crash",
+            version = version(context),
+        )
+        record(context, crash)
+    }
+}
+
+/**
+ * Asks the system why the last process died.
+ *
+ * This is the whole difference between "the shell crashed" and "the system reclaimed us while we
+ * sat in the background". Guessing from a start counter cannot tell those apart, and a launcher
+ * that cries crash after every low-memory kill is worse than one that says nothing.
+ */
+object StuffProcessExit {
+
+    enum class Verdict {
+        /** Died of its own fault. Worth counting. */
+        CRASH,
+
+        /** Something outside the app ended it. Never worth counting. */
+        CLEAN,
+
+        /** No record, too old, or the platform refused. Count, but more reluctantly. */
+        UNKNOWN,
+    }
+
+    data class Last(val verdict: Verdict, val reason: String, val whenMs: Long) {
+        companion object {
+            val NONE = Last(Verdict.UNKNOWN, "no record", 0L)
+        }
+    }
+
+    private val crashReasons = setOf(
+        "crash", "native crash", "not responding", "failed to initialise",
+    )
+
+    /**
+     * Does this exit label describe the app's own fault. Only known crash reasons count: an
+     * explanation nobody understands is not a crash and must not be called one on screen.
+     */
+    fun readsAsCrash(reason: String): Boolean =
+        reason in crashReasons || reason.startsWith("signal ")
+
+    /**
+     * The newest exit record for our main process at or after [sinceMs]. [sinceMs] is the timestamp
+     * of the previous start, so a record older than that belongs to an earlier life and is ignored.
+     */
+    fun lastMainProcessExit(context: Context, sinceMs: Long): Last {
+        val am = runCatching {
+            context.getSystemService(Context.ACTIVITY_SERVICE) as? ActivityManager
+        }.getOrNull() ?: return Last.NONE
+        val records = runCatching {
+            am.getHistoricalProcessExitReasons(context.packageName, 0, 10)
+        }.getOrNull() ?: return Last.NONE
+        val mainProcess = context.applicationInfo.processName
+        val newest = records
+            .filter { it.processName == mainProcess && it.timestamp >= sinceMs }
+            .maxByOrNull { it.timestamp }
+            ?: return Last.NONE
+        return Last(verdictOf(newest), reasonOf(newest), newest.timestamp)
+    }
+
+    private fun verdictOf(info: ApplicationExitInfo): Verdict = when (info.reason) {
+        ApplicationExitInfo.REASON_CRASH,
+        ApplicationExitInfo.REASON_CRASH_NATIVE,
+        ApplicationExitInfo.REASON_ANR,
+        ApplicationExitInfo.REASON_INITIALIZATION_FAILURE -> Verdict.CRASH
+
+        // Killed by a signal. SIGKILL is someone else's decision, everything else is ours.
+        ApplicationExitInfo.REASON_SIGNALED ->
+            if (info.status == 9) Verdict.CLEAN else Verdict.CRASH
+
+        ApplicationExitInfo.REASON_LOW_MEMORY,
+        ApplicationExitInfo.REASON_PACKAGE_UPDATED,
+        ApplicationExitInfo.REASON_PACKAGE_STATE_CHANGE,
+        ApplicationExitInfo.REASON_USER_REQUESTED,
+        ApplicationExitInfo.REASON_EXIT_SELF,
+        ApplicationExitInfo.REASON_FREEZER,
+        ApplicationExitInfo.REASON_OTHER -> Verdict.CLEAN
+
+        else -> Verdict.UNKNOWN
+    }
+
+    private fun reasonOf(info: ApplicationExitInfo): String = when (info.reason) {
+        ApplicationExitInfo.REASON_CRASH -> "crash"
+        ApplicationExitInfo.REASON_CRASH_NATIVE -> "native crash"
+        ApplicationExitInfo.REASON_ANR -> "not responding"
+        ApplicationExitInfo.REASON_INITIALIZATION_FAILURE -> "failed to initialise"
+        ApplicationExitInfo.REASON_SIGNALED -> "signal ${info.status}"
+        ApplicationExitInfo.REASON_LOW_MEMORY -> "out of memory"
+        ApplicationExitInfo.REASON_PACKAGE_UPDATED -> "updated"
+        ApplicationExitInfo.REASON_PACKAGE_STATE_CHANGE -> "package state change"
+        ApplicationExitInfo.REASON_USER_REQUESTED -> "stopped by you"
+        ApplicationExitInfo.REASON_EXIT_SELF -> "exited on purpose"
+        ApplicationExitInfo.REASON_FREEZER -> "frozen"
+        ApplicationExitInfo.REASON_OTHER -> "other"
+        else -> "unknown (${info.reason})"
+    }
+}

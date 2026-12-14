@@ -144,6 +144,7 @@ import com.yilai.stuff.core.MiniAppController
 import com.yilai.stuff.core.MiniAppRegistry
 import com.yilai.stuff.core.MiniAppWindowLauncher
 import com.yilai.stuff.core.StuffHubPrefs
+import com.yilai.stuff.core.StuffChannels
 import com.yilai.stuff.core.StuffPermissionBroker
 import com.yilai.stuff.core.StuffPermissionGroup
 import com.yilai.stuff.core.StuffThemeMode
@@ -2480,6 +2481,18 @@ fun StuffHubSettingsScreen(
                                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                                         modifier = Modifier.padding(16.dp)
                                     )
+                                }
+                            }
+                            // Beta only. Stable's channel has no injector, so this slot is empty
+                            // there and no crash-injecting code exists in that APK.
+                            StuffChannels.current.developerExtras?.let { injector ->
+                                item {
+                                    Card(
+                                        shape = RoundedCornerShape(20.dp),
+                                        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow)
+                                    ) {
+                                        Column(Modifier.padding(16.dp)) { injector() }
+                                    }
                                 }
                             }
                             item {

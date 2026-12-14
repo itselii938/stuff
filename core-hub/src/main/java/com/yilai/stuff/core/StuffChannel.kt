@@ -59,6 +59,20 @@ interface StuffChannel {
      */
     val updatePanel: (@Composable (versionName: String, contentPadding: PaddingValues, onOpenPrivacy: () -> Unit) -> Unit)?
         get() = null
+
+    /**
+     * Called at a handful of fixed points during start-up, and does nothing at all unless this
+     * build has a crash injector that has been armed from developer options. Stable has none, so
+     * this is an empty call there and no throwing code exists in that APK.
+     *
+     * It is deliberately a plain call and not a try/catch: a deliberate crash has to be
+     * indistinguishable from a real one, including in how little can be done about it.
+     */
+    fun onStartupStage(layer: StuffStartupStage) {}
+
+    /** The crash injector's controls, when this build has one. */
+    val developerExtras: (@Composable () -> Unit)?
+        get() = null
 }
 
 object StuffChannels {

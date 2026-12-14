@@ -27,19 +27,39 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.yilai.stuff.core.StuffCrash
+import com.yilai.stuff.core.StuffCrashLog
+import com.yilai.stuff.core.StuffProcessExit
 
 /**
  * Tier 3 of the boot guard: the shell is not loaded at all, only plain text and buttons, so there
  * is nothing here that can crash on its own. Its whole purpose is to get the user back inside
  * Stuff, or get the crash out to someone who can fix it.
+ *
+ * It says what the system said. If the last death was the app crashing it says so; if it was an
+ * unexplained kill it says that instead, because a recovery screen that blames a crash for every
+ * death teaches the user to ignore it.
  */
 @Composable
 fun StuffRecoveryScreen(
-    crashSummary: String?,
+    exitReason: String,
+    tier: Int,
+    crashes: List<StuffCrash>,
     onResetVisuals: () -> Unit,
     onContinueWithoutIsland: () -> Unit
 ) {
     val context = LocalContext.current
+    val crashed = StuffProcessExit.readsAsCrash(exitReason)
+    val report = buildString {
+        append("Stuff ").append(StuffCrashLog.version(context))
+        append("\nlast exit: ").append(exitReason)
+        append("\ntier: ").append(tier)
+        crashes.forEach { crash ->
+            append("\n\n").append(crash.summary())
+            crash.frames.drop(1).take(6).forEach { append("\n  at ").append(it) }
+        }
+    }
+
     Surface(modifier = Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
         Column(
             modifier = Modifier
@@ -49,16 +69,23 @@ fun StuffRecoveryScreen(
             verticalArrangement = Arrangement.spacedBy(12.dp)
         ) {
             Text(
-                text = "Stuff did not start twice in a row",
+                text = if (crashed) "Stuff crashed on start" else "Stuff did not finish starting",
                 style = MaterialTheme.typography.headlineSmall
             )
             Text(
-                text = "The home screen crashed before it finished loading, so it has been kept out " +
-                    "of the way. Your data is untouched. Pick one of these and Stuff will open normally.",
+                text = if (crashed) {
+                    "It crashed twice before the home screen finished loading, so the shell has been " +
+                        "kept out of the way. Your data is untouched. Pick one of these and Stuff opens " +
+                        "normally."
+                } else {
+                    "The last run ended before the home screen finished loading ($exitReason), twice " +
+                        "in a row. That usually is not Stuff's fault, but it is being careful anyway. " +
+                        "Your data is untouched."
+                },
                 style = MaterialTheme.typography.bodyMedium
             )
 
-            if (crashSummary != null) {
+            if (crashes.isNotEmpty()) {
                 Spacer(Modifier.height(8.dp))
                 Column(
                     modifier = Modifier
@@ -67,15 +94,18 @@ fun StuffRecoveryScreen(
                         .padding(12.dp)
                 ) {
                     Text(
-                        text = "Last crash",
+                        text = if (crashes.size > 1) "Last two crashes" else "Last crash",
                         style = MaterialTheme.typography.labelLarge
                     )
-                    Text(
-                        text = crashSummary,
-                        fontFamily = FontFamily.Monospace,
-                        fontSize = 12.sp,
-                        modifier = Modifier.padding(top = 6.dp)
-                    )
+                    crashes.forEachIndexed { index, crash ->
+                        if (index > 0) Spacer(Modifier.height(10.dp))
+                        Text(
+                            text = crash.summary(),
+                            fontFamily = FontFamily.Monospace,
+                            fontSize = 12.sp,
+                            modifier = Modifier.padding(top = if (index == 0) 6.dp else 0.dp)
+                        )
+                    }
                 }
             }
 
@@ -102,9 +132,8 @@ fun StuffRecoveryScreen(
             Spacer(Modifier.height(4.dp))
 
             OutlinedButton(
-                onClick = { copyCrash(context, crashSummary) },
-                modifier = Modifier.fillMaxWidth(),
-                enabled = crashSummary != null
+                onClick = { copyReport(context, report) },
+                modifier = Modifier.fillMaxWidth()
             ) {
                 Text("Copy crash details")
             }
@@ -128,8 +157,9 @@ fun StuffRecoveryScreen(
     }
 }
 
-private fun copyCrash(context: Context, summary: String?) {
-    if (summary.isNullOrBlank()) return
+/** Deaths that were not the app's own fault live in the boot guard, so both agree on the wording. */
+private fun copyReport(context: Context, report: String) {
+    if (report.isBlank()) return
     val clipboard = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
-    clipboard.setPrimaryClip(ClipData.newPlainText("Stuff crash", summary))
+    clipboard.setPrimaryClip(ClipData.newPlainText("Stuff crash", report))
 }

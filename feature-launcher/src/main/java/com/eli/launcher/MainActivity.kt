@@ -16,6 +16,8 @@ import androidx.compose.material3.lightColorScheme
 import androidx.fragment.app.FragmentActivity
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.ViewModelProvider
+import com.yilai.stuff.core.StuffChannels
+import com.yilai.stuff.core.StuffStartupStage
 import com.yilai.stuff.core.StuffSafeBoot
 import kotlinx.coroutines.delay
 import com.eli.launcher.ui.LauncherApp
@@ -40,19 +42,27 @@ open class MainActivity : FragmentActivity() {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
 
+        // Nothing catches this. If the build has an injector armed for the shell, start-up dies
+        // here the same way a real fault in the shell would.
+        StuffChannels.current.onStartupStage(StuffStartupStage.SHELL_ONCREATE)
+
         val activity = this
         val safeMode = StuffSafeBoot.safeMode(this)
-        val lastCrash = if (safeMode) StuffSafeBoot.lastCrashSummary(this) else null
+        val exitReason = if (safeMode) StuffSafeBoot.lastExitReason(this) else ""
+        val crashes = if (safeMode) StuffSafeBoot.crashes(this) else emptyList()
 
         if (!safeMode) {
             StuffHubPrefs.refresh(this)
             StuffProfileSyncBridge.install(this)
             viewModel.loadApps()
             StuffSafeBoot.consumeNotice(this)?.let { notice ->
-                val what = if (notice.tier >= 2) {
-                    "Stuff recovered from repeated crashes. Island and render settings were reset."
-                } else {
-                    "Stuff recovered from repeated crashes. Island size and position were reset."
+                val what = when {
+                    notice.fromCrash && notice.tier >= 2 ->
+                        "Stuff crashed on start, so the island and render settings were reset."
+                    notice.fromCrash ->
+                        "Stuff crashed on start, so the island size and position were reset."
+                    else ->
+                        "Stuff did not finish starting (${notice.exitReason}), so island settings were reset."
                 }
                 Toast.makeText(this, what, Toast.LENGTH_LONG).show()
             }
@@ -67,7 +77,9 @@ open class MainActivity : FragmentActivity() {
                     colorScheme = if (isSystemInDarkTheme()) darkColorScheme() else lightColorScheme()
                 ) {
                     StuffRecoveryScreen(
-                        crashSummary = lastCrash,
+                        exitReason = exitReason,
+                        tier = StuffSafeBoot.tier(activity),
+                        crashes = crashes,
                         onResetVisuals = {
                             StuffSafeBoot.clearSafeMode(activity, resetVisuals = true)
                             activity.recreate()
@@ -107,6 +119,12 @@ open class MainActivity : FragmentActivity() {
                     )
                 }
             }
+        }
+
+        if (!safeMode) {
+            // Composition runs on the frame loop, after onCreate has already returned, so this
+            // fires where a try/catch around onCreate would never see it.
+            window.decorView.post { StuffChannels.current.onStartupStage(StuffStartupStage.SHELL_COMPOSE) }
         }
     }
 

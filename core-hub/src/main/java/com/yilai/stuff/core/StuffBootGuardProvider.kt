@@ -17,6 +17,9 @@ class StuffBootGuardProvider : ContentProvider() {
 
     override fun onCreate(): Boolean {
         val ctx = context ?: return true
+        // Not wrapped in runCatching, on purpose: an armed crash injector has to kill the process
+        // here exactly as a real fault would, before the guard gets to soften anything.
+        StuffChannels.current.onStartupStage(StuffStartupStage.PROCESS_START)
         runCatching { StuffSafeBoot.onProcessCreate(ctx) }
         return true
     }

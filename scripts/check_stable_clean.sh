@@ -37,6 +37,12 @@ FORBIDDEN=(
   "_bridge/status"
   "delta-from-version"
   "Stuff Beta"
+  # The crash injector is a testing instrument, not a setting. Stable must not be able to throw
+  # on purpose any more than it can update itself.
+  "Deliberate crash"
+  "crash_inject"
+  "CrashInjector"
+  "BetaChannelProvider"
 )
 
 # Strings that are tolerated for now, with the reason, so they stay visible

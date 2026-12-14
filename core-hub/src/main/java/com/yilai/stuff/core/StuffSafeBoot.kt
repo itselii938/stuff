@@ -1,10 +1,6 @@
 package com.yilai.stuff.core
 
 import android.content.Context
-import android.os.Build
-import org.json.JSONArray
-import org.json.JSONObject
-import java.io.File
 
 /**
  * The shell's last line of defence.
@@ -20,6 +16,12 @@ import java.io.File
  * Tier 2: island off entirely, path tracer off, unified status bar off, resume off.
  * Tier 3: a minimal recovery screen replaces the shell until the user picks a way out.
  *
+ * Counting only ever moves for a death the app caused. The system asks [StuffProcessExit] why the
+ * previous process ended, and an update, a low-memory kill, a force stop or the user swiping us
+ * away resets the streak instead of climbing the ladder. Telling a cold boot apart from a cold boot
+ * after a crash is the entire job; without it the launcher claims to have recovered every time the
+ * phone does something ordinary.
+ *
  * It only touches display preferences. Messages, photos, notes, accounts and app data are never
  * read, moved or cleared here.
  */
@@ -30,10 +32,10 @@ object StuffSafeBoot {
     private const val KEY_TIER = "tier"
     private const val KEY_NOTICE = "notice_pending"
     private const val KEY_SAFE_MODE = "safe_mode"
-    private const val CRASH_FILE = "last_crash.json"
+    private const val KEY_LAST_START = "last_start_ms"
+    private const val KEY_LAST_EXIT = "last_exit_ms"
+    private const val KEY_LAST_REASON = "last_exit_reason"
 
-    /** Two launches that never reached a drawn frame mean the shell is stuck. */
-    private const val SAFE_THRESHOLD = 2
     private const val MAX_TIER = 3
 
     @Volatile
@@ -48,6 +50,13 @@ object StuffSafeBoot {
 
     /** True when the shell should show the recovery screen instead of the home screen. */
     fun safeMode(context: Context): Boolean = prefs(context)?.getBoolean(KEY_SAFE_MODE, false) ?: false
+
+    /** The crashes on file, newest first, for the recovery screen and the report. */
+    fun crashes(context: Context): List<StuffCrash> = StuffCrashLog.all(context)
+
+    /** What the system said about the run before this one. Shown so the screen can be specific. */
+    fun lastExitReason(context: Context): String =
+        prefs(context)?.getString(KEY_LAST_REASON, "")?.takeIf { it.isNotBlank() } ?: "unknown"
 
     // --- earliest possible entry points ---------------------------------------------------------
 
@@ -71,9 +80,56 @@ object StuffSafeBoot {
         if (countedThisProcess) return
         countedThisProcess = true
         val p = prefs(context) ?: return
-        val attempts = p.getInt(KEY_ATTEMPTS, 0) + 1
-        p.edit().putInt(KEY_ATTEMPTS, attempts).commit()
-        if (attempts < SAFE_THRESHOLD) return
+        val now = System.currentTimeMillis()
+        val previousStart = p.getLong(KEY_LAST_START, 0L)
+        val exit = StuffProcessExit.lastMainProcessExit(context, previousStart)
+        val freshExit = exit.whenMs > 0 && exit.whenMs > p.getLong(KEY_LAST_EXIT, 0L)
+        // Our own handler is the other witness. When the system has nothing to say, a record it
+        // wrote during the previous run still proves the shell died of its own fault.
+        val logged = if (previousStart > 0) {
+            StuffCrashLog.all(context).firstOrNull { it.whenMs >= previousStart }
+        } else {
+            null
+        }
+        val verdict = when {
+            freshExit -> exit.verdict
+            logged != null -> StuffProcessExit.Verdict.CRASH
+            else -> StuffProcessExit.Verdict.UNKNOWN
+        }
+        val evidence = freshExit || logged != null
+        val next = StuffBootGuardDecision.next(p.getInt(KEY_ATTEMPTS, 0), verdict, evidence)
+        val attempts = next.attempts
+
+        if (next.clearTier) {
+            runCatching { p.edit().putInt(KEY_TIER, 0).putBoolean(KEY_NOTICE, false).commit() }
+        } else if (freshExit && exit.verdict != StuffProcessExit.Verdict.CLEAN) {
+            // Native crashes and ANRs never reach our handler, so the system's word is the only
+            // record that will exist for those. Write it before the buffer moves past them.
+            if (!StuffCrashLog.has(context, exit.whenMs)) {
+                StuffCrashLog.record(
+                    context,
+                    StuffCrash(
+                        whenMs = exit.whenMs,
+                        exception = "ProcessExit",
+                        message = exit.reason,
+                        frames = emptyList(),
+                        layer = null,
+                        tier = p.getInt(KEY_TIER, 0),
+                        exitReason = exit.reason,
+                        version = StuffCrashLog.version(context),
+                    )
+                )
+            }
+        }
+
+        p.edit()
+            .putInt(KEY_ATTEMPTS, attempts)
+            .putLong(KEY_LAST_START, now)
+            .putLong(KEY_LAST_EXIT, maxOf(exit.whenMs, p.getLong(KEY_LAST_EXIT, 0L)))
+            .putString(KEY_LAST_REASON, if (!freshExit && logged != null) "crash" else exit.reason)
+            .commit()
+
+        if (attempts < next.threshold) return
         runCatching { escalate(context, p) }
     }
 
@@ -83,7 +139,7 @@ object StuffSafeBoot {
         p.edit()
             .putInt(KEY_TIER, nextTier)
             .putInt(KEY_ATTEMPTS, 0)
-            .putBoolean(KEY_NOTICE, true)
+            .putBoolean(KEY_NOTICE, nextTier < MAX_TIER)
             .putBoolean(KEY_SAFE_MODE, nextTier >= MAX_TIER)
             .commit()
     }
@@ -135,19 +191,30 @@ object StuffSafeBoot {
             ?.putBoolean(KEY_SAFE_MODE, false)
             ?.putInt(KEY_TIER, 0)
             ?.putInt(KEY_ATTEMPTS, 0)
+            ?.putBoolean(KEY_NOTICE, false)
             ?.commit()
     }
 
     // --- notice ---------------------------------------------------------------------------------
 
-    data class Notice(val tier: Int, val crash: String?)
+    /**
+     * A recovery happened, or it did not. [fromCrash] is what the system said, not what we assumed:
+     * an escalation after an unexplained death must not be described as a crash.
+     */
+    data class Notice(val tier: Int, val fromCrash: Boolean, val exitReason: String, val crash: StuffCrash?)
 
     /** True once, for the run right after a recovery, so the shell can explain itself. */
     fun consumeNotice(context: Context): Notice? {
         val p = prefs(context) ?: return null
         if (!p.getBoolean(KEY_NOTICE, false)) return null
         p.edit().putBoolean(KEY_NOTICE, false).commit()
-        return Notice(tier = p.getInt(KEY_TIER, 0), crash = lastCrashSummary(context))
+        val reason = lastExitReason(context)
+        return Notice(
+            tier = p.getInt(KEY_TIER, 0),
+            fromCrash = StuffProcessExit.readsAsCrash(reason),
+            exitReason = reason,
+            crash = StuffCrashLog.latest(context),
+        )
     }
 
     // --- crash capture --------------------------------------------------------------------------
@@ -158,7 +225,7 @@ object StuffSafeBoot {
         val app = context.applicationContext
         val previous = Thread.getDefaultUncaughtExceptionHandler()
         Thread.setDefaultUncaughtExceptionHandler { thread, error ->
-            runCatching { writeCrash(app, thread, error) }
+            runCatching { StuffCrashLog.capture(app, thread, error) }
             if (previous != null) {
                 previous.uncaughtException(thread, error)
             } else {
@@ -167,46 +234,11 @@ object StuffSafeBoot {
         }
     }
 
-    private fun writeCrash(context: Context, thread: Thread, error: Throwable) {
-        val state = StuffHubPrefs.stateFlow.value
-        val frames = JSONArray().apply {
-            error.stackTrace.take(16).forEach { put(it.toString()) }
-        }
-        val root = JSONObject()
-            .put("ts", System.currentTimeMillis())
-            .put("process", context.applicationInfo.processName)
-            .put("thread", thread.name)
-            .put("exception", error.javaClass.name)
-            .put("message", error.message ?: "")
-            .put("sdk", Build.VERSION.SDK_INT)
-            .put("tier", tier(context))
-            .put("islandOffsetY", state.dynamicIslandOffsetY.toDouble())
-            .put("islandWidthScale", state.dynamicIslandWidthScale.toDouble())
-            .put("islandHeightDp", state.dynamicIslandHeightDp.toDouble())
-            .put("frames", frames)
-        error.cause?.let { root.put("cause", it.javaClass.name + ": " + (it.message ?: "")) }
-        File(context.filesDir, CRASH_FILE).writeText(root.toString())
-    }
-
-    /** Short human-readable summary for the recovery screen and the post-recovery notice. */
-    fun lastCrashSummary(context: Context): String? {
-        val file = File(context.filesDir, CRASH_FILE)
-        if (!file.exists()) return null
-        return runCatching {
-            val json = JSONObject(file.readText())
-            val exception = json.optString("exception").substringAfterLast('.')
-            val message = json.optString("message").take(120)
-            val top = json.optJSONArray("frames")?.optString(0).orEmpty().take(120)
-            buildString {
-                append(exception)
-                if (message.isNotBlank()) append(": ").append(message)
-                if (top.isNotBlank()) append("\n  at ").append(top)
-            }
-        }.getOrNull()
-    }
+    /** Short human-readable summary of the newest crash, for anything that only wants one line. */
+    fun lastCrashSummary(context: Context): String? = StuffCrashLog.latest(context)?.summary()
 
     fun clearCrash(context: Context) {
-        runCatching { File(context.filesDir, CRASH_FILE).delete() }
+        StuffCrashLog.clear(context)
     }
 
     private fun prefs(context: Context): android.content.SharedPreferences? =

@@ -4,10 +4,13 @@ import android.content.Context
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.runtime.Composable
 import com.yilai.stuff.channel.StuffAutoUpdateScheduler
+import com.yilai.stuff.channel.CrashInjectorPanel
+import com.yilai.stuff.channel.StuffCrashInjector
 import com.yilai.stuff.channel.UpdateSettingsPanel
 import com.yilai.stuff.channel.telemetry.StuffTelemetry
 import com.yilai.stuff.core.StuffChannel
 import com.yilai.stuff.core.StuffChannels
+import com.yilai.stuff.core.StuffStartupStage
 import kotlinx.coroutines.launch
 
 /**
@@ -73,5 +76,11 @@ object ChannelInstaller {
                 onFailure = { "Couldn't reach the server" }
             )
         }
+
+        override fun onStartupStage(layer: StuffStartupStage) {
+            StuffCrashInjector.check(appContext, layer)
+        }
+
+        override val developerExtras: (@Composable () -> Unit) = @Composable { CrashInjectorPanel() }
     }
 }

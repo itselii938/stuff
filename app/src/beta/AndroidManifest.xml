@@ -8,6 +8,15 @@
     <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
 
     <application>
+        <!-- Ahead of the boot guard provider, which is declared in the shared manifest without an
+             initOrder. Providers are created highest initOrder first, so the channel is installed
+             before the guard asks it whether to crash at process start. -->
+        <provider
+            android:name="com.yilai.stuff.BetaChannelProvider"
+            android:authorities="${applicationId}.beta-channel"
+            android:exported="false"
+            android:initOrder="100" />
+
         <receiver
             android:name="com.yilai.stuff.channel.StuffAutoUpdateReceiver"
             android:exported="false">

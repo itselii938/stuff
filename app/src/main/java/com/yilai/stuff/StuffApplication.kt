@@ -26,6 +26,9 @@ class StuffApplication : ScreenTimeApp(), Configuration.Provider {
         // has counted this process, and it sits above everything else so a failure further down
         // still leaves the attempt on record.
         runCatching { com.yilai.stuff.core.StuffSafeBoot.onProcessCreate(this) }
+        // Deliberately outside any catch. Also only ever throws in a build that ships an injector
+        // and only when it has been armed from developer options.
+        com.yilai.stuff.core.StuffChannels.current.onStartupStage(com.yilai.stuff.core.StuffStartupStage.APPLICATION)
         registerMiniApps()
         super.onCreate()
         if (applicationInfo.processName == packageName) {
