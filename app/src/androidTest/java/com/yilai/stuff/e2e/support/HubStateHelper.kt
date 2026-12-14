@@ -75,9 +75,6 @@ object HubStateHelper {
                 }
             }
         }
-        if (current.otaBaseUrl != target.otaBaseUrl) {
-            callProvider(context, StuffHubProvider.METHOD_SET_OTA_URL, target.otaBaseUrl)
-        }
         StuffHubPrefs.refresh(context)
     }
 

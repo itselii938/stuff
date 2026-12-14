@@ -2,7 +2,6 @@ package com.yilai.stuff
 
 import androidx.work.Configuration
 import com.eli.screentime.ScreenTimeApp
-import com.yilai.stuff.core.telemetry.StuffTelemetry
 import com.yilai.stuff.core.MiniAppController
 import com.yilai.stuff.core.StuffForeground
 import com.yilai.stuff.core.StuffEdgeFadeCallback

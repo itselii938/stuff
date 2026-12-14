@@ -34,12 +34,6 @@ enum class InternalPermissionDecision {
     UNSET, ALLOW, DENY
 }
 
-enum class StuffAutoUpdateMode(val label: String) {
-    OFF("Off"),
-    WIFI_ONLY("Wi-Fi only"),
-    ALWAYS("Always")
-}
-
 data class StuffHubState(
     val isolatedAppIds: Set<String> = setOf("shallowfind", "particles", "passwords", "authenticator"),
     val vaultIsolationMigrated: Boolean = false,
@@ -68,7 +62,6 @@ data class StuffHubState(
     val unifiedStatusBarEnabled: Boolean = true,
     val superHubEnabled: Boolean = true,
     val superHubOnLeft: Boolean = false,
-    val otaBaseUrl: String = "https://ota-wogongzuo.cloud.run",
     val aiFeaturesEnabled: Boolean = true,
     val aiDisabledAppIds: Set<String> = emptySet(),
     val aiWeeklyUsageByApp: Map<String, Int> = emptyMap(),
@@ -82,7 +75,6 @@ data class StuffHubState(
     val aiSessionToken: String = "",
     val aiWorkerBaseUrl: String = "https://stuff-shallowfind-worker.elicampbell938.workers.dev",
     val searchSectionOrder: List<String> = DEFAULT_SEARCH_SECTION_ORDER,
-    val autoUpdateMode: StuffAutoUpdateMode = StuffAutoUpdateMode.OFF,
     val aiAccountUsername: String = "",
     val accountDisplayName: String = "",
     val pushEnabled: Boolean = true,
@@ -181,13 +173,6 @@ class StuffHubProvider : ContentProvider() {
                 METHOD_SET_ONBOARDING_DONE -> {
                     val done = extras?.getBoolean(KEY_BOOL, true) ?: true
                     current.copy(onboardingDone = done)
-                }
-                METHOD_SET_OTA_URL -> {
-                    // Bad input used to persist as-is and brick every later update
-                    // check, so anything that is not an http(s) URL is ignored.
-                    val requested = arg?.trim().orEmpty().ifBlank { current.otaBaseUrl }
-                    val url = StuffOtaUpdater.normaliseBaseUrl(requested, current.otaBaseUrl)
-                    current.copy(otaBaseUrl = url)
                 }
                 METHOD_SET_GLASS -> {
                     val darkness = extras?.getFloat(KEY_GLASS_DARKNESS, current.glassDarkness)
@@ -328,12 +313,6 @@ class StuffHubProvider : ContentProvider() {
                     val full = (parsed + StuffHubState.DEFAULT_SEARCH_SECTION_ORDER).distinct()
                     current.copy(searchSectionOrder = full)
                 }
-                METHOD_SET_AUTO_UPDATE -> {
-                    val mode = runCatching {
-                        StuffAutoUpdateMode.valueOf(arg ?: current.autoUpdateMode.name)
-                    }.getOrDefault(current.autoUpdateMode)
-                    current.copy(autoUpdateMode = mode)
-                }
                 METHOD_SET_ACCOUNT_PROFILE -> {
                     val hasUser = extras?.containsKey(KEY_ACCOUNT_USERNAME) == true
                     val hasName = extras?.containsKey(KEY_ACCOUNT_DISPLAY_NAME) == true
@@ -438,7 +417,6 @@ class StuffHubProvider : ContentProvider() {
         const val METHOD_SET_PERMISSION = "set_permission"
         const val METHOD_SET_THEME = "set_theme"
         const val METHOD_SET_ONBOARDING_DONE = "set_onboarding_done"
-        const val METHOD_SET_OTA_URL = "set_ota_url"
         const val METHOD_SET_GLASS = "set_glass"
         const val METHOD_SET_PALETTE = "set_palette"
         const val METHOD_SET_ACCENT = "set_accent"
@@ -472,7 +450,6 @@ class StuffHubProvider : ContentProvider() {
         const val KEY_AI_BASE_URL = "ai_base_url"
         const val KEY_AI_TOKEN = "ai_token"
         const val KEY_SEARCH_ORDER = "search_order"
-        const val METHOD_SET_AUTO_UPDATE = "set_auto_update"
         const val METHOD_SET_ACCOUNT_PROFILE = "set_account_profile"
         const val KEY_ACCOUNT_USERNAME = "account_username"
         const val KEY_ACCOUNT_DISPLAY_NAME = "account_display_name"
@@ -533,7 +510,6 @@ class StuffHubProvider : ContentProvider() {
             root.put("superHubEnabled", state.superHubEnabled)
             root.put("superHubOnLeft", state.superHubOnLeft)
             root.put("vaultIsolationMigrated", state.vaultIsolationMigrated)
-            root.put("otaBaseUrl", state.otaBaseUrl)
             root.put("aiFeaturesEnabled", state.aiFeaturesEnabled)
             val aiDisabledArr = JSONArray()
             state.aiDisabledAppIds.forEach { aiDisabledArr.put(it) }
@@ -553,7 +529,6 @@ class StuffHubProvider : ContentProvider() {
             val searchOrderArr = JSONArray()
             state.searchSectionOrder.forEach { searchOrderArr.put(it) }
             root.put("searchSectionOrder", searchOrderArr)
-            root.put("autoUpdateMode", state.autoUpdateMode.name)
             root.put("aiAccountUsername", state.aiAccountUsername)
             root.put("accountDisplayName", state.accountDisplayName)
             root.put("pushEnabled", state.pushEnabled)
@@ -641,9 +616,6 @@ class StuffHubProvider : ContentProvider() {
                 }
             }
             val fullOrder = (parsedOrder + StuffHubState.DEFAULT_SEARCH_SECTION_ORDER).distinct()
-            val autoUpdateMode = runCatching {
-                StuffAutoUpdateMode.valueOf(root.optString("autoUpdateMode", StuffAutoUpdateMode.OFF.name))
-            }.getOrDefault(StuffAutoUpdateMode.OFF)
             return StuffHubState(
                 isolatedAppIds = isoSet,
                 vaultIsolationMigrated = root.optBoolean("vaultIsolationMigrated", false),
@@ -675,7 +647,6 @@ class StuffHubProvider : ContentProvider() {
                 unifiedStatusBarEnabled = root.optBoolean("unifiedStatusBarEnabled", true),
                 superHubEnabled = root.optBoolean("superHubEnabled", true),
                 superHubOnLeft = root.optBoolean("superHubOnLeft", false),
-                otaBaseUrl = root.optString("otaBaseUrl", "https://ota-wogongzuo.cloud.run"),
                 aiFeaturesEnabled = root.optBoolean("aiFeaturesEnabled", true),
                 aiDisabledAppIds = aiDisabledSet,
                 aiWeeklyUsageByApp = aiUsageMap,
@@ -689,7 +660,6 @@ class StuffHubProvider : ContentProvider() {
                 aiSessionToken = root.optString("aiSessionToken", ""),
                 aiWorkerBaseUrl = root.optString("aiWorkerBaseUrl", "https://stuff-shallowfind-worker.elicampbell938.workers.dev"),
                 searchSectionOrder = fullOrder,
-                autoUpdateMode = autoUpdateMode,
                 aiAccountUsername = root.optString("aiAccountUsername", ""),
                 accountDisplayName = root.optString("accountDisplayName", ""),
                 pushEnabled = root.optBoolean("pushEnabled", true),
@@ -785,16 +755,6 @@ object StuffHubPrefs {
         val extras = Bundle().apply { putBoolean(StuffHubProvider.KEY_BOOL, done) }
         val bundle = runCatching {
             context.contentResolver.call(providerUri(context), StuffHubProvider.METHOD_SET_ONBOARDING_DONE, null, extras)
-        }.getOrNull()
-        bundle?.getString(StuffHubProvider.KEY_JSON)?.let {
-            runCatching { StuffHubProvider.decodeState(it) }.getOrNull()?.let { s -> _state.value = s }
-        }
-    }
-
-    fun setOtaBaseUrl(context: Context, url: String) {
-        val clean = url.trim().ifBlank { "https://ota-wogongzuo.cloud.run" }
-        val bundle = runCatching {
-            context.contentResolver.call(providerUri(context), StuffHubProvider.METHOD_SET_OTA_URL, clean, null)
         }.getOrNull()
         bundle?.getString(StuffHubProvider.KEY_JSON)?.let {
             runCatching { StuffHubProvider.decodeState(it) }.getOrNull()?.let { s -> _state.value = s }
@@ -1063,15 +1023,6 @@ object StuffHubPrefs {
         val extras = Bundle().apply { putString(StuffHubProvider.KEY_SEARCH_ORDER, order.joinToString(",")) }
         val bundle = runCatching {
             context.contentResolver.call(providerUri(context), StuffHubProvider.METHOD_SET_SEARCH_ORDER, null, extras)
-        }.getOrNull()
-        bundle?.getString(StuffHubProvider.KEY_JSON)?.let {
-            runCatching { StuffHubProvider.decodeState(it) }.getOrNull()?.let { s -> _state.value = s }
-        }
-    }
-
-    fun setAutoUpdateMode(context: Context, mode: StuffAutoUpdateMode) {
-        val bundle = runCatching {
-            context.contentResolver.call(providerUri(context), StuffHubProvider.METHOD_SET_AUTO_UPDATE, mode.name, null)
         }.getOrNull()
         bundle?.getString(StuffHubProvider.KEY_JSON)?.let {
             runCatching { StuffHubProvider.decodeState(it) }.getOrNull()?.let { s -> _state.value = s }

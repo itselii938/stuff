@@ -2,7 +2,6 @@ package com.yilai.stuff.core
 
 import android.content.Context
 import android.util.Base64
-import com.yilai.stuff.core.telemetry.StuffTelemetry
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -72,7 +71,7 @@ object StuffProfileSync {
         val token = state.aiSessionToken.trim()
         if (token.isEmpty()) return@withContext false
         val base = state.aiWorkerBaseUrl.trimEnd('/')
-        val device = runCatching { StuffTelemetry.installId(context) }.getOrNull()
+        val device = runCatching { StuffDeviceId.get(context) }.getOrNull()
         val payload = JSONObject().apply {
             put("data", appearanceJson(state))
             if (device != null) put("device", device)

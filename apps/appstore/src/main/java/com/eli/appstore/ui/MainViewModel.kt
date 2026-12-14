@@ -16,7 +16,6 @@ import android.util.Log
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.eli.appstore.data.InstalledAppInfo
-import com.eli.appstore.utils.ApiConfig
 import com.eli.appstore.utils.CommandAccessibilityService
 import com.eli.appstore.utils.DeviceAdminReceiver
 import com.eli.appstore.utils.ShizukuHelper
@@ -25,7 +24,6 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
-import okhttp3.Request
 import java.io.File
 import java.util.Locale
 
@@ -237,31 +235,6 @@ class MainViewModel : ViewModel() {
         }
     }
 
-    fun pingOtaServer(context: Context, onResult: (String) -> Unit) {
-        viewModelScope.launch(Dispatchers.IO) {
-            if (!context.packageName.endsWith(".beta")) {
-                withContext(Dispatchers.Main) { onResult("Beta channel only.") }
-                return@launch
-            }
-            val base = ApiConfig.baseUrl(context).trimEnd('/')
-            val client = ApiConfig.otaClient()
-            val start = System.currentTimeMillis()
-            val msg = try {
-                val req = Request.Builder().url("$base/_bridge/status").build()
-                client.newCall(req).execute().use { resp ->
-                    val ms = System.currentTimeMillis() - start
-                    val body = resp.body?.string().orEmpty()
-                    val mode = if (body.contains("\"bridgeConnected\":true")) "Bridge Active" else "Direct"
-                    if (resp.isSuccessful) "Online ($mode) · ${ms} ms" else "HTTP ${resp.code} · ${ms} ms"
-                }
-            } catch (e: Exception) {
-                "Unreachable: ${e.javaClass.simpleName}"
-            }
-            withContext(Dispatchers.Main) {
-                onResult(msg)
-            }
-        }
-    }
 
     fun isAccessibilityServiceEnabled(context: Context): Boolean {
         val expectedComponentName = ComponentName(context, CommandAccessibilityService::class.java)

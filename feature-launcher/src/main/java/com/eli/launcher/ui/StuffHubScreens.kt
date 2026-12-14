@@ -107,7 +107,6 @@ import com.yilai.stuff.core.StuffLiquidGlassSurface
 import com.yilai.stuff.core.StuffMotion
 import com.yilai.stuff.core.StuffSurfacePalette
 import com.yilai.stuff.core.StuffAccent
-import com.yilai.stuff.core.telemetry.StuffTelemetry
 import com.yilai.stuff.core.stuffColorScheme
 import android.content.Context
 import androidx.compose.runtime.DisposableEffect
@@ -145,8 +144,6 @@ import com.yilai.stuff.core.MiniAppController
 import com.yilai.stuff.core.MiniAppRegistry
 import com.yilai.stuff.core.MiniAppWindowLauncher
 import com.yilai.stuff.core.StuffHubPrefs
-import com.yilai.stuff.core.StuffOtaRelease
-import com.yilai.stuff.core.StuffOtaUpdater
 import com.yilai.stuff.core.StuffPermissionBroker
 import com.yilai.stuff.core.StuffPermissionGroup
 import com.yilai.stuff.core.StuffThemeMode
@@ -176,7 +173,9 @@ fun StuffOnboardingScreen(onComplete: () -> Unit) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     var refreshTick by remember { mutableStateOf(0) }
-    var telemetryOptIn by remember { mutableStateOf(StuffTelemetry.isOptedIn(context)) }
+    var telemetryOptIn by remember {
+        mutableStateOf(com.yilai.stuff.core.StuffChannels.current.isUsageOptedIn(context))
+    }
 
     val groups = remember {
         listOf(
@@ -391,7 +390,7 @@ fun StuffOnboardingScreen(onComplete: () -> Unit) {
         Button(
             onClick = {
                 StuffHubPrefs.setOnboardingDone(context, true)
-                scope.launch { StuffTelemetry.setOptedIn(context, telemetryOptIn) }
+                com.yilai.stuff.core.StuffChannels.current.setUsageOptedIn(context, telemetryOptIn)
                 onComplete()
             },
             modifier = Modifier
@@ -687,16 +686,6 @@ fun StuffHubSettingsScreen(
     var appFilterQuery by rememberSaveable { mutableStateOf("") }
 
     var expandedPermAppId by remember { mutableStateOf<String?>(null) }
-    var otaStatus by remember { mutableStateOf<String?>(null) }
-    var otaDetail by remember { mutableStateOf<String?>(null) }
-    var otaDetailsOpen by remember { mutableStateOf(false) }
-    var availableRelease by remember { mutableStateOf<StuffOtaRelease?>(null) }
-    var checkingOta by remember { mutableStateOf(false) }
-    var installingOta by remember { mutableStateOf(false) }
-    var otaProgress by remember { mutableStateOf<Float?>(null) }
-    var otaBytes by remember { mutableStateOf(0L) }
-    var otaTotal by remember { mutableStateOf(-1L) }
-    var preparingOta by remember { mutableStateOf(false) }
 
     val packageInfo = remember {
         runCatching { context.packageManager.getPackageInfo(context.packageName, 0) }.getOrNull()
@@ -855,7 +844,6 @@ fun StuffHubSettingsScreen(
         launcherSettings.showDock,
         dockApps.size,
         enabledWidgetsCount,
-        availableRelease,
         versionName,
         hubState.isolatedAppIds.size,
         allMiniApps.size,
@@ -2004,234 +1992,13 @@ fun StuffHubSettingsScreen(
                     }
 
                     SettingsSection.UPDATES -> {
-                        LazyColumn(
-                            modifier = Modifier.fillMaxSize(),
-                            contentPadding = sectionPadding,
-                            verticalArrangement = Arrangement.spacedBy(16.dp)
-                        ) {
-                            item {
-                                Card(
-                                    shape = RoundedCornerShape(20.dp),
-                                    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow)
-                                ) {
-                                    Column(Modifier.padding(20.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
-                                        Row(verticalAlignment = Alignment.CenterVertically) {
-                                            Icon(Icons.Rounded.SystemUpdate, contentDescription = null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(30.dp))
-                                            Spacer(Modifier.width(12.dp))
-                                            Column {
-                                                Text("Software update", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
-                                                Text("Installed v$versionName", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                                            }
-                                        }
-
-                                        val statusText = when {
-                                            preparingOta -> "Preparing update…"
-                                            otaStatus != null -> otaStatus
-                                            availableRelease != null -> "A new version is ready."
-                                            else -> null
-                                        }
-                                        if (statusText != null) {
-                                            Text(statusText, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                                        }
-                                        otaDetail?.let { detail ->
-                                            TextButton(
-                                                onClick = { otaDetailsOpen = !otaDetailsOpen },
-                                                contentPadding = PaddingValues(0.dp)
-                                            ) {
-                                                Text(if (otaDetailsOpen) "Hide details" else "Details", style = MaterialTheme.typography.bodySmall)
-                                            }
-                                            if (otaDetailsOpen) {
-                                                Surface(
-                                                    shape = RoundedCornerShape(12.dp),
-                                                    color = MaterialTheme.colorScheme.surfaceContainerHigh,
-                                                    modifier = Modifier.fillMaxWidth()
-                                                ) {
-                                                    Text(
-                                                        detail,
-                                                        modifier = Modifier.padding(12.dp),
-                                                        style = MaterialTheme.typography.bodySmall,
-                                                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                                                    )
-                                                }
-                                            }
-                                        }
-
-                                        availableRelease?.let { rel ->
-                                            if (rel.changelog.isNotBlank()) {
-                                                Surface(shape = RoundedCornerShape(14.dp), color = MaterialTheme.colorScheme.surfaceContainerHigh, modifier = Modifier.fillMaxWidth()) {
-                                                    Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                                                        Text("Version ${rel.versionName}", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
-                                                        Text(rel.changelog, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                                                    }
-                                                }
-                                            }
-                                        }
-
-                                        if (installingOta) {
-                                            Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                                                if (preparingOta) {
-                                                    LinearProgressIndicator(modifier = Modifier.fillMaxWidth())
-                                                    Text("Preparing update…", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                                                } else if (otaTotal > 0L && otaBytes <= otaTotal) {
-                                                    val shown = (otaProgress ?: 0f).coerceIn(0f, 1f)
-                                                    LinearProgressIndicator(progress = { shown }, modifier = Modifier.fillMaxWidth())
-                                                    Text(
-                                                        "${(shown * 100).toInt()}% • ${formatBytes(otaBytes)} of ${formatBytes(otaTotal)}",
-                                                        style = MaterialTheme.typography.bodySmall,
-                                                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                                                    )
-                                                } else {
-                                                    LinearProgressIndicator(modifier = Modifier.fillMaxWidth())
-                                                    Text("${formatBytes(otaBytes)} downloaded", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                                                }
-                                            }
-                                        }
-
-                                        if (availableRelease == null) {
-                                            Button(
-                                                enabled = !checkingOta,
-                                                onClick = {
-                                                    checkingOta = true
-                                                    otaStatus = null
-                                                    otaDetail = null
-                                                    otaDetailsOpen = false
-                                                    scope.launch {
-                                                        val res = StuffOtaUpdater.checkForUpdate(context)
-                                                        checkingOta = false
-                                                        res.onSuccess { rel ->
-                                                            availableRelease = rel
-                                                            rel?.let {
-                                                                StuffTelemetry.noteAvailableVersion(context, it.versionName)
-                                                            }
-                                                            otaStatus = if (rel != null) null else "No newer beta build."
-                                                            otaDetail = null
-                                                        }.onFailure {
-                                                            android.util.Log.w("StuffOta", "Update check failed", it)
-                                                            otaStatus = "Couldn't check for updates. Try again."
-                                                            otaDetail = it.message ?: it.javaClass.simpleName
-                                                        }
-                                                    }
-                                                },
-                                                modifier = Modifier.fillMaxWidth()
-                                            ) {
-                                                Text(if (checkingOta) "Checking…" else "Check for updates")
-                                            }
-                                        } else {
-                                            Button(
-                                                enabled = !installingOta,
-                                                onClick = {
-                                                    val rel = availableRelease ?: return@Button
-                                                    installingOta = true
-                                                    preparingOta = false
-                                                    otaProgress = 0f
-                                                    otaBytes = 0L
-                                                    otaTotal = rel.fileSize
-                                                    otaDetail = null
-                                                    otaDetailsOpen = false
-                                                    scope.launch {
-                                                        StuffOtaUpdater.downloadAndInstall(
-                                                            context,
-                                                            rel,
-                                                            onProgress = { p -> otaProgress = p },
-                                                            onBytes = { read, total -> otaBytes = read; otaTotal = total },
-                                                            onPreparing = { preparingOta = true }
-                                                        )
-                                                            .onSuccess {
-                                                                installingOta = false
-                                                                preparingOta = false
-                                                                otaProgress = null
-                                                                otaBytes = 0L
-                                                                otaTotal = -1L
-                                                                otaStatus = "Ready to install."
-                                                                otaDetail = null
-                                                            }
-                                                            .onFailure { err ->
-                                                                android.util.Log.w("StuffOta", "Update failed", err)
-                                                                installingOta = false
-                                                                preparingOta = false
-                                                                otaProgress = null
-                                                                otaBytes = 0L
-                                                                otaTotal = -1L
-                                                                otaDetail = err.message ?: err.javaClass.simpleName
-                                                                otaStatus = if (err.message?.contains("install permission") == true) {
-                                                                    val appLabel = context.applicationInfo.loadLabel(context.packageManager)
-                                                                    "Allow installs for $appLabel, then try again."
-                                                                } else {
-                                                                    "Install didn't finish. Try again."
-                                                                }
-                                                            }
-                                                    }
-                                                },
-                                                modifier = Modifier.fillMaxWidth()
-                                            ) {
-                                                Text(if (installingOta) "Downloading…" else "Download and install")
-                                            }
-                                            TextButton(
-                                                enabled = !installingOta,
-                                                onClick = {
-                                                    availableRelease = null
-                                                    otaStatus = null
-                                                    otaDetail = null
-                                                    otaDetailsOpen = false
-                                                },
-                                                modifier = Modifier.fillMaxWidth()
-                                            ) {
-                                                Text("Check again", style = MaterialTheme.typography.bodySmall)
-                                            }
-                                        }
-
-                                        Row(
-                                            modifier = Modifier.fillMaxWidth(),
-                                            horizontalArrangement = Arrangement.SpaceBetween,
-                                            verticalAlignment = Alignment.CenterVertically
-                                        ) {
-                                            Text(
-                                                "Checks send your package name, version, and IP.",
-                                                style = MaterialTheme.typography.bodySmall,
-                                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                                modifier = Modifier.weight(1f)
-                                            )
-                                            TextButton(
-                                                onClick = { activeSectionName = SettingsSection.PRIVACY.name },
-                                                contentPadding = PaddingValues(horizontal = 8.dp, vertical = 0.dp)
-                                            ) {
-                                                Text("Privacy", style = MaterialTheme.typography.bodySmall)
-                                            }
-                                        }
-                                    }
-                                }
-                            }
-                            item {
-                                Card(
-                                    shape = RoundedCornerShape(20.dp),
-                                    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow)
-                                ) {
-                                    Column(Modifier.padding(20.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                                        Text("Auto updates", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
-                                        Text(
-                                            "Checks daily at 11:59 PM local time",
-                                            style = MaterialTheme.typography.bodySmall,
-                                            color = MaterialTheme.colorScheme.onSurfaceVariant
-                                        )
-                                        SingleChoiceSegmentedButtonRow(modifier = Modifier.fillMaxWidth()) {
-                                            com.yilai.stuff.core.StuffAutoUpdateMode.entries.forEachIndexed { idx, mode ->
-                                                SegmentedButton(
-                                                    selected = hubState.autoUpdateMode == mode,
-                                                    onClick = {
-                                                        StuffHubPrefs.setAutoUpdateMode(context, mode)
-                                                        com.yilai.stuff.core.StuffAutoUpdateScheduler.scheduleNextCheck(context)
-                                                    },
-                                                    shape = SegmentedButtonDefaults.itemShape(
-                                                        index = idx,
-                                                        count = com.yilai.stuff.core.StuffAutoUpdateMode.entries.size
-                                                    )
-                                                ) { Text(mode.label, maxLines = 1) }
-                                            }
-                                        }
-                                    }
-                                }
-                            }
-                        }
+                        // Supplied by the channel. Stable has no panel, so there is nothing here
+                        // and no update code in that build at all.
+                        com.yilai.stuff.core.StuffChannels.current.updatePanel?.invoke(
+                            versionName,
+                            sectionPadding,
+                            { activeSectionName = SettingsSection.PRIVACY.name }
+                        )
                     }
 
                     SettingsSection.APPS_ISOLATION -> {
@@ -2618,7 +2385,7 @@ fun StuffHubSettingsScreen(
                     SettingsSection.PRIVACY -> {
                         val isBetaBuild = com.yilai.stuff.core.StuffChannels.current.reportsUsage
                         var optedIn by remember {
-                            mutableStateOf(StuffTelemetry.isOptedIn(context))
+                            mutableStateOf(com.yilai.stuff.core.StuffChannels.current.isUsageOptedIn(context))
                         }
                         PrivacyPolicyContent(isBetaBuild, contentPadding = sectionPadding)
                     }
@@ -2662,8 +2429,8 @@ fun StuffHubSettingsScreen(
                                                             devStatusNotice = "Developer options enabled"
                                                             viewModel.setDevOptionsUnlocked(true)
                                                             StuffHubPrefs.setDevOptionsUnlocked(context, true)
-                                                            com.yilai.stuff.core.telemetry.StuffTelemetry
-                                                                .discoverEgg(context, "developer_options")
+                                                            com.yilai.stuff.core.StuffChannels.current
+                                                                .onDiscovery(context, "developer_options")
                                                         } else if (devTapCount >= 3) {
                                                             devStatusNotice = "${8 - devTapCount} more taps to enable Developer options"
                                                         }
@@ -2894,8 +2661,6 @@ fun StuffHubSettingsScreen(
                                         colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow)
                                     ) {
                                         Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                                            AboutRow("Update server", hubState.otaBaseUrl)
-                                            HorizontalDivider()
                                             AboutRow("Version", "v$versionName (Build $versionCode)")
                                         }
                                     }
@@ -2911,20 +2676,10 @@ fun StuffHubSettingsScreen(
                                                 sendDetail = null
                                                 sendDetailsOpen = false
                                                 scope.launch {
-                                                    val report = StuffTelemetry.buildReport(context)
-                                                    if (report == null) {
-                                                        sendStatus = "Usage insights is off"
-                                                        return@launch
-                                                    }
-                                                    StuffTelemetry.postReportResult(context, report)
-                                                        .onSuccess {
-                                                            sendStatus = "Sent"
-                                                            sendDetail = null
-                                                        }
-                                                        .onFailure {
-                                                            sendStatus = "Couldn't reach the server"
-                                                            sendDetail = it.message ?: it.javaClass.simpleName
-                                                        }
+                                                    sendStatus = com.yilai.stuff.core.StuffChannels.current
+                                                        .sendUsageReportNow(context)
+                                                        ?: "Usage insights is off"
+                                                    sendDetail = null
                                                 }
                                             },
                                             shape = RoundedCornerShape(20.dp)
@@ -2986,7 +2741,9 @@ private fun PrivacyPolicyContent(
             item {
                 val context = LocalContext.current
                 val scope = rememberCoroutineScope()
-                var optedIn by remember { mutableStateOf(StuffTelemetry.isOptedIn(context)) }
+                var optedIn by remember {
+                    mutableStateOf(com.yilai.stuff.core.StuffChannels.current.isUsageOptedIn(context))
+                }
                 Card(
                     shape = RoundedCornerShape(20.dp),
                     colors = CardDefaults.cardColors(
@@ -3009,7 +2766,7 @@ private fun PrivacyPolicyContent(
                             checked = optedIn,
                             onCheckedChange = { checked ->
                                 optedIn = checked
-                                scope.launch { StuffTelemetry.setOptedIn(context, checked) }
+                                com.yilai.stuff.core.StuffChannels.current.setUsageOptedIn(context, checked)
                             }
                         )
                     }

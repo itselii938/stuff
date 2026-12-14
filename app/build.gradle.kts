@@ -122,6 +122,8 @@ android {
 dependencies {
     implementation(project(":core-hub"))
     implementation(project(":feature-launcher"))
+    // Only the beta app knows how to update itself or report anything.
+    "betaImplementation"(project(":channel-beta"))
 
     implementation(project(":app-calculator"))
     implementation(project(":app-camera"))

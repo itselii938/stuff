@@ -1,6 +1,8 @@
 package com.yilai.stuff.core
 
 import android.content.Context
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.runtime.Composable
 
 /**
  * Everything that genuinely differs between the two apps.
@@ -29,6 +31,34 @@ interface StuffChannel {
 
     /** A mini-app came back to the foreground. */
     fun onReturnFromApp(context: Context) {}
+
+    /** A mini-app was opened. */
+    fun onAppLaunch(context: Context, appId: String) {}
+
+    /** Something worth remembering happened, used for odds and ends like first-time discoveries. */
+    fun onDiscovery(context: Context, id: String) {}
+
+    /** A game round ended. */
+    fun onGameFinished(context: Context, victory: Boolean) {}
+
+    /** A permission group was answered. */
+    fun onPermissionDecision(context: Context, groupId: String, granted: Boolean) {}
+
+    /** Is the user currently opted into usage reports. */
+    fun isUsageOptedIn(context: Context): Boolean = false
+
+    /** Change that opt-in. */
+    fun setUsageOptedIn(context: Context, optedIn: Boolean) {}
+
+    /** File a report right now, for the developer section. Null means nothing was sent. */
+    suspend fun sendUsageReportNow(context: Context): String? = null
+
+    /**
+     * The software update panel, when this build has updates at all. Stable returns null, so the
+     * settings screen renders nothing there and the update UI does not exist in that APK.
+     */
+    val updatePanel: (@Composable (versionName: String, contentPadding: PaddingValues, onOpenPrivacy: () -> Unit) -> Unit)?
+        get() = null
 }
 
 object StuffChannels {

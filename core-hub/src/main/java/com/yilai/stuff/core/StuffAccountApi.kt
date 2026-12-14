@@ -3,7 +3,6 @@ package com.yilai.stuff.core
 import android.content.Context
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
-import com.yilai.stuff.core.telemetry.StuffTelemetry
 import org.json.JSONObject
 import java.net.HttpURLConnection
 import java.net.URL

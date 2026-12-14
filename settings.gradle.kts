@@ -29,6 +29,7 @@ include(":app")
 include(":core-hub")
 include(":feature-launcher")
 include(":miniapp-kit")
+include(":channel-beta")
 
 include(":app-calculator")
 project(":app-calculator").projectDir = file("apps/calculator")

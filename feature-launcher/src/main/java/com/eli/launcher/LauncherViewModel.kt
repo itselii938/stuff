@@ -427,7 +427,7 @@ class LauncherViewModel(context: Context) : ViewModel() {
     }
 
     fun launchApp(context: Context, app: AppInfo) {
-        com.yilai.stuff.core.telemetry.StuffTelemetry.recordLaunch(context, app.appId)
+        com.yilai.stuff.core.StuffChannels.current.onAppLaunch(context, app.appId)
         MiniAppWindowLauncher.launch(context, app.appId)
     }
 

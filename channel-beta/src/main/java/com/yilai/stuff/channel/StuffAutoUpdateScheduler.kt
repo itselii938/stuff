@@ -1,4 +1,5 @@
-package com.yilai.stuff.core
+package com.yilai.stuff.channel
+
 
 import android.app.AlarmManager
 import android.app.NotificationChannel
@@ -31,7 +32,7 @@ object StuffAutoUpdateScheduler {
             Intent(context, StuffAutoUpdateReceiver::class.java).setAction(ACTION_AUTO_UPDATE_CHECK),
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
         )
-        val mode = StuffHubPrefs.refresh(context).autoUpdateMode
+        val mode = BetaUpdatePrefs.mode(context)
         if (mode == StuffAutoUpdateMode.OFF) {
             am.cancel(pi)
             return
@@ -95,7 +96,7 @@ class StuffAutoUpdateReceiver : BroadcastReceiver() {
         val pending = goAsync()
         CoroutineScope(Dispatchers.IO).launch {
             try {
-                val mode = StuffHubPrefs.refresh(context).autoUpdateMode
+                val mode = BetaUpdatePrefs.mode(context)
                 if (mode == StuffAutoUpdateMode.OFF) return@launch
 
                 val release = StuffOtaUpdater.checkForUpdate(context).getOrNull() ?: return@launch

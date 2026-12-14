@@ -1,4 +1,4 @@
-package com.yilai.stuff.core.telemetry
+package com.yilai.stuff.channel.telemetry
 
 import android.app.ActivityManager
 import android.content.Context
@@ -11,7 +11,6 @@ import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.core.stringSetPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
 import com.yilai.stuff.core.StuffHubPrefs
-import com.yilai.stuff.core.StuffOtaUpdater
 import com.yilai.stuff.core.StuffPermissionBroker
 import com.yilai.stuff.core.StuffPermissionGroup
 import kotlinx.coroutines.CoroutineScope

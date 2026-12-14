@@ -1,4 +1,4 @@
-package com.yilai.stuff.core.telemetry
+package com.yilai.stuff.channel.telemetry
 
 import android.content.Context
 import androidx.room.Dao

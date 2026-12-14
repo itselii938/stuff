@@ -202,8 +202,7 @@ fun rememberStuffMultiplePermissionsLauncher(
             val granted = group.androidPermissions.all { perm ->
                 osResults[perm] ?: StuffPermissionBroker.isOsGranted(context, perm)
             }
-            com.yilai.stuff.core.telemetry.StuffTelemetry
-                .recordPermission(context, group, if (granted) "granted" else "denied")
+            StuffChannels.current.onPermissionDecision(context, group.id, granted)
         }
         latestOnResult(
             mergeOsPermissionResults(requested, osResults) {

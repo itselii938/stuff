@@ -78,7 +78,6 @@ fun CommandsScreen(viewModel: MainViewModel) {
     var terminalLines by remember { mutableStateOf<List<String>>(emptyList()) }
     var isRunningShell by remember { mutableStateOf(false) }
 
-    var pingResult by remember { mutableStateOf<String?>(null) }
     var deviceHealth by remember { mutableStateOf<com.eli.appstore.utils.DeviceHealthSnapshot?>(null) }
     var activeFilter by remember { mutableStateOf(AppFilter.USER) }
     var inspectedPkg by remember { mutableStateOf<PackageInspection?>(null) }
@@ -163,10 +162,6 @@ fun CommandsScreen(viewModel: MainViewModel) {
                         QuickCommandChip("Device Health", Icons.Default.HealthAndSafety) {
                             deviceHealth = com.eli.appstore.utils.DeviceDiagnostics.collectHealthSnapshot(context)
                         }
-                        QuickCommandChip("Ping Server", Icons.Default.NetworkCheck) {
-                            pingResult = "Pinging..."
-                            viewModel.pingOtaServer(context) { pingResult = it }
-                        }
                         QuickCommandChip("Refresh Packages", Icons.Default.Refresh) {
                             viewModel.fetchInstalledApps(context)
                             Toast.makeText(context, "Refreshing installed packages...", Toast.LENGTH_SHORT).show()
@@ -175,22 +170,6 @@ fun CommandsScreen(viewModel: MainViewModel) {
                             viewModel.clearApkCaches(context) {
                                 Toast.makeText(context, it, Toast.LENGTH_SHORT).show()
                             }
-                        }
-                    }
-
-                    if (pingResult != null) {
-                        Spacer(modifier = Modifier.height(8.dp))
-                        Surface(
-                            shape = RoundedCornerShape(12.dp),
-                            color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.25f),
-                            modifier = Modifier.fillMaxWidth()
-                        ) {
-                            Text(
-                                text = "OTA Server: $pingResult",
-                                style = MaterialTheme.typography.labelMedium,
-                                color = MaterialTheme.colorScheme.onSurface,
-                                modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp)
-                            )
                         }
                     }
 
