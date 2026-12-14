@@ -65,7 +65,18 @@ object StuffOtaUpdater {
      * from its mirrored catalogue when the Mac is asleep, so a dead home machine
      * or a filtered network never blocks an update check outright.
      */
-    suspend fun checkForUpdate(context: Context): Result<StuffOtaRelease?> = withContext(Dispatchers.IO) {
+    suspend fun checkForUpdate(context: Context): Result<StuffOtaRelease?> = fetch(context, onlyIfNewer = true)
+
+    /**
+     * The newest build in the channel, even when it is the one already installed.
+     *
+     * Reinstalling the current version is a real repair: an install whose files were left in a bad
+     * state has nothing newer to fetch, and telling the user "up to date" would leave them stuck.
+     * Only the recovery environment asks for this.
+     */
+    suspend fun newest(context: Context): Result<StuffOtaRelease?> = fetch(context, onlyIfNewer = false)
+
+    private suspend fun fetch(context: Context, onlyIfNewer: Boolean): Result<StuffOtaRelease?> = withContext(Dispatchers.IO) {
         runCatching {
             if (!context.packageName.endsWith(".beta")) return@runCatching null
             val pkg = context.packageName
@@ -97,7 +108,7 @@ object StuffOtaUpdater {
             )
             val (json, source) = resolved
             val remoteCode = json.optInt("versionCode", 0)
-            if (remoteCode <= currentCode) return@runCatching null
+            if (onlyIfNewer && remoteCode <= currentCode) return@runCatching null
 
             val link = json.optString("downloadUrl", json.optString("apkUrl", ""))
             val downloadUrl = resolveUrl(link, source.base)

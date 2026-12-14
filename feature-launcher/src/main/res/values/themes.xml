@@ -9,4 +9,17 @@
         <item name="android:windowLightStatusBar">true</item>
         <item name="android:windowLightNavigationBar">true</item>
     </style>
+<!-- The curtain and the recovery environment. Deliberately plain: these two screens have to
+         keep working when the theme, the hub state and every mini-app do not, so they inherit a
+         platform theme and nothing of the shell's. NoActionBar matters: a title bar would draw over
+         the top of the screen's own heading. -->
+    <style name="Theme.StuffRecovery" parent="@android:style/Theme.DeviceDefault.DayNight">
+        <item name="android:windowActionBar">false</item>
+        <item name="android:windowNoTitle">true</item>
+        <item name="android:windowBackground">@android:color/black</item>
+        <item name="android:statusBarColor">@android:color/transparent</item>
+        <item name="android:navigationBarColor">@android:color/transparent</item>
+        <item name="android:windowDrawsSystemBarBackgrounds">true</item>
+    </style>
+
 </resources>

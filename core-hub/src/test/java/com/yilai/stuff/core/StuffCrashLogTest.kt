@@ -50,4 +50,23 @@ class StuffCrashLogTest {
         assertEquals(true, summary.contains("stage: SHELL_COMPOSE"))
         assertEquals(true, summary.contains("exit: crash"))
     }
+
+    @Test
+    fun `the deepest cause is what gets remembered`() {
+        val root = IllegalStateException("Deliberate crash: shell onCreate (once)")
+        val wrapper = RuntimeException("Unable to start activity ComponentInfo{x/y}", root)
+        val text = StuffCrashLog.rootCause(wrapper)
+        assertEquals("IllegalStateException: Deliberate crash: shell onCreate (once)", text)
+    }
+
+    @Test
+    fun `a throwable with no cause has nothing to add`() {
+        assertEquals("", StuffCrashLog.rootCause(IllegalStateException("boom")))
+    }
+
+    @Test
+    fun `the summary shows the cause under the wrapper`() {
+        val summary = crash(1).copy(cause = "IllegalStateException: boom").summary()
+        assertEquals(true, summary.contains("caused by: IllegalStateException: boom"))
+    }
 }

@@ -65,6 +65,10 @@ open class MainActivity : FragmentActivity() {
         viewModel.loadApps()
         StuffBootGate.consumeNotice(this)?.let { notice ->
             val what = when {
+                notice.fromCrash && notice.tier >= StuffBootGate.TIER_MAX ->
+                    "Stuff crashed on start, so its settings were reset to defaults."
+                notice.fromCrash && notice.tier >= 3 ->
+                    "Stuff crashed on start. Extras are off and the settings were rebuilt."
                 notice.fromCrash && notice.tier >= 2 ->
                     "Stuff crashed on start. Island and the heavier effects are off for now."
                 notice.fromCrash ->

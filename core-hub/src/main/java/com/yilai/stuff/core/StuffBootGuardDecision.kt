@@ -37,8 +37,14 @@ internal object StuffBootGuardDecision {
         else -> Next(attempts + 1, BLIND_THRESHOLD, clearTier = false)
     }
 
-    /** How many times the gate may relaunch a dying process inside one window. */
-    const val RESTART_BUDGET = 3
+    /**
+     * How many times the gate may relaunch a dying process inside one window.
+     *
+     * One more than the number of repair tiers, so the last rung (clear the settings) actually gets
+     * a run before the curtain goes up. Every extra relaunch costs the user a moment of launch, and
+     * a ladder that cannot reach its own last rung is worth less than the moment it saves.
+     */
+    const val RESTART_BUDGET = 6
 
     /** Long enough to get through every tier, short enough that an old spree does not count. */
     const val RESTART_WINDOW_MS = 60_000L
@@ -63,15 +69,20 @@ internal object StuffBootGuardDecision {
      * @param windowAgeMs how long ago the current restart spree began, or [RESTART_WINDOW_MS] + 1
      *   when there is no spree.
      */
-    fun restart(currentTier: Int, restartsUsed: Int, windowAgeMs: Long): RestartPlan {
+    fun restart(
+        currentTier: Int,
+        restartsUsed: Int,
+        windowAgeMs: Long,
+        curtainTier: Int = StuffBootGate.TIER_CURTAIN,
+    ): RestartPlan {
         val freshWindow = windowAgeMs > RESTART_WINDOW_MS
         val used = if (freshWindow) 0 else restartsUsed
-        if (used >= RESTART_BUDGET) {
-            return RestartPlan(Restart.CURTAIN, 4, used, freshWindow)
+        val next = (currentTier + 1).coerceAtMost(curtainTier)
+        if (used >= RESTART_BUDGET || next >= curtainTier) {
+            return RestartPlan(Restart.CURTAIN, next, used, freshWindow)
         }
-        val next = (currentTier + 1).coerceAtMost(4)
         return RestartPlan(
-            action = if (next >= 4) Restart.CURTAIN else Restart.SHELL,
+            action = Restart.SHELL,
             nextTier = next,
             restartsUsed = used + 1,
             freshWindow = freshWindow,

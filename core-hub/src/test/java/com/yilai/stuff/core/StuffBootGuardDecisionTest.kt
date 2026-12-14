@@ -109,17 +109,28 @@ class StuffBootRestartTest {
     }
 
     @Test
-    fun `the third tier is the last repair, not a relaunch into the curtain`() {
-        val plan = restart(tier = 2, used = 1)
-        assertEquals(StuffBootGuardDecision.Restart.SHELL, plan.action)
-        assertEquals(3, plan.nextTier)
+    fun `the ladder climbs one rung per crash, through every repair tier`() {
+        var tier = 0
+        for (expected in 1..StuffBootGate.TIER_MAX) {
+            val plan = restart(tier = tier, used = tier)
+            assertEquals(StuffBootGuardDecision.Restart.SHELL, plan.action)
+            assertEquals(expected, plan.nextTier)
+            tier = plan.nextTier
+        }
     }
 
     @Test
-    fun `crashed once more after the last tier and the curtain comes up`() {
-        val plan = restart(tier = 3, used = 2)
+    fun `the last repair tier gets a run before the curtain`() {
+        val plan = restart(tier = StuffBootGate.TIER_MAX - 1, used = 3)
+        assertEquals(StuffBootGuardDecision.Restart.SHELL, plan.action)
+        assertEquals(StuffBootGate.TIER_MAX, plan.nextTier)
+    }
+
+    @Test
+    fun `crashed once more after the last repair and the curtain comes up`() {
+        val plan = restart(tier = StuffBootGate.TIER_MAX, used = 4)
         assertEquals(StuffBootGuardDecision.Restart.CURTAIN, plan.action)
-        assertEquals(4, plan.nextTier)
+        assertEquals(StuffBootGate.TIER_CURTAIN, plan.nextTier)
     }
 
     @Test
@@ -180,7 +191,9 @@ class StuffBootOverridesTest {
     }
 
     @Test
-    fun `the curtain keeps everything off`() {
-        assertEquals(StuffBootOverrides.of(4), StuffBootOverrides.of(3))
+    fun `clearing the settings keeps every system off as well`() {
+        for (tier in StuffBootGate.TIER_MAX..StuffBootGate.TIER_CURTAIN) {
+            assertEquals(StuffBootOverrides.of(3), StuffBootOverrides.of(tier))
+        }
     }
 }

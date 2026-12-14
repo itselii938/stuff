@@ -5,20 +5,17 @@ import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
 import android.content.Intent
-import android.graphics.Color
-import android.graphics.Typeface
 import android.net.Uri
 import android.os.Bundle
 import android.provider.Settings
-import android.util.TypedValue
-import android.view.Gravity
 import android.view.ViewGroup
-import android.widget.Button
+import android.widget.FrameLayout
 import android.widget.LinearLayout
 import android.widget.ScrollView
-import android.widget.TextView
 import android.widget.Toast
+import com.eli.launcher.recovery.RecoverySkin
 import com.yilai.stuff.core.StuffBootGate
+import com.yilai.stuff.core.StuffCrash
 import com.yilai.stuff.core.StuffCrashLog
 
 /**
@@ -27,89 +24,237 @@ import com.yilai.stuff.core.StuffCrashLog
  * Deliberately built out of framework views with no Compose, no theme, no miniOS state and no
  * resources it has to share with the shell. If this screen can be broken by the same fault that
  * brought the user here, it is not a last resort. Everything it displays comes from the gate and
- * the crash buffer; everything it does is write a few gate preferences and finish.
+ * the crash buffer; everything it does is write a few gate preferences, launch something, and
+ * finish.
+ *
+ * The screen has three jobs, in this order: say what happened without lying, show which rung of the
+ * ladder was reached, and offer ways out that actually differ from the launch that just failed.
  */
 class StuffRecoveryActivity : Activity() {
 
+    private lateinit var skin: RecoverySkin
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        skin = RecoverySkin(this)
+        window?.setBackgroundDrawable(skin.rounded(skin.background, radius = 0, width = 0))
 
-        val crashList = StuffBootGate.crashes(this)
+        val crashes = StuffBootGate.crashes(this)
         val exitReason = StuffBootGate.lastExitReason(this)
         val tier = StuffBootGate.tier(this)
-        val crashed = crashList.isNotEmpty() || exitReason in CRASH_REASONS
-        val report = buildReport(crashList, exitReason, tier)
+        val steps = StuffBootGate.steps(this)
+        val report = buildReport(crashes, exitReason, tier, steps)
 
+        val column = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
         val scroll = ScrollView(this).apply {
             isFillViewport = true
-            setBackgroundColor(if (isNight()) Color.parseColor("#121212") else Color.parseColor("#FAFAFA"))
+            setBackgroundColor(skin.background)
+            addView(column)
         }
-        val column = LinearLayout(this).apply {
-            orientation = LinearLayout.VERTICAL
-            val pad = dp(24)
-            setPadding(pad, dp(48), pad, dp(48))
-        }
-        scroll.addView(column)
+        val root = FrameLayout(this).apply { addView(scroll) }
+        setContentView(root)
 
-        column.addView(text(if (crashed) "Something repeatedly went wrong" else "Stuff could not start", 26f, bold = true))
+        val side = skin.dp(22)
+        column.setPadding(side, 0, side, 0)
+        // The padding has to be applied once the window insets exist, otherwise the heading starts
+        // underneath the status bar and the first line of the screen is the first thing cut in half.
+        root.setOnApplyWindowInsetsListener { _, insets ->
+            val bars = insets.getInsets(android.view.WindowInsets.Type.systemBars())
+            val cutout = insets.getInsets(android.view.WindowInsets.Type.displayCutout())
+            column.setPadding(
+                side + maxOf(bars.left, cutout.left),
+                skin.dp(28) + maxOf(bars.top, cutout.top),
+                side + maxOf(bars.right, cutout.right),
+                skin.dp(28) + bars.bottom,
+            )
+            insets
+        }
+        root.requestApplyInsets()
+
+        column.addView(skin.margin(skin.overline("Stuff recovery"), bottom = 14))
+        column.addView(skin.heading("The home screen can't open"))
         column.addView(
-            text(
-                if (crashed) {
-                    "It failed more than once while starting, so the home screen has been held back. " +
-                        "Nothing you have written has been touched. Pick one of these and Stuff opens again."
-                } else {
-                    "The last run ended before the home screen appeared ($exitReason), more than once in a " +
-                        "row. Nothing you have written has been touched."
-                },
-                15f,
+            skin.margin(
+                skin.body(
+                    if (crashes.isEmpty()) {
+                        "The last few runs ended before the home screen appeared ($exitReason). " +
+                            "Stuff stopped reaching it on its own, so the recovery is holding it back " +
+                            "instead of failing again."
+                    } else {
+                        "It failed while starting more than once, so the recovery stopped trying and " +
+                            "put this screen up instead. Nothing you have written has been touched."
+                    }
+                ),
                 top = 12
             )
         )
 
-        if (crashList.isNotEmpty()) {
-            column.addView(text(if (crashList.size > 1) "Last two failures" else "Last failure", 13f, bold = true, top = 24))
-            crashList.forEach { crash ->
-                column.addView(
-                    text(crash.summary(), 12f, mono = true, top = 8)
+        // The ladder, so it is never a guess whether the recovery climbed or jumped.
+        column.addView(skin.margin(skin.label("What the recovery tried"), top = 28))
+        ladder(steps, tier).forEach { column.addView(it) }
+
+        if (crashes.isNotEmpty()) {
+            column.addView(
+                skin.margin(
+                    skin.label(if (crashes.size > 1) "Last ${crashes.size} failures" else "Last failure"),
+                    top = 26
                 )
-            }
+            )
+            column.addView(skin.margin(traces(crashes), top = 10))
+            column.addView(
+                skin.margin(
+                    skin.caption("Reported as " + StuffCrashLog.version(this) + "."),
+                    top = 8
+                )
+            )
         }
 
+        column.addView(skin.margin(skin.primaryButton("Try again with everything off") { attempt() }, top = 28))
         column.addView(
-            button("Start normally") {
-                StuffBootGate.release(this, forgetSettings = true)
-                restart()
-            },
-            layoutParams(top = 28)
-        )
-        column.addView(
-            text("Clears what the recovery kept aside and opens the home screen as it was.", 12f, top = 6)
+            skin.margin(
+                skin.caption(
+                    "Opens the home screen with the island off, the effects off and the extras skipped. " +
+                        "Different conditions from the launch that failed, so it is worth one try."
+                ),
+                top = 8
+            )
         )
 
         column.addView(
-            button("Open Stuff's app info") {
-                runCatching {
-                    startActivity(
-                        Intent(
-                            Settings.ACTION_APPLICATION_DETAILS_SETTINGS,
-                            Uri.fromParts("package", packageName, null)
-                        )
-                    )
+            skin.margin(
+                skin.secondaryButton("Clear all settings and try again") {
+                    StuffBootGate.resetSettingsAndRetry(this)
+                    attempt()
+                },
+                top = 16
+            )
+        )
+        column.addView(
+            skin.margin(
+                skin.caption(
+                    "Puts every setting back to its default. Notes, messages, photos and passwords " +
+                        "stay. You will have to sign in again."
+                ),
+                top = 8
+            )
+        )
+
+        column.addView(
+            skin.margin(
+                skin.secondaryButton("Open the recovery environment") {
+                    openRecoveryEnvironment()
+                },
+                top = 16
+            )
+        )
+        column.addView(
+            skin.margin(
+                skin.caption(
+                    "Reinstall Stuff, or wipe it and start over. Works without the home screen."
+                ),
+                top = 8
+            )
+        )
+
+        column.addView(
+            skin.margin(
+                skin.row(
+                    skin.textButton("App info") {
+                        runCatching {
+                            startActivity(
+                                Intent(
+                                    Settings.ACTION_APPLICATION_DETAILS_SETTINGS,
+                                    Uri.fromParts("package", packageName, null)
+                                )
+                            )
+                        }
+                        Unit
+                    },
+                    skin.textButton("Copy the details") {
+                        val clipboard = getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
+                        clipboard.setPrimaryClip(ClipData.newPlainText("Stuff recovery", report))
+                        Toast.makeText(this, "Copied", Toast.LENGTH_SHORT).show()
+                    },
+                    weight = true
+                ),
+                top = 18
+            )
+        )
+    }
+
+    /**
+     * One line per rung: what was already switched off, and which one the recovery stopped on.
+     *
+     * Reading this is how anyone, including a report, can tell whether the ladder actually climbed
+     * or whether the curtain jumped straight to the top.
+     */
+    private fun ladder(steps: List<StuffBootGate.Step>, tier: Int): List<android.view.View> {
+        val reached = steps.map { it.tier }.toSet()
+        val last = steps.lastOrNull()?.tier ?: tier
+        val out = mutableListOf<android.view.View>()
+        for (rung in 1 until StuffBootGate.TIER_CURTAIN) {
+            val done = rung in reached
+            val current = rung == last || (rung == tier)
+            val marker = when {
+                current -> "stopped here"
+                done -> "tried"
+                else -> "not needed"
+            }
+            out += skin.margin(
+                ladderRow(
+                    skin.text("$rung", 12.5f, color = if (done) skin.primaryText else skin.fadedText),
+                    skin.text(StuffBootGate.tierLabel(rung), 13.5f, color = if (done) skin.secondaryText else skin.fadedText),
+                    skin.text(marker, 11.5f, color = if (current) skin.primaryText else skin.fadedText),
+                ),
+                top = 8
+            )
+        }
+        out += skin.margin(
+            skin.text(
+                "The recovery would have gone to the curtain on its own after level ${StuffBootGate.TIER_CURTAIN - 1}.",
+                12.5f,
+                color = skin.secondaryText
+            ),
+            top = 10
+        )
+        return out
+    }
+
+    /**
+     * Number, description, and the marker, with only the description allowed to grow.
+     *
+     * A three-way even split reads as three unrelated columns; this reads as one line per rung.
+     */
+    private fun ladderRow(number: android.widget.TextView, label: android.widget.TextView, marker: android.widget.TextView): LinearLayout =
+        LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = android.view.Gravity.TOP
+            addView(
+                number,
+                LinearLayout.LayoutParams(skin.dp(18), LinearLayout.LayoutParams.WRAP_CONTENT)
+            )
+            addView(
+                label,
+                LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f).apply {
+                    marginEnd = skin.dp(12)
                 }
-            },
-            layoutParams(top = 20)
-        )
+            )
+            addView(
+                marker,
+                LinearLayout.LayoutParams(
+                    LinearLayout.LayoutParams.WRAP_CONTENT,
+                    LinearLayout.LayoutParams.WRAP_CONTENT
+                )
+            )
+        }
 
-        column.addView(
-            button("Copy the details") {
-                val clipboard = getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
-                clipboard.setPrimaryClip(ClipData.newPlainText("Stuff recovery", report))
-                Toast.makeText(this, "Copied", Toast.LENGTH_SHORT).show()
-            },
-            layoutParams(top = 12)
-        )
-
-        setContentView(scroll)
+    private fun traces(crashes: List<StuffCrash>): android.view.View {
+        val inner = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+        crashes.forEachIndexed { index, crash ->
+            if (index > 0) inner.addView(skin.margin(skin.rule(), top = 14, bottom = 14))
+            inner.addView(skin.mono(crash.summary()))
+        }
+        return skin.card(inner)
     }
 
     /** Nothing here needs to survive a config change, and recreating it would re-run the recovery. */
@@ -117,66 +262,43 @@ class StuffRecoveryActivity : Activity() {
         super.onConfigurationChanged(newConfig)
     }
 
-    private fun restart() {
+    /** The two buttons that change something and then hand the screen back to the shell. */
+    private fun attempt() {
         val intent = Intent().setClassName(packageName, ENTRY_CLASS)
             .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TASK)
         runCatching { startActivity(intent) }
         finish()
     }
 
-    private fun buildReport(crashes: List<com.yilai.stuff.core.StuffCrash>, exitReason: String, tier: Int) =
-        buildString {
-            append("Stuff ").append(StuffCrashLog.version(this@StuffRecoveryActivity))
-            append("\nlast exit: ").append(exitReason)
-            append("\ntier: ").append(tier)
-            crashes.forEach { crash ->
-                append("\n\n").append(crash.summary())
-                crash.frames.drop(1).take(6).forEach { append("\n  at ").append(it) }
-            }
+    private fun openRecoveryEnvironment() {
+        runCatching {
+            startActivity(
+                Intent().setClassName(packageName, RECOVERY_CLASS)
+                    .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+            )
         }
-
-    private fun isNight(): Boolean {
-        val mode = resources.configuration.uiMode and android.content.res.Configuration.UI_MODE_NIGHT_MASK
-        return mode == android.content.res.Configuration.UI_MODE_NIGHT_YES
     }
 
-    private fun text(
-        value: String,
-        sizeSp: Float,
-        bold: Boolean = false,
-        mono: Boolean = false,
-        top: Int = 0,
-    ): TextView = TextView(this).apply {
-        text = value
-        setTextSize(TypedValue.COMPLEX_UNIT_SP, sizeSp)
-        setTextColor(if (isNight()) Color.parseColor("#E8E8E8") else Color.parseColor("#1B1B1B"))
-        if (bold) setTypeface(typeface, Typeface.BOLD)
-        if (mono) typeface = Typeface.MONOSPACE
-        if (top > 0) layoutParams = LinearLayout.LayoutParams(
-            ViewGroup.LayoutParams.MATCH_PARENT,
-            ViewGroup.LayoutParams.WRAP_CONTENT
-        ).apply { topMargin = dp(top) }
+    private fun buildReport(
+        crashes: List<StuffCrash>,
+        exitReason: String,
+        tier: Int,
+        steps: List<StuffBootGate.Step>,
+    ) = buildString {
+        append("Stuff ").append(StuffCrashLog.version(this@StuffRecoveryActivity))
+        append("\nlast exit: ").append(exitReason)
+        append("\ntier: ").append(tier).append(" (").append(StuffBootGate.tierLabel(tier)).append(")")
+        if (steps.isNotEmpty()) {
+            append("\nladder: ").append(steps.joinToString(" -> ") { "${it.tier}(${it.why})" })
+        }
+        crashes.forEach { crash ->
+            append("\n\n").append(crash.summary())
+            crash.frames.drop(1).take(6).forEach { append("\n  at ").append(it) }
+        }
     }
-
-    private fun button(label: String, onClick: () -> Unit): Button = Button(this).apply {
-        text = label
-        isAllCaps = false
-        gravity = Gravity.CENTER
-        setOnClickListener { onClick() }
-    }
-
-    private fun layoutParams(top: Int) = LinearLayout.LayoutParams(
-        ViewGroup.LayoutParams.MATCH_PARENT,
-        ViewGroup.LayoutParams.WRAP_CONTENT
-    ).apply { topMargin = dp(top) }
-
-    private fun dp(value: Int): Int =
-        (value * resources.displayMetrics.density).toInt()
 
     private companion object {
         const val ENTRY_CLASS = "com.yilai.stuff.StuffLauncherActivity"
-
-        /** The two reasons that mean the app itself died, so the screen is allowed to say so. */
-        val CRASH_REASONS = setOf("crash", "native crash", "not responding", "failed to initialise")
+        const val RECOVERY_CLASS = "com.eli.launcher.recovery.StuffRecoveryEnvActivity"
     }
 }

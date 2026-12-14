@@ -73,6 +73,32 @@ interface StuffChannel {
     /** The crash injector's controls, when this build has one. */
     val developerExtras: (@Composable () -> Unit)?
         get() = null
+
+    /**
+     * How this build reinstalls itself, for the recovery environment.
+     *
+     * Null when a store owns updates: a build that cannot download its own APK has nothing to call
+     * here, and the recovery environment says so instead of pretending to offer it. Nothing about
+     * this is miniOS: the recovery environment uses it before the shell has ever started.
+     */
+    val reinstaller: StuffReinstaller?
+        get() = null
+}
+
+/**
+ * Reinstalling from the build's own update channel, in two questions.
+ *
+ * Kept as an interface with no Compose and no coroutine plumbing in the caller, because the one
+ * place that needs it is a screen built out of plain views in a process that may have nothing else
+ * working.
+ */
+interface StuffReinstaller {
+
+    /** What the channel would install, for the button's caption. Null when nothing newer exists. */
+    suspend fun newest(context: Context): String?
+
+    /** Download it and hand it to the system installer. Returns a line the screen can show. */
+    suspend fun reinstall(context: Context): String
 }
 
 object StuffChannels {

@@ -2,6 +2,9 @@ package com.yilai.stuff.core
 
 import android.content.Context
 import android.content.Intent
+import org.json.JSONArray
+import org.json.JSONObject
+import java.io.File
 
 /**
  * The BIOS.
@@ -11,20 +14,21 @@ import android.content.Intent
  * top of it, and any of that can be broken by a bad preference, a bad layout value or a bad build.
  * This cannot be broken by those, because it does not use them: no Compose, no hub state, no
  * mini-app registry, no theme, no resources beyond its own strings. Its whole vocabulary is a
- * SharedPreferences file, one JSON array of crashes, and three files it may move aside.
+ * SharedPreferences file, one JSON array of crashes, and the files it may move aside.
  *
  * It is deliberately dull. A boot gate that is clever is a boot gate that can be the fault.
  *
- * Tiers. Each one is a decision miniOS is told to honour before it composes anything:
+ * Tiers, each one a decision miniOS is told to honour before it composes anything:
  *   0  nothing.
- *   1  island geometry back to defaults, cached drawer order and app index dropped.
+ *   1  island geometry back to defaults.
  *   2  island off, path tracing off, unified status bar off, resume off, glass blur off.
- *   3  hub state quarantined and rebuilt, mini-app preload off, widgets left unbound.
- *   4  the curtain: miniOS does not start, and the recovery screen is all there is.
+ *   3  hub state quarantined and rebuilt, mini-app preload off, widgets left unbound, push and
+ *      connectivity skipped for this run.
+ *   4  every settings store cleared. Settings only: what the user wrote is untouched.
+ *   5  the curtain: miniOS does not start, and the recovery screen is all there is.
  *
  * Nothing here deletes anything the user typed. Notes, messages, photos, calendar, passwords,
- * authenticator seeds and screen time are never opened. The hub state file can be moved aside at
- * tier 3 because it is derived: every value in it is either a setting or rebuildable state.
+ * authenticator seeds and screen time are never opened.
  */
 object StuffBootGate {
 
@@ -39,15 +43,23 @@ object StuffBootGate {
     private const val KEY_PENDING_TIER = "pending_tier"
     private const val KEY_RESTARTS = "restarts"
     private const val KEY_RESTART_WINDOW = "restart_window_ms"
+    private const val KEY_STEPS = "steps"
+    private const val KEY_WIPE = "wipe_pending"
 
-    /** Last repair tier. Above this the curtain comes up. */
-    const val TIER_MAX = 3
+    /** Last repair tier: every settings store is cleared by this one. */
+    const val TIER_MAX = 4
 
     /** The curtain. miniOS is not started at all. */
-    const val TIER_CURTAIN = 4
+    const val TIER_CURTAIN = 5
 
     private const val HUB_STATE = "stuff_hub_state.json"
     private const val HUB_STATE_BAD = "stuff_hub_state.bad.json"
+
+    /** Preferences files the gate must never clear, because it lives in one of them. */
+    private val KEEP_PREFS = setOf(PREFS)
+
+    /** The data directories a wipe clears. Named one by one so nothing outside the sandbox is at risk. */
+    private val DATA_DIRS = listOf("files", "databases", "shared_prefs", "cache", "code_cache", "no_backup")
 
     @Volatile
     private var openedThisProcess = false
@@ -74,6 +86,35 @@ object StuffBootGate {
     fun lastExitReason(context: Context): String =
         prefs(context)?.getString(KEY_LAST_REASON, "")?.takeIf { it.isNotBlank() } ?: "unknown"
 
+    // --- the ladder, as the user gets to see it -------------------------------------------------
+
+    /** One rung: what was switched off, when, and what made the gate climb. */
+    data class Step(val tier: Int, val at: Long, val why: String)
+
+    /** Every rung this install has climbed, oldest first, so the screen can show the ladder. */
+    fun steps(context: Context): List<Step> {
+        val raw = prefs(context)?.getString(KEY_STEPS, "") ?: return emptyList()
+        if (raw.isBlank()) return emptyList()
+        return runCatching {
+            val arr = JSONArray(raw)
+            (0 until arr.length()).mapNotNull { i ->
+                arr.optJSONObject(i)?.let {
+                    Step(it.optInt("tier"), it.optLong("at"), it.optString("why"))
+                }
+            }
+        }.getOrDefault(emptyList())
+    }
+
+    /** Short name for a tier, used by the curtain and by developer options. */
+    fun tierLabel(tier: Int): String = when (tier) {
+        0 -> "nothing switched off"
+        1 -> "island back to its default size"
+        2 -> "island and the heavy effects off"
+        3 -> "settings rebuilt, extras skipped"
+        4 -> "all settings cleared"
+        else -> "recovery screen only"
+    }
+
     // --- the earliest code Stuff runs ------------------------------------------------------------
 
     /**
@@ -99,11 +140,24 @@ object StuffBootGate {
         val now = System.currentTimeMillis()
         val previousStart = p.getLong(KEY_LAST_START, 0L)
 
+        // A wipe the user asked for from the recovery environment. Deleting the app's own files from
+        // the process that has them open is a coin toss, so the request is written down, the process
+        // is killed, and the deletion happens here in the next one, before miniOS exists.
+        if (p.getBoolean(KEY_WIPE, false)) {
+            wipeData(context, p)
+            openedThisProcess = true
+            p.edit()
+                .putLong(KEY_LAST_START, now)
+                .putLong(KEY_LAST_EXIT, now)
+                .commit()
+            return
+        }
+
         // A restart the gate asked for carries its own tier. Honour it, and let this start count as
         // the recovery attempt rather than as a fresh death of the same crash.
         val pending = p.getInt(KEY_PENDING_TIER, 0)
         if (pending > 0) {
-            applyTier(context, p, pending.coerceAtMost(TIER_CURTAIN))
+            applyTier(context, p, pending.coerceAtMost(TIER_CURTAIN), why = "restart")
             p.edit()
                 .putInt(KEY_PENDING_TIER, 0)
                 .putInt(KEY_ATTEMPTS, 0)
@@ -126,11 +180,21 @@ object StuffBootGate {
             logged != null -> StuffProcessExit.Verdict.CRASH
             else -> StuffProcessExit.Verdict.UNKNOWN
         }
-        val next = StuffBootGuardDecision.next(p.getInt(KEY_ATTEMPTS, 0), verdict, freshExit || logged != null)
+        val next = StuffBootGuardDecision.next(
+            p.getInt(KEY_ATTEMPTS, 0), verdict, freshExit || logged != null
+        )
 
         if (next.clearTier) {
-            runCatching { p.edit().putInt(KEY_TIER, 0).putBoolean(KEY_NOTICE, false).commit() }
-        } else if (freshExit && exit.verdict != StuffProcessExit.Verdict.CLEAN && !StuffCrashLog.has(context, exit.whenMs)) {
+            runCatching {
+                p.edit()
+                    .putInt(KEY_TIER, 0)
+                    .putBoolean(KEY_NOTICE, false)
+                    .putString(KEY_STEPS, "")
+                    .commit()
+            }
+        } else if (freshExit && exit.verdict != StuffProcessExit.Verdict.CLEAN &&
+            !StuffCrashLog.has(context, exit.whenMs)
+        ) {
             // Native crashes and ANRs never reach our handler, so the system's word is the only
             // record that will exist for those.
             StuffCrashLog.record(context, systemRecord(context, exit, p.getInt(KEY_TIER, 0)))
@@ -144,35 +208,101 @@ object StuffBootGate {
             .commit()
 
         if (next.attempts >= next.threshold) {
-            runCatching { applyTier(context, p, p.getInt(KEY_TIER, 0) + 1) }
+            runCatching { applyTier(context, p, p.getInt(KEY_TIER, 0) + 1, why = "crash") }
         }
     }
 
-    private fun applyTier(context: Context, p: android.content.SharedPreferences, requested: Int) {
-        val tier = requested.coerceAtMost(TIER_CURTAIN)
+    private fun applyTier(
+        context: Context,
+        p: android.content.SharedPreferences,
+        requested: Int,
+        why: String,
+    ) {
+        val tier = requested.coerceIn(0, TIER_CURTAIN)
         if (tier >= 3) quarantineHubState(context)
+        if (tier >= TIER_MAX) resetSettingsStores(context)
+        val steps = (steps(context) + Step(tier, System.currentTimeMillis(), why)).takeLast(8)
         p.edit()
             .putInt(KEY_TIER, tier)
             .putInt(KEY_ATTEMPTS, 0)
-            .putBoolean(KEY_NOTICE, tier in 1..TIER_MAX)
+            .putBoolean(KEY_NOTICE, tier in 1 until TIER_CURTAIN)
             .putBoolean(KEY_CURTAIN, tier >= TIER_CURTAIN)
+            .putString(KEY_STEPS, encodeSteps(steps))
             .commit()
     }
 
+    private fun encodeSteps(steps: List<Step>): String {
+        val arr = JSONArray()
+        steps.forEach {
+            arr.put(JSONObject().put("tier", it.tier).put("at", it.at).put("why", it.why))
+        }
+        return arr.toString()
+    }
+
     /**
-     * Move the hub state file aside so miniOS rebuilds it. Only ever derived values live there, and
-     * a file that will not parse is the one thing in miniOS that can fail before any screen exists.
-     * Guarded by the tier, so it happens once per escalation and never on a healthy boot.
+     * Move the hub state file aside so miniOS rebuilds it. Only ever settings and rebuildable state
+     * live there, and a file that will not parse is the one thing in miniOS that can fail before a
+     * screen exists.
      */
     private fun quarantineHubState(context: Context) {
         runCatching {
-            val good = java.io.File(context.filesDir, HUB_STATE)
+            val good = File(context.filesDir, HUB_STATE)
             if (good.exists()) {
-                val bad = java.io.File(context.filesDir, HUB_STATE_BAD)
+                val bad = File(context.filesDir, HUB_STATE_BAD)
                 if (bad.exists()) bad.delete()
                 good.renameTo(bad)
             }
         }
+    }
+
+    /**
+     * The last rung before the curtain: every preference file cleared except the gate's own.
+     *
+     * Preferences are settings, so nothing here can lose what the user wrote. The worst it costs is
+     * signing in again and putting the island back where it was.
+     */
+    private fun resetSettingsStores(context: Context) {
+        runCatching {
+            val dir = File(context.applicationInfo.dataDir, "shared_prefs")
+            dir.listFiles()?.forEach { file ->
+                val name = file.name.removeSuffix(".xml")
+                if (name !in KEEP_PREFS) file.delete()
+            }
+        }
+        quarantineHubState(context)
+    }
+
+    /**
+     * Everything, including what the user wrote. Only reachable from the recovery environment, and
+     * only behind a confirmation there: this is the same thing as Settings > Clear storage.
+     */
+    fun requestWipe(context: Context) {
+        prefs(context)?.edit()?.putBoolean(KEY_WIPE, true)?.commit()
+    }
+
+    /** Delete the app's own data directories. The gate prefs go with them, so the next start is clean. */
+    private fun wipeData(context: Context, p: android.content.SharedPreferences) {
+        runCatching {
+            val data = File(context.applicationInfo.dataDir)
+            DATA_DIRS.forEach { name ->
+                File(data, name).listFiles()?.forEach { entry ->
+                    runCatching { entry.deleteRecursively() }
+                }
+            }
+        }
+        runCatching { p.edit().clear().commit() }
+    }
+
+    /** Clear every setting, without launching anything. The recovery environment owns the relaunch. */
+    fun clearSettings(context: Context) {
+        resetSettingsStores(context)
+        prefs(context)?.edit()
+            ?.putInt(KEY_TIER, 0)
+            ?.putInt(KEY_ATTEMPTS, 0)
+            ?.putInt(KEY_PENDING_TIER, 0)
+            ?.putBoolean(KEY_CURTAIN, false)
+            ?.putString(KEY_STEPS, "")
+            ?.commit()
     }
 
     /** The shell drew and stayed up. The ladder goes back to zero. */
@@ -185,25 +315,41 @@ object StuffBootGate {
             .putBoolean(KEY_CURTAIN, false)
             .putBoolean(KEY_NOTICE, false)
             .putInt(KEY_RESTARTS, 0)
+            .putString(KEY_STEPS, "")
             .commit()
     }
 
+    // --- ways out of the curtain ----------------------------------------------------------------
+
     /**
-     * One of the two ways out on the curtain. Both of them only clear gate state, because that is
-     * all the gate is allowed to know about.
-     *
-     * @param forgetSettings also drop the tier counter and the hub state, for the case where the
-     *   user wants the shell to come back exactly as it was before anything went wrong.
+     * Try again with every optional surface off. This is the honest version of "start normally": it
+     * changes the conditions, so a shell that crashed for a reason tier 3 covers gets a genuinely
+     * different attempt instead of the same one that just failed.
      */
-    fun release(context: Context, forgetSettings: Boolean) {
-        if (forgetSettings) runCatching { java.io.File(context.filesDir, HUB_STATE_BAD).delete() }
-        prefs(context)?.edit()
-            ?.putBoolean(KEY_CURTAIN, false)
-            ?.putInt(KEY_TIER, 0)
-            ?.putInt(KEY_ATTEMPTS, 0)
-            ?.putBoolean(KEY_NOTICE, false)
-            ?.putInt(KEY_PENDING_TIER, 0)
-            ?.commit()
+    fun retryWithEverythingOff(context: Context) {
+        val p = prefs(context) ?: return
+        applyTier(context, p, 3, why = "user")
+        p.edit()
+            .putBoolean(KEY_CURTAIN, false)
+            .putBoolean(KEY_NOTICE, false)
+            .putInt(KEY_PENDING_TIER, 0)
+            .putInt(KEY_RESTARTS, 0)
+            .commit()
+    }
+
+    /** Clear every setting and start from a clean one. Content is untouched. */
+    fun resetSettingsAndRetry(context: Context) {
+        val p = prefs(context) ?: return
+        resetSettingsStores(context)
+        p.edit()
+            .putBoolean(KEY_CURTAIN, false)
+            .putBoolean(KEY_NOTICE, false)
+            .putInt(KEY_TIER, 0)
+            .putInt(KEY_ATTEMPTS, 0)
+            .putInt(KEY_PENDING_TIER, 0)
+            .putInt(KEY_RESTARTS, 0)
+            .putString(KEY_STEPS, "")
+            .commit()
     }
 
     // --- notice ---------------------------------------------------------------------------------
@@ -280,10 +426,11 @@ object StuffBootGate {
     }
 
     private fun launchShell(context: Context): Boolean = runCatching {
-        val intent = Intent()
-            .setClassName(context.packageName, ENTRY_CLASS)
-            .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TASK)
-        context.startActivity(intent)
+        context.startActivity(
+            Intent()
+                .setClassName(context.packageName, ENTRY_CLASS)
+                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TASK)
+        )
         true
     }.getOrDefault(false)
 

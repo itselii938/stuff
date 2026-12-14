@@ -43,8 +43,16 @@ fun CrashInjectorPanel() {
         HorizontalDivider()
         Text("Crash on purpose", style = MaterialTheme.typography.titleSmall)
         Text(
-            "A real exception at the chosen point. Nothing catches it, nothing is exempt. Every launch " +
-                "at process start leaves Stuff unable to open until the armed file is removed with adb.",
+            "A real exception at the chosen point. Nothing catches it, nothing is exempt. " +
+                "Every launch at process start leaves Stuff unable to open until the armed file is removed with adb.",
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant
+        )
+
+        // What the chosen point actually costs, so nobody arms a crash expecting a recoverable one.
+        Text(
+            "${layer.note} The recovery can reach level ${layer.onlyReaches} from here" +
+                if (layer.onlyReaches == 0) "." else " before it has to stop.",
             style = MaterialTheme.typography.bodySmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant
         )
@@ -58,7 +66,16 @@ fun CrashInjectorPanel() {
                 DropdownMenu(expanded = layerMenu, onDismissRequest = { layerMenu = false }) {
                     StuffStartupStage.entries.forEach { option ->
                         DropdownMenuItem(
-                            text = { Text(option.label) },
+                            text = {
+                                Column {
+                                    Text(option.label)
+                                    Text(
+                                        "survivable up to level ${option.onlyReaches}",
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                                    )
+                                }
+                            },
                             onClick = { layer = option; layerMenu = false }
                         )
                     }

@@ -6,10 +6,12 @@ import androidx.compose.runtime.Composable
 import com.yilai.stuff.channel.StuffAutoUpdateScheduler
 import com.yilai.stuff.channel.CrashInjectorPanel
 import com.yilai.stuff.channel.StuffCrashInjector
+import com.yilai.stuff.channel.StuffOtaUpdater
 import com.yilai.stuff.channel.UpdateSettingsPanel
 import com.yilai.stuff.channel.telemetry.StuffTelemetry
 import com.yilai.stuff.core.StuffChannel
 import com.yilai.stuff.core.StuffChannels
+import com.yilai.stuff.core.StuffReinstaller
 import com.yilai.stuff.core.StuffStartupStage
 import kotlinx.coroutines.launch
 
@@ -82,5 +84,30 @@ object ChannelInstaller {
         }
 
         override val developerExtras: (@Composable () -> Unit) = @Composable { CrashInjectorPanel() }
+
+        /**
+         * Reinstalling straight from the channel, for the recovery environment.
+         *
+         * Deliberately the same downloader and the same installer the normal update uses: a repair
+         * path that installs differently from the routine one is a second thing that can be wrong.
+         */
+        override val reinstaller: StuffReinstaller = object : StuffReinstaller {
+
+            override suspend fun newest(context: Context): String? =
+                StuffOtaUpdater.newest(context).getOrNull()?.let { "${it.versionName} (${it.versionCode})" }
+
+            override suspend fun reinstall(context: Context): String {
+                val release = StuffOtaUpdater.newest(context).getOrElse { error ->
+                    return "Could not reach the update server: ${error.message ?: error.javaClass.simpleName}"
+                } ?: return "The channel has no build to install"
+
+                return StuffOtaUpdater.downloadAndInstall(context, release).fold(
+                    onSuccess = { "Installing ${release.versionName}. Confirm the system prompt." },
+                    onFailure = { error ->
+                        error.message ?: "The download failed (${error.javaClass.simpleName})"
+                    }
+                )
+            }
+        }
     }
 }

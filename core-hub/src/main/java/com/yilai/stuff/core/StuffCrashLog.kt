@@ -10,19 +10,34 @@ import java.io.File
 /**
  * Where a crash was fired from. Only the dev-options injector names a layer; real crashes leave it
  * null, because by the time the handler runs nobody knows which subsystem was at fault.
+ *
+ * [onlyReaches] is the last tier that can still save a crash raised here, which is what makes the
+ * injector honest: choosing process start means choosing a crash nothing can recover from.
  */
-enum class StuffStartupStage(val label: String) {
+enum class StuffStartupStage(val label: String, val onlyReaches: Int, val note: String) {
     /** Inside the boot guard provider, before Application.onCreate. Nothing can recover from this. */
-    PROCESS_START("process start"),
+    PROCESS_START(
+        "process start", 0,
+        "before the gate has a screen. Nothing recovers: the next start sees a crash it cannot explain.",
+    ),
 
     /** Inside Application.onCreate. The shell has not been built yet. */
-    APPLICATION("application start"),
+    APPLICATION(
+        "application start", 1,
+        "after the gate, before miniOS. The relaunch ladder still works, so the user sees the next tier.",
+    ),
 
     /** Inside the shell activity before it composed anything. */
-    SHELL_ONCREATE("shell onCreate"),
+    SHELL_ONCREATE(
+        "shell onCreate", 3,
+        "the latest point a relaunch can still rescue. Reaches the last repair tier before the curtain.",
+    ),
 
     /** On the composition frame loop, after onCreate already returned. */
-    SHELL_COMPOSE("shell composition"),;
+    SHELL_COMPOSE(
+        "shell composition", 2,
+        "after the first frame, so it reads as a normal crash and stays in the run the user is in.",
+    );
 
     companion object {
         fun byName(name: String?): StuffStartupStage? = entries.firstOrNull { it.name == name }
@@ -39,12 +54,21 @@ data class StuffCrash(
     val tier: Int,
     val exitReason: String,
     val version: String,
+    /**
+     * The deepest cause, when the throwable that reached the handler was only a wrapper.
+     *
+     * Launch failures arrive as "Unable to start activity ..." from ActivityThread, which says
+     * nothing about what actually threw. Reporting the wrapper is how a crash report ends up
+     * useless, so the root cause travels with it.
+     */
+    val cause: String = "",
 ) {
     /** Two or three lines, the way the recovery screen and the report want it. */
     fun summary(): String = buildString {
         append(exception.substringAfterLast('.'))
         if (message.isNotBlank()) append(": ").append(message.take(160))
         if (frames.isNotEmpty()) append("\n  at ").append(frames.first().take(160))
+        if (cause.isNotBlank()) append("\n  caused by: ").append(cause.take(200))
         layer?.let { append("\n  stage: ").append(it) }
         append("\n  exit: ").append(exitReason)
     }
@@ -58,6 +82,7 @@ data class StuffCrash(
         .put("tier", tier)
         .put("exitReason", exitReason)
         .put("version", version)
+        .put("cause", cause)
 
     companion object {
         fun fromJson(json: JSONObject): StuffCrash = StuffCrash(
@@ -71,6 +96,7 @@ data class StuffCrash(
             tier = json.optInt("tier"),
             exitReason = json.optString("exitReason").ifBlank { "unknown" },
             version = json.optString("version"),
+            cause = json.optString("cause"),
         )
     }
 }
@@ -129,7 +155,6 @@ object StuffCrashLog {
 
     /** The handler runs on a dying thread, so this must survive anything. */
     fun capture(context: Context, thread: Thread, error: Throwable) {
-        val state = runCatching { StuffHubPrefs.stateFlow.value }.getOrNull()
         val crash = StuffCrash(
             whenMs = System.currentTimeMillis(),
             exception = error.javaClass.name,
@@ -139,8 +164,32 @@ object StuffCrashLog {
             tier = StuffBootGate.tier(context),
             exitReason = "crash",
             version = version(context),
+            cause = rootCause(error),
         )
         record(context, crash)
+    }
+
+    /**
+     * "IllegalStateException: Deliberate crash" for the deepest throwable in the chain, or blank when
+     * the throwable that arrived already is the root. Depth-limited because a self-referential cause
+     * chain would otherwise hang the dying thread.
+     */
+    internal fun rootCause(error: Throwable): String {
+        var deepest: Throwable? = null
+        var cursor: Throwable? = error
+        var hops = 0
+        while (cursor != null && hops < 8) {
+            deepest = cursor
+            cursor = cursor.cause?.takeIf { it !== cursor }
+            hops++
+        }
+        val root = deepest ?: return ""
+        if (root === error) return ""
+        val text = buildString {
+            append(root.javaClass.simpleName)
+            root.message?.takeIf { it.isNotBlank() }?.let { append(": ").append(it) }
+        }
+        return text
     }
 }
 
