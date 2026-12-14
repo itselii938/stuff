@@ -188,7 +188,8 @@ fun LockSettingsScreen(
     val bottomInset = androidx.compose.foundation.layout.WindowInsets.navigationBars
         .asPaddingValues().calculateBottomPadding()
     val listState = androidx.compose.foundation.lazy.rememberLazyListState()
-    val collapseRaw = remember(listState) {
+    // Kept as a State so the header and the content padding each read it in their own scope.
+    val collapseState = remember {
         androidx.compose.runtime.derivedStateOf {
             val offset = if (listState.firstVisibleItemIndex > 0) {
                 com.yilai.stuff.kit.StuffCollapseDistance
@@ -197,14 +198,14 @@ fun LockSettingsScreen(
             }
             (offset / com.yilai.stuff.kit.StuffCollapseDistance).coerceIn(0f, 1f)
         }
-    }.value
+    }
     var searchFocused by remember { androidx.compose.runtime.mutableStateOf(false) }
     var showMoreMenu by remember { androidx.compose.runtime.mutableStateOf(false) }
-    val collapseFraction = com.yilai.stuff.kit.rememberStuffChromeFraction(collapseRaw, searchFocused || searchQuery.isNotEmpty())
 
     com.yilai.stuff.core.StuffGlassHost(
         modifier = Modifier.fillMaxSize(),
         overlay = {
+            val collapse by collapseState
             Column(
                 modifier = Modifier
                     .align(Alignment.TopCenter)
@@ -223,7 +224,7 @@ fun LockSettingsScreen(
                         onQueryChange = { searchQuery = it },
                         placeholder = "Search apps"
                     ),
-                    collapse = collapseFraction,
+                    collapse = collapse,
                     onFocusChange = { searchFocused = it },
                     actions = {
                         com.yilai.stuff.core.StuffGlassIconButton(
@@ -253,6 +254,11 @@ fun LockSettingsScreen(
             }
         }
     ) { glassSource ->
+        val collapse by collapseState
+        val chromeT = com.yilai.stuff.kit.rememberStuffChromeFraction(
+            collapse,
+            searchFocused || searchQuery.isNotEmpty()
+        )
         LazyColumn(
             state = listState,
             modifier = Modifier
@@ -261,8 +267,11 @@ fun LockSettingsScreen(
             contentPadding = PaddingValues(
                 start = 16.dp,
                 end = 16.dp,
-                top = topInset + com.yilai.stuff.kit.stuffHeaderHeight(true) +
-                    com.yilai.stuff.kit.StuffSpace.gap,
+                top = topInset + androidx.compose.ui.unit.lerp(
+                    com.yilai.stuff.kit.stuffHeaderHeight(true),
+                    com.yilai.stuff.kit.StuffSpace.header,
+                    chromeT
+                ) + com.yilai.stuff.kit.StuffSpace.gap,
                 bottom = bottomInset + 24.dp
             ),
             verticalArrangement = Arrangement.spacedBy(12.dp)

@@ -13,6 +13,8 @@ import android.os.Bundle
 import android.provider.Settings
 import android.service.notification.NotificationListenerService
 import android.service.notification.StatusBarNotification
+import com.yilai.stuff.core.StuffNotificationItem
+import com.yilai.stuff.core.StuffNotificationStore
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.CopyOnWriteArrayList
 
@@ -40,6 +42,70 @@ class WorkerNotificationListenerService : NotificationListenerService() {
         super.onListenerConnected()
         instance = this
         refreshActiveSnapshot()
+        mirrorToNotificationCenter()
+    }
+
+    override fun onCreate() {
+        super.onCreate()
+        val filter = android.content.IntentFilter().apply {
+            addAction(StuffNotificationStore.ACTION_CANCEL_EXTERNAL_NOTIF)
+            addAction(StuffNotificationStore.ACTION_CLEAR_EXTERNAL_NOTIFS)
+        }
+        runCatching { registerReceiver(centerReceiver, filter, Context.RECEIVER_NOT_EXPORTED) }
+    }
+
+    override fun onDestroy() {
+        runCatching { unregisterReceiver(centerReceiver) }
+        super.onDestroy()
+    }
+
+    private val centerReceiver = object : android.content.BroadcastReceiver() {
+        override fun onReceive(context: Context, intent: Intent) {
+            when (intent.action) {
+                StuffNotificationStore.ACTION_CANCEL_EXTERNAL_NOTIF -> {
+                    val key = intent.getStringExtra(StuffNotificationStore.EXTRA_KEY) ?: return
+                    runCatching { cancelNotification(key) }
+                }
+                StuffNotificationStore.ACTION_CLEAR_EXTERNAL_NOTIFS -> {
+                    runCatching { cancelAllNotifications() }
+                }
+            }
+        }
+    }
+
+    /**
+     * One listener serves the whole product, so it also feeds the launcher's notification centre.
+     * The store is file backed and announces changes with a broadcast, so this works from the
+     * worker process.
+     */
+    private fun mirrorToNotificationCenter() {
+        val active = runCatching { activeNotifications }.getOrNull() ?: return
+        val pm = packageManager
+        val items = active.mapNotNull { sbn ->
+            if (sbn.packageName == packageName) return@mapNotNull null
+            val notif = sbn.notification ?: return@mapNotNull null
+            if ((notif.flags and Notification.FLAG_GROUP_SUMMARY) != 0) return@mapNotNull null
+            val extras = notif.extras
+            val title = extras?.getCharSequence(Notification.EXTRA_TITLE)?.toString().orEmpty()
+            val body = (extras?.getCharSequence(Notification.EXTRA_BIG_TEXT)
+                ?: extras?.getCharSequence(Notification.EXTRA_TEXT))?.toString().orEmpty()
+            if (title.isBlank() && body.isBlank()) return@mapNotNull null
+            val appName = runCatching {
+                val ai = pm.getApplicationInfo(sbn.packageName, 0)
+                pm.getApplicationLabel(ai).toString()
+            }.getOrDefault(sbn.packageName)
+            StuffNotificationItem(
+                id = sbn.key,
+                sourcePackage = sbn.packageName,
+                appId = "",
+                appName = appName,
+                title = title,
+                body = body,
+                timestampMs = sbn.postTime,
+                isExternal = true
+            )
+        }
+        runCatching { StuffNotificationStore.replaceExternalNotifications(this, items) }
     }
 
     override fun onListenerDisconnected() {
@@ -57,6 +123,7 @@ class WorkerNotificationListenerService : NotificationListenerService() {
             activeActions[entry.key] = acts
         }
         recordNotification(entry)
+        mirrorToNotificationCenter()
     }
 
     override fun onNotificationRemoved(sbn: StatusBarNotification?) {
@@ -64,6 +131,7 @@ class WorkerNotificationListenerService : NotificationListenerService() {
         if (k != null) {
             activeActions.remove(k)
         }
+        mirrorToNotificationCenter()
     }
 
     private fun refreshActiveSnapshot() {

@@ -152,6 +152,7 @@ import com.yilai.stuff.core.StuffPermissionGroup
 import com.yilai.stuff.core.StuffThemeMode
 import java.io.File
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.sample
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
@@ -1433,6 +1434,15 @@ fun StuffHubSettingsScreen(
                                             var islandY by remember { mutableFloatStateOf(hubState.dynamicIslandOffsetY) }
                                             var islandW by remember { mutableFloatStateOf(hubState.dynamicIslandWidthScale) }
                                             var islandH by remember { mutableFloatStateOf(hubState.dynamicIslandHeightDp) }
+                                            LaunchedEffect(Unit) {
+                                                androidx.compose.runtime.snapshotFlow {
+                                                    Triple(islandY, islandW, islandH)
+                                                }
+                                                    .sample(60)
+                                                    .collect { (y, w, h) ->
+                                                        StuffHubPrefs.setDynamicIslandGeometry(context, y, w, h)
+                                                    }
+                                            }
                                             Text("Idle look", style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.Medium)
                                             Row(
                                                 modifier = Modifier.fillMaxWidth(),
