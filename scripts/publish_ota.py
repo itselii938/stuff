@@ -37,17 +37,18 @@ def read_base_version():
     return code, name
 
 
-BETA_LABEL_FLOOR = 100  # betas stopped there; the channel moved on to smp builds
+def minor_of(version_name):
+    """1.7.0 -> 1.7. Labels restart at 1 for every minor, so a new line of work does not
+    inherit the number the previous line ended on."""
+    return ".".join(version_name.split(".")[:2])
 
 
-def latest_beta_build(base_code):
-    """Number from the "-betaN" label, not from the version code.
-
-    The two used to be the same arithmetic, which broke as soon as the stable code moved.
-    """
+def latest_label(prefix, base_name, floor=0):
+    """Highest N among published names that match <minor>.*-<prefix>N."""
     root = os.path.join(OTA_DIR, "apps", BETA_PACKAGE)
     if not os.path.isdir(root):
-        return 0
+        return floor
+    minor = minor_of(base_name)
     builds = []
     for entry in os.listdir(root):
         manifest = os.path.join(root, entry, "manifest.json")
@@ -57,29 +58,12 @@ def latest_beta_build(base_code):
             name = str(json.load(open(manifest)).get("versionName", ""))
         except (ValueError, TypeError, OSError):
             continue
-        match = re.search(r"-beta(\d+)$", name)
+        if not name.startswith(minor + "."):
+            continue
+        match = re.search(r"-" + prefix + r"(\d+)$", name)
         if match:
             builds.append(int(match.group(1)))
-    return max(builds, default=BETA_LABEL_FLOOR)
-
-
-def latest_smp_build():
-    root = os.path.join(OTA_DIR, "apps", BETA_PACKAGE)
-    if not os.path.isdir(root):
-        return 0
-    builds = []
-    for entry in os.listdir(root):
-        manifest = os.path.join(root, entry, "manifest.json")
-        if not os.path.isfile(manifest):
-            continue
-        try:
-            name = str(json.load(open(manifest)).get("versionName", ""))
-        except (ValueError, TypeError, OSError):
-            continue
-        match = re.search(r"-smp(\d+)$", name)
-        if match:
-            builds.append(int(match.group(1)))
-    return max(builds, default=0)
+    return max(builds, default=floor)
 
 
 def sha256(path):
@@ -144,14 +128,14 @@ def remember_code(code):
 
 def build_beta(changelog, keep, smp=False):
     base_code, base_name = read_base_version()
-    if smp:
-        build = latest_smp_build() + 1
-        version_name = f"{base_name}-smp{build}"
-        build_flag = f"-PsmpBuild={build}"
-    else:
-        build = latest_beta_build(base_code) + 1
-        version_name = f"{base_name}-beta{build}"
-        build_flag = f"-PbetaBuild={build}"
+    prefix = "smp" if smp else "beta"
+    build = latest_label(prefix, base_name) + 1
+    # Never reuse a label that is already on disk; a pruned history or a fresh minor can
+    # otherwise hand back a number that overwrites an existing build.
+    while os.path.isdir(os.path.join(OTA_DIR, "apps", BETA_PACKAGE, f"{base_name}-{prefix}{build}")):
+        build += 1
+    version_name = f"{base_name}-{prefix}{build}"
+    build_flag = f"-P{prefix}Build={build}"
 
     # The beta channel numbers itself. It does not inherit stableVersionCode, because a stable
     # release would then rewind the sequence and phones on the newest build would refuse the next.
