@@ -1,1 +1,1 @@
-The app now takes its own name from the build channel instead of checking its package name. Nothing looks different, but the beta wording is no longer inside the stable APK.
+Stuff used to crash in the background after a reboot, a time sync or a timezone change. Fixed. The app also no longer carries beta-only wording.
