@@ -25,6 +25,7 @@ class StuffApplication : ScreenTimeApp(), Configuration.Provider {
         registerMiniApps()
         super.onCreate()
         if (applicationInfo.processName == packageName) {
+            runCatching { com.yilai.stuff.core.StuffSafeBoot.onMainProcessStart(this) }
             runCatching { MiniAppController.applyAll(this) }
         }
         registerActivityLifecycleCallbacks(StuffTaskBrandingCallback())

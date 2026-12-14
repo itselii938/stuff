@@ -152,6 +152,7 @@ import com.yilai.stuff.core.StuffPermissionGroup
 import com.yilai.stuff.core.StuffThemeMode
 import java.io.File
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.sample
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -1438,7 +1439,9 @@ fun StuffHubSettingsScreen(
                                                 androidx.compose.runtime.snapshotFlow {
                                                     Triple(islandY, islandW, islandH)
                                                 }
-                                                    .sample(60)
+                                                    .distinctUntilChanged()
+                                                    .sample(90)
+                                                    .distinctUntilChanged()
                                                     .collect { (y, w, h) ->
                                                         StuffHubPrefs.setDynamicIslandGeometry(context, y, w, h)
                                                     }

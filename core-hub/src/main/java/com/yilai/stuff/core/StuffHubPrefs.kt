@@ -99,6 +99,14 @@ data class StuffHubState(
  * Main-process ContentProvider that acts as the single source of truth for Stuff Hub settings
  * across the main process and any :iso_* isolated processes, preventing multi-process file races.
  */
+/**
+ * coerceIn() lets NaN and infinities through, and either one becomes a size the Compose layout
+ * cannot resolve, which takes the home screen down on the next launch. Anything unusable falls
+ * back to the documented default instead.
+ */
+internal fun Float.sanitized(def: Float, min: Float, max: Float): Float =
+    if (isFinite()) coerceIn(min, max) else def
+
 class StuffHubProvider : ContentProvider() {
 
     private val lock = Any()
@@ -246,9 +254,9 @@ class StuffHubProvider : ContentProvider() {
                     val hs = extras?.getFloat("island_height_dp", current.dynamicIslandHeightDp)
                         ?: current.dynamicIslandHeightDp
                     current.copy(
-                        dynamicIslandOffsetY = dy.coerceIn(-24f, 80f),
-                        dynamicIslandWidthScale = ws.coerceIn(0.7f, 1.5f),
-                        dynamicIslandHeightDp = hs.coerceIn(20f, 60f)
+                        dynamicIslandOffsetY = dy.sanitized(current.dynamicIslandOffsetY, -24f, 80f),
+                        dynamicIslandWidthScale = ws.sanitized(current.dynamicIslandWidthScale, 0.7f, 1.5f),
+                        dynamicIslandHeightDp = hs.sanitized(current.dynamicIslandHeightDp, 20f, 60f)
                     )
                 }
                 METHOD_SET_UNIFIED_STATUS_BAR -> {
@@ -656,9 +664,9 @@ class StuffHubProvider : ContentProvider() {
                 pathLightZ = root.optDouble("pathLightZ", 0.40).toFloat().coerceIn(0.12f, 0.85f),
                 dynamicIslandEnabled = root.optBoolean("dynamicIslandEnabled", true),
                 dynamicIslandIdlePill = root.optBoolean("dynamicIslandIdlePill", true),
-                dynamicIslandOffsetY = root.optDouble("dynamicIslandOffsetY", 0.0).toFloat().coerceIn(-24f, 80f),
-                dynamicIslandWidthScale = root.optDouble("dynamicIslandWidthScale", 1.0).toFloat().coerceIn(0.7f, 1.5f),
-                dynamicIslandHeightDp = root.optDouble("dynamicIslandHeightDp", 34.0).toFloat().coerceIn(20f, 60f),
+                dynamicIslandOffsetY = root.optDouble("dynamicIslandOffsetY", 0.0).toFloat().sanitized(0f, -24f, 80f),
+                dynamicIslandWidthScale = root.optDouble("dynamicIslandWidthScale", 1.0).toFloat().sanitized(1f, 0.7f, 1.5f),
+                dynamicIslandHeightDp = root.optDouble("dynamicIslandHeightDp", 34.0).toFloat().sanitized(34f, 20f, 60f),
                 resumeWhereYouLeftOff = root.optBoolean("resumeWhereYouLeftOff", false),
                 unifiedStatusBarEnabled = root.optBoolean("unifiedStatusBarEnabled", true),
                 superHubEnabled = root.optBoolean("superHubEnabled", true),
