@@ -151,9 +151,20 @@ private class SuperHubItemDragShadowBuilder(
 
 // Miniapp icons are adaptive-icon XML in mipmap-anydpi. painterResource only knows bitmaps and
 // vectors and throws on adaptive icons, which is why search crashed only when there was a hit to
-// draw. ImageView resolves any drawable the platform supports, so render through it.
+// draw. ImageView resolves any drawable the platform supports, so render through it. Apps on the
+// crafted line set draw as a tinted vector instead, so they stay white on the dark overlay.
 @Composable
-private fun MiniAppIconImage(iconRes: Int, modifier: Modifier = Modifier) {
+private fun MiniAppIconImage(appId: String, iconRes: Int, modifier: Modifier = Modifier) {
+    val lineRes = StuffAppIcons.lineIconRes(appId)
+    if (lineRes != 0) {
+        Icon(
+            painter = painterResource(lineRes),
+            contentDescription = null,
+            tint = Color.White,
+            modifier = modifier
+        )
+        return
+    }
     AndroidView(
         factory = { ctx ->
             ImageView(ctx).apply {
@@ -361,7 +372,7 @@ fun StuffSuperHubDrawer(
         if (q.isEmpty()) emptyList()
         else MiniAppRegistry.allApps
             .filter { it.name.lowercase().contains(q) || it.id.lowercase().contains(q) }
-            .sortedBy { it.name.lowercase() }
+            .sortedWith(compareBy({ !it.name.lowercase().startsWith(q) }, { it.name.lowercase() }))
     }
     val searching = hubQuery.isNotBlank()
 
@@ -579,6 +590,7 @@ fun StuffSuperHubDrawer(
                                         horizontalArrangement = Arrangement.spacedBy(10.dp)
                                     ) {
                                         MiniAppIconImage(
+                                            appId = app.id,
                                             iconRes = app.iconRes,
                                             modifier = Modifier.size(20.dp)
                                         )

@@ -78,6 +78,7 @@ import androidx.compose.material.icons.filled.Call
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.ContentCopy
 import androidx.compose.material.icons.filled.Delete
+import androidx.compose.material.icons.filled.Download
 import androidx.compose.material.icons.filled.DoneAll
 import androidx.compose.material.icons.filled.ErrorOutline
 import androidx.compose.material.icons.filled.Image
@@ -688,6 +689,17 @@ fun ThreadScreen(
                                     copySmsText(context, "Messages", combined)
                                     Toast.makeText(context, "Copied", Toast.LENGTH_SHORT).show()
                                 }
+                                selectedMessageIds = emptySet()
+                            }
+                        )
+                        StuffGlassIconButton(
+                            icon = Icons.Default.Download,
+                            contentDescription = "Save",
+                            size = 40.dp,
+                            iconSize = 18.dp,
+                            onClick = {
+                                val line = saveSmsMessages(context, selectedItems)
+                                Toast.makeText(context, line, Toast.LENGTH_SHORT).show()
                                 selectedMessageIds = emptySet()
                             }
                         )

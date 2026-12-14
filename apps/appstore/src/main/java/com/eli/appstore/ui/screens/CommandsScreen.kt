@@ -53,12 +53,12 @@ import rikka.shizuku.Shizuku
 
 private enum class AppFilter(val label: String) {
     ALL("All"),
-    YILAI("伊莱"),
+    STUFF("Stuff"),
     USER("Other Apps"),
     DISABLED("Frozen")
 }
 
-private fun isYilaiPackage(pkg: String): Boolean =
+private fun isStuffPackage(pkg: String): Boolean =
     pkg.startsWith("com.yilai.") || pkg.startsWith("com.eli.")
 
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
@@ -125,8 +125,8 @@ fun CommandsScreen(viewModel: MainViewModel) {
             val pkg = app.packageInfo.packageName
             val matchesFilter = when (activeFilter) {
                 AppFilter.ALL -> true
-                AppFilter.USER -> !isYilaiPackage(pkg)
-                AppFilter.YILAI -> isYilaiPackage(pkg)
+                AppFilter.USER -> !isStuffPackage(pkg)
+                AppFilter.STUFF -> isStuffPackage(pkg)
                 AppFilter.DISABLED -> !app.isEnabled
             }
             val matchesQuery = searchQuery.isBlank() ||
@@ -547,11 +547,8 @@ fun CommandsScreen(viewModel: MainViewModel) {
                     if (info.permissions.isNotEmpty()) {
                         Spacer(modifier = Modifier.height(4.dp))
                         Text("Permissions (${info.permissions.size}):", style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold))
-                        info.permissions.take(25).forEach { perm ->
+                        info.permissions.forEach { perm ->
                             Text("• ${perm.removePrefix("android.permission.")}", fontSize = 11.sp)
-                        }
-                        if (info.permissions.size > 25) {
-                            Text("...and ${info.permissions.size - 25} more", fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
                         }
                     }
                 }
