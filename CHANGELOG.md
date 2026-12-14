@@ -2,6 +2,10 @@
 
 Stable releases only. Beta builds are not listed here; they exist to get a stable ready.
 
+## 1.6.1
+
+- The app now takes its own name from the build channel instead of comparing its package name against `.beta`. Nothing visible changes: the stable app still says Stuff everywhere, the beta still says Stuff Beta, but the beta wording no longer ships inside the stable APK.
+
 ## 1.6.0
 
 First F-Droid release. Everything below is what a user of the stable app gets compared to 1.5.15.
