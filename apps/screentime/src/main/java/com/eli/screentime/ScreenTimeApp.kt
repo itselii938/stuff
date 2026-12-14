@@ -33,8 +33,10 @@ open class ScreenTimeApp : Application() {
     override fun onCreate() {
         super.onCreate()
         if (android.app.Application.getProcessName() != packageName) return
-        // Creating notification channels is safe regardless of Direct Boot state
-        warningNotifier.ensureChannels()
+        // Creating notification channels is safe regardless of Direct Boot state. Still guarded:
+        // this runs inside super.onCreate(), before the gate has had a chance to say anything, so a
+        // throw here is a boot crash nothing can catch or report.
+        runCatching { warningNotifier.ensureChannels() }
 
         if (isUserUnlocked()) {
             onUserUnlockedInit()

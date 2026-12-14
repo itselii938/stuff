@@ -137,6 +137,21 @@ anything inside the process.
 Only derived state is ever thrown away. Notes, messages, photos, calendar, passwords,
 authenticator seeds and screen time are never opened by the gate.
 
+## Start-up order
+
+1. `StuffBootGuardProvider` (initOrder 50), then `StuffHubProvider`. Providers are created before
+   `Application.onCreate`, and in `initOrder` order, so the gate exists first.
+2. `Application.onCreate` does the gate, the stage hook, the mini-app registry (a literal list, no
+   I/O), activity lifecycle callbacks and the channel object. Nothing else.
+3. `MainActivity` asks the gate for the curtain, then applies the overrides, then calls
+   `StuffMiniOs.start`. miniOS does not exist before that call.
+4. Anything else that wakes the process without a screen calls `StuffMiniOs.startHeadless`: the
+   channel's side effects, push channels and scheduling, the connectivity watcher. Each slice is
+   guarded on its own, so one broken subsystem costs that subsystem rather than the launch.
+
+`ScreenTimeApp.onCreate` runs as part of `super.onCreate()` and cannot be guarded from outside it,
+so its one side effect creates its notification channel inside `runCatching`. Do not add work there.
+
 ## Non-negotiables
 
 - One source of truth for island geometry (`StuffIslandGeometry`). No caller does island maths.

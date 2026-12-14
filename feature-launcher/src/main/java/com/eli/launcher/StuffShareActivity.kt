@@ -56,6 +56,8 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import com.yilai.stuff.core.StuffBootGate
+import com.yilai.stuff.core.StuffMiniOs
 import com.eli.launcher.ui.theme.LauncherTheme
 import com.yilai.stuff.core.StuffGlassHost
 import com.yilai.stuff.core.StuffGlassIconButton
@@ -79,7 +81,13 @@ class StuffShareActivity : ComponentActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        if (StuffBootGate.curtain(this)) {
+            runCatching { startActivity(Intent(this, StuffRecoveryActivity::class.java)) }
+            finish()
+            return
+        }
         enableEdgeToEdge()
+        StuffMiniOs.startHeadless(this)
 
         val incoming = intent ?: run { finish(); return }
         val mime = incoming.type ?: "text/plain"

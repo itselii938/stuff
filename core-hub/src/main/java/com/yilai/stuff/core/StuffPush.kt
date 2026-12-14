@@ -245,6 +245,8 @@ class StuffPushWorker(
 
     override suspend fun doWork(): Result {
         val context = applicationContext
+        // A worker can be the first thing to run after a reboot, before any screen exists.
+        StuffMiniOs.startHeadless(context)
         val state = StuffHubPrefs.refresh(context)
         if (!state.pushEnabled || state.aiSessionToken.isBlank()) return Result.success()
         if (!StuffPush.hasPostPermission(context)) return Result.success()

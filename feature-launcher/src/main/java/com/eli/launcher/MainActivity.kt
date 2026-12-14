@@ -16,6 +16,7 @@ import androidx.lifecycle.ViewModelProvider
 import com.yilai.stuff.core.StuffBootGate
 import com.yilai.stuff.core.StuffBootRecovery
 import com.yilai.stuff.core.StuffChannels
+import com.yilai.stuff.core.StuffMiniOs
 import com.yilai.stuff.core.StuffStartupStage
 import kotlinx.coroutines.delay
 import com.eli.launcher.ui.LauncherApp
@@ -57,6 +58,9 @@ open class MainActivity : FragmentActivity() {
         StuffBootRecovery.apply(this, StuffBootGate.overrides(this))
 
         StuffHubPrefs.refresh(this)
+        // miniOS starts here, after the gate and after the overrides, not in Application.onCreate.
+        // A throw inside any of its slices is caught there and costs one subsystem, not the launch.
+        StuffMiniOs.start(this)
         StuffProfileSyncBridge.install(this)
         viewModel.loadApps()
         StuffBootGate.consumeNotice(this)?.let { notice ->

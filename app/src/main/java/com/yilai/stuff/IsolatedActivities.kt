@@ -5,6 +5,9 @@ import android.os.Bundle
 class StuffLauncherActivity : com.eli.launcher.MainActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        // The gate may have sent this start to the curtain and finished the activity. Nothing that
+        // belongs to miniOS runs after that, including the once-a-version prompts.
+        if (isFinishing || com.yilai.stuff.core.StuffBootGate.curtain(this)) return
         BetaChannelPrompt.maybeShow(this)
         ManualNudge.scheduleFirstRun(this)
     }

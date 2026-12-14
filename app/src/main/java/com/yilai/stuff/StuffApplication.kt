@@ -2,16 +2,12 @@ package com.yilai.stuff
 
 import androidx.work.Configuration
 import com.eli.screentime.ScreenTimeApp
-import com.yilai.stuff.core.MiniAppController
 import com.yilai.stuff.core.StuffForeground
 import com.yilai.stuff.core.StuffEdgeFadeCallback
 import com.yilai.stuff.core.MiniAppRegistry
 import com.yilai.stuff.core.MiniAppRole
 import com.yilai.stuff.core.MiniAppSpec
-import com.yilai.stuff.core.StuffConnectivityWatcher
-import com.yilai.stuff.core.StuffHubPrefs
 import com.yilai.stuff.core.StuffPermissionGroup
-import com.yilai.stuff.core.StuffPush
 import com.yilai.stuff.core.StuffTaskBrandingCallback
 
 class StuffApplication : ScreenTimeApp(), Configuration.Provider {
@@ -22,38 +18,24 @@ class StuffApplication : ScreenTimeApp(), Configuration.Provider {
             .build()
 
     override fun onCreate() {
-        // Fallback for the rare case the guard provider never ran. It is a no-op once the provider
-        // has opened the gate, and it sits above everything else so a failure further down still
-        // leaves the attempt on record.
+        // The gate, and only the gate. Everything below this point is either cheap enough that it
+        // cannot fail, or something an activity needs before it can exist at all. miniOS itself is
+        // not started here any more: see StuffMiniOs, which the shell (or a receiver that needs it)
+        // asks for once the gate has said the app is allowed to run.
         runCatching { com.yilai.stuff.core.StuffBootGate.onProcessCreate(this) }
         // Deliberately outside any catch. Also only ever throws in a build that ships an injector
         // and only when it has been armed from developer options.
         com.yilai.stuff.core.StuffChannels.current.onStartupStage(com.yilai.stuff.core.StuffStartupStage.APPLICATION)
-        registerMiniApps()
+        // Pure data: the specs are a literal list. Activities in other processes resolve themselves
+        // through it, so it has to exist in every process, not just the one with a screen.
+        runCatching { registerMiniApps() }
         super.onCreate()
-        val overrides = com.yilai.stuff.core.StuffBootGate.overrides(this)
-        if (applicationInfo.processName == packageName) {
-            runCatching { MiniAppController.applyAll(this) }
-        }
         registerActivityLifecycleCallbacks(StuffTaskBrandingCallback())
         registerActivityLifecycleCallbacks(StuffEdgeFadeCallback())
         runCatching { StuffForeground.attach(this) }
+        // Installing the channel object is a field write. Its side effects (telemetry, update
+        // scheduling) are StuffMiniOs's job, because they open a database.
         ChannelInstaller.install(this)
-        // Optional subsystems. Anything the gate told us to skip stays skipped for this run, and
-        // anything that throws here is something the user can live without for one boot.
-        if (applicationInfo.processName == packageName) {
-            if (!overrides.pushOff) {
-                runCatching {
-                    StuffPush.ensureChannels(this)
-                    if (StuffHubPrefs.stateFlow.value.aiSessionToken.isNotBlank()) {
-                        StuffPush.schedule(this)
-                    }
-                }
-            }
-            if (!overrides.connectivityOff) {
-                runCatching { StuffConnectivityWatcher.attach(this) }
-            }
-        }
     }
 
     private fun registerMiniApps() {

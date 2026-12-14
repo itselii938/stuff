@@ -14,7 +14,9 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.ViewModelProvider
 import com.eli.launcher.ui.StuffHubSettingsScreen
 import com.eli.launcher.ui.theme.LauncherTheme
+import com.yilai.stuff.core.StuffBootGate
 import com.yilai.stuff.core.StuffHubPrefs
+import com.yilai.stuff.core.StuffMiniOs
 import com.yilai.stuff.core.StuffThemeHelper
 
 open class StuffSettingsActivity : FragmentActivity() {
@@ -38,8 +40,14 @@ open class StuffSettingsActivity : FragmentActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        if (StuffBootGate.curtain(this)) {
+            runCatching { startActivity(Intent(this, StuffRecoveryActivity::class.java)) }
+            finish()
+            return
+        }
         StuffProfileSyncBridge.install(this)
         enableEdgeToEdge()
+        StuffMiniOs.start(this)
         StuffHubPrefs.refresh(this)
         viewModel.loadApps()
         initialSectionState = intent.getStringExtra(EXTRA_INITIAL_SECTION)
