@@ -25,7 +25,7 @@ The stable dex has no updater class and no telemetry client. `scripts/check_stab
 ./gradlew :app:assembleBetaRelease -PbetaBuild=12  # beta, signed with keystore.properties
 ```
 
-Beta builds take `versionCode = stableVersionCode + betaBuild - 1` and `versionName = <stable>-betaN`, so the beta and stable numbers stay independent. `keystore.properties` is not in the repo; the beta signing config reads it and fails loudly if it is missing.
+Stable bumps `versionCode` by one per F-Droid release. The beta channel keeps its own counter and ignores the stable number entirely: `publish_ota.py` takes the highest code it has ever published, adds one and passes it as `-PchannelVersionCode`. A stable release therefore never rewinds the beta sequence. The beta label (`-betaN`, `-smpN`) is only a name. `keystore.properties` is not in the repo; the beta signing config reads it and fails loudly if it is missing.
 
 ShallowFind builds native code with CMake, so a full build needs the NDK. `arm64-v8a` and `x86_64` only.
 

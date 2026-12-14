@@ -12,10 +12,10 @@ val keystoreProps = Properties().apply {
     }
 }
 
-// Stable version code. Beta builds add on top of this.
+// Stable version code. Bumps by one per F-Droid release and nothing else.
 val stableVersionCode = 17
 
-// Beta build number. Stable stays on versionCode 16; each beta bump adds one.
+// Beta build number. Only used for the label, not for the version code.
 // Example: ./gradlew :app:assembleBetaRelease -PbetaBuild=3
 val betaBuild = providers.gradleProperty("betaBuild").orNull
     ?.toIntOrNull()
@@ -23,19 +23,22 @@ val betaBuild = providers.gradleProperty("betaBuild").orNull
     ?: 1
 
 // Stable merge preparation builds. These are still delivered over the beta channel, they just are
-// not betas: they exist to get the tree ready for the stable merge. numbering continues where
-// beta100 stopped (115), so smp1 is 116.
+// not betas: they exist to get the tree ready for the stable merge.
 // Example: ./gradlew :app:assembleBetaRelease -PsmpBuild=1
 val smpBuild = providers.gradleProperty("smpBuild").orNull
     ?.toIntOrNull()
     ?.coerceAtLeast(1)
 
 val channelBuildLabel = smpBuild?.let { "smp$it" } ?: "beta$betaBuild"
-val channelVersionCode = if (smpBuild != null) {
-    stableVersionCode + 99 + smpBuild
-} else {
-    stableVersionCode + betaBuild - 1
-}
+
+// The beta channel keeps its own version code. Deriving it from stableVersionCode meant a stable
+// release rewound the beta sequence, so a phone on the newest smp would refuse the next beta as a
+// downgrade. publish_ota.py passes the next free code in; the default here is only for a local
+// hand build.
+val betaVersionCodeBase = 120
+val channelVersionCode = providers.gradleProperty("channelVersionCode").orNull
+    ?.toIntOrNull()
+    ?: (betaVersionCodeBase + betaBuild - 1)
 
 android {
     namespace = "com.yilai.stuff"

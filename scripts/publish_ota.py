@@ -37,7 +37,14 @@ def read_base_version():
     return code, name
 
 
+BETA_LABEL_FLOOR = 100  # betas stopped there; the channel moved on to smp builds
+
+
 def latest_beta_build(base_code):
+    """Number from the "-betaN" label, not from the version code.
+
+    The two used to be the same arithmetic, which broke as soon as the stable code moved.
+    """
     root = os.path.join(OTA_DIR, "apps", BETA_PACKAGE)
     if not os.path.isdir(root):
         return 0
@@ -47,12 +54,13 @@ def latest_beta_build(base_code):
         if not os.path.isfile(manifest):
             continue
         try:
-            code = int(json.load(open(manifest)).get("versionCode", 0))
-        except (ValueError, TypeError):
+            name = str(json.load(open(manifest)).get("versionName", ""))
+        except (ValueError, TypeError, OSError):
             continue
-        if code > base_code:
-            builds.append(code - base_code + 1)
-    return max(builds, default=0)
+        match = re.search(r"-beta(\d+)$", name)
+        if match:
+            builds.append(int(match.group(1)))
+    return max(builds, default=BETA_LABEL_FLOOR)
 
 
 def latest_smp_build():
@@ -100,18 +108,54 @@ def prune_old_beta_versions(keep=2):
         print(f"Removed older beta OTA version: {old_dir}")
 
 
+COUNTER_FILE = os.path.join(OTA_DIR, "apps", BETA_PACKAGE, ".version-code")
+
+
+def highest_published_code(base_code):
+    """Newest version code ever published on the beta channel.
+
+    Read from the counter file as well as the manifests, because pruning keeps only two
+    versions and a pruned folder must not lower the next number.
+    """
+    best = base_code
+    if os.path.isfile(COUNTER_FILE):
+        try:
+            best = max(best, int(open(COUNTER_FILE).read().strip()))
+        except ValueError:
+            pass
+    root = os.path.join(OTA_DIR, "apps", BETA_PACKAGE)
+    if os.path.isdir(root):
+        for entry in os.listdir(root):
+            manifest = os.path.join(root, entry, "manifest.json")
+            if not os.path.isfile(manifest):
+                continue
+            try:
+                best = max(best, int(json.load(open(manifest)).get("versionCode", 0)))
+            except (ValueError, TypeError, OSError):
+                continue
+    return best
+
+
+def remember_code(code):
+    os.makedirs(os.path.dirname(COUNTER_FILE), exist_ok=True)
+    with open(COUNTER_FILE, "w") as handle:
+        handle.write(str(code))
+
+
 def build_beta(changelog, keep, smp=False):
     base_code, base_name = read_base_version()
     if smp:
         build = latest_smp_build() + 1
-        version_code = base_code + 99 + build
         version_name = f"{base_name}-smp{build}"
         build_flag = f"-PsmpBuild={build}"
     else:
         build = latest_beta_build(base_code) + 1
-        version_code = base_code + build - 1
         version_name = f"{base_name}-beta{build}"
         build_flag = f"-PbetaBuild={build}"
+
+    # The beta channel numbers itself. It does not inherit stableVersionCode, because a stable
+    # release would then rewind the sequence and phones on the newest build would refuse the next.
+    version_code = highest_published_code(base_code) + 1
 
     subprocess.run(
         [
@@ -119,6 +163,7 @@ def build_beta(changelog, keep, smp=False):
             ":core-hub:testDebugUnitTest",
             ":app:assembleBetaRelease",
             build_flag,
+            f"-PchannelVersionCode={version_code}",
         ],
         cwd=STUFF,
         check=True,
@@ -157,6 +202,7 @@ def build_beta(changelog, keep, smp=False):
     with open(os.path.join(dest, "manifest.json"), "w") as file:
         json.dump(manifest, file, indent=2)
 
+    remember_code(version_code)
     print(f"Published {BETA_PACKAGE} v{version_name} ({version_code})")
     print(f"  {zip_path}")
     print(f"  sha256 {manifest['sha256']}")
