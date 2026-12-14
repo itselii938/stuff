@@ -569,7 +569,6 @@ private data class SettingsCategoryEntry(
 fun StuffHubSettingsScreen(
     viewModel: LauncherViewModel,
     onBack: () -> Unit,
-    channel: String = "fdroid",
     initialSection: String? = null,
     initialManual: Boolean = false
 ) {
@@ -663,9 +662,13 @@ fun StuffHubSettingsScreen(
             manualOpen = true
         }
     }
-    val activeSection = remember(activeSectionName, channel) {
+    val activeSection = remember(activeSectionName) {
         val parsed = runCatching { SettingsSection.valueOf(activeSectionName) }.getOrDefault(SettingsSection.MAIN)
-        if (channel == "fdroid" && parsed == SettingsSection.UPDATES) SettingsSection.MAIN else parsed
+        if (!com.yilai.stuff.core.StuffChannels.current.offersSelfUpdate && parsed == SettingsSection.UPDATES) {
+            SettingsSection.MAIN
+        } else {
+            parsed
+        }
     }
     var searchQuery by rememberSaveable { mutableStateOf("") }
     var devOptionsUnlocked by rememberSaveable {
@@ -856,8 +859,7 @@ fun StuffHubSettingsScreen(
         versionName,
         hubState.isolatedAppIds.size,
         allMiniApps.size,
-        devOptionsUnlocked,
-        channel
+        devOptionsUnlocked
     ) {
         listOfNotNull(
             SettingsCategoryEntry(
@@ -916,7 +918,7 @@ fun StuffHubSettingsScreen(
                 badgeColor = Color(0xFF2E7D5B),
                 keywords = "privacy policy data local telemetry deepseek update model anonymous"
             ),
-            if (channel != "fdroid") SettingsCategoryEntry(
+            if (com.yilai.stuff.core.StuffChannels.current.offersSelfUpdate) SettingsCategoryEntry(
                 section = SettingsSection.UPDATES,
                 title = "Software update",
                 subtitle = "",
@@ -2614,7 +2616,7 @@ fun StuffHubSettingsScreen(
                     }
 
                     SettingsSection.PRIVACY -> {
-                        val isBetaBuild = channel == "beta"
+                        val isBetaBuild = com.yilai.stuff.core.StuffChannels.current.reportsUsage
                         var optedIn by remember {
                             mutableStateOf(StuffTelemetry.isOptedIn(context))
                         }
@@ -2642,9 +2644,9 @@ fun StuffHubSettingsScreen(
                                     colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow)
                                 ) {
                                     Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                                        AboutRow("App Name", if (channel == "beta") "Stuff Beta" else "Stuff")
+                                        AboutRow("App Name", com.yilai.stuff.core.StuffChannels.current.appLabel)
                                         HorizontalDivider()
-                                        AboutRow("Channel", if (channel == "beta") "Beta OTA" else "F-Droid")
+                                        AboutRow("Channel", com.yilai.stuff.core.StuffChannels.current.sourceLabel)
                                         HorizontalDivider()
                                         AboutRow("Package", context.packageName)
                                         HorizontalDivider()
@@ -2885,7 +2887,7 @@ fun StuffHubSettingsScreen(
                                     onSelect = { activeSectionName = SettingsSection.APPS_ISOLATION.name }
                                 )
                             }
-                            if (channel == "beta") {
+                            if (com.yilai.stuff.core.StuffChannels.current.offersSelfUpdate) {
                                 item {
                                     Card(
                                         shape = RoundedCornerShape(20.dp),

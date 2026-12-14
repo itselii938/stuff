@@ -35,7 +35,7 @@ class StuffApplication : ScreenTimeApp(), Configuration.Provider {
         registerActivityLifecycleCallbacks(StuffTaskBrandingCallback())
         registerActivityLifecycleCallbacks(StuffEdgeFadeCallback())
         StuffForeground.attach(this)
-        StuffTelemetry.install(this)
+        ChannelInstaller.install(this)
         if (applicationInfo.processName == packageName) {
             StuffPush.ensureChannels(this)
             StuffConnectivityWatcher.attach(this)

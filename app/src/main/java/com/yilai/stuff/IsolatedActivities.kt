@@ -10,12 +10,7 @@ class StuffLauncherActivity : com.eli.launcher.MainActivity() {
     }
 }
 
-class SettingsIsolatedActivity : com.eli.launcher.StuffSettingsActivity() {
-    override fun onCreate(savedInstanceState: Bundle?) {
-        intent.putExtra(com.eli.launcher.StuffSettingsActivity.EXTRA_CHANNEL, BuildConfig.CHANNEL)
-        super.onCreate(savedInstanceState)
-    }
-}
+class SettingsIsolatedActivity : com.eli.launcher.StuffSettingsActivity()
 
 class ShallowFindIsolatedActivity : com.yilai.ai.MainActivity()
 class CalculatorIsolatedActivity : com.eli.calculator.MainActivity()

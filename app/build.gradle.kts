@@ -73,11 +73,9 @@ android {
             versionCode = channelVersionCode
             versionNameSuffix = "-$channelBuildLabel"
             signingConfig = signingConfigs.getByName("betaRelease")
-            buildConfigField("String", "CHANNEL", "\"beta\"")
         }
         create("fdroid") {
             dimension = "channel"
-            buildConfigField("String", "CHANNEL", "\"fdroid\"")
         }
     }
 

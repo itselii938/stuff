@@ -8,8 +8,9 @@ import android.content.Intent
 import android.provider.Telephony
 
 /**
- * Beta builds can live next to the stable package. Android only lets one app
- * handle SMS, so ask once instead of letting both copies fight over it.
+ * Beta builds can live next to the stable package. Android only lets one app handle SMS, so ask
+ * once instead of letting both copies fight over it. This only exists in the beta source set, so
+ * the stable app has no way to ask at all.
  */
 object BetaChannelPrompt {
 
@@ -18,7 +19,6 @@ object BetaChannelPrompt {
     private const val KEY_PROMPTED = "stable_sms_prompted"
 
     fun maybeShow(activity: Activity) {
-        if (BuildConfig.CHANNEL != "beta") return
         if (activity.isFinishing || activity.isDestroyed) return
         if (!isPackageInstalled(activity, STABLE_PACKAGE)) return
         if (isDefaultSms(activity, activity.packageName)) return

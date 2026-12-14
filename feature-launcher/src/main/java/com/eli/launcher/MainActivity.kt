@@ -113,7 +113,7 @@ open class MainActivity : FragmentActivity() {
     override fun onResume() {
         super.onResume()
         StuffHubPrefs.refresh(this)
-        com.yilai.stuff.core.telemetry.StuffTelemetry.recordReturnFromApp(this)
+        com.yilai.stuff.core.StuffChannels.current.onReturnFromApp(this)
     }
 
     override fun onStart() {

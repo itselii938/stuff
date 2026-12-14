@@ -20,7 +20,6 @@ import com.yilai.stuff.core.StuffThemeHelper
 open class StuffSettingsActivity : FragmentActivity() {
 
     companion object {
-        const val EXTRA_CHANNEL = "com.eli.launcher.EXTRA_CHANNEL"
         const val EXTRA_INITIAL_SECTION = "com.eli.launcher.EXTRA_INITIAL_SECTION"
         const val EXTRA_OPEN_MANUAL = "com.eli.launcher.EXTRA_OPEN_MANUAL"
     }
@@ -54,8 +53,6 @@ open class StuffSettingsActivity : FragmentActivity() {
                 StuffHubSettingsScreen(
                     viewModel = viewModel,
                     onBack = { moveTaskToBack(true) },
-                    channel = intent.getStringExtra(EXTRA_CHANNEL)
-                        ?: if (packageName.endsWith(".beta")) "beta" else "fdroid",
                     initialSection = initialSectionState,
                     initialManual = openManualState
                 )
