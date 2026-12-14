@@ -169,7 +169,6 @@ private data class OnboardingGroup(
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun StuffOnboardingScreen(onComplete: () -> Unit) {
-    val isBetaBuild = LocalContext.current.packageName.endsWith(".beta")
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     var refreshTick by remember { mutableStateOf(0) }
@@ -232,7 +231,7 @@ fun StuffOnboardingScreen(onComplete: () -> Unit) {
             )
             Spacer(Modifier.height(8.dp))
             Text(
-                text = if (isBetaBuild) "Welcome to Stuff Beta" else "Welcome to Stuff",
+                text = "Welcome to ${com.yilai.stuff.core.StuffChannels.current.appLabel}",
                 style = MaterialTheme.typography.headlineMedium,
                 fontWeight = FontWeight.Bold
             )
@@ -403,7 +402,7 @@ fun StuffOnboardingScreen(onComplete: () -> Unit) {
             shape = RoundedCornerShape(28.dp)
         ) {
             Text(
-                if (isBetaBuild) "Enter Stuff Beta" else "Enter Stuff",
+                "Enter ${com.yilai.stuff.core.StuffChannels.current.appLabel}",
                 style = MaterialTheme.typography.titleMedium,
                 fontWeight = FontWeight.Bold
             )
@@ -2383,11 +2382,11 @@ fun StuffHubSettingsScreen(
                     }
 
                     SettingsSection.PRIVACY -> {
-                        val isBetaBuild = com.yilai.stuff.core.StuffChannels.current.reportsUsage
+                        val showsUsageReporting = com.yilai.stuff.core.StuffChannels.current.reportsUsage
                         var optedIn by remember {
                             mutableStateOf(com.yilai.stuff.core.StuffChannels.current.isUsageOptedIn(context))
                         }
-                        PrivacyPolicyContent(isBetaBuild, contentPadding = sectionPadding)
+                        PrivacyPolicyContent(showsUsageReporting, contentPadding = sectionPadding)
                     }
 
                     SettingsSection.ABOUT -> {
@@ -2729,7 +2728,7 @@ fun StuffHubSettingsScreen(
 
 @Composable
 private fun PrivacyPolicyContent(
-    isBetaBuild: Boolean,
+    showsUsageReporting: Boolean,
     contentPadding: PaddingValues = PaddingValues(16.dp)
 ) {
     LazyColumn(
@@ -2737,7 +2736,7 @@ private fun PrivacyPolicyContent(
         contentPadding = contentPadding,
         verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {
-        if (isBetaBuild) {
+        if (showsUsageReporting) {
             item {
                 val context = LocalContext.current
                 val scope = rememberCoroutineScope()
@@ -2794,7 +2793,7 @@ private fun PrivacyPolicyContent(
                 "Messages, calls, photos, files, notes, contacts, calendar, location, clipboard, steps and the app list are read only when you use a mini-app or tool that needs them. Screen capture and camera run only when you start them. It all stays in the app's private storage."
             )
         }
-        if (isBetaBuild) {
+        if (showsUsageReporting) {
             item {
                 PrivacyBlock(
                     "Beta update checks",
@@ -2808,7 +2807,7 @@ private fun PrivacyPolicyContent(
                 "ShallowFind sends your prompt and any attachment to the endpoint you pick. The default is DeepSeek, so their policy covers that request. A local model keeps it on the phone. Don't paste secrets into a cloud chat."
             )
         }
-        if (isBetaBuild) {
+        if (showsUsageReporting) {
             item {
                 PrivacyBlock(
                     "Optional usage report",
@@ -2825,7 +2824,7 @@ private fun PrivacyPolicyContent(
         item {
             PrivacyBlock(
                 "Your controls",
-                if (isBetaBuild) {
+                if (showsUsageReporting) {
                     "Permissions live in Android settings. The Privacy section has the usage report switch and beta update consent. Clearing app data wipes settings, local chat and the install ID. Uninstalling wipes the app's files."
                 } else {
                     "Permissions live in Android settings. Clearing app data wipes settings and local chat. Uninstalling wipes the app's files."

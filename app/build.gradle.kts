@@ -13,7 +13,7 @@ val keystoreProps = Properties().apply {
 }
 
 // Stable version code. Beta builds add on top of this.
-val stableVersionCode = 16
+val stableVersionCode = 17
 
 // Beta build number. Stable stays on versionCode 16; each beta bump adds one.
 // Example: ./gradlew :app:assembleBetaRelease -PbetaBuild=3
@@ -46,7 +46,7 @@ android {
         minSdk = 33
         targetSdk = 37
         versionCode = stableVersionCode
-        versionName = "1.6.0"
+        versionName = "1.6.1"
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
 
         ndk {

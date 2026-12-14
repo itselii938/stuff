@@ -36,6 +36,7 @@ FORBIDDEN=(
   "/ai/telemetry"
   "_bridge/status"
   "delta-from-version"
+  "Stuff Beta"
 )
 
 # Strings that are tolerated for now, with the reason, so they stay visible
@@ -74,6 +75,18 @@ for needle in "${SOFT[@]}"; do
     echo "WARN   stable still mentions $needle"
   fi
 done
+
+# A package-name check on ".beta" is how stable used to decide its own wording. That
+# belongs in the flavour or the channel, never in shared source, so catch it before it
+# comes back.
+sniffs="$(grep -rn --include=*.kt 'endsWith("\.beta")' \
+  "$ROOT/core-hub" "$ROOT/feature-launcher" "$ROOT/miniapp-kit" "$ROOT/apps" \
+  "$ROOT/app/src/main" 2>/dev/null || true)"
+if [ -n "$sniffs" ]; then
+  echo "ERROR  shared code sniffs the beta package name"
+  printf '       %s\n' "$sniffs"
+  failures=$((failures + 1))
+fi
 
 if [ "$failures" -eq 0 ]; then
   echo "clean  $(basename "$APK")"

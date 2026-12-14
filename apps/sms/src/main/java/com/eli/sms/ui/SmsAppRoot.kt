@@ -47,6 +47,7 @@ import com.eli.sms.SmsRoute
 import com.eli.sms.SmsViewModel
 import com.google.accompanist.permissions.ExperimentalPermissionsApi
 import com.google.accompanist.permissions.rememberMultiplePermissionsState
+import com.yilai.stuff.core.StuffChannels
 import com.yilai.stuff.core.StuffPermissionBroker
 import com.yilai.stuff.core.rememberStuffMultiplePermissionsLauncher
 
@@ -383,7 +384,8 @@ fun SmsPermissionRationaleScreen(
                         )
                         Text(
                             text = "Android will likely say “This app was denied access to SMS”. " +
-                                "Stuff Beta came from an APK, not Play, so Android blocks SMS until you " +
+                                "${StuffChannels.current.appLabel} came from an APK, not Play, so " +
+                                "Android blocks SMS until you " +
                                 "allow restricted settings once. Nothing is broken.",
 style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
@@ -440,7 +442,7 @@ style = MaterialTheme.typography.bodySmall,
                             fontWeight = FontWeight.SemiBold
                         )
                         Text(
-                            text = "1. Open App info for Stuff Beta.\n" +
+                            text = "1. Open App info for ${StuffChannels.current.appLabel}.\n" +
                                 "2. Tap the three-dot menu in the top right.\n" +
                                 "3. Tap Allow restricted settings.\n" +
                                 "4. Return here and grant SMS again.",
