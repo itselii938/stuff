@@ -76,6 +76,47 @@ for needle in "${SOFT[@]}"; do
   fi
 done
 
+# The reverse of the check above: a component the manifest declares but the dex cannot
+# build. That combination crashes the process every time the component is invoked, and
+# because a receiver is invoked by a system broadcast it crashes again on every boot,
+# time sync and timezone change. Autorecovery hides it, so it ships unnoticed.
+aapt2_bin=""
+for candidate in "${ANDROID_HOME:-}/build-tools"/*/aapt2 "$HOME/Library/Android/sdk/build-tools"/*/aapt2; do
+  if [ -x "$candidate" ]; then aapt2_bin="$candidate"; fi
+done
+
+if [ -z "$aapt2_bin" ]; then
+  echo "WARN   no aapt2 found, skipping the manifest component check"
+else
+  pkg="$("$aapt2_bin" dump badging "$APK" 2>/dev/null | sed -n "s/^package: name='\([^']*\)'.*/\1/p")"
+  tree="$WORK/manifest.txt"
+  "$aapt2_bin" dump xmltree --file AndroidManifest.xml "$APK" >"$tree" 2>/dev/null || : >"$tree"
+
+  broken="$(awk -v pkg="$pkg" '
+    /^ *E: (activity|activity-alias|service|receiver|provider) / { kind=$2; next }
+    /^ *E: / { kind="" ; next }
+    /:name\(/ && kind != "" {
+      name=$0
+      sub(/.*="?"/, "", name)
+      sub(/".*/, "", name)
+      if (name ~ /^\./) name = pkg name
+      if (name ~ /^android\./ || name ~ /^androidx\./) next
+      if (name !~ /^[a-zA-Z0-9_.]+$/) next
+      print kind " " name
+      kind=""
+    }
+  ' "$tree")"
+
+  while read -r kind name; do
+    [ -z "$kind" ] && continue
+    symbol="L$(printf '%s' "$name" | tr '.' '/')"
+    if ! grep -q -F -- "$symbol;" "$STRINGS"; then
+      echo "ERROR  manifest declares $kind $name but the dex has no such class"
+      failures=$((failures + 1))
+    fi
+  done <<<"$broken"
+fi
+
 # A package-name check on ".beta" is how stable used to decide its own wording. That
 # belongs in the flavour or the channel, never in shared source, so catch it before it
 # comes back.
