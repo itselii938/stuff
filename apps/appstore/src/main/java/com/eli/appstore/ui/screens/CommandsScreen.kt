@@ -136,53 +136,16 @@ fun CommandsScreen(viewModel: MainViewModel) {
         }.sortedBy { it.label.lowercase() }
     }
 
-    val topInset = androidx.compose.foundation.layout.WindowInsets.statusBars
-        .asPaddingValues().calculateTopPadding()
-    val bottomInset = androidx.compose.foundation.layout.WindowInsets.navigationBars
-        .asPaddingValues().calculateBottomPadding()
-
-    Scaffold(
-        containerColor = MaterialTheme.colorScheme.background,
-        contentWindowInsets = androidx.compose.foundation.layout.WindowInsets(0, 0, 0, 0)
-    ) { _ ->
-        StuffGlassHost(
-            modifier = Modifier.fillMaxSize(),
-            overlay = {
-                Box(
-                    modifier = Modifier
-                        .align(Alignment.TopCenter)
-                        .fillMaxWidth()
-                        .statusBarsPadding()
-                        .padding(horizontal = 16.dp, vertical = 10.dp)
-                ) {
-                    StuffFloatingSearchBar(
-                        query = searchQuery,
-                        onQueryChange = { viewModel.onSearchQueryChange(it) },
-                        placeholder = "Search apps"
-                    )
-                }
-            }
-        ) { sourceModifier ->
-            LazyColumn(
-                modifier = sourceModifier
-                    .fillMaxSize()
-                    .padding(horizontal = 16.dp),
-                contentPadding = PaddingValues(top = topInset + 72.dp, bottom = bottomInset + 32.dp)
-            ) {
-                item {
-                    Text(
-                        text = "Commands",
-                        style = MaterialTheme.typography.headlineLarge.copy(fontWeight = FontWeight.Bold),
-                        color = MaterialTheme.colorScheme.onSurface
-                    )
-                    Spacer(modifier = Modifier.height(4.dp))
-                    Text(
-                        text = "Apps and device actions",
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
-                    Spacer(modifier = Modifier.height(18.dp))
-
+    com.yilai.stuff.kit.StuffMiniAppScreen(
+        title = "Commands",
+        subtitle = "Apps and device actions",
+        search = com.yilai.stuff.kit.StuffSearchSpec(
+            query = searchQuery,
+            onQueryChange = { viewModel.onSearchQueryChange(it) },
+            placeholder = "Search apps"
+        ),
+        listContent = {
+            item {
                     // --- Quick Device & Store Commands ---
                     Text(
                         text = "QUICK COMMANDS",
@@ -384,12 +347,6 @@ fun CommandsScreen(viewModel: MainViewModel) {
                     }
 
                     Spacer(modifier = Modifier.height(8.dp))
-                    Text(
-                        text = if (filteredApps.isEmpty()) "No apps here" else "${filteredApps.size} apps",
-                        style = MaterialTheme.typography.labelSmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
-                    Spacer(modifier = Modifier.height(6.dp))
                 }
 
                 items(filteredApps, key = { it.packageInfo.packageName }) { app ->
@@ -444,12 +401,11 @@ fun CommandsScreen(viewModel: MainViewModel) {
                     }
                 }
 
-                item {
-                    Spacer(modifier = Modifier.height(16.dp))
-                }
+            item {
+                Spacer(modifier = Modifier.height(16.dp))
             }
         }
-    }
+    )
 
     if (showTerminal) {
         TerminalWindow(

@@ -60,20 +60,10 @@ fun SettingsScreen(
     val topInset = WindowInsets.statusBars.asPaddingValues().calculateTopPadding()
     val bottomInset = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
 
-    com.yilai.stuff.core.StuffGlassHost(
-        modifier = Modifier.fillMaxSize(),
-        overlay = {
-            com.yilai.stuff.core.StuffFloatingTopBar(
-                title = "Settings",
-                onBack = onBack,
-                modifier = Modifier.align(Alignment.TopCenter)
-            )
-        }
-    ) { sourceModifier ->
-        LazyColumn(
-            modifier = sourceModifier.fillMaxSize(),
-            contentPadding = PaddingValues(top = topInset + 68.dp, bottom = bottomInset + 24.dp)
-        ) {
+    com.yilai.stuff.kit.StuffMiniAppScreen(
+        title = "Settings",
+        onBack = onBack,
+        listContent = {
             item { SettingHeader("Search") }
             item {
                 SearchEngineSetting(
@@ -194,7 +184,7 @@ fun SettingsScreen(
                 )
             }
         }
-    }
+    )
 
     if (showHomepageDialog) {
         var text by remember { mutableStateOf(homepageUrl) }

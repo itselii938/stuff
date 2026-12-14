@@ -72,7 +72,7 @@ fun AppDetailScreen(
     com.yilai.stuff.core.StuffGlassHost(
         modifier = Modifier.fillMaxSize(),
         overlay = {
-            com.yilai.stuff.core.StuffFloatingTopBar(
+            com.yilai.stuff.kit.StuffMiniAppHeader(
                 title = detail?.label ?: "App Details",
                 onBack = onBack,
                 modifier = Modifier.align(Alignment.TopCenter)
@@ -90,7 +90,7 @@ fun AppDetailScreen(
             contentPadding = PaddingValues(
                 start = 16.dp,
                 end = 16.dp,
-                top = topInset + 68.dp,
+                top = topInset + com.yilai.stuff.kit.stuffHeaderHeight(false) + 8.dp,
                 bottom = bottomInset + 24.dp
             ),
             verticalArrangement = Arrangement.spacedBy(12.dp)

@@ -1,6 +1,7 @@
 package com.eli.clock.ui.alarm
 
 import android.app.TimePickerDialog
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
@@ -8,6 +9,7 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
+import androidx.compose.material.icons.filled.Alarm
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
@@ -71,21 +73,15 @@ fun AlarmScreen(viewModel: AlarmViewModel) {
             ),
             verticalArrangement = Arrangement.spacedBy(12.dp)
         ) {
-            item {
-                Text(
-                    "Alarms",
-                    style = MaterialTheme.typography.headlineMedium,
-                    fontWeight = FontWeight.SemiBold,
-                    modifier = Modifier.padding(top = 8.dp, bottom = 4.dp)
-                )
-            }
             if (alarms.isEmpty()) {
                 item {
-                    Text(
-                        "No alarms",
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        modifier = Modifier.padding(top = 8.dp)
+                    com.yilai.stuff.kit.StuffStateView(
+                        state = com.yilai.stuff.kit.StuffScreenState.Empty(
+                            glyph = Icons.Default.Alarm,
+                            message = "No alarms yet",
+                            actionLabel = "Add alarm",
+                            onAction = { showAddDialog = true }
+                        )
                     )
                 }
             }
@@ -117,16 +113,20 @@ fun AlarmItem(
     onDelete: () -> Unit,
     onClick: () -> Unit
 ) {
-    ElevatedCard(
-        modifier = Modifier.fillMaxWidth(),
-        onClick = onClick,
-        colors = CardDefaults.elevatedCardColors(
-            containerColor = if (alarm.isEnabled) MaterialTheme.colorScheme.surface else MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f)
-        )
+    Surface(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clickable(onClick = onClick),
+        shape = com.yilai.stuff.core.StuffRadii.largeShape,
+        color = if (alarm.isEnabled) {
+            MaterialTheme.colorScheme.surfaceContainerLow
+        } else {
+            MaterialTheme.colorScheme.surfaceContainerLowest
+        }
     ) {
         Row(
             modifier = Modifier
-                .padding(20.dp)
+                .padding(horizontal = com.yilai.stuff.kit.StuffSpace.gutterTight, vertical = 14.dp)
                 .fillMaxWidth(),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.SpaceBetween

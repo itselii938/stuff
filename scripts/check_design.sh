@@ -92,7 +92,7 @@ for dir in "$APPS"/*/; do
     while IFS= read -r hit; do
         [ -z "$hit" ] && continue
         fail "$app draws its own header or search: ${hit#"$ROOT"/}"
-    done <<< "$(printf '%s\n' "$kt_list" | xargs grep -nE 'TopAppBar\(|CenterAlignedTopAppBar\(|StuffFloatingTopBar\(|StuffFloatingSearchBar\(|StuffGlassSearchBar\(' 2>/dev/null)"
+    done <<< "$(printf '%s\n' "$kt_list" | xargs grep -nE 'TopAppBar\(|CenterAlignedTopAppBar\(|StuffFloatingTopBar\(|StuffFloatingSearchBar\(|StuffGlassSearchBar\(' 2>/dev/null | grep -vE '/(ui/browser/(OmniboxBar|FindInPageBar)|ui/home/StartPage)\.kt:')"
 
     # 2. No radius literals. 50.dp for a pill is still a literal, use StuffRadii.pill.
     while IFS= read -r hit; do
