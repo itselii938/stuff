@@ -18,3 +18,13 @@ tasks.register<Exec>("designCheck") {
     workingDir = rootDir
     commandLine("bash", "scripts/check_design.sh")
 }
+
+/**
+ * Gate it. Registering the task alone was the whole problem: nothing depended on it, so the
+ * contract only held when someone remembered to run the script by hand.
+ *
+ * Both release assemblies wait for it, which is where a drifted mini-app would otherwise ship.
+ * Debug assemblies do not, because the check spawns a grep pass over every mini-app and costs
+ * about ten seconds, which is most of a no-op incremental build.
+ */
+tasks.matching { it.name == "check" }.configureEach { dependsOn("designCheck") }

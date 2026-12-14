@@ -1,0 +1,292 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1720" height="1650" viewBox="0 0 1720 1650">
+<rect x="0.0" y="0.0" width="1720.0" height="1650.0" rx="0.0" fill="#0A0B0D"/>
+<text x="60.0" y="72.0" font-family="Helvetica Neue, Helvetica, Arial, sans-serif" font-size="30" font-weight="700" fill="#F2F3F5" text-anchor="start" letter-spacing="-0.4">Same chrome, same rows, same states</text>
+<text x="60.0" y="104.0" font-family="Helvetica Neue, Helvetica, Arial, sans-serif" font-size="14" font-weight="400" fill="#9AA0A8" text-anchor="start">Six different jobs. One hand. The header, the bar, the type, the surfaces never move.</text>
+<line x1="60.0" y1="130.0" x2="1660.0" y2="130.0" stroke="rgba(255,255,255,0.13)" stroke-width="1"/>
+<rect x="60.0" y="176.0" width="309.6" height="619.2" rx="29.2" fill="#101215"/>
+<clipPath id="clip60_176"><rect x="60.0" y="176.0" width="309.6" height="619.2" rx="29.2"/></clipPath>
+<g clip-path="url(#clip60_176)">
+<text x="77.2" y="200.1" font-family="Helvetica Neue, Helvetica, Arial, sans-serif" font-size="9.459999999999999" font-weight="600" fill="#F2F3F5" text-anchor="start">14:06</text>
+<path d="M 283.8 198.3 A 3.2 3.2 0 0 1 290.2 198.3" fill="none" stroke="#F2F3F5" stroke-width="1.4" stroke-linecap="round"/>
+<path d="M 280.8 196.7 A 6.2 6.2 0 0 1 293.2 196.7" fill="none" stroke="#F2F3F5" stroke-width="1.4" stroke-linecap="round"/>
+<path d="M 277.8 195.0 A 9.2 9.2 0 0 1 296.2 195.0" fill="none" stroke="#F2F3F5" stroke-width="1.4" stroke-linecap="round"/>
+<circle cx="287.0" cy="201.3" r="1.0" fill="#F2F3F5"/>
+<rect x="306.0" y="202.7" width="1.9" height="2.6" rx="1.0" fill="#F2F3F5"/>
+<rect x="308.7" y="200.4" width="1.9" height="4.8" rx="1.0" fill="#F2F3F5"/>
+<rect x="311.5" y="198.2" width="1.9" height="7.1" rx="1.0" fill="#F2F3F5"/>
+<rect x="314.2" y="196.0" width="1.9" height="9.3" rx="1.0" fill="rgba(255,255,255,0.3)"/>
+<rect x="318.0" y="194.1" width="25.8" height="12.9" rx="6.5" fill="rgba(255,255,255,0.26)"/>
+<rect x="318.0" y="194.1" width="25.8" height="12.9" rx="6.5" fill="#F2F3F5"/>
+<text x="330.9" y="203.3" font-family="Helvetica Neue, Helvetica, Arial, sans-serif" font-size="8.17" font-weight="700" fill="#101215" text-anchor="middle">78</text>
+<rect x="60.0" y="213.8" width="309.6" height="224.2" rx="0.0" fill="rgba(255,255,255,0.045)"/>
+<line x1="60.0" y1="262.0" x2="369.6" y2="262.0" stroke="rgba(255,255,255,0.13)" stroke-width="1"/>
+<text x="77.2" y="244.8" font-family="Helvetica Neue, Helvetica, Arial, sans-serif" font-size="18.919999999999998" font-weight="600" fill="#F2F3F5" text-anchor="start">Notes</text>
+<circle cx="343.8" cy="238.8" r="9.5" fill="rgba(255,255,255,0.07)"/>
+<line x1="339.5" y1="238.8" x2="348.1" y2="238.8" stroke="#F2F3F5" stroke-width="1.3760000000000001"/>
+<line x1="343.8" y1="234.5" x2="343.8" y2="243.1" stroke="#F2F3F5" stroke-width="1.3760000000000001"/>
+<line x1="77.2" y1="323.9" x2="352.4" y2="323.9" stroke="rgba(255,255,255,0.13)" stroke-width="1"/>
+<rect x="77.2" y="283.5" width="18.9" height="18.9" rx="6.0" fill="rgba(255,255,255,0.09)"/>
+<text x="106.4" y="287.8" font-family="Helvetica Neue, Helvetica, Arial, sans-serif" font-size="13.76" font-weight="500" fill="#F2F3F5" text-anchor="start">Draft 4</text>
+<text x="106.4" y="304.1" font-family="Helvetica Neue, Helvetica, Arial, sans-serif" font-size="11.18" font-weight="400" fill="#9AA0A8" text-anchor="start">renewal notes</text>
+<text x="352.4" y="287.8" font-family="Helvetica Neue, Helvetica, Arial, sans-serif" font-size="10.32" font-weight="400" fill="#6A7078" text-anchor="end">14:02</text>
+<line x1="77.2" y1="385.8" x2="352.4" y2="385.8" stroke="rgba(255,255,255,0.13)" stroke-width="1"/>
+<rect x="77.2" y="345.4" width="18.9" height="18.9" rx="6.0" fill="rgba(255,255,255,0.09)"/>
+<text x="106.4" y="349.7" font-family="Helvetica Neue, Helvetica, Arial, sans-serif" font-size="13.76" font-weight="500" fill="#F2F3F5" text-anchor="start">Lab 3</text>
+<text x="106.4" y="366.1" font-family="Helvetica Neue, Helvetica, Arial, sans-serif" font-size="11.18" font-weight="400" fill="#9AA0A8" text-anchor="start">titration, endpoints</text>
+<text x="352.4" y="349.7" font-family="Helvetica Neue, Helvetica, Arial, sans-serif" font-size="10.32" font-weight="400" fill="#6A7078" text-anchor="end">12:48</text>
+<line x1="77.2" y1="447.8" x2="352.4" y2="447.8" stroke="rgba(255,255,255,0.13)" stroke-width="1"/>
+<rect x="77.2" y="407.3" width="18.9" height="18.9" rx="6.0" fill="rgba(255,255,255,0.09)"/>
+<text x="106.4" y="411.6" font-family="Helvetica Neue, Helvetica, Arial, sans-serif" font-size="13.76" font-weight="500" fill="#F2F3F5" text-anchor="start">Reading</text>
+<text x="106.4" y="428.0" font-family="Helvetica Neue, Helvetica, Arial, sans-serif" font-size="11.18" font-weight="400" fill="#9AA0A8" text-anchor="start">Romans 1</text>
+<text x="352.4" y="411.6" font-family="Helvetica Neue, Helvetica, Arial, sans-serif" font-size="10.32" font-weight="400" fill="#6A7078" text-anchor="end">Tue</text>
+<rect x="77.2" y="459.8" width="275.2" height="379.0" rx="18.9" fill="#16181C" stroke="rgba(255,255,255,0.13)" stroke-width="1"/>
+<text x="92.7" y="487.3" font-family="Helvetica Neue, Helvetica, Arial, sans-serif" font-size="11.18" font-weight="600" fill="#6A7078" text-anchor="start" letter-spacing="1.2">Bench area</text>
+<text x="92.7" y="513.1" font-family="Helvetica Neue, Helvetica, Arial, sans-serif" font-size="12.9" font-weight="400" fill="#F2F3F5" text-anchor="start">a = 2</text>
+<text x="92.7" y="551.0" font-family="Helvetica Neue, Helvetica, Arial, sans-serif" font-size="12.9" font-weight="400" fill="#F2F3F5" text-anchor="start">b = 3</text>
+<text x="92.7" y="588.8" font-family="Helvetica Neue, Helvetica, Arial, sans-serif" font-size="12.9" font-weight="400" fill="#F2F3F5" text-anchor="start">a² + b =</text>
+<rect x="159.8" y="573.3" width="34.4" height="22.4" rx="6.9" fill="rgba(169,191,250,0.16)"/>
+<text x="177.0" y="588.8" font-family="Helvetica Neue, Helvetica, Arial, sans-serif" font-size="12.04" font-weight="600" fill="#A9BFFA" text-anchor="middle">7</text>
+<text x="92.7" y="626.6" font-family="Helvetica Neue, Helvetica, Arial, sans-serif" font-size="12.9" font-weight="400" fill="#F2F3F5" text-anchor="start">a × b =</text>
+<rect x="159.8" y="611.2" width="34.4" height="22.4" rx="6.9" fill="rgba(169,191,250,0.16)"/>
+<text x="177.0" y="626.6" font-family="Helvetica Neue, Helvetica, Arial, sans-serif" font-size="12.04" font-weight="600" fill="#A9BFFA" text-anchor="middle">6</text>
+<text x="92.7" y="686.8" font-family="Helvetica Neue, Helvetica, Arial, sans-serif" font-size="9.89" font-weight="400" fill="#6A7078" text-anchor="start">each note keeps its own variables</text>
+</g>
+<rect x="60.0" y="176.0" width="309.6" height="619.2" rx="29.2" fill="none" stroke="rgba(255,255,255,0.24)" stroke-width="1"/>
+<text x="60.0" y="825.2" font-family="Helvetica Neue, Helvetica, Arial, sans-serif" font-size="17" font-weight="600" fill="#F2F3F5" text-anchor="start">Notes</text>
+<text x="60.0" y="845.2" font-family="Helvetica Neue, Helvetica, Arial, sans-serif" font-size="12.5" font-weight="400" fill="#9AA0A8" text-anchor="start">list, then editor</text>
+<rect x="705.2" y="176.0" width="309.6" height="619.2" rx="29.2" fill="#101215"/>
+<clipPath id="clip705_176"><rect x="705.2" y="176.0" width="309.6" height="619.2" rx="29.2"/></clipPath>
+<g clip-path="url(#clip705_176)">
+<text x="722.4" y="200.1" font-family="Helvetica Neue, Helvetica, Arial, sans-serif" font-size="9.459999999999999" font-weight="600" fill="#F2F3F5" text-anchor="start">14:06</text>
+<path d="M 929.0 198.3 A 3.2 3.2 0 0 1 935.4 198.3" fill="none" stroke="#F2F3F5" stroke-width="1.4" stroke-linecap="round"/>
+<path d="M 926.0 196.7 A 6.2 6.2 0 0 1 938.4 196.7" fill="none" stroke="#F2F3F5" stroke-width="1.4" stroke-linecap="round"/>
+<path d="M 923.0 195.0 A 9.2 9.2 0 0 1 941.4 195.0" fill="none" stroke="#F2F3F5" stroke-width="1.4" stroke-linecap="round"/>
+<circle cx="932.2" cy="201.3" r="1.0" fill="#F2F3F5"/>
+<rect x="951.2" y="202.7" width="1.9" height="2.6" rx="1.0" fill="#F2F3F5"/>
+<rect x="953.9" y="200.4" width="1.9" height="4.8" rx="1.0" fill="#F2F3F5"/>
+<rect x="956.7" y="198.2" width="1.9" height="7.1" rx="1.0" fill="#F2F3F5"/>
+<rect x="959.4" y="196.0" width="1.9" height="9.3" rx="1.0" fill="rgba(255,255,255,0.3)"/>
+<rect x="963.2" y="194.1" width="25.8" height="12.9" rx="6.5" fill="rgba(255,255,255,0.26)"/>
+<rect x="963.2" y="194.1" width="25.8" height="12.9" rx="6.5" fill="#F2F3F5"/>
+<text x="976.1" y="203.3" font-family="Helvetica Neue, Helvetica, Arial, sans-serif" font-size="8.17" font-weight="700" fill="#101215" text-anchor="middle">78</text>
+<rect x="705.2" y="213.8" width="309.6" height="224.2" rx="0.0" fill="rgba(255,255,255,0.045)"/>
+<line x1="705.2" y1="262.0" x2="1014.8" y2="262.0" stroke="rgba(255,255,255,0.13)" stroke-width="1"/>
+<text x="722.4" y="244.8" font-family="Helvetica Neue, Helvetica, Arial, sans-serif" font-size="18.919999999999998" font-weight="600" fill="#F2F3F5" text-anchor="start">Calendar</text>
+<circle cx="989.0" cy="238.8" r="9.5" fill="rgba(255,255,255,0.07)"/>
+<line x1="984.7" y1="238.8" x2="993.3" y2="238.8" stroke="#F2F3F5" stroke-width="1.3760000000000001"/>
+<line x1="989.0" y1="234.5" x2="989.0" y2="243.1" stroke="#F2F3F5" stroke-width="1.3760000000000001"/>
+<text x="737.9" y="284.4" font-family="Helvetica Neue, Helvetica, Arial, sans-serif" font-size="9.459999999999999" font-weight="500" fill="#6A7078" text-anchor="middle">M</text>
+<text x="737.9" y="311.0" font-family="Helvetica Neue, Helvetica, Arial, sans-serif" font-size="11.18" font-weight="500" fill="#9AA0A8" text-anchor="middle">1</text>
+<text x="777.4" y="284.4" font-family="Helvetica Neue, Helvetica, Arial, sans-serif" font-size="9.459999999999999" font-weight="500" fill="#6A7078" text-anchor="middle">T</text>
+<text x="777.4" y="311.0" font-family="Helvetica Neue, Helvetica, Arial, sans-serif" font-size="11.18" font-weight="500" fill="#9AA0A8" text-anchor="middle">2</text>
+<text x="817.0" y="284.4" font-family="Helvetica Neue, Helvetica, Arial, sans-serif" font-size="9.459999999999999" font-weight="500" fill="#6A7078" text-anchor="middle">W</text>
+<text x="817.0" y="311.0" font-family="Helvetica Neue, Helvetica, Arial, sans-serif" font-size="11.18" font-weight="500" fill="#9AA0A8" text-anchor="middle">3</text>
+<text x="856.6" y="284.4" font-family="Helvetica Neue, Helvetica, Arial, sans-serif" font-size="9.459999999999999" font-weight="500" fill="#6A7078" text-anchor="middle">T</text>
+<text x="856.6" y="311.0" font-family="Helvetica Neue, Helvetica, Arial, sans-serif" font-size="11.18" font-weight="500" fill="#9AA0A8" text-anchor="middle">4</text>
+<text x="896.1" y="284.4" font-family="Helvetica Neue, Helvetica, Arial, sans-serif" font-size="9.459999999999999" font-weight="500" fill="#6A7078" text-anchor="middle">F</text>
+<text x="896.1" y="311.0" font-family="Helvetica Neue, Helvetica, Arial, sans-serif" font-size="11.18" font-weight="500" fill="#9AA0A8" text-anchor="middle">5</text>
+<text x="935.7" y="284.4" font-family="Helvetica Neue, Helvetica, Arial, sans-serif" font-size="9.459999999999999" font-weight="500" fill="#6A7078" text-anchor="middle">S</text>
+<circle cx="935.7" cy="306.7" r="13.8" fill="#A9BFFA"/>
+<text x="935.7" y="311.0" font-family="Helvetica Neue, Helvetica, Arial, sans-serif" font-size="11.18" font-weight="700" fill="#0F2470" text-anchor="middle">6</text>
+<text x="975.2" y="284.4" font-family="Helvetica Neue, Helvetica, Arial, sans-serif" font-size="9.459999999999999" font-weight="500" fill="#6A7078" text-anchor="middle">S</text>
+<text x="975.2" y="311.0" font-family="Helvetica Neue, Helvetica, Arial, sans-serif" font-size="11.18" font-weight="500" fill="#9AA0A8" text-anchor="middle">7</text>
+<line x1="722.4" y1="339.4" x2="997.6" y2="339.4" stroke="rgba(255,255,255,0.13)" stroke-width="1"/>
+<text x="722.4" y="361.8" font-family="Helvetica Neue, Helvetica, Arial, sans-serif" font-size="12.9" font-weight="600" fill="#F2F3F5" text-anchor="start">Saturday 5</text>
+<line x1="722.4" y1="397.9" x2="722.4" y2="432.3" stroke="rgba(255,255,255,0.24)" stroke-width="1.72"/>
+<text x="734.4" y="401.3" font-family="Helvetica Neue, Helvetica, Arial, sans-serif" font-size="10.32" font-weight="500" fill="#6A7078" text-anchor="start">09:30</text>
+<text x="734.4" y="418.5" font-family="Helvetica Neue, Helvetica, Arial, sans-serif" font-size="12.9" font-weight="500" fill="#F2F3F5" text-anchor="start">Chem tutorial</text>
+<text x="734.4" y="434.0" font-family="Helvetica Neue, Helvetica, Arial, sans-serif" font-size="10.75" font-weight="400" fill="#9AA0A8" text-anchor="start">Lab 2, Dr Patel</text>
+<line x1="722.4" y1="471.8" x2="722.4" y2="506.2" stroke="rgba(255,255,255,0.24)" stroke-width="1.72"/>
+<text x="734.4" y="475.3" font-family="Helvetica Neue, Helvetica, Arial, sans-serif" font-size="10.32" font-weight="500" fill="#6A7078" text-anchor="start">13:00</text>
+<text x="734.4" y="492.5" font-family="Helvetica Neue, Helvetica, Arial, sans-serif" font-size="12.9" font-weight="500" fill="#F2F3F5" text-anchor="start">Gym</text>
+<text x="734.4" y="508.0" font-family="Helvetica Neue, Helvetica, Arial, sans-serif" font-size="10.75" font-weight="400" fill="#9AA0A8" text-anchor="start">legs, 40 min</text>
+<line x1="722.4" y1="545.8" x2="722.4" y2="580.2" stroke="rgba(255,255,255,0.24)" stroke-width="1.72"/>
+<text x="734.4" y="549.2" font-family="Helvetica Neue, Helvetica, Arial, sans-serif" font-size="10.32" font-weight="500" fill="#6A7078" text-anchor="start">18:00</text>
+<text x="734.4" y="566.4" font-family="Helvetica Neue, Helvetica, Arial, sans-serif" font-size="12.9" font-weight="500" fill="#F2F3F5" text-anchor="start">Dinner</text>
+<text x="734.4" y="581.9" font-family="Helvetica Neue, Helvetica, Arial, sans-serif" font-size="10.75" font-weight="400" fill="#9AA0A8" text-anchor="start">with Mum</text>
+<rect x="806.7" y="712.6" width="106.6" height="37.8" rx="43.0" fill="#A9BFFA"/>
+<text x="860.0" y="736.7" font-family="Helvetica Neue, Helvetica, Arial, sans-serif" font-size="12.04" font-weight="600" fill="#0F2470" text-anchor="middle">New event</text>
+</g>
+<rect x="705.2" y="176.0" width="309.6" height="619.2" rx="29.2" fill="none" stroke="rgba(255,255,255,0.24)" stroke-width="1"/>
+<text x="705.2" y="825.2" font-family="Helvetica Neue, Helvetica, Arial, sans-serif" font-size="17" font-weight="600" fill="#F2F3F5" text-anchor="start">Calendar</text>
+<text x="705.2" y="845.2" font-family="Helvetica Neue, Helvetica, Arial, sans-serif" font-size="12.5" font-weight="400" fill="#9AA0A8" text-anchor="start">list, then form</text>
+<rect x="1350.4" y="176.0" width="309.6" height="619.2" rx="29.2" fill="#101215"/>
+<clipPath id="clip1350_176"><rect x="1350.4" y="176.0" width="309.6" height="619.2" rx="29.2"/></clipPath>
+<g clip-path="url(#clip1350_176)">
+<text x="1367.6" y="200.1" font-family="Helvetica Neue, Helvetica, Arial, sans-serif" font-size="9.459999999999999" font-weight="600" fill="#F2F3F5" text-anchor="start">14:06</text>
+<path d="M 1574.2 198.3 A 3.2 3.2 0 0 1 1580.6 198.3" fill="none" stroke="#F2F3F5" stroke-width="1.4" stroke-linecap="round"/>
+<path d="M 1571.2 196.7 A 6.2 6.2 0 0 1 1583.6 196.7" fill="none" stroke="#F2F3F5" stroke-width="1.4" stroke-linecap="round"/>
+<path d="M 1568.2 195.0 A 9.2 9.2 0 0 1 1586.6 195.0" fill="none" stroke="#F2F3F5" stroke-width="1.4" stroke-linecap="round"/>
+<circle cx="1577.4" cy="201.3" r="1.0" fill="#F2F3F5"/>
+<rect x="1596.4" y="202.7" width="1.9" height="2.6" rx="1.0" fill="#F2F3F5"/>
+<rect x="1599.1" y="200.4" width="1.9" height="4.8" rx="1.0" fill="#F2F3F5"/>
+<rect x="1601.9" y="198.2" width="1.9" height="7.1" rx="1.0" fill="#F2F3F5"/>
+<rect x="1604.6" y="196.0" width="1.9" height="9.3" rx="1.0" fill="rgba(255,255,255,0.3)"/>
+<rect x="1608.4" y="194.1" width="25.8" height="12.9" rx="6.5" fill="rgba(255,255,255,0.26)"/>
+<rect x="1608.4" y="194.1" width="25.8" height="12.9" rx="6.5" fill="#F2F3F5"/>
+<text x="1621.3" y="203.3" font-family="Helvetica Neue, Helvetica, Arial, sans-serif" font-size="8.17" font-weight="700" fill="#101215" text-anchor="middle">78</text>
+<rect x="1350.4" y="213.8" width="309.6" height="224.2" rx="0.0" fill="rgba(255,255,255,0.045)"/>
+<line x1="1350.4" y1="262.0" x2="1660.0" y2="262.0" stroke="rgba(255,255,255,0.13)" stroke-width="1"/>
+<text x="1367.6" y="244.8" font-family="Helvetica Neue, Helvetica, Arial, sans-serif" font-size="18.919999999999998" font-weight="600" fill="#F2F3F5" text-anchor="start">Weather</text>
+<circle cx="1628.2" cy="238.8" r="1.3" fill="#F2F3F5"/>
+<circle cx="1634.2" cy="238.8" r="1.3" fill="#F2F3F5"/>
+<circle cx="1640.2" cy="238.8" r="1.3" fill="#F2F3F5"/>
+<text x="1367.6" y="305.0" font-family="Helvetica Neue, Helvetica, Arial, sans-serif" font-size="13.76" font-weight="500" fill="#9AA0A8" text-anchor="start">Auckland</text>
+<text x="1367.6" y="372.1" font-family="Helvetica Neue, Helvetica, Arial, sans-serif" font-size="55.04" font-weight="600" fill="#F2F3F5" text-anchor="start" letter-spacing="-2">21°</text>
+<text x="1367.6" y="397.9" font-family="Helvetica Neue, Helvetica, Arial, sans-serif" font-size="11.18" font-weight="400" fill="#9AA0A8" text-anchor="start">Partly cloudy   high 23  low 14</text>
+<rect x="1367.6" y="425.4" width="275.2" height="265.4" rx="18.9" fill="#16181C" stroke="rgba(255,255,255,0.13)" stroke-width="1"/>
+<text x="1391.7" y="452.9" font-family="Helvetica Neue, Helvetica, Arial, sans-serif" font-size="9.459999999999999" font-weight="500" fill="#6A7078" text-anchor="start">now</text>
+<circle cx="1391.7" cy="475.3" r="6.0" fill="rgba(255,255,255,0.18)"/>
+<text x="1391.7" y="501.1" font-family="Helvetica Neue, Helvetica, Arial, sans-serif" font-size="11.18" font-weight="600" fill="#F2F3F5" text-anchor="start">21</text>
+<text x="1448.4" y="452.9" font-family="Helvetica Neue, Helvetica, Arial, sans-serif" font-size="9.459999999999999" font-weight="500" fill="#6A7078" text-anchor="start">3</text>
+<circle cx="1448.4" cy="475.3" r="6.0" fill="rgba(255,255,255,0.18)"/>
+<text x="1448.4" y="501.1" font-family="Helvetica Neue, Helvetica, Arial, sans-serif" font-size="11.18" font-weight="600" fill="#F2F3F5" text-anchor="start">21</text>
+<text x="1505.2" y="452.9" font-family="Helvetica Neue, Helvetica, Arial, sans-serif" font-size="9.459999999999999" font-weight="500" fill="#6A7078" text-anchor="start">4</text>
+<circle cx="1505.2" cy="475.3" r="6.0" fill="rgba(255,255,255,0.18)"/>
+<text x="1505.2" y="501.1" font-family="Helvetica Neue, Helvetica, Arial, sans-serif" font-size="11.18" font-weight="600" fill="#F2F3F5" text-anchor="start">20</text>
+<text x="1562.0" y="452.9" font-family="Helvetica Neue, Helvetica, Arial, sans-serif" font-size="9.459999999999999" font-weight="500" fill="#6A7078" text-anchor="start">5</text>
+<circle cx="1562.0" cy="475.3" r="6.0" fill="rgba(255,255,255,0.18)"/>
+<text x="1562.0" y="501.1" font-family="Helvetica Neue, Helvetica, Arial, sans-serif" font-size="11.18" font-weight="600" fill="#F2F3F5" text-anchor="start">19</text>
+<text x="1618.7" y="452.9" font-family="Helvetica Neue, Helvetica, Arial, sans-serif" font-size="9.459999999999999" font-weight="500" fill="#6A7078" text-anchor="start">6</text>
+<circle cx="1618.7" cy="475.3" r="6.0" fill="rgba(255,255,255,0.18)"/>
+<text x="1618.7" y="501.1" font-family="Helvetica Neue, Helvetica, Arial, sans-serif" font-size="11.18" font-weight="600" fill="#F2F3F5" text-anchor="start">18</text>
+<line x1="1367.6" y1="595.7" x2="1642.8" y2="595.7" stroke="rgba(255,255,255,0.13)" stroke-width="1"/>
+<text x="1367.6" y="576.8" font-family="Helvetica Neue, Helvetica, Arial, sans-serif" font-size="12.9" font-weight="500" fill="#F2F3F5" text-anchor="start">Sun</text>
+<text x="1427.8" y="576.8" font-family="Helvetica Neue, Helvetica, Arial, sans-serif" font-size="11.18" font-weight="400" fill="#9AA0A8" text-anchor="start">Rain, evening</text>
+<text x="1642.8" y="576.8" font-family="Helvetica Neue, Helvetica, Arial, sans-serif" font-size="12.9" font-weight="500" fill="#F2F3F5" text-anchor="end">22</text>
+<line x1="1367.6" y1="643.8" x2="1642.8" y2="643.8" stroke="rgba(255,255,255,0.13)" stroke-width="1"/>
+<text x="1367.6" y="624.9" font-family="Helvetica Neue, Helvetica, Arial, sans-serif" font-size="12.9" font-weight="500" fill="#F2F3F5" text-anchor="start">Mon</text>
+<text x="1427.8" y="624.9" font-family="Helvetica Neue, Helvetica, Arial, sans-serif" font-size="11.18" font-weight="400" fill="#9AA0A8" text-anchor="start">Clear</text>
+<text x="1642.8" y="624.9" font-family="Helvetica Neue, Helvetica, Arial, sans-serif" font-size="12.9" font-weight="500" fill="#F2F3F5" text-anchor="end">24</text>
+<line x1="1367.6" y1="692.0" x2="1642.8" y2="692.0" stroke="rgba(255,255,255,0.13)" stroke-width="1"/>
+<text x="1367.6" y="673.1" font-family="Helvetica Neue, Helvetica, Arial, sans-serif" font-size="12.9" font-weight="500" fill="#F2F3F5" text-anchor="start">Tue</text>
+<text x="1427.8" y="673.1" font-family="Helvetica Neue, Helvetica, Arial, sans-serif" font-size="11.18" font-weight="400" fill="#9AA0A8" text-anchor="start">Wind</text>
+<text x="1642.8" y="673.1" font-family="Helvetica Neue, Helvetica, Arial, sans-serif" font-size="12.9" font-weight="500" fill="#F2F3F5" text-anchor="end">19</text>
+</g>
+<rect x="1350.4" y="176.0" width="309.6" height="619.2" rx="29.2" fill="none" stroke="rgba(255,255,255,0.24)" stroke-width="1"/>
+<text x="1350.4" y="825.2" font-family="Helvetica Neue, Helvetica, Arial, sans-serif" font-size="17" font-weight="600" fill="#F2F3F5" text-anchor="start">Weather</text>
+<text x="1350.4" y="845.2" font-family="Helvetica Neue, Helvetica, Arial, sans-serif" font-size="12.5" font-weight="400" fill="#9AA0A8" text-anchor="start">read only, no list</text>
+<rect x="60.0" y="891.2" width="309.6" height="619.2" rx="29.2" fill="#101215"/>
+<clipPath id="clip60_891"><rect x="60.0" y="891.2" width="309.6" height="619.2" rx="29.2"/></clipPath>
+<g clip-path="url(#clip60_891)">
+<text x="77.2" y="915.3" font-family="Helvetica Neue, Helvetica, Arial, sans-serif" font-size="9.459999999999999" font-weight="600" fill="#F2F3F5" text-anchor="start">14:06</text>
+<path d="M 283.8 913.5 A 3.2 3.2 0 0 1 290.2 913.5" fill="none" stroke="#F2F3F5" stroke-width="1.4" stroke-linecap="round"/>
+<path d="M 280.8 911.9 A 6.2 6.2 0 0 1 293.2 911.9" fill="none" stroke="#F2F3F5" stroke-width="1.4" stroke-linecap="round"/>
+<path d="M 277.8 910.2 A 9.2 9.2 0 0 1 296.2 910.2" fill="none" stroke="#F2F3F5" stroke-width="1.4" stroke-linecap="round"/>
+<circle cx="287.0" cy="916.5" r="1.0" fill="#F2F3F5"/>
+<rect x="306.0" y="917.9" width="1.9" height="2.6" rx="1.0" fill="#F2F3F5"/>
+<rect x="308.7" y="915.6" width="1.9" height="4.8" rx="1.0" fill="#F2F3F5"/>
+<rect x="311.5" y="913.4" width="1.9" height="7.1" rx="1.0" fill="#F2F3F5"/>
+<rect x="314.2" y="911.2" width="1.9" height="9.3" rx="1.0" fill="rgba(255,255,255,0.3)"/>
+<rect x="318.0" y="909.3" width="25.8" height="12.9" rx="6.5" fill="rgba(255,255,255,0.26)"/>
+<rect x="318.0" y="909.3" width="25.8" height="12.9" rx="6.5" fill="#F2F3F5"/>
+<text x="330.9" y="918.5" font-family="Helvetica Neue, Helvetica, Arial, sans-serif" font-size="8.17" font-weight="700" fill="#101215" text-anchor="middle">78</text>
+<rect x="60.0" y="929.0" width="309.6" height="939.4" rx="0.0" fill="rgba(255,255,255,0.045)"/>
+<line x1="60.0" y1="977.2" x2="369.6" y2="977.2" stroke="rgba(255,255,255,0.13)" stroke-width="1"/>
+<text x="77.2" y="960.0" font-family="Helvetica Neue, Helvetica, Arial, sans-serif" font-size="18.919999999999998" font-weight="600" fill="#F2F3F5" text-anchor="start">Translate</text>
+<rect x="77.2" y="980.6" width="275.2" height="1020.2" rx="18.9" fill="#16181C" stroke="rgba(255,255,255,0.13)" stroke-width="1"/>
+<text x="92.7" y="1004.7" font-family="Helvetica Neue, Helvetica, Arial, sans-serif" font-size="9.03" font-weight="600" fill="#6A7078" text-anchor="start" letter-spacing="1.4">ENGLISH</text>
+<text x="92.7" y="1028.8" font-family="Helvetica Neue, Helvetica, Arial, sans-serif" font-size="12.9" font-weight="400" fill="#F2F3F5" text-anchor="start">the road was closed so</text>
+<text x="92.7" y="1047.7" font-family="Helvetica Neue, Helvetica, Arial, sans-serif" font-size="12.9" font-weight="400" fill="#F2F3F5" text-anchor="start">we took the long way</text>
+<text x="336.9" y="1097.6" font-family="Helvetica Neue, Helvetica, Arial, sans-serif" font-size="9.459999999999999" font-weight="400" fill="#6A7078" text-anchor="end">0 / 200</text>
+<circle cx="214.8" cy="1121.7" r="15.5" fill="#1D2025" stroke="rgba(255,255,255,0.13)" stroke-width="1"/>
+<path d="M 210.5 1121.7 L 219.1 1121.7" stroke="#F2F3F5" stroke-width="1.4"/>
+<path d="M 216.5 1119.1 L 219.1 1121.7 L 216.5 1124.3" fill="none" stroke="#F2F3F5" stroke-width="1.4" stroke-linecap="round"/>
+<rect x="77.2" y="1149.2" width="275.2" height="1020.2" rx="18.9" fill="#16181C" stroke="rgba(255,255,255,0.13)" stroke-width="1"/>
+<text x="92.7" y="1173.3" font-family="Helvetica Neue, Helvetica, Arial, sans-serif" font-size="9.03" font-weight="600" fill="#6A7078" text-anchor="start" letter-spacing="1.4">CHINESE</text>
+<text x="92.7" y="1199.1" font-family="Helvetica Neue, Helvetica, Arial, sans-serif" font-size="13.76" font-weight="400" fill="#F2F3F5" text-anchor="start">路封了，所以</text>
+<text x="92.7" y="1221.4" font-family="Helvetica Neue, Helvetica, Arial, sans-serif" font-size="13.76" font-weight="400" fill="#F2F3F5" text-anchor="start">我们绕了远路</text>
+<rect x="77.2" y="1438.2" width="275.2" height="39.6" rx="43.0" fill="#A9BFFA"/>
+<text x="214.8" y="1463.1" font-family="Helvetica Neue, Helvetica, Arial, sans-serif" font-size="12.9" font-weight="600" fill="#0F2470" text-anchor="middle">Translate</text>
+</g>
+<rect x="60.0" y="891.2" width="309.6" height="619.2" rx="29.2" fill="none" stroke="rgba(255,255,255,0.24)" stroke-width="1"/>
+<text x="60.0" y="1540.4" font-family="Helvetica Neue, Helvetica, Arial, sans-serif" font-size="17" font-weight="600" fill="#F2F3F5" text-anchor="start">Translate</text>
+<text x="60.0" y="1560.4" font-family="Helvetica Neue, Helvetica, Arial, sans-serif" font-size="12.5" font-weight="400" fill="#9AA0A8" text-anchor="start">input, then result</text>
+<rect x="705.2" y="891.2" width="309.6" height="619.2" rx="29.2" fill="#07080A"/>
+<clipPath id="clip705_891"><rect x="705.2" y="891.2" width="309.6" height="619.2" rx="29.2"/></clipPath>
+<g clip-path="url(#clip705_891)">
+<text x="722.4" y="915.3" font-family="Helvetica Neue, Helvetica, Arial, sans-serif" font-size="9.459999999999999" font-weight="600" fill="#F2F3F5" text-anchor="start">14:06</text>
+<path d="M 929.0 913.5 A 3.2 3.2 0 0 1 935.4 913.5" fill="none" stroke="#F2F3F5" stroke-width="1.4" stroke-linecap="round"/>
+<path d="M 926.0 911.9 A 6.2 6.2 0 0 1 938.4 911.9" fill="none" stroke="#F2F3F5" stroke-width="1.4" stroke-linecap="round"/>
+<path d="M 923.0 910.2 A 9.2 9.2 0 0 1 941.4 910.2" fill="none" stroke="#F2F3F5" stroke-width="1.4" stroke-linecap="round"/>
+<circle cx="932.2" cy="916.5" r="1.0" fill="#F2F3F5"/>
+<rect x="951.2" y="917.9" width="1.9" height="2.6" rx="1.0" fill="#F2F3F5"/>
+<rect x="953.9" y="915.6" width="1.9" height="4.8" rx="1.0" fill="#F2F3F5"/>
+<rect x="956.7" y="913.4" width="1.9" height="7.1" rx="1.0" fill="#F2F3F5"/>
+<rect x="959.4" y="911.2" width="1.9" height="9.3" rx="1.0" fill="rgba(255,255,255,0.3)"/>
+<rect x="963.2" y="909.3" width="25.8" height="12.9" rx="6.5" fill="rgba(255,255,255,0.26)"/>
+<rect x="963.2" y="909.3" width="25.8" height="12.9" rx="6.5" fill="#F2F3F5"/>
+<text x="976.1" y="918.5" font-family="Helvetica Neue, Helvetica, Arial, sans-serif" font-size="8.17" font-weight="700" fill="#101215" text-anchor="middle">78</text>
+<rect x="705.2" y="977.2" width="309.6" height="1424.4" rx="0.0" fill="#07080A"/>
+<circle cx="985.6" cy="997.8" r="14.6" fill="rgba(255,255,255,0.10)"/>
+<path d="M 980.4 992.7 L 990.7 1003.0 M 990.7 992.7 L 980.4 1003.0" stroke="#F2F3F5" stroke-width="1.4" stroke-linecap="round"/>
+<path d="M 729.3 1058.0 L 729.3 1042.6 L 744.8 1042.6" fill="none" stroke="rgba(255,255,255,0.55)" stroke-width="1.4"/>
+<path d="M 990.7 1058.0 L 990.7 1042.6 L 975.2 1042.6" fill="none" stroke="rgba(255,255,255,0.55)" stroke-width="1.4"/>
+<path d="M 729.3 1383.1 L 729.3 1398.6 L 744.8 1398.6" fill="none" stroke="rgba(255,255,255,0.55)" stroke-width="1.4"/>
+<path d="M 990.7 1383.1 L 990.7 1398.6 L 975.2 1398.6" fill="none" stroke="rgba(255,255,255,0.55)" stroke-width="1.4"/>
+<text x="860.0" y="1326.4" font-family="Helvetica Neue, Helvetica, Arial, sans-serif" font-size="9.459999999999999" font-weight="600" fill="rgba(255,255,255,0.85)" text-anchor="middle" letter-spacing="2">AUTO  PHOTO  PQ</text>
+<rect x="705.2" y="1347.0" width="309.6" height="1054.6" rx="0.0" fill="rgba(255,255,255,0.05)"/>
+<line x1="705.2" y1="1347.0" x2="1014.8" y2="1347.0" stroke="rgba(255,255,255,0.13)" stroke-width="1"/>
+<rect x="734.4" y="1365.9" width="24.1" height="24.1" rx="7.7" fill="rgba(255,255,255,0.10)"/>
+<rect x="770.6" y="1365.9" width="24.1" height="24.1" rx="7.7" fill="rgba(255,255,255,0.10)"/>
+<rect x="806.7" y="1365.9" width="24.1" height="24.1" rx="7.7" fill="rgba(255,255,255,0.10)"/>
+<circle cx="860.0" cy="1414.1" r="28.4" fill="rgba(255,255,255,0.14)"/>
+<circle cx="860.0" cy="1414.1" r="23.2" fill="#F2F3F5"/>
+<circle cx="970.1" cy="1414.1" r="15.5" fill="rgba(255,255,255,0.10)"/>
+</g>
+<rect x="705.2" y="891.2" width="309.6" height="619.2" rx="29.2" fill="none" stroke="rgba(255,255,255,0.24)" stroke-width="1"/>
+<text x="705.2" y="1540.4" font-family="Helvetica Neue, Helvetica, Arial, sans-serif" font-size="17" font-weight="600" fill="#F2F3F5" text-anchor="start">Camera</text>
+<text x="705.2" y="1560.4" font-family="Helvetica Neue, Helvetica, Arial, sans-serif" font-size="12.5" font-weight="400" fill="#9AA0A8" text-anchor="start">capture, glass chrome</text>
+<rect x="1350.4" y="891.2" width="309.6" height="619.2" rx="29.2" fill="#07080A"/>
+<clipPath id="clip1350_891"><rect x="1350.4" y="891.2" width="309.6" height="619.2" rx="29.2"/></clipPath>
+<g clip-path="url(#clip1350_891)">
+<text x="1367.6" y="915.3" font-family="Helvetica Neue, Helvetica, Arial, sans-serif" font-size="9.459999999999999" font-weight="600" fill="#F2F3F5" text-anchor="start">14:06</text>
+<path d="M 1574.2 913.5 A 3.2 3.2 0 0 1 1580.6 913.5" fill="none" stroke="#F2F3F5" stroke-width="1.4" stroke-linecap="round"/>
+<path d="M 1571.2 911.9 A 6.2 6.2 0 0 1 1583.6 911.9" fill="none" stroke="#F2F3F5" stroke-width="1.4" stroke-linecap="round"/>
+<path d="M 1568.2 910.2 A 9.2 9.2 0 0 1 1586.6 910.2" fill="none" stroke="#F2F3F5" stroke-width="1.4" stroke-linecap="round"/>
+<circle cx="1577.4" cy="916.5" r="1.0" fill="#F2F3F5"/>
+<rect x="1596.4" y="917.9" width="1.9" height="2.6" rx="1.0" fill="#F2F3F5"/>
+<rect x="1599.1" y="915.6" width="1.9" height="4.8" rx="1.0" fill="#F2F3F5"/>
+<rect x="1601.9" y="913.4" width="1.9" height="7.1" rx="1.0" fill="#F2F3F5"/>
+<rect x="1604.6" y="911.2" width="1.9" height="9.3" rx="1.0" fill="rgba(255,255,255,0.3)"/>
+<rect x="1608.4" y="909.3" width="25.8" height="12.9" rx="6.5" fill="rgba(255,255,255,0.26)"/>
+<rect x="1608.4" y="909.3" width="25.8" height="12.9" rx="6.5" fill="#F2F3F5"/>
+<text x="1621.3" y="918.5" font-family="Helvetica Neue, Helvetica, Arial, sans-serif" font-size="8.17" font-weight="700" fill="#101215" text-anchor="middle">78</text>
+<rect x="1350.4" y="929.0" width="309.6" height="1472.6" rx="0.0" fill="#0C0F12"/>
+<line x1="1350.4" y1="977.2" x2="1350.4" y2="1510.4" stroke="rgba(255,255,255,0.05)" stroke-width="1"/>
+<line x1="1389.1" y1="977.2" x2="1389.1" y2="1510.4" stroke="rgba(255,255,255,0.05)" stroke-width="1"/>
+<line x1="1427.8" y1="977.2" x2="1427.8" y2="1510.4" stroke="rgba(255,255,255,0.05)" stroke-width="1"/>
+<line x1="1466.5" y1="977.2" x2="1466.5" y2="1510.4" stroke="rgba(255,255,255,0.05)" stroke-width="1"/>
+<line x1="1505.2" y1="977.2" x2="1505.2" y2="1510.4" stroke="rgba(255,255,255,0.05)" stroke-width="1"/>
+<line x1="1543.9" y1="977.2" x2="1543.9" y2="1510.4" stroke="rgba(255,255,255,0.05)" stroke-width="1"/>
+<line x1="1582.6" y1="977.2" x2="1582.6" y2="1510.4" stroke="rgba(255,255,255,0.05)" stroke-width="1"/>
+<line x1="1621.3" y1="977.2" x2="1621.3" y2="1510.4" stroke="rgba(255,255,255,0.05)" stroke-width="1"/>
+<line x1="1350.4" y1="1007.3" x2="309.6" y2="1007.3" stroke="rgba(255,255,255,0.05)" stroke-width="1"/>
+<line x1="1350.4" y1="1046.0" x2="309.6" y2="1046.0" stroke="rgba(255,255,255,0.05)" stroke-width="1"/>
+<line x1="1350.4" y1="1084.7" x2="309.6" y2="1084.7" stroke="rgba(255,255,255,0.05)" stroke-width="1"/>
+<line x1="1350.4" y1="1123.4" x2="309.6" y2="1123.4" stroke="rgba(255,255,255,0.05)" stroke-width="1"/>
+<line x1="1350.4" y1="1162.1" x2="309.6" y2="1162.1" stroke="rgba(255,255,255,0.05)" stroke-width="1"/>
+<line x1="1350.4" y1="1200.8" x2="309.6" y2="1200.8" stroke="rgba(255,255,255,0.05)" stroke-width="1"/>
+<line x1="1350.4" y1="1239.5" x2="309.6" y2="1239.5" stroke="rgba(255,255,255,0.05)" stroke-width="1"/>
+<line x1="1350.4" y1="1278.2" x2="309.6" y2="1278.2" stroke="rgba(255,255,255,0.05)" stroke-width="1"/>
+<line x1="1350.4" y1="1316.9" x2="309.6" y2="1316.9" stroke="rgba(255,255,255,0.05)" stroke-width="1"/>
+<line x1="1350.4" y1="1355.6" x2="309.6" y2="1355.6" stroke="rgba(255,255,255,0.05)" stroke-width="1"/>
+<line x1="1350.4" y1="1394.3" x2="309.6" y2="1394.3" stroke="rgba(255,255,255,0.05)" stroke-width="1"/>
+<line x1="1350.4" y1="1433.0" x2="309.6" y2="1433.0" stroke="rgba(255,255,255,0.05)" stroke-width="1"/>
+<line x1="1350.4" y1="1471.7" x2="309.6" y2="1471.7" stroke="rgba(255,255,255,0.05)" stroke-width="1"/>
+<path d="M 1350.4 1114.8 L 1479.4 1114.8 L 1479.4 1252.4 L 1608.4 1252.4" fill="none" stroke="rgba(255,255,255,0.16)" stroke-width="22.4"/>
+<rect x="1433.0" y="1028.8" width="29.2" height="29.2" rx="6.9" fill="#1B2026" stroke="rgba(255,255,255,0.24)" stroke-width="1"/>
+<rect x="1522.4" y="1175.0" width="29.2" height="29.2" rx="6.9" fill="#1B2026" stroke="rgba(255,255,255,0.24)" stroke-width="1"/>
+<rect x="1402.0" y="1295.4" width="29.2" height="29.2" rx="6.9" fill="#1B2026" stroke="rgba(255,255,255,0.24)" stroke-width="1"/>
+<circle cx="1479.4" cy="1114.8" r="5.2" fill="#A9BFFA"/>
+<circle cx="1383.1" cy="997.8" r="17.2" fill="rgba(255,255,255,0.07)"/>
+<path d="M 1387.4 991.0 L 1379.6 997.8 L 1387.4 1004.7" fill="none" stroke="#F2F3F5" stroke-width="1.5" stroke-linecap="round"/>
+<circle cx="1627.3" cy="997.8" r="17.2" fill="rgba(255,255,255,0.07)"/>
+<rect x="1623.9" y="992.7" width="2.6" height="10.3" rx="1.0" fill="#F2F3F5"/>
+<rect x="1628.2" y="992.7" width="2.6" height="10.3" rx="1.0" fill="#F2F3F5"/>
+</g>
+<rect x="1350.4" y="891.2" width="309.6" height="619.2" rx="29.2" fill="none" stroke="rgba(255,255,255,0.24)" stroke-width="1"/>
+<text x="1350.4" y="1540.4" font-family="Helvetica Neue, Helvetica, Arial, sans-serif" font-size="17" font-weight="600" fill="#F2F3F5" text-anchor="start">TD</text>
+<text x="1350.4" y="1560.4" font-family="Helvetica Neue, Helvetica, Arial, sans-serif" font-size="12.5" font-weight="400" fill="#9AA0A8" text-anchor="start">owns its canvas</text>
+<text x="60.0" y="1610.0" font-family="Helvetica Neue, Helvetica, Arial, sans-serif" font-size="13" font-weight="400" fill="#6A7078" text-anchor="start">Games keep the bars, the back gesture and the pause sheet. Everything inside the playfield is theirs.</text>
+</svg>

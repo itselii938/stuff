@@ -1,5 +1,6 @@
 #!/usr/bin/env bash
-# Enforces the Section 2 design contract (plan-section2.md, A2 and A5).
+# Enforces the Section 2 design contract. The sheets live in docs/design/ (2a-language,
+# 2a-screens), rendered by docs/design/gen.py.
 #
 # The point is not to be clever. The point is that a mistake ships as a red line
 # in this output instead of as a screen that quietly looks different.
@@ -48,7 +49,7 @@ hits() {
 }
 
 printf '\nStuff design contract\n'
-dim "contract: plan-section2.md A2, 16 rules"
+dim "contract: docs/design/2a-language, 16 rules"
 dim "kit:      miniapp-kit"
 
 for dir in "$APPS"/*/; do

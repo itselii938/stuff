@@ -180,7 +180,8 @@ dependencies {
     debugImplementation(libs.androidx.compose.ui.test.manifest)
 }
 
-// Beta releases only: the contract is about the shipped UI, and this keeps debug loops fast.
-tasks.matching { it.name == "assembleBetaRelease" }.configureEach {
+// Both release assemblies: the contract is about the shipped UI, and the fdroid build is the one
+// that goes to strangers. Debug loops stay fast.
+tasks.matching { it.name == "assembleBetaRelease" || it.name == "assembleFdroidRelease" }.configureEach {
     dependsOn(rootProject.tasks.named("designCheck"))
 }
