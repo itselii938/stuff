@@ -35,6 +35,12 @@
             </intent-filter>
         </activity>
 
+        <!-- Earliest code Stuff runs. Bumps the boot guard counter before any start-up work. -->
+        <provider
+            android:name="com.yilai.stuff.core.StuffBootGuardProvider"
+            android:authorities="${applicationId}.bootguard"
+            android:exported="false" />
+
         <!-- Unified FileProvider across all bundled mini-apps -->
         <provider
             android:name="androidx.core.content.FileProvider"

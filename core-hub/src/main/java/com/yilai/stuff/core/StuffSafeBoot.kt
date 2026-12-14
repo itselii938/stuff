@@ -22,10 +22,25 @@ object StuffSafeBoot {
     @Volatile
     private var recoveredThisRun = false
 
+    @Volatile
+    private var countedThisProcess = false
+
     val recovered: Boolean
         get() = recoveredThisRun
 
+    /**
+     * Called from [StuffBootGuardProvider], which the framework instantiates before
+     * Application.onCreate. Mini-app processes are ignored so their starts cannot inflate the
+     * streak and reset display settings for no reason.
+     */
+    fun bumpIfMainProcess(context: Context) {
+        if (context.applicationInfo.processName != context.packageName) return
+        onMainProcessStart(context)
+    }
+
     fun onMainProcessStart(context: Context) {
+        if (countedThisProcess) return
+        countedThisProcess = true
         val prefs = runCatching { context.getSharedPreferences(PREFS, Context.MODE_PRIVATE) }.getOrNull() ?: return
         val attempts = prefs.getInt(KEY_ATTEMPTS, 0) + 1
         prefs.edit().putInt(KEY_ATTEMPTS, attempts).commit()

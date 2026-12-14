@@ -22,10 +22,13 @@ class StuffApplication : ScreenTimeApp(), Configuration.Provider {
             .build()
 
     override fun onCreate() {
+        // Fallback for the rare case the guard provider never ran. It is a no-op once the provider
+        // has counted this process, and it sits above everything else so a failure further down
+        // still leaves the attempt on record.
+        runCatching { com.yilai.stuff.core.StuffSafeBoot.bumpIfMainProcess(this) }
         registerMiniApps()
         super.onCreate()
         if (applicationInfo.processName == packageName) {
-            runCatching { com.yilai.stuff.core.StuffSafeBoot.onMainProcessStart(this) }
             runCatching { MiniAppController.applyAll(this) }
         }
         registerActivityLifecycleCallbacks(StuffTaskBrandingCallback())
