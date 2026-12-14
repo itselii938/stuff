@@ -1401,7 +1401,7 @@ object DeviceActionExecutor {
 
         // The SuperApp's own mini-apps are the real "apps" here. Surface those instead of dumping every
         // system package, so the assistant works with Stuff's mini-apps.
-        val miniApps = com.yilai.stuff.core.MiniAppRegistry.allApps
+        val miniApps = com.yilai.stuff.core.MiniAppRegistry.drawerApps()
             .filter { query.isEmpty() || it.name.lowercase().contains(query) || it.id.lowercase().contains(query) }
             .sortedBy { it.name.lowercase() }
         if (miniApps.isEmpty()) {
@@ -1450,11 +1450,12 @@ object DeviceActionExecutor {
         }
 
         // Stuff mini-apps first: open a mini-app by name or id before touching any system app.
-        val miniSpec = com.yilai.stuff.core.MiniAppRegistry.allApps.firstOrNull {
+        val openable = com.yilai.stuff.core.MiniAppRegistry.drawerApps()
+        val miniSpec = openable.firstOrNull {
             it.name.equals(t, true) || it.id.equals(lower, true)
-        } ?: com.yilai.stuff.core.MiniAppRegistry.allApps.firstOrNull {
+        } ?: openable.firstOrNull {
             it.name.lowercase().startsWith(lower) || it.id.lowercase().startsWith(lower)
-        } ?: com.yilai.stuff.core.MiniAppRegistry.allApps.firstOrNull {
+        } ?: openable.firstOrNull {
             it.name.lowercase().contains(lower) || it.id.lowercase().contains(lower)
         }
         if (miniSpec != null) {

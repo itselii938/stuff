@@ -22,6 +22,21 @@ val betaBuild = providers.gradleProperty("betaBuild").orNull
     ?.coerceAtLeast(1)
     ?: 1
 
+// Stable merge preparation builds. These are still delivered over the beta channel, they just are
+// not betas: they exist to get the tree ready for the stable merge. numbering continues where
+// beta100 stopped (115), so smp1 is 116.
+// Example: ./gradlew :app:assembleBetaRelease -PsmpBuild=1
+val smpBuild = providers.gradleProperty("smpBuild").orNull
+    ?.toIntOrNull()
+    ?.coerceAtLeast(1)
+
+val channelBuildLabel = smpBuild?.let { "smp$it" } ?: "beta$betaBuild"
+val channelVersionCode = if (smpBuild != null) {
+    stableVersionCode + 99 + smpBuild
+} else {
+    stableVersionCode + betaBuild - 1
+}
+
 android {
     namespace = "com.yilai.stuff"
     compileSdk = 37
@@ -55,8 +70,8 @@ android {
         create("beta") {
             dimension = "channel"
             applicationIdSuffix = ".beta"
-            versionCode = stableVersionCode + betaBuild - 1
-            versionNameSuffix = "-beta$betaBuild"
+            versionCode = channelVersionCode
+            versionNameSuffix = "-$channelBuildLabel"
             signingConfig = signingConfigs.getByName("betaRelease")
             buildConfigField("String", "CHANNEL", "\"beta\"")
         }

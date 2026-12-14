@@ -97,6 +97,19 @@ enum class StuffPermissionGroup(
     }
 }
 
+/**
+ * What a mini-app is allowed to be, not what folder it sits in. This is the frozen four-layer
+ * model described in docs/architecture.md.
+ *
+ * - [OS] miniOS itself. Not a window, not in the drawer, cannot be disabled or uninstalled.
+ * - [SYSTEM] shipped by Stuff and part of the shell's own furniture. Today: settings only.
+ *   Visible and launchable, but cannot be disabled, frozen or counted as a user app.
+ * - [USER] a normal preinstalled mini-app. Everything a user can remove or hide.
+ * - [SIDELOADED] anything installed from outside the APK, so nothing we signed. Empty until the
+ *   loader lands in 1.7.
+ */
+enum class MiniAppRole { OS, SYSTEM, USER, SIDELOADED }
+
 data class MiniAppSpec(
     val id: String,
     val name: String,
@@ -106,7 +119,8 @@ data class MiniAppSpec(
     @DrawableRes val iconRes: Int,
     val defaultIsolated: Boolean = false,
     val permissionGroups: List<StuffPermissionGroup> = emptyList(),
-    val usesLocalDatabase: Boolean = false
+    val usesLocalDatabase: Boolean = false,
+    val role: MiniAppRole = MiniAppRole.USER
 )
 
 object MiniAppRegistry {
@@ -121,6 +135,16 @@ object MiniAppRegistry {
     }
 
     fun byId(id: String): MiniAppSpec? = _apps.firstOrNull { it.id == id }
+
+    /** Mini-apps the user may disable, freeze or hide. */
+    fun userFacingApps(): List<MiniAppSpec> = _apps.filter { it.role == MiniAppRole.USER }
+
+    /** Everything the drawer is allowed to show. The OS layer is never in it. */
+    fun drawerApps(): List<MiniAppSpec> = _apps.filter { it.role != MiniAppRole.OS }
+
+    /** Only these can actually be turned off. A stored id for anything else is ignored. */
+    fun effectiveDisabledIds(disabled: Set<String>): Set<String> =
+        disabled.filterTo(mutableSetOf()) { id -> byId(id)?.role == MiniAppRole.USER }
 
     fun byActivityClass(className: String): MiniAppSpec? =
         _apps.firstOrNull { it.mainActivityClass == className || it.isolatedActivityClass == className }

@@ -253,7 +253,7 @@ class LauncherViewModel(context: Context) : ViewModel() {
 
                 // Seed default Stuff folders on very first launch
                 if (currentSettings.pinnedApps.isEmpty() && currentSettings.folders.isEmpty()) {
-                    val grouped = MiniAppRegistry.allApps.groupBy { it.defaultFolder }
+                    val grouped = MiniAppRegistry.drawerApps().groupBy { it.defaultFolder }
                     val folderOrder = listOf("AI", "Utilities", "Media", "Games", "System")
                     val seeded = folderOrder.mapIndexedNotNull { idx, folderName ->
                         val ids = grouped[folderName]?.map { it.id }.orEmpty()
@@ -336,7 +336,7 @@ class LauncherViewModel(context: Context) : ViewModel() {
         if (!isRefreshing.compareAndSet(false, true)) return
         viewModelScope.launch(Dispatchers.IO) {
             try {
-                val appList = MiniAppRegistry.allApps.map { spec ->
+                val appList = MiniAppRegistry.drawerApps().map { spec ->
                     val cachedBitmap = iconCache.get(spec.id) ?: run {
                         val decoded = try {
                             ContextCompat.getDrawable(appContext, spec.iconRes)
@@ -362,7 +362,7 @@ class LauncherViewModel(context: Context) : ViewModel() {
                     )
                 }.sortedBy { it.label.lowercase() }
 
-                val disabled = StuffHubPrefs.stateFlow.value.disabledAppIds
+                val disabled = MiniAppRegistry.effectiveDisabledIds(StuffHubPrefs.stateFlow.value.disabledAppIds)
                 _allApps.value = appList.filter { it.appId !in disabled }
                 isAppsLoaded = true
             } catch (e: Exception) {

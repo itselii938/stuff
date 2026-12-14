@@ -7,6 +7,7 @@ import com.yilai.stuff.core.MiniAppController
 import com.yilai.stuff.core.StuffForeground
 import com.yilai.stuff.core.StuffEdgeFadeCallback
 import com.yilai.stuff.core.MiniAppRegistry
+import com.yilai.stuff.core.MiniAppRole
 import com.yilai.stuff.core.MiniAppSpec
 import com.yilai.stuff.core.StuffConnectivityWatcher
 import com.yilai.stuff.core.StuffHubPrefs
@@ -25,7 +26,7 @@ class StuffApplication : ScreenTimeApp(), Configuration.Provider {
         // Fallback for the rare case the guard provider never ran. It is a no-op once the provider
         // has counted this process, and it sits above everything else so a failure further down
         // still leaves the attempt on record.
-        runCatching { com.yilai.stuff.core.StuffSafeBoot.bumpIfMainProcess(this) }
+        runCatching { com.yilai.stuff.core.StuffSafeBoot.onProcessCreate(this) }
         registerMiniApps()
         super.onCreate()
         if (applicationInfo.processName == packageName) {
@@ -195,7 +196,8 @@ class StuffApplication : ScreenTimeApp(), Configuration.Provider {
                     defaultFolder = "System",
                     mainActivityClass = "com.eli.launcher.StuffSettingsActivity",
                     isolatedActivityClass = "com.yilai.stuff.SettingsIsolatedActivity",
-                    iconRes = R.mipmap.ic_miniapp_settings
+                    iconRes = R.mipmap.ic_miniapp_settings,
+                    role = MiniAppRole.SYSTEM
                 ),
                 MiniAppSpec(
                     id = "che1",

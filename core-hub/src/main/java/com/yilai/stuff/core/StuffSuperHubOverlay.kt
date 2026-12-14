@@ -370,7 +370,7 @@ fun StuffSuperHubDrawer(
     val appHits = remember(hubQuery) {
         val q = hubQuery.trim().lowercase()
         if (q.isEmpty()) emptyList()
-        else MiniAppRegistry.allApps
+        else MiniAppRegistry.drawerApps()
             .filter { it.name.lowercase().contains(q) || it.id.lowercase().contains(q) }
             .sortedWith(compareBy({ !it.name.lowercase().startsWith(q) }, { it.name.lowercase() }))
     }

@@ -7,9 +7,9 @@ import android.net.Uri
 
 /**
  * Runs before [android.app.Application.onCreate] in every process, which is the earliest code
- * Stuff can execute. Its only job is to let the boot guard write its attempt counter before any
- * of the real start-up work has a chance to throw, so a crash in provider setup, registry
- * building, telemetry or push scheduling is still remembered instead of vanishing.
+ * Stuff can execute. Its jobs are to let the boot guard write its attempt counter and install the
+ * crash handler before any of the real start-up work has a chance to throw, so a crash in provider
+ * setup, registry building, telemetry or push scheduling is still remembered instead of vanishing.
  *
  * It stores nothing but counters in its own prefs file and never reads app data.
  */
@@ -17,7 +17,7 @@ class StuffBootGuardProvider : ContentProvider() {
 
     override fun onCreate(): Boolean {
         val ctx = context ?: return true
-        runCatching { StuffSafeBoot.bumpIfMainProcess(ctx) }
+        runCatching { StuffSafeBoot.onProcessCreate(ctx) }
         return true
     }
 

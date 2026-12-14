@@ -1475,7 +1475,7 @@ fun StuffHubSettingsScreen(
                                                 onValueChangeFinished = {
                                                     StuffHubPrefs.setDynamicIslandGeometry(context, islandY, islandW, islandH)
                                                 },
-                                                valueRange = -24f..80f
+                                                valueRange = com.yilai.stuff.core.StuffIslandGeometry.OFFSET_RANGE
                                             )
                                             Text("Width", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                                             Slider(
@@ -1484,7 +1484,7 @@ fun StuffHubSettingsScreen(
                                                 onValueChangeFinished = {
                                                     StuffHubPrefs.setDynamicIslandGeometry(context, islandY, islandW, islandH)
                                                 },
-                                                valueRange = 0.7f..1.5f
+                                                valueRange = com.yilai.stuff.core.StuffIslandGeometry.WIDTH_RANGE
                                             )
                                             Text("Height", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                                             Slider(
@@ -1493,7 +1493,7 @@ fun StuffHubSettingsScreen(
                                                 onValueChangeFinished = {
                                                     StuffHubPrefs.setDynamicIslandGeometry(context, islandY, islandW, islandH)
                                                 },
-                                                valueRange = 20f..60f
+                                                valueRange = com.yilai.stuff.core.StuffIslandGeometry.HEIGHT_RANGE
                                             )
                                         }
                                         HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.4f))
@@ -2235,7 +2235,7 @@ fun StuffHubSettingsScreen(
                     SettingsSection.APPS_ISOLATION -> {
                         val filteredApps = remember(allMiniApps, appFilterQuery) {
                             val q = appFilterQuery.trim()
-                            allMiniApps.filter { it.id != "settings" }.filter { app ->
+                            MiniAppRegistry.userFacingApps().filter { app ->
                                 q.isBlank() || app.name.contains(q, ignoreCase = true) || app.id.contains(q, ignoreCase = true)
                             }
                         }
@@ -2501,7 +2501,7 @@ fun StuffHubSettingsScreen(
                             }
 
                             items(
-                                allMiniApps.filter { it.id != "settings" },
+                                MiniAppRegistry.userFacingApps(),
                                 key = { "manage_${it.id}" }
                             ) { app ->
                                 val expanded = expandedPermAppId == app.id
@@ -2877,7 +2877,7 @@ fun StuffHubSettingsScreen(
                                     entry = SettingsCategoryEntry(
                                         section = SettingsSection.APPS_ISOLATION,
                                         title = "Apps & process isolation",
-                                        subtitle = "${hubState.isolatedAppIds.size} isolated • ${allMiniApps.size - 1} mini-apps",
+                                        subtitle = "${hubState.isolatedAppIds.size} isolated • ${MiniAppRegistry.userFacingApps().size} mini-apps",
                                         icon = Icons.Rounded.Apps,
                                         badgeColor = Color(0xFF5E35B1),
                                         keywords = ""

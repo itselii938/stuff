@@ -253,10 +253,11 @@ class StuffHubProvider : ContentProvider() {
                         ?: current.dynamicIslandWidthScale
                     val hs = extras?.getFloat("island_height_dp", current.dynamicIslandHeightDp)
                         ?: current.dynamicIslandHeightDp
+                    val geo = StuffIslandGeometry.resolve(dy, ws, hs)
                     current.copy(
-                        dynamicIslandOffsetY = dy.sanitized(current.dynamicIslandOffsetY, -24f, 80f),
-                        dynamicIslandWidthScale = ws.sanitized(current.dynamicIslandWidthScale, 0.7f, 1.5f),
-                        dynamicIslandHeightDp = hs.sanitized(current.dynamicIslandHeightDp, 20f, 60f)
+                        dynamicIslandOffsetY = geo.offsetY,
+                        dynamicIslandWidthScale = geo.widthScale,
+                        dynamicIslandHeightDp = geo.heightDp
                     )
                 }
                 METHOD_SET_UNIFIED_STATUS_BAR -> {
@@ -664,9 +665,12 @@ class StuffHubProvider : ContentProvider() {
                 pathLightZ = root.optDouble("pathLightZ", 0.40).toFloat().coerceIn(0.12f, 0.85f),
                 dynamicIslandEnabled = root.optBoolean("dynamicIslandEnabled", true),
                 dynamicIslandIdlePill = root.optBoolean("dynamicIslandIdlePill", true),
-                dynamicIslandOffsetY = root.optDouble("dynamicIslandOffsetY", 0.0).toFloat().sanitized(0f, -24f, 80f),
-                dynamicIslandWidthScale = root.optDouble("dynamicIslandWidthScale", 1.0).toFloat().sanitized(1f, 0.7f, 1.5f),
-                dynamicIslandHeightDp = root.optDouble("dynamicIslandHeightDp", 34.0).toFloat().sanitized(34f, 20f, 60f),
+                dynamicIslandOffsetY = root.optDouble("dynamicIslandOffsetY", 0.0).toFloat()
+                    .sanitized(0f, StuffIslandGeometry.OFFSET_RANGE.start, StuffIslandGeometry.OFFSET_RANGE.endInclusive),
+                dynamicIslandWidthScale = root.optDouble("dynamicIslandWidthScale", 1.0).toFloat()
+                    .sanitized(1f, StuffIslandGeometry.WIDTH_RANGE.start, StuffIslandGeometry.WIDTH_RANGE.endInclusive),
+                dynamicIslandHeightDp = root.optDouble("dynamicIslandHeightDp", 34.0).toFloat()
+                    .sanitized(34f, StuffIslandGeometry.HEIGHT_RANGE.start, StuffIslandGeometry.HEIGHT_RANGE.endInclusive),
                 resumeWhereYouLeftOff = root.optBoolean("resumeWhereYouLeftOff", false),
                 unifiedStatusBarEnabled = root.optBoolean("unifiedStatusBarEnabled", true),
                 superHubEnabled = root.optBoolean("superHubEnabled", true),

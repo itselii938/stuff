@@ -7,7 +7,12 @@ publish is visible immediately.
 
 Usage:
   python3 scripts/publish_ota.py --changelog "What changed"
+  python3 scripts/publish_ota.py --smp --changelog "What changed"
   python3 scripts/publish_ota.py --channel fdroid
+
+--smp publishes a stable merge preparation build ("-smpN") on the beta channel. Those exist
+outside the beta numbering on purpose: they are not betas, they are the tree getting ready to
+merge, and their version codes continue from where beta100 stopped.
 """
 import argparse
 import hashlib
@@ -50,6 +55,25 @@ def latest_beta_build(base_code):
     return max(builds, default=0)
 
 
+def latest_smp_build():
+    root = os.path.join(OTA_DIR, "apps", BETA_PACKAGE)
+    if not os.path.isdir(root):
+        return 0
+    builds = []
+    for entry in os.listdir(root):
+        manifest = os.path.join(root, entry, "manifest.json")
+        if not os.path.isfile(manifest):
+            continue
+        try:
+            name = str(json.load(open(manifest)).get("versionName", ""))
+        except (ValueError, TypeError, OSError):
+            continue
+        match = re.search(r"-smp(\d+)$", name)
+        if match:
+            builds.append(int(match.group(1)))
+    return max(builds, default=0)
+
+
 def sha256(path):
     digest = hashlib.sha256()
     with open(path, "rb") as file:
@@ -76,18 +100,25 @@ def prune_old_beta_versions(keep=2):
         print(f"Removed older beta OTA version: {old_dir}")
 
 
-def build_beta(changelog, keep):
+def build_beta(changelog, keep, smp=False):
     base_code, base_name = read_base_version()
-    build = latest_beta_build(base_code) + 1
-    version_code = base_code + build - 1
-    version_name = f"{base_name}-beta{build}"
+    if smp:
+        build = latest_smp_build() + 1
+        version_code = base_code + 99 + build
+        version_name = f"{base_name}-smp{build}"
+        build_flag = f"-PsmpBuild={build}"
+    else:
+        build = latest_beta_build(base_code) + 1
+        version_code = base_code + build - 1
+        version_name = f"{base_name}-beta{build}"
+        build_flag = f"-PbetaBuild={build}"
 
     subprocess.run(
         [
             "./gradlew",
             ":core-hub:testDebugUnitTest",
             ":app:assembleBetaRelease",
-            f"-PbetaBuild={build}",
+            build_flag,
         ],
         cwd=STUFF,
         check=True,
@@ -150,12 +181,13 @@ def main():
     parser.add_argument("--channel", choices=["beta", "fdroid"], default="beta")
     parser.add_argument("--changelog", default="Beta build.")
     parser.add_argument("--keep", type=int, default=2, help="Beta versions to keep on the OTA server")
+    parser.add_argument("--smp", action="store_true", help="Publish a stable merge preparation build")
     args = parser.parse_args()
 
     if args.channel == "fdroid":
         build_fdroid()
     else:
-        build_beta(args.changelog, args.keep)
+        build_beta(args.changelog, args.keep, smp=args.smp)
 
 
 if __name__ == "__main__":

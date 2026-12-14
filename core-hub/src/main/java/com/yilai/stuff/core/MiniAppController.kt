@@ -23,14 +23,16 @@ import android.widget.Toast
  */
 object MiniAppController {
 
-    private const val PROTECTED_APP_ID = "settings"
-
-    fun isEnabled(context: Context, appId: String): Boolean =
-        appId !in StuffHubPrefs.refresh(context).disabledAppIds
+    fun isEnabled(context: Context, appId: String): Boolean {
+        val spec = MiniAppRegistry.byId(appId) ?: return true
+        if (spec.role != MiniAppRole.USER) return true
+        return appId !in StuffHubPrefs.refresh(context).disabledAppIds
+    }
 
     fun setEnabled(context: Context, appId: String, enabled: Boolean) {
-        if (appId == PROTECTED_APP_ID) return
         val spec = MiniAppRegistry.byId(appId) ?: return
+        // OS and SYSTEM apps are furniture. They are not the user's to switch off.
+        if (spec.role != MiniAppRole.USER) return
         StuffHubPrefs.setDisabled(context, appId, enabled)
         if (!enabled) {
             runCatching { MiniAppWindowLauncher.closeMiniAppTask(context, appId) }
@@ -44,7 +46,7 @@ object MiniAppController {
         val disabled = StuffHubPrefs.refresh(context).disabledAppIds
         val components = discoverComponents(context)
         MiniAppRegistry.allApps.forEach { spec ->
-            if (spec.id == PROTECTED_APP_ID) return@forEach
+            if (spec.role != MiniAppRole.USER) return@forEach
             applyComponentState(context, spec, spec.id !in disabled, components)
         }
     }
@@ -52,6 +54,7 @@ object MiniAppController {
     /** Called from the activity lifecycle so a disabled mini-app can never render its UI. */
     fun blockIfDisabled(activity: Activity): Boolean {
         val spec = MiniAppRegistry.byActivityClass(activity.javaClass.name) ?: return false
+        if (spec.role != MiniAppRole.USER) return false
         if (isEnabled(activity, spec.id)) return false
         runCatching {
             Toast.makeText(activity, "${spec.name} is disabled", Toast.LENGTH_SHORT).show()

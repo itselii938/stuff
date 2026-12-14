@@ -47,17 +47,10 @@ import kotlinx.coroutines.delay
 @Composable
 fun StuffDynamicIsland(
     modifier: Modifier = Modifier,
-    offsetYdp: Float = 0f,
-    widthScale: Float = 1f,
-    idleHeightDp: Float = 34f,
+    geometry: StuffIslandGeometry = StuffIslandGeometry.DEFAULT,
     idlePill: Boolean = true
 ) {
     val context = LocalContext.current
-    // Guarded here as well as in prefs: a bad value from any caller, present or future, must never
-    // reach the layout as a negative or non-finite size.
-    val safeOffsetY = if (offsetYdp.isFinite()) offsetYdp.coerceIn(-24f, 80f) else 0f
-    val safeWidthScale = if (widthScale.isFinite()) widthScale.coerceIn(0.7f, 1.5f) else 1f
-    val safeIdleHeight = if (idleHeightDp.isFinite()) idleHeightDp.coerceIn(20f, 60f) else 34f
     var capsules by remember { mutableStateOf(StuffLiveCapsuleStore.readAll(context)) }
     DisposableEffect(context) {
         val receiver = object : BroadcastReceiver() {
@@ -83,7 +76,7 @@ fun StuffDynamicIsland(
             expanded = false
         }
     }
-    val islandHeight = safeIdleHeight.dp
+    val islandHeight = geometry.heightDp.dp
     if (top == null) {
         // Nothing live. The idle shape is the user's choice: a bare pill so the cutout looks
         // deliberate, or a cutout-sized black disc that reads as part of the camera hole.
@@ -91,14 +84,14 @@ fun StuffDynamicIsland(
         LaunchedEffect(Unit) { expanded = false }
         Box(
             modifier = modifier
-                .padding(top = 6.dp + safeOffsetY.dp),
+                .padding(top = geometry.topDp.dp),
             contentAlignment = Alignment.TopCenter
         ) {
             Surface(
                 shape = RoundedCornerShape(50),
                 color = Color.Black,
                 modifier = Modifier.size(
-                    width = if (idlePill) (86f * safeWidthScale).dp else islandHeight,
+                    width = if (idlePill) geometry.pillWidthDp().dp else islandHeight,
                     height = islandHeight
                 )
             ) {}
@@ -108,7 +101,7 @@ fun StuffDynamicIsland(
 
     Box(
         modifier = modifier
-            .padding(top = 6.dp + safeOffsetY.dp),
+            .padding(top = geometry.topDp.dp),
         contentAlignment = Alignment.TopCenter
     ) {
         Surface(
@@ -140,7 +133,7 @@ fun StuffDynamicIsland(
                         color = Color.White,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
-                        modifier = Modifier.width((140f * safeWidthScale).dp)
+                        modifier = Modifier.width(geometry.titleWidthDp().dp)
                     )
                     if (top.badgeText.isNotBlank()) {
                         Text(
@@ -153,7 +146,7 @@ fun StuffDynamicIsland(
             } else {
                 Column(
                     modifier = Modifier
-                        .width((260f * safeWidthScale).dp)
+                        .width(geometry.cardWidthDp().dp)
                         .padding(16.dp),
                     verticalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
