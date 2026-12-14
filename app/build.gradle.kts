@@ -161,3 +161,8 @@ dependencies {
     debugImplementation(platform(libs.androidx.compose.bom))
     debugImplementation(libs.androidx.compose.ui.test.manifest)
 }
+
+// Beta releases only: the contract is about the shipped UI, and this keeps debug loops fast.
+tasks.matching { it.name == "assembleBetaRelease" }.configureEach {
+    dependsOn(rootProject.tasks.named("designCheck"))
+}
