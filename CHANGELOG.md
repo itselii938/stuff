@@ -4,6 +4,7 @@ Stable releases only. Beta builds are not listed here; they exist to get a stabl
 
 ## 1.6.1
 
+- Fixed a crash after every reboot, automatic time sync and timezone change. The shared manifest still named the update receiver by its old package, so Android tried to start a class that was not there, and the app came back from the dead looking like it had crashed in the background. The declaration now lives in the beta build only, where the updater exists.
 - The app now takes its own name from the build channel instead of comparing its package name against `.beta`. Nothing visible changes: the stable app still says Stuff everywhere, the beta still says Stuff Beta, but the beta wording no longer ships inside the stable APK.
 
 ## 1.6.0
