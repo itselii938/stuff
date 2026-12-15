@@ -302,6 +302,10 @@ object StuffBootGate {
      * signing in again and putting the island back where it was.
      */
     private fun resetSettingsStores(context: Context) {
+        // Anything the build kept outside the settings stores goes with them, including a dev
+        // build's armed crash injector. Without this, a reset leaves the cause in place and every
+        // retry fails for the same reason.
+        runCatching { StuffChannels.current.onSettingsCleared(context) }
         runCatching {
             val dir = File(context.applicationInfo.dataDir, "shared_prefs")
             dir.listFiles()?.forEach { file ->

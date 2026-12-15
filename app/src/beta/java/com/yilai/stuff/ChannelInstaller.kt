@@ -83,6 +83,12 @@ object ChannelInstaller {
             StuffCrashInjector.check(appContext, layer)
         }
 
+        // Clearing settings has to take the injector with it, or the reset is undone by the first
+        // retry: every launch dies at the armed layer and the ladder can never get past it.
+        override fun onSettingsCleared(context: Context) {
+            StuffCrashInjector.disarm(context)
+        }
+
         override val developerExtras: (@Composable () -> Unit) = @Composable { CrashInjectorPanel() }
 
         /**

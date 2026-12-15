@@ -70,6 +70,16 @@ interface StuffChannel {
      */
     fun onStartupStage(layer: StuffStartupStage) {}
 
+    /**
+     * Every settings store is about to be cleared.
+     *
+     * A build with a crash injector keeps its armed file in `filesDir` on purpose, so the gate
+     * resetting its own counters cannot disarm the fault being watched. Clearing settings is the
+     * one action that has to disarm it: otherwise every retry after the reset dies for the same
+     * reason, and the only way out is Android's Clear storage.
+     */
+    fun onSettingsCleared(context: Context) {}
+
     /** The crash injector's controls, when this build has one. */
     val developerExtras: (@Composable () -> Unit)?
         get() = null

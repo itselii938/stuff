@@ -65,14 +65,11 @@ class StuffRecoveryEnvActivity : Activity() {
         }
         root.requestApplyInsets()
 
-        column.addView(skin.margin(skin.overline("Recovery environment"), bottom = 14))
-        column.addView(skin.heading("Fix the install, not the settings"))
+        column.addView(skin.heading("Fix Stuff"))
         column.addView(
             skin.margin(
                 skin.body(
-                    "This screen does not use the home screen, the mini-apps or the recovery ladder, " +
-                        "so it keeps working when any of them do not. " +
-                        "Stuff " + StuffCrashLog.version(this) + "."
+                    "Works without the home screen. Stuff " + StuffCrashLog.version(this) + "."
                 ),
                 top = 12
             )
@@ -89,7 +86,7 @@ class StuffRecoveryEnvActivity : Activity() {
         column.addView(skin.margin(skin.label("Reinstall"), top = 20))
         column.addView(
             skin.margin(
-                skin.caption("Downloads the newest build and installs it over this one. Nothing is deleted."),
+                skin.caption("Newest build, installed over this one. Nothing is deleted."),
                 top = 6
             )
         )
@@ -99,9 +96,8 @@ class StuffRecoveryEnvActivity : Activity() {
             column.addView(
                 skin.margin(
                     skin.body(
-                        "This build takes its updates from " + StuffChannels.current.sourceLabel +
-                            ", so there is no APK for Stuff to fetch. Update it from there, or open the " +
-                            "store page below."
+                        "Updates come from " + StuffChannels.current.sourceLabel +
+                            ", so there is nothing here to fetch. Update it there."
                     ),
                     top = 12
                 )
@@ -130,15 +126,14 @@ class StuffRecoveryEnvActivity : Activity() {
         column.addView(
             skin.margin(
                 skin.caption(
-                    "Puts every setting back to its default and opens Stuff. Notes, messages, photos, " +
-                        "passwords and screen time are untouched. You will have to sign in again."
+                    "Defaults for every setting, then opens Stuff. Your files stay. You'll sign in again."
                 ),
                 top = 6
             )
         )
         column.addView(
             skin.margin(
-                skin.secondaryButton("Clear all settings, then open Stuff") {
+                skin.secondaryButton("Clear settings and open Stuff") {
                     StuffBootGate.clearSettings(this)
                     openShell()
                 },
@@ -153,15 +148,14 @@ class StuffRecoveryEnvActivity : Activity() {
         column.addView(
             skin.margin(
                 skin.caption(
-                    "Deletes everything this app keeps, including what you wrote. The same as Android's " +
-                        "Clear storage, without leaving this screen. There is no undo."
+                    "Everything, including what you wrote. Same as Android's Clear storage. No undo."
                 ),
                 top = 6
             )
         )
         column.addView(
             skin.margin(
-                skin.secondaryButton("Delete everything and start over") { confirmWipe() },
+                skin.secondaryButton("Delete everything") { confirmWipe() },
                 top = 14
             )
         )
@@ -173,7 +167,7 @@ class StuffRecoveryEnvActivity : Activity() {
             skin.margin(
                 skin.row(
                     skin.textButton("App info") { openAppInfo() },
-                    skin.textButton("Copy the details") { copyDetails() },
+                    skin.textButton("Copy details") { copyDetails() },
                     weight = true
                 ),
                 top = 8
@@ -206,9 +200,7 @@ class StuffRecoveryEnvActivity : Activity() {
         AlertDialog.Builder(this)
             .setTitle("Delete everything?")
             .setMessage(
-                "Every note, message, photo, password and setting Stuff holds will be deleted, and Stuff " +
-                    "will open like a new install. If you want a copy first, go back and reinstall instead: " +
-                    "that keeps everything."
+                "Notes, messages, photos, passwords and settings will be gone. No undo."
             )
             .setNegativeButton("Keep my data", null)
             .setPositiveButton("Delete everything") { _, _ ->

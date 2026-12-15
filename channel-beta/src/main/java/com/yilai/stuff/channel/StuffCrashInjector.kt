@@ -21,8 +21,6 @@ import java.io.File
  */
 object StuffCrashInjector {
 
-    private const val FILE = "crash_inject"
-
     enum class Mode(val label: String) {
         /** Dies once, then disarms itself. */
         ONCE("once"),
@@ -73,6 +71,8 @@ object StuffCrashInjector {
         StuffCrashLog.triggeringStage = layer
         throw IllegalStateException("Deliberate crash: ${layer.name} (${mode.label})")
     }
+
+    private const val FILE = "crash_inject"
 
     private fun file(context: Context) = File(context.filesDir, FILE)
 

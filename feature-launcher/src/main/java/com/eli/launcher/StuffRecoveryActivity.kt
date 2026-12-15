@@ -71,18 +71,15 @@ class StuffRecoveryActivity : Activity() {
         }
         root.requestApplyInsets()
 
-        column.addView(skin.margin(skin.overline("Stuff recovery"), bottom = 14))
-        column.addView(skin.heading("The home screen can't open"))
+        column.addView(skin.heading("Stuff couldn't start"))
         column.addView(
             skin.margin(
                 skin.body(
                     if (crashes.isEmpty()) {
-                        "The last few runs ended before the home screen appeared ($exitReason). " +
-                            "Stuff stopped reaching it on its own, so the recovery is holding it back " +
-                            "instead of failing again."
+                        "It stopped before the home screen appeared. Last exit: $exitReason."
                     } else {
-                        "It failed while starting more than once, so the recovery stopped trying and " +
-                            "put this screen up instead. Nothing you have written has been touched."
+                        "It failed on start, and again when retried. The recovery stopped it there. " +
+                            "Nothing you wrote has been changed."
                     }
                 ),
                 top = 12
@@ -90,7 +87,7 @@ class StuffRecoveryActivity : Activity() {
         )
 
         // The ladder, so it is never a guess whether the recovery climbed or jumped.
-        column.addView(skin.margin(skin.label("What the recovery tried"), top = 28))
+        column.addView(skin.margin(skin.label("What it tried"), top = 28))
         ladder(steps, tier).forEach { column.addView(it) }
 
         if (crashes.isNotEmpty()) {
@@ -101,12 +98,6 @@ class StuffRecoveryActivity : Activity() {
                 )
             )
             column.addView(skin.margin(traces(crashes), top = 10))
-            column.addView(
-                skin.margin(
-                    skin.caption("Reported as " + StuffCrashLog.version(this) + "."),
-                    top = 8
-                )
-            )
         }
 
         column.addView(
@@ -120,49 +111,27 @@ class StuffRecoveryActivity : Activity() {
                 top = 28
             )
         )
-        column.addView(
-            skin.margin(
-                skin.caption(
-                    "Opens the home screen with the island off, the effects off and the extras skipped. " +
-                        "Different conditions from the launch that failed, so it is worth one try."
-                ),
-                top = 8
-            )
-        )
 
         column.addView(
             skin.margin(
-                skin.secondaryButton("Clear all settings and try again") {
+                skin.secondaryButton("Clear all settings") {
                     StuffBootGate.resetSettingsAndRetry(this)
                     attempt()
                 },
-                top = 16
+                top = 12
             )
         )
         column.addView(
             skin.margin(
-                skin.caption(
-                    "Puts every setting back to its default. Notes, messages, photos and passwords " +
-                        "stay. You will have to sign in again."
-                ),
-                top = 8
+                skin.caption("Keeps your notes, messages and photos. Signs you out."),
+                top = 6
             )
         )
 
         column.addView(
             skin.margin(
-                skin.secondaryButton("Open the recovery environment") {
-                    openRecoveryEnvironment()
-                },
+                skin.secondaryButton("Recovery environment") { openRecoveryEnvironment() },
                 top = 16
-            )
-        )
-        column.addView(
-            skin.margin(
-                skin.caption(
-                    "Reinstall Stuff, or wipe it and start over. Works without the home screen."
-                ),
-                top = 8
             )
         )
 
@@ -180,7 +149,7 @@ class StuffRecoveryActivity : Activity() {
                         }
                         Unit
                     },
-                    skin.textButton("Copy the details") {
+                    skin.textButton("Copy details") {
                         val clipboard = getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
                         clipboard.setPrimaryClip(ClipData.newPlainText("Stuff recovery", report))
                         Toast.makeText(this, "Copied", Toast.LENGTH_SHORT).show()
@@ -206,9 +175,9 @@ class StuffRecoveryActivity : Activity() {
             val done = rung in reached
             val current = rung == last || (rung == tier)
             val marker = when {
-                current -> "stopped here"
+                current -> "stopped"
                 done -> "tried"
-                else -> "not needed"
+                else -> "skipped"
             }
             out += skin.margin(
                 ladderRow(
@@ -219,14 +188,6 @@ class StuffRecoveryActivity : Activity() {
                 top = 8
             )
         }
-        out += skin.margin(
-            skin.text(
-                "The recovery would have gone to the curtain on its own after level ${StuffBootGate.TIER_CURTAIN - 1}.",
-                12.5f,
-                color = skin.secondaryText
-            ),
-            top = 10
-        )
         return out
     }
 
