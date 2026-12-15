@@ -1,24 +1,34 @@
 package com.yilai.minios.ui
 
+import android.content.ContentValues
+import android.content.Context
+import android.net.Uri
+import android.os.Environment
+import android.provider.MediaStore
+import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.Icon
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
@@ -40,34 +50,38 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.unit.dp
 import com.yilai.stuff.core.StuffBackup
-import com.yilai.stuff.core.StuffBackupRegistry
 import com.yilai.stuff.core.StuffBackupSource
 import com.yilai.stuff.core.StuffBackups
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import java.io.File
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
 
 /**
- * Backup and restore, as one screen and one card.
+ * Backup and restore, one screen, reached from Storage.
  *
- * The screen is in Settings, the card is what onboarding shows, and both drive the same registry.
- * Everything here is a shell around `StuffBackups`: the tickboxes are the sources' own list, the
- * export is the registry's string, and the restore is the registry's own validation. Nothing in this
- * file knows which apps have data, so an app added later shows up without touching it.
+ * Everything here is a shell around `StuffBackups`: the switches are the sources' own list, the
+ * export is the registry's string, the restore is the registry's validation. Nothing here names an
+ * app, so one added later shows up without touching this file.
  */
 @Composable
-fun StuffBackupContent(contentPadding: PaddingValues) {
+fun StuffBackupContent(contentPadding: PaddingValues, onClose: () -> Unit = {}) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     var rows by remember { mutableStateOf<List<BackupRow>?>(null) }
     var selected by remember { mutableStateOf<Set<String>>(emptySet()) }
-    var pendingExport by remember { mutableStateOf<String?>(null) }
     var askForPassphrase by remember { mutableStateOf(false) }
     var status by remember { mutableStateOf<String?>(null) }
     var busy by remember { mutableStateOf(false) }
+
+    BackHandler { onClose() }
+
+    // Written here first, then copied to wherever the picker said. Survives the activity being
+    // recreated while the picker is in front, which a string held in a composable would not.
+    fun pendingFile(): File = File(context.cacheDir, PENDING_FILE)
 
     LaunchedEffect(Unit) {
         val list = withContext(Dispatchers.IO) {
@@ -78,29 +92,33 @@ fun StuffBackupContent(contentPadding: PaddingValues) {
             }.getOrDefault(emptyList())
         }
         rows = list
-        // Ticked when it has something in it. An empty app in the list is noise, not a choice.
+        // On when it has something in it. An empty app in the list is noise, not a choice.
         selected = list.filter { row -> row.tickedByDefault }.map { it.source.id }.toSet()
     }
 
     val save = rememberLauncherForActivityResult(
         ActivityResultContracts.CreateDocument("application/json")
     ) { uri ->
-        val text = pendingExport
-        if (uri == null || text == null) return@rememberLauncherForActivityResult
+        val pending = pendingFile()
+        if (uri == null) {
+            pending.delete()
+            busy = false
+            return@rememberLauncherForActivityResult
+        }
         scope.launch {
             val result = withContext(Dispatchers.IO) {
                 runCatching {
-                    context.contentResolver.openOutputStream(uri)?.use { out ->
-                        out.write(text.toByteArray(Charsets.UTF_8))
-                    } ?: error("could not open the file")
+                    val bytes = pending.takeIf { it.exists() }?.readBytes() ?: error("nothing to write")
+                    context.contentResolver.openOutputStream(uri)?.use { it.write(bytes) }
+                        ?: error("could not open the file")
                 }
             }
-            status = result.fold(
-                onSuccess = { "Saved ${text.length / 1024} KB" },
-                onFailure = { "Could not save: ${it.message ?: it.javaClass.simpleName}" }
-            )
+            pending.delete()
             busy = false
-            pendingExport = null
+            status = result.fold(
+                onSuccess = { "Saved" },
+                onFailure = { "Could not save: ${why(it)}" },
+            )
         }
     }
 
@@ -108,29 +126,68 @@ fun StuffBackupContent(contentPadding: PaddingValues) {
         busy = true
         status = null
         scope.launch {
-            val text = withContext(Dispatchers.IO) {
-                StuffBackups.current.export(context, selected, passphrase)
+            val outcome = runCatching {
+                val bytes = withContext(Dispatchers.IO) {
+                    val json = StuffBackups.current.export(context, selected, passphrase)
+                        .getOrElse { error(it.message ?: it.javaClass.simpleName) }
+                    json.toByteArray(Charsets.UTF_8).also { pendingFile().writeBytes(it) }
+                }
+                val name = "stuff-backup-" +
+                    SimpleDateFormat("yyyy-MM-dd-HHmm", Locale.US).format(Date()) + ".json"
+                if (runCatching { save.launch(name) }.isSuccess) {
+                    // The picker is up. Its callback finishes the job.
+                    null
+                } else {
+                    // No picker on this phone. Downloads is where a file goes anyway.
+                    withContext(Dispatchers.IO) { saveToDownloads(context, bytes, name) }
+                    pendingFile().delete()
+                    "Saved to Downloads/$name"
+                }
             }
-            text.fold(
-                onSuccess = { json ->
-                    pendingExport = json
-                    val name = "stuff-backup-" +
-                        SimpleDateFormat("yyyy-MM-dd-HHmm", Locale.US).format(Date()) + ".json"
-                    save.launch(name)
+            outcome.fold(
+                onSuccess = { line ->
+                    if (line != null) {
+                        status = line
+                        busy = false
+                    }
                 },
                 onFailure = {
+                    pendingFile().delete()
                     busy = false
-                    status = "Could not build the backup: ${it.message ?: it.javaClass.simpleName}"
-                }
+                    status = "Could not export: ${why(it)}"
+                },
             )
         }
     }
 
     LazyColumn(
-        modifier = Modifier.fillMaxWidth(),
+        modifier = Modifier.fillMaxSize(),
         contentPadding = contentPadding,
         verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {
+        item {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clickable { onClose() }
+                    .padding(vertical = 8.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(6.dp)
+            ) {
+                Icon(
+                    imageVector = Icons.AutoMirrored.Rounded.ArrowBack,
+                    contentDescription = "Back to Storage",
+                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.size(20.dp)
+                )
+                Text(
+                    text = "Storage",
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+            }
+        }
+
         item {
             Card(
                 shape = RoundedCornerShape(20.dp),
@@ -140,12 +197,12 @@ fun StuffBackupContent(contentPadding: PaddingValues) {
             ) {
                 Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
                     Text(
-                        "Backup to a file",
+                        "Backup",
                         style = MaterialTheme.typography.titleSmall,
                         fontWeight = FontWeight.SemiBold
                     )
                     Text(
-                        "One JSON file with what each app has saved. Put it anywhere, keep it anywhere.",
+                        "One file with the apps you pick.",
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
@@ -154,7 +211,7 @@ fun StuffBackupContent(contentPadding: PaddingValues) {
                         LinearProgressIndicator(modifier = Modifier.fillMaxWidth())
                     } else if (list.isEmpty()) {
                         Text(
-                            "This build has nothing to back up.",
+                            "Nothing to back up in this build.",
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
@@ -163,11 +220,7 @@ fun StuffBackupContent(contentPadding: PaddingValues) {
                             val source = row.source
                             Row(verticalAlignment = Alignment.CenterVertically) {
                                 Column(Modifier.weight(1f)) {
-                                    Text(
-                                        source.label,
-                                        style = MaterialTheme.typography.bodyMedium,
-                                        fontWeight = FontWeight.Medium
-                                    )
+                                    Text(source.label, style = MaterialTheme.typography.bodyLarge)
                                     Text(
                                         row.detail,
                                         style = MaterialTheme.typography.bodySmall,
@@ -194,7 +247,7 @@ fun StuffBackupContent(contentPadding: PaddingValues) {
                         )
                         if (sealedTicked) {
                             Text(
-                                "Passwords and Authenticator are re-locked with a passphrase you choose next.",
+                                "Passwords and Authenticator are locked with a passphrase you choose next.",
                                 style = MaterialTheme.typography.bodySmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant
                             )
@@ -207,7 +260,7 @@ fun StuffBackupContent(contentPadding: PaddingValues) {
                             enabled = !busy && selected.isNotEmpty(),
                             modifier = Modifier.fillMaxWidth()
                         ) {
-                            Text(if (busy) "Building…" else "Export")
+                            Text(if (busy) "Building…" else "Export to a file")
                         }
                         status?.let {
                             Text(
@@ -220,10 +273,11 @@ fun StuffBackupContent(contentPadding: PaddingValues) {
                 }
             }
         }
+
         item {
             RestoreCard(
-                title = "Restore from a file",
-                body = "Replaces what the apps in the file have saved. Nothing that is not in the file is touched.",
+                title = "Restore",
+                body = "From another phone or a backup you kept.",
                 onRestored = { status = it },
             )
         }
@@ -243,8 +297,8 @@ fun StuffBackupContent(contentPadding: PaddingValues) {
 /**
  * Pick a file, check it, then write it.
  *
- * The preview is not politeness: a restore writes over app data, so the file name, the build it came
- * from and what is in it are all shown before anything is written.
+ * The preview is not politeness: a restore writes over app data, so the build the file came from and
+ * what is in it are shown before anything is written.
  */
 @Composable
 fun RestoreCard(
@@ -272,8 +326,7 @@ fun RestoreCard(
             }
             text.fold(
                 onSuccess = { json ->
-                    val decoded = StuffBackup.decode(json)
-                    decoded.fold(
+                    StuffBackup.decode(json).fold(
                         onSuccess = { file ->
                             raw = json
                             preview = file
@@ -318,7 +371,7 @@ fun RestoreCard(
                     line = text
                     onRestored(text)
                 },
-                onFailure = { line = "Restore failed: ${it.message ?: it.javaClass.simpleName}" }
+                onFailure = { line = "Restore failed: ${why(it)}" }
             )
         }
     }
@@ -382,6 +435,8 @@ fun RestoreCard(
     if (askForPassphrase) {
         PassphraseDialog(
             onDismiss = { askForPassphrase = false },
+            // An existing backup has one passphrase, so it is typed once.
+            confirm = false,
             onConfirm = { passphrase ->
                 askForPassphrase = false
                 preview?.let { run(it.apps.map { entry -> entry.id }.toSet(), passphrase) }
@@ -391,19 +446,27 @@ fun RestoreCard(
 }
 
 @Composable
-private fun PassphraseDialog(onDismiss: () -> Unit, onConfirm: (String) -> Unit) {
+private fun PassphraseDialog(
+    onDismiss: () -> Unit,
+    confirm: Boolean = true,
+    onConfirm: (String) -> Unit,
+) {
     var first by remember { mutableStateOf("") }
     var second by remember { mutableStateOf("") }
-    val tooShort = first.length < 8
-    val mismatch = second.isNotEmpty() && first != second
+    val tooShort = confirm && first.length < 8
+    val mismatch = confirm && second.isNotEmpty() && first != second
+    val ready = if (confirm) !tooShort && first == second else first.isNotEmpty()
     AlertDialog(
         onDismissRequest = onDismiss,
-        title = { Text("Passphrase for the vaults") },
+        title = { Text("Passphrase") },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 Text(
-                    "Passwords and Authenticator are locked with a key that dies with the install, so they " +
-                        "are re-locked with this instead. There is no way to open the file without it.",
+                    if (confirm) {
+                        "Passwords and Authenticator are locked with it. It is not saved anywhere."
+                    } else {
+                        "The passphrase the backup was made with."
+                    },
                     style = MaterialTheme.typography.bodySmall
                 )
                 OutlinedTextField(
@@ -415,15 +478,17 @@ private fun PassphraseDialog(onDismiss: () -> Unit, onConfirm: (String) -> Unit)
                     isError = tooShort && first.isNotEmpty(),
                     modifier = Modifier.fillMaxWidth()
                 )
-                OutlinedTextField(
-                    value = second,
-                    onValueChange = { second = it },
-                    label = { Text("Again") },
-                    singleLine = true,
-                    visualTransformation = PasswordVisualTransformation(),
-                    isError = mismatch,
-                    modifier = Modifier.fillMaxWidth()
-                )
+                if (confirm) {
+                    OutlinedTextField(
+                        value = second,
+                        onValueChange = { second = it },
+                        label = { Text("Repeat") },
+                        singleLine = true,
+                        visualTransformation = PasswordVisualTransformation(),
+                        isError = mismatch,
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                }
                 if (tooShort) {
                     Text(
                         "At least 8 characters.",
@@ -436,17 +501,15 @@ private fun PassphraseDialog(onDismiss: () -> Unit, onConfirm: (String) -> Unit)
         confirmButton = {
             TextButton(
                 onClick = { onConfirm(first) },
-                enabled = !tooShort && first == second
-            ) { Text("Use it") }
+                enabled = ready
+            ) { Text(if (confirm) "Use it" else "Restore") }
         },
         dismissButton = { TextButton(onClick = onDismiss) { Text("Cancel") } }
     )
 }
 
 /**
- * One line in the tickbox list: what it is, how big it is, whether it can be read at all.
- *
- * System data is sized by the phone, so it says so instead of pretending to be zero bytes.
+ * One line in the list: what it is, how big it is, whether it can be read at all.
  */
 private data class BackupRow(
     val source: StuffBackupSource,
@@ -459,11 +522,29 @@ private data class BackupRow(
     val detail: String
         get() = when {
             !available -> "Needs permission"
-            source.kind == StuffBackup.Kind.SYSTEM -> "Kept by the phone · adds what is missing"
-            source.sealed -> "Locked with a passphrase · ${formatBackupSize(bytes)}"
+            source.kind == StuffBackup.Kind.SYSTEM -> "Saved on the phone"
+            source.sealed -> "${formatBackupSize(bytes)} · passphrase"
             else -> formatBackupSize(bytes)
         }
 }
+
+/** Falls back to Downloads when the phone has no document picker to show. */
+private fun saveToDownloads(context: Context, bytes: ByteArray, name: String): Uri {
+    val values = ContentValues().apply {
+        put(MediaStore.MediaColumns.DISPLAY_NAME, name)
+        put(MediaStore.MediaColumns.MIME_TYPE, "application/json")
+        put(MediaStore.MediaColumns.RELATIVE_PATH, Environment.DIRECTORY_DOWNLOADS)
+    }
+    val uri = context.contentResolver.insert(MediaStore.Downloads.EXTERNAL_CONTENT_URI, values)
+        ?: error("could not create a file")
+    context.contentResolver.openOutputStream(uri)?.use { it.write(bytes) }
+        ?: error("could not write the file")
+    return uri
+}
+
+private fun why(error: Throwable): String = error.message ?: error.javaClass.simpleName
+
+private const val PENDING_FILE = "stuff-backup-pending.json"
 
 /** Same units as the storage card, so two screens cannot disagree about what a megabyte is. */
 private fun formatBackupSize(bytes: Long): String {

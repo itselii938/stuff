@@ -58,11 +58,14 @@ class BackupScreenE2eTest {
     fun exportThroughTheSystemPickerWritesARealFile() {
         LauncherNavigator.launchStuffLauncher(context, clearTask = true, dismissOnboarding = true)
         PermissionDialogHelper.openHubSettings(context, device)
-        val entry = scrollTo("Backup to a file") ?: error("no way into the backup section")
+        val storage = scrollTo("Storage") ?: error("no Storage section")
+        storage.click()
+        device.waitForIdle()
+        val entry = scrollTo("Backup") ?: error("no way into the backup screen")
         entry.click()
         device.waitForIdle()
 
-        val export = scrollTo("Export") ?: error("no Export button")
+        val export = scrollTo("Export to a file") ?: error("no Export button")
         export.click()
         // The system file picker, not ours. It lands in Downloads or wherever it was last used.
         val save = device.wait(Until.findObject(By.text("SAVE")), 8_000L)
@@ -85,18 +88,29 @@ class BackupScreenE2eTest {
         LauncherNavigator.launchStuffLauncher(context, clearTask = true, dismissOnboarding = true)
         PermissionDialogHelper.openHubSettings(context, device)
 
-        val entry = scrollTo("Backup to a file")
-        assertNotNull("Settings has no way into the backup section", entry)
+        val storage = scrollTo("Storage")
+        assertNotNull("Settings has no Storage section", storage)
+        storage!!.click()
+        device.waitForIdle()
+        val entry = scrollTo("Backup")
+        assertNotNull("Storage has no way into backup", entry)
         entry!!.click()
         device.waitForIdle()
 
-        assertNotNull("the list of apps does not render", scrollTo("Notes"))
+        val notes = device.wait(Until.findObject(By.text("Notes")), 5_000L)
+        assertNotNull(
+            "the list of apps does not render: " + try {
+                device.findObjects(By.clazz("android.widget.TextView"))
+                    .joinToString("|") { runCatching { it.text ?: "" }.getOrDefault("") }
+            } catch (e: Throwable) { e.toString() },
+            notes
+        )
         assertNotNull("the phone's own stores are missing from the list", scrollTo("Messages"))
-        assertNotNull("there is no way to restore", scrollTo("Restore from a file"))
-        assertNotNull("there is no way to export", scrollTo("Export"))
+        assertNotNull("there is no way to restore", scrollTo("Restore"))
+        assertNotNull("there is no way to export", scrollTo("Export to a file"))
         assertTrue(
             "the phone's data should say where it comes from",
-            device.hasObject(By.textContains("Kept by the phone"))
+            device.hasObject(By.textContains("Saved on the phone"))
         )
         assertTrue("a crash screen was shown", !device.hasObject(By.textContains("Something went wrong")))
     }

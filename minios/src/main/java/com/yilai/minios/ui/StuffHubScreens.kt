@@ -56,7 +56,6 @@ import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.ExpandLess
 import androidx.compose.material.icons.filled.ExpandMore
 import androidx.compose.material.icons.filled.Security
-import androidx.compose.material.icons.rounded.Save
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material.icons.filled.SystemUpdate
 import androidx.compose.material.icons.rounded.Apps
@@ -345,9 +344,8 @@ fun StuffOnboardingScreen(onComplete: () -> Unit) {
 
                 item {
                     RestoreCard(
-                        title = "Coming from another phone?",
-                        body = "A Stuff backup file puts your notes, alarms, chats and the rest of it back. " +
-                            "Skip this if you are starting fresh.",
+                        title = "Restore from a backup",
+                        body = "From another phone or a previous install.",
                         onRestored = { }
                     )
                 }
@@ -434,7 +432,6 @@ private enum class SettingsSection(val title: String) {
     APPS_ISOLATION("Apps & process isolation"),
     PERMISSIONS("Stuff permissions"),
     CLEANUP("Storage"),
-    BACKUP("Backup to a file"),
     PRIVACY("Privacy policy"),
     ABOUT("About Stuff"),
     DEVELOPER("Developer options"),
@@ -507,14 +504,8 @@ private val searchableSettingsCatalog = listOf(
     StuffSettingsSearchEntry(
         sectionName = SettingsSection.CLEANUP.name,
         title = "Storage",
-        subtitle = "App size and miniapp permissions",
-        keywords = "storage mini apps size cache permissions enable disable"
-    ),
-    StuffSettingsSearchEntry(
-        sectionName = SettingsSection.BACKUP.name,
-        title = "Backup to a file",
-        subtitle = "Export your data to JSON, or restore it from one",
-        keywords = "backup restore export import json file data move new phone notes messages passwords"
+        subtitle = "App size, miniapp permissions, backup",
+        keywords = "storage mini apps size cache permissions enable disable backup restore export import json file"
     ),
     StuffSettingsSearchEntry(
         sectionName = SettingsSection.PRIVACY.name,
@@ -667,6 +658,7 @@ fun StuffHubSettingsScreen(
 
     var activeSectionName by rememberSaveable { mutableStateOf(SettingsSection.MAIN.name) }
     var manualOpen by rememberSaveable { mutableStateOf(initialManual) }
+    var backupOpen by rememberSaveable { mutableStateOf(false) }
     LaunchedEffect(initialSection) {
         if (!initialSection.isNullOrBlank()) {
             val parsed = runCatching { SettingsSection.valueOf(initialSection) }.getOrNull()
@@ -915,14 +907,6 @@ fun StuffHubSettingsScreen(
                 icon = Icons.Rounded.CleaningServices,
                 badgeColor = Color(0xFFE53935),
                 keywords = "storage data cache size permissions disable enable mini apps dormant cleanup legacy standalone apps uninstall duplicates"
-            ),
-            SettingsCategoryEntry(
-                section = SettingsSection.BACKUP,
-                title = "Backup to a file",
-                subtitle = "",
-                icon = Icons.Rounded.Save,
-                badgeColor = Color(0xFF6D4C41),
-                keywords = "backup restore export import json file data move new phone"
             ),
             SettingsCategoryEntry(
                 section = SettingsSection.PRIVACY,
@@ -2277,17 +2261,56 @@ fun StuffHubSettingsScreen(
                         }
                     }
 
-                    SettingsSection.BACKUP -> {
-                        StuffBackupContent(contentPadding = sectionPadding)
-                    }
-
                     SettingsSection.CLEANUP -> {
+                        if (backupOpen) {
+                            StuffBackupContent(
+                                contentPadding = sectionPadding,
+                                onClose = { backupOpen = false }
+                            )
+                            return@Box
+                        }
                         LazyColumn(
                             modifier = Modifier.fillMaxSize(),
                             contentPadding = sectionPadding,
                             verticalArrangement = Arrangement.spacedBy(12.dp)
                         ) {
                             item { StuffStorageCard() }
+
+                            item {
+                                Card(
+                                    shape = RoundedCornerShape(20.dp),
+                                    colors = CardDefaults.cardColors(
+                                        containerColor = MaterialTheme.colorScheme.surfaceContainerLow
+                                    )
+                                ) {
+                                    Row(
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .clickable { backupOpen = true }
+                                            .padding(horizontal = 16.dp, vertical = 14.dp),
+                                        verticalAlignment = Alignment.CenterVertically
+                                    ) {
+                                        Column(Modifier.weight(1f)) {
+                                            Text(
+                                                "Backup",
+                                                style = MaterialTheme.typography.bodyLarge,
+                                                fontWeight = FontWeight.Medium
+                                            )
+                                            Text(
+                                                "Export to a file, or restore one",
+                                                style = MaterialTheme.typography.bodySmall,
+                                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                                            )
+                                        }
+                                        Icon(
+                                            imageVector = Icons.AutoMirrored.Rounded.KeyboardArrowRight,
+                                            contentDescription = null,
+                                            tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                                            modifier = Modifier.size(20.dp)
+                                        )
+                                    }
+                                }
+                            }
 
                             item {
                                 SettingsSectionHeader("Mini apps")

@@ -397,7 +397,10 @@ internal class SealedSource(
         require(!passphrase.isNullOrBlank()) { "needs a passphrase" }
         val file = File(dataDir(context), path)
         // Nothing saved yet is a real answer, and an empty entry restores to an empty vault.
-        val plain = if (file.exists()) VaultCrypto.decrypt(file.readBytes()) else ByteArray(0)
+        val plain = if (file.exists()) {
+            runCatching { VaultCrypto.decrypt(file.readBytes()) }
+                .getOrElse { error("the saved vault could not be opened") }
+        } else ByteArray(0)
         val blob = VaultCrypto.encryptWithPassword(plain, passphrase)
         StuffBackup.Entry(
             id,
@@ -417,7 +420,8 @@ internal class SealedSource(
     ): Result<Int> = runCatching {
         require(!passphrase.isNullOrBlank()) { "needs a passphrase" }
         val blob = StuffBackup.unb64(entry.body.optString("blob")) ?: error("no blob")
-        val plain = VaultCrypto.decryptWithPassword(blob, passphrase)
+        val plain = runCatching { VaultCrypto.decryptWithPassword(blob, passphrase) }
+            .getOrElse { error("wrong passphrase or damaged backup") }
         val target = File(dataDir(context), path)
         target.parentFile?.mkdirs()
         if (plain.isEmpty()) {
