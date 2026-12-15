@@ -16,6 +16,14 @@ import java.util.concurrent.TimeUnit
 
 import com.yilai.stuff.core.*
 
+/** One STDF1 patch from an installed version code to the release that lists it. */
+data class StuffOtaDelta(
+    val fromVersionCode: Int,
+    val url: String,
+    val sha256: String = "",
+    val size: Long = 0L
+)
+
 data class StuffOtaRelease(
     val versionName: String,
     val versionCode: Int,
@@ -26,10 +34,7 @@ data class StuffOtaRelease(
     val source: String = "",
     val relayUrl: String = "",
     val apkSha256: String = "",
-    val deltaUrl: String = "",
-    val deltaFromVersionCode: Int = 0,
-    val deltaSha256: String = "",
-    val deltaSize: Long = 0L
+    val deltas: List<StuffOtaDelta> = emptyList()
 ) {
     internal fun fingerprint(): String =
         "$versionCode:${sha256.ifBlank { "size-$fileSize" }}"
@@ -123,15 +128,43 @@ object StuffOtaUpdater {
                 source = source.label,
                 relayUrl = "$proxyBase/apk/$pkg/latest?relay=1&source=appstore",
                 apkSha256 = json.optString("apkSha256", ""),
-                deltaUrl = json.optJSONObject("delta")?.let { d ->
-                    resolveUrl(d.optString("url", ""), source.base)
-                }.orEmpty(),
-                deltaFromVersionCode = json.optJSONObject("delta")?.optInt("fromVersionCode", 0) ?: 0,
-                deltaSha256 = json.optJSONObject("delta")?.optString("sha256", "").orEmpty(),
-                deltaSize = json.optJSONObject("delta")?.optLong("size", 0L) ?: 0L
+                deltas = parseDeltas(json, source.base)
             )
         }
     }
+
+    /**
+     * Patches the catalogue offers for this release, newest source version first. `deltas` is the
+     * current shape; older catalogues only carry the single `delta` object.
+     */
+    internal fun parseDeltas(json: JSONObject, base: String): List<StuffOtaDelta> {
+        val parsed = mutableListOf<StuffOtaDelta>()
+        val array = json.optJSONArray("deltas")
+        if (array != null) {
+            for (i in 0 until array.length()) {
+                array.optJSONObject(i)?.let { entry -> deltaFrom(entry, base)?.let(parsed::add) }
+            }
+        }
+        if (parsed.isEmpty()) {
+            json.optJSONObject("delta")?.let { entry -> deltaFrom(entry, base)?.let(parsed::add) }
+        }
+        return parsed.filter { it.fromVersionCode > 0 }
+            .distinctBy { it.fromVersionCode }
+            .sortedByDescending { it.fromVersionCode }
+    }
+
+    private fun deltaFrom(entry: JSONObject, base: String): StuffOtaDelta? {
+        val url = resolveUrl(entry.optString("url", ""), base) ?: return null
+        return StuffOtaDelta(
+            fromVersionCode = entry.optInt("fromVersionCode", 0),
+            url = url,
+            sha256 = entry.optString("sha256", ""),
+            size = entry.optLong("fileSize", entry.optLong("size", 0L))
+        )
+    }
+
+    internal fun pickDelta(release: StuffOtaRelease, currentCode: Int): StuffOtaDelta? =
+        release.deltas.firstOrNull { it.fromVersionCode == currentCode }
 
     private fun catalogueSources(pkg: String, proxyBase: String): List<CatalogueSource> = buildList {
         // Cloudflare's edge caches latest.json aggressively, so without a busting query the
@@ -270,11 +303,10 @@ object StuffOtaUpdater {
         onProgress: (Float) -> Unit,
         onBytes: (Long, Long) -> Unit
     ): Boolean {
-        if (release.deltaUrl.isBlank() || release.deltaFromVersionCode <= 0) return false
         val currentCode = runCatching {
             context.packageManager.getPackageInfo(context.packageName, 0).longVersionCode.toInt()
         }.getOrNull() ?: return false
-        if (currentCode != release.deltaFromVersionCode) return false
+        val delta = pickDelta(release, currentCode) ?: return false
         val installed = File(context.applicationInfo.publicSourceDir)
         if (!installed.isFile || installed.length() <= 0L) return false
 
@@ -283,10 +315,10 @@ object StuffOtaUpdater {
         return try {
             patchFile.delete()
             builtFile.delete()
-            downloadFile(release.deltaUrl, patchFile, release, onProgress, onBytes)
-            if (release.deltaSha256.isNotBlank()) {
+            downloadFile(delta.url, patchFile, delta.sha256, delta.size, onProgress, onBytes)
+            if (delta.sha256.isNotBlank()) {
                 val actual = sha256Hex(patchFile)
-                if (!actual.equals(release.deltaSha256, ignoreCase = true)) error("Delta checksum mismatch")
+                if (!actual.equals(delta.sha256, ignoreCase = true)) error("Delta checksum mismatch")
             }
             StuffDelta.apply(installed, patchFile, builtFile)
             if (release.apkSha256.isNotBlank()) {
@@ -348,7 +380,7 @@ object StuffOtaUpdater {
             try {
                 rawFile.delete()
                 onProgress(0f)
-                downloadFile(url, rawFile, release, onProgress, onBytes)
+                downloadFile(url, rawFile, release.sha256, release.fileSize, onProgress, onBytes)
                 verifyChecksum(rawFile, release)
                 onProgress(1f)
                 prepareApk(rawFile, apkFile)
@@ -369,7 +401,8 @@ object StuffOtaUpdater {
     private fun downloadFile(
         url: String,
         target: File,
-        release: StuffOtaRelease,
+        expectedSha: String,
+        fallbackSize: Long,
         onProgress: (Float) -> Unit,
         onBytes: (Long, Long) -> Unit
     ) {
@@ -382,7 +415,7 @@ object StuffOtaUpdater {
             check(response.isSuccessful) { "Download failed: HTTP ${response.code}" }
             val body = response.body ?: error("Download returned no body")
             val headerTotal = body.contentLength()
-            var total = if (headerTotal > 0L) headerTotal else release.fileSize
+            var total = if (headerTotal > 0L) headerTotal else fallbackSize
             onBytes(0L, total)
             if (total <= 0L) onProgress(-1f)
 
@@ -413,8 +446,8 @@ object StuffOtaUpdater {
             if (headerTotal > 0L && written != headerTotal) {
                 error("Download stopped early at ${formatMegabytes(written)} of ${formatMegabytes(headerTotal)}")
             }
-            if (release.sha256.isBlank() && release.fileSize > 0L && written != release.fileSize) {
-                error("Download size mismatch: ${formatMegabytes(written)} of ${formatMegabytes(release.fileSize)}")
+            if (expectedSha.isBlank() && fallbackSize > 0L && written != fallbackSize) {
+                error("Download size mismatch: ${formatMegabytes(written)} of ${formatMegabytes(fallbackSize)}")
             }
         }
     }

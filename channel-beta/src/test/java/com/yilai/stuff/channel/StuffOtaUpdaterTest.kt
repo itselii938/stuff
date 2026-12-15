@@ -83,6 +83,42 @@ class StuffOtaUpdaterTest {
     }
 
     @Test
+    fun parseDeltas_readsSeveralPreviousVersionsAndFallsBackToLegacyDelta() {
+        val multi = org.json.JSONObject(
+            """
+            {
+              "deltas": [
+                {"fromVersionCode": 132, "url": "https://files.wogongzuo.dev/com.yilai.stuff.beta/1.7.0-beta15/delta-132.patch?v=aaa", "sha256": "b", "fileSize": 700},
+                {"fromVersionCode": 134, "url": "https://files.wogongzuo.dev/com.yilai.stuff.beta/1.7.0-beta15/delta-134.patch?v=ccc", "sha256": "a", "fileSize": 500},
+                {"fromVersionCode": 0, "url": "https://files.wogongzuo.dev/ignored.patch"},
+                {"fromVersionCode": 130, "url": "not a url"}
+              ]
+            }
+            """.trimIndent()
+        )
+        val deltas = StuffOtaUpdater.parseDeltas(multi, "https://files.wogongzuo.dev")
+        assertEquals(listOf(134, 132), deltas.map { it.fromVersionCode })
+
+        val release = StuffOtaRelease(
+            versionName = "1.7.0-beta15",
+            versionCode = 135,
+            apkUrl = "https://files.wogongzuo.dev/com.yilai.stuff.beta/1.7.0-beta15/app.apk.zip",
+            changelog = "",
+            deltas = deltas
+        )
+        assertEquals(132, StuffOtaUpdater.pickDelta(release, 132)?.fromVersionCode)
+        assertEquals(500L, StuffOtaUpdater.pickDelta(release, 134)?.size)
+        assertEquals(null, StuffOtaUpdater.pickDelta(release, 120))
+
+        val legacy = org.json.JSONObject(
+            """{"delta": {"fromVersionCode": 134, "url": "https://files.wogongzuo.dev/d.patch", "sha256": "x", "size": 42}}"""
+        )
+        val one = StuffOtaUpdater.parseDeltas(legacy, "https://files.wogongzuo.dev")
+        assertEquals(1, one.size)
+        assertEquals(42L, one[0].size)
+    }
+
+    @Test
     fun otaUrlsAreNormalisedAndValidated() {
         assertEquals(
             StuffOtaUpdater.DEFAULT_PROXY_BASE,
