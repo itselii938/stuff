@@ -88,6 +88,7 @@ import com.yilai.ai.data.ImageTransport
 import com.yilai.ai.data.VoiceInput
 import com.yilai.ai.ui.AttachmentItem
 import com.yilai.ai.ui.theme.StatusErrorRed
+import com.yilai.stuff.core.launchFilePicker
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -566,7 +567,7 @@ fun ChatInput(
                     subtitle = "Upload code, text, or documents",
                     onClick = {
                         showAttachSheet = false
-                        pickFileLauncher.launch(arrayOf("*/*"))
+                        pickFileLauncher.launchFilePicker(context, arrayOf("*/*"))
                     },
                 )
 

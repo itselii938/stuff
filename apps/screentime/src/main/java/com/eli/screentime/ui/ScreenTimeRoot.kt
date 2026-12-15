@@ -52,6 +52,7 @@ import com.eli.screentime.ui.ScreenTimeViewModel
 import com.yilai.stuff.core.StuffFloatingNavBar
 import com.yilai.stuff.core.StuffGlassHost
 import com.yilai.stuff.core.StuffNavTab
+import com.yilai.stuff.core.launchFilePicker
 import com.eli.screentime.ui.components.DurationPickerDialog
 import com.eli.screentime.ui.components.PinDialog
 import com.eli.screentime.ui.dashboard.TodayScreen
@@ -305,8 +306,8 @@ internal fun ScreenTimeRoot(vm: ScreenTimeViewModel = viewModel()) {
                         onOpenAccessibilitySettings = openAccessibilitySettings,
                         onOpenUsageSettings = openUsageSettings,
                         onRequestNotifications = requestNotifications,
-                        onExportBackup = { exportBackupLauncher.launch("screentime_backup.json") },
-                        onImportBackup = { importBackupLauncher.launch(arrayOf("application/json", "*/*")) },
+                        onExportBackup = { exportBackupLauncher.launchFilePicker(context, "screentime_backup.json") },
+                        onImportBackup = { importBackupLauncher.launchFilePicker(context, arrayOf("application/json", "*/*")) },
                         requirePinIfProtected = requirePinIfProtected
                     )
                 }

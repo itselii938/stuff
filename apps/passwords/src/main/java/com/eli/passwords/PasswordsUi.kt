@@ -90,6 +90,7 @@ import com.yilai.stuff.core.StuffGlassFab
 import com.yilai.stuff.core.StuffGlassHost
 import com.yilai.stuff.core.StuffGlassIconButton
 import com.yilai.stuff.core.StuffThemeRoot
+import com.yilai.stuff.core.launchFilePicker
 import com.yilai.stuff.vault.VaultBiometricGate
 
 @Composable
@@ -222,7 +223,7 @@ internal fun PasswordsScreen(repo: PasswordVaultRepository) {
                                         leadingIcon = { Icon(Icons.Rounded.Upload, null) },
                                         onClick = {
                                             showMenu = false
-                                            exportLauncher.launch("stuff-passwords.stuffvault")
+                                            exportLauncher.launchFilePicker(context, "stuff-passwords.stuffvault")
                                         }
                                     )
                                     DropdownMenuItem(
@@ -230,7 +231,7 @@ internal fun PasswordsScreen(repo: PasswordVaultRepository) {
                                         leadingIcon = { Icon(Icons.Rounded.Download, null) },
                                         onClick = {
                                             showMenu = false
-                                            importVaultLauncher.launch(arrayOf("*/*"))
+                                            importVaultLauncher.launchFilePicker(context, arrayOf("*/*"))
                                         }
                                     )
                                     DropdownMenuItem(
@@ -238,7 +239,7 @@ internal fun PasswordsScreen(repo: PasswordVaultRepository) {
                                         leadingIcon = { Icon(Icons.Rounded.Download, null) },
                                         onClick = {
                                             showMenu = false
-                                            importCsvLauncher.launch(arrayOf("text/*", "application/json", "*/*"))
+                                            importCsvLauncher.launchFilePicker(context, arrayOf("text/*", "application/json", "*/*"))
                                         }
                                     )
                                 }

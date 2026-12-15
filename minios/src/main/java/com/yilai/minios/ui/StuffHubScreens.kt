@@ -109,6 +109,7 @@ import com.yilai.stuff.core.StuffMotion
 import com.yilai.stuff.core.StuffSurfacePalette
 import com.yilai.stuff.core.StuffAccent
 import com.yilai.stuff.core.stuffColorScheme
+import com.yilai.stuff.core.launchFilePicker
 import android.content.Context
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.material.icons.rounded.Wifi
@@ -1305,7 +1306,7 @@ fun StuffHubSettingsScreen(
                                                         Text("Reset", color = MaterialTheme.colorScheme.error)
                                                     }
                                                 }
-                                                OutlinedButton(onClick = { photoPickerLauncher.launch(arrayOf("image/*")) }) {
+                                                OutlinedButton(onClick = { photoPickerLauncher.launchFilePicker(context, arrayOf("image/*")) }) {
                                                     Text("Pick")
                                                 }
                                             }

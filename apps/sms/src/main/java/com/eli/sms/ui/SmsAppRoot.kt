@@ -50,6 +50,7 @@ import com.google.accompanist.permissions.rememberMultiplePermissionsState
 import com.yilai.stuff.core.StuffChannels
 import com.yilai.stuff.core.StuffPermissionBroker
 import com.yilai.stuff.core.rememberStuffMultiplePermissionsLauncher
+import com.yilai.stuff.core.launchFilePicker
 
 private val CORE_SMS_PERMISSIONS = listOf(
     Manifest.permission.READ_SMS,
@@ -260,7 +261,7 @@ fun SmsAppRoot(viewModel: SmsViewModel) {
                             PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageAndVideo)
                         )
                     },
-                    onPickFile = { pickFileLauncher.launch(arrayOf("*/*")) },
+                    onPickFile = { pickFileLauncher.launchFilePicker(context, arrayOf("*/*")) },
                     onRemoveAttachment = { viewModel.removeAttachment(it) },
                     onDropAttachmentUri = { uri -> viewModel.addAttachmentUri(uri) },
                     onSend = { viewModel.sendCurrentMessage() },
@@ -316,7 +317,7 @@ fun SmsAppRoot(viewModel: SmsViewModel) {
                             PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageAndVideo)
                         )
                     },
-                    onPickFile = { pickFileLauncher.launch(arrayOf("*/*")) },
+                    onPickFile = { pickFileLauncher.launchFilePicker(context, arrayOf("*/*")) },
                     onRemoveAttachment = { viewModel.removeAttachment(it) },
                     onSendToRecipients = { recipients ->
                         viewModel.sendCurrentMessage(recipientsOverride = recipients)

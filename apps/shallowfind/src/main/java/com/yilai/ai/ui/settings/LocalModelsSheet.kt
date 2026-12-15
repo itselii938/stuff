@@ -56,6 +56,7 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.PasswordVisualTransformation
@@ -75,6 +76,7 @@ import com.yilai.ai.data.local.LocalToolsMode
 import com.yilai.ai.data.local.ModelInstallStatus
 import com.yilai.ai.data.local.RamFit
 import com.yilai.ai.ui.ChatViewModel
+import com.yilai.stuff.core.launchFilePicker
 import kotlinx.coroutines.launch
 
 /**
@@ -88,6 +90,7 @@ fun LocalModelsDialog(
     viewModel: ChatViewModel,
     onDismiss: () -> Unit,
 ) {
+    val context = LocalContext.current
     val entries by viewModel.localModelEntries.collectAsStateWithLifecycle()
     val downloadInfos by viewModel.localDownloadInfos.collectAsStateWithLifecycle()
     val engineState by viewModel.localEngineState.collectAsStateWithLifecycle()
@@ -263,7 +266,7 @@ fun LocalModelsDialog(
                             Text("Fetch / Download", maxLines = 1, overflow = TextOverflow.Ellipsis)
                         }
                         OutlinedButton(
-                            onClick = { importLauncher.launch(arrayOf("*/*")) },
+                            onClick = { importLauncher.launchFilePicker(context, arrayOf("*/*")) },
                             enabled = !isImportingFile,
                             shape = RoundedCornerShape(10.dp),
                             modifier = Modifier.weight(1f),

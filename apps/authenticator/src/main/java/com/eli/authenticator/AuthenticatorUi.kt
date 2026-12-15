@@ -89,6 +89,7 @@ import com.yilai.stuff.core.StuffGlassFab
 import com.yilai.stuff.core.StuffGlassHost
 import com.yilai.stuff.core.StuffGlassIconButton
 import com.yilai.stuff.core.StuffThemeRoot
+import com.yilai.stuff.core.launchFilePicker
 import com.yilai.stuff.vault.TotpAccount
 import com.yilai.stuff.vault.TotpEngine
 import com.yilai.stuff.vault.VaultBiometricGate
@@ -241,7 +242,7 @@ internal fun AuthenticatorScreen(repo: TotpVaultRepository) {
                                         leadingIcon = { Icon(Icons.Rounded.Upload, null) },
                                         onClick = {
                                             showMenu = false
-                                            exportBackupLauncher.launch("stuff-authenticator.stuffvault")
+                                            exportBackupLauncher.launchFilePicker(context, "stuff-authenticator.stuffvault")
                                         }
                                     )
                                     DropdownMenuItem(
@@ -249,7 +250,7 @@ internal fun AuthenticatorScreen(repo: TotpVaultRepository) {
                                         leadingIcon = { Icon(Icons.Rounded.Download, null) },
                                         onClick = {
                                             showMenu = false
-                                            importBackupLauncher.launch(arrayOf("*/*"))
+                                            importBackupLauncher.launchFilePicker(context, arrayOf("*/*"))
                                         }
                                     )
                                 }
