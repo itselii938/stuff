@@ -62,7 +62,18 @@ data class StuffCrash(
      * useless, so the root cause travels with it.
      */
     val cause: String = "",
+    /**
+     * Which process died: "main", or the process suffix for a mini-app or the worker.
+     *
+     * The buffer is shared by every process in the app, so without this a notes crash reads exactly
+     * like a failed launch of the home screen. Blank on records written before this existed.
+     */
+    val process: String = "",
 ) {
+    /** True for the process the shell lives in, and for records too old to say. */
+    val fromShellProcess: Boolean
+        get() = process.isBlank() || process == MAIN_PROCESS
+
     /** Two or three lines, the way the recovery screen and the report want it. */
     fun summary(): String = buildString {
         append(exception.substringAfterLast('.'))
@@ -70,6 +81,7 @@ data class StuffCrash(
         if (frames.isNotEmpty()) append("\n  at ").append(frames.first().take(160))
         if (cause.isNotBlank()) append("\n  caused by: ").append(cause.take(200))
         layer?.let { append("\n  stage: ").append(it) }
+        if (!fromShellProcess) append("\n  process: ").append(process)
         append("\n  exit: ").append(exitReason)
     }
 
@@ -83,8 +95,11 @@ data class StuffCrash(
         .put("exitReason", exitReason)
         .put("version", version)
         .put("cause", cause)
+        .put("process", process)
 
     companion object {
+        const val MAIN_PROCESS = "main"
+
         fun fromJson(json: JSONObject): StuffCrash = StuffCrash(
             whenMs = json.optLong("ts"),
             exception = json.optString("exception"),
@@ -97,21 +112,24 @@ data class StuffCrash(
             exitReason = json.optString("exitReason").ifBlank { "unknown" },
             version = json.optString("version"),
             cause = json.optString("cause"),
+            process = json.optString("process"),
         )
     }
 }
 
 /**
- * The last two crashes, newest first, in one small file.
+ * The last few crashes, newest first, in one small file.
  *
- * Two is deliberate: one crash is often a coincidence, a repeat of the same top frame is a pattern,
- * and anything older is not worth the bytes on a phone that is already misbehaving. Records carry
- * the build they happened on, so a report from a phone several updates behind still means something.
+ * Four is deliberate: the buffer is shared by every process, so a mini-app that crashes twice must
+ * not be able to push the shell's own failure out of the list the recovery screen reads. One crash
+ * is often a coincidence, a repeat of the same top frame is a pattern, and anything older is not
+ * worth the bytes on a phone that is already misbehaving. Records carry the build they happened on,
+ * so a report from a phone several updates behind still means something.
  */
 object StuffCrashLog {
 
     private const val FILE = "crash_history.json"
-    private const val KEEP = 2
+    private const val KEEP = 4
 
     /** Set by the dev-options injector immediately before it throws. Cleared with the process. */
     @Volatile
@@ -128,11 +146,25 @@ object StuffCrashLog {
 
     fun latest(context: Context): StuffCrash? = all(context).firstOrNull()
 
-    /** Push a record to the front and drop everything past [KEEP]. */
+    /**
+     * Push a record to the front and drop everything past [KEEP].
+     *
+     * Written through a temporary file and renamed, because every process writes this file and one
+     * dying mid-write would otherwise leave half a JSON array behind. A file that will not parse
+     * reads as "no crashes at all", which is the one answer the recovery screen must never invent.
+     */
     fun record(context: Context, crash: StuffCrash) {
         val next = merge(all(context), crash)
         val arr = JSONArray().apply { next.forEach { put(it.toJson()) } }
-        runCatching { File(context.filesDir, FILE).writeText(arr.toString()) }
+        runCatching {
+            val file = File(context.filesDir, FILE)
+            val tmp = File(context.filesDir, "$FILE.tmp")
+            tmp.writeText(arr.toString())
+            if (!tmp.renameTo(file)) {
+                file.writeText(arr.toString())
+                tmp.delete()
+            }
+        }
     }
 
     /** Newest first, at most [KEEP] of them. Split out so the ordering can be checked on a JVM. */
@@ -141,7 +173,7 @@ object StuffCrashLog {
 
     /** True when this exact death has already been recorded, so the boot count does not double it. */
     fun has(context: Context, whenMs: Long): Boolean =
-        all(context).any { kotlin.math.abs(it.whenMs - whenMs) < 2_000 }
+        all(context).any { it.fromShellProcess && kotlin.math.abs(it.whenMs - whenMs) < 2_000 }
 
     fun clear(context: Context) {
         runCatching { File(context.filesDir, FILE).delete() }
@@ -165,9 +197,21 @@ object StuffCrashLog {
             exitReason = "crash",
             version = version(context),
             cause = rootCause(error),
+            process = processLabel(context),
         )
         record(context, crash)
     }
+
+    /** "main", or the process suffix, resolved without touching the package manager. */
+    fun processLabel(context: Context): String = runCatching {
+        val name = context.applicationInfo.processName.orEmpty()
+        val pkg = context.packageName
+        when {
+            name.isBlank() || name == pkg -> StuffCrash.MAIN_PROCESS
+            name.startsWith("$pkg:") -> name.removePrefix(pkg)
+            else -> name
+        }
+    }.getOrDefault(StuffCrash.MAIN_PROCESS)
 
     /**
      * "IllegalStateException: Deliberate crash" for the deepest throwable in the chain, or blank when

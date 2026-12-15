@@ -66,6 +66,10 @@ internal object StuffBootGuardDecision {
      * a relaunch loop, and the window is what stops three unrelated crashes an hour apart from
      * adding up to a curtain.
      *
+     * Once the curtain is up there is nothing left to climb to. Asking the curtain to relaunch
+     * itself would be a loop with no repair in it, so a death at or past the curtain gives up and
+     * lets the platform do what it does with a crashing process.
+     *
      * @param windowAgeMs how long ago the current restart spree began, or [RESTART_WINDOW_MS] + 1
      *   when there is no spree.
      */
@@ -77,6 +81,10 @@ internal object StuffBootGuardDecision {
     ): RestartPlan {
         val freshWindow = windowAgeMs > RESTART_WINDOW_MS
         val used = if (freshWindow) 0 else restartsUsed
+        // The last screen there is. Relaunching it is not a repair, it is the same fault again.
+        if (currentTier >= curtainTier) {
+            return RestartPlan(Restart.GIVE_UP, currentTier, used, freshWindow)
+        }
         val next = (currentTier + 1).coerceAtMost(curtainTier)
         if (used >= RESTART_BUDGET || next >= curtainTier) {
             return RestartPlan(Restart.CURTAIN, next, used, freshWindow)

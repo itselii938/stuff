@@ -30,8 +30,18 @@ class StuffApplication : ScreenTimeApp(), Configuration.Provider {
         // through it, so it has to exist in every process, not just the one with a screen.
         runCatching { registerMiniApps() }
         super.onCreate()
+        // Before anything else that reacts to an activity existing: when the gate has the curtain
+        // up, miniOS is not running, and an app with nothing under it must not run either.
+        registerActivityLifecycleCallbacks(StuffCurtainGuard())
         registerActivityLifecycleCallbacks(StuffTaskBrandingCallback())
         registerActivityLifecycleCallbacks(StuffEdgeFadeCallback())
+        // An isolated mini-app process reads the hub for theme, edge fade and resume, but only the
+        // shell ever asked for the state to be loaded. Without this every one of those settings is
+        // the default in exactly the processes that were split off for isolation.
+        val process = applicationInfo.processName.orEmpty()
+        if (process.startsWith("$packageName:iso_")) {
+            runCatching { com.yilai.stuff.core.StuffHubPrefs.refresh(this) }
+        }
         runCatching { StuffForeground.attach(this) }
         // Installing the channel object is a field write. Its side effects (telemetry, update
         // scheduling) are StuffMiniOs's job, because they open a database.

@@ -569,9 +569,12 @@ fun StuffPathTracedBackground(
     slabOverrides: List<StuffSlabSpec>? = null,
     refineDelayMs: Long = 350L
 ) {
-    if (Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU) {
+    // HardwareBufferRenderer's render request and the buffer usage flags this needs are API 34.
+    // On 33 the calls fail quietly and leave a black background, which reads as a bug, so the
+    // feature does not run below 14 and Settings does not offer it there either.
+    if (Build.VERSION.SDK_INT < Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
         Box(modifier, contentAlignment = Alignment.Center) {
-            Text("Path-traced UI needs Android 13 or newer")
+            Text("Path-traced UI needs Android 14 or newer")
         }
         return
     }

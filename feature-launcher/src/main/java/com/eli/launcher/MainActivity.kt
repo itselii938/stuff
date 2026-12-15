@@ -37,6 +37,9 @@ open class MainActivity : FragmentActivity() {
     }
 
     override fun onCreate(savedInstanceState: Bundle?) {
+        // Before anything can throw: from here until the shell has drawn, a death is a launch
+        // crash and the gate is allowed to hide it. After that, a crash is a crash.
+        if (!StuffBootGate.curtain(this)) StuffBootGate.noteLaunch()
         super.onCreate(savedInstanceState)
 
         // The BIOS gets the first word, and the only thing it can ask for here is the curtain.
@@ -66,11 +69,11 @@ open class MainActivity : FragmentActivity() {
         StuffBootGate.consumeNotice(this)?.let { notice ->
             val what = when {
                 notice.fromCrash && notice.tier >= StuffBootGate.TIER_MAX ->
-                    "Stuff crashed on start, so its settings were reset to defaults."
+                    "Stuff crashed on start, so its settings went back to defaults."
                 notice.fromCrash && notice.tier >= 3 ->
-                    "Stuff crashed on start. Extras are off and the settings were rebuilt."
+                    "Stuff crashed on start. The settings were rebuilt and the extras are off."
                 notice.fromCrash && notice.tier >= 2 ->
-                    "Stuff crashed on start. Island and the heavier effects are off for now."
+                    "Stuff crashed on start. The island and the heavier effects are off."
                 notice.fromCrash ->
                     "Stuff crashed on start. Island size and position went back to default."
                 else ->
@@ -111,6 +114,10 @@ open class MainActivity : FragmentActivity() {
         // Composition runs on the frame loop, after onCreate has already returned, so this fires
         // where a try/catch around onCreate would never see it.
         window.decorView.post { StuffChannels.current.onStartupStage(StuffStartupStage.SHELL_COMPOSE) }
+
+        // After the shell exists, not before: a dialog offered while the window is still being
+        // built is a dialog some devices drop on the floor.
+        window.decorView.post { offerToUndoRecovery() }
     }
 
     override fun onResume() {
@@ -127,5 +134,29 @@ open class MainActivity : FragmentActivity() {
     override fun onStop() {
         AppWidgetBridge.stopListening(this)
         super.onStop()
+    }
+
+    /**
+     * The recovery switched settings off to get here, and it says so in a toast nobody can act on.
+     * This is the part where it can be put back, while the reason is still on screen.
+     */
+    private fun offerToUndoRecovery() {
+        if (!runCatching { StuffBootRecovery.undoAvailable(this) }.getOrDefault(false)) return
+        val what = runCatching { StuffBootRecovery.undoSummary(this) }.getOrDefault("")
+        if (what.isBlank()) return
+        runCatching {
+            android.app.AlertDialog.Builder(this, android.R.style.Theme_DeviceDefault_Dialog_Alert)
+                .setTitle("Put your settings back?")
+                .setMessage("The recovery changed $what to get Stuff starting. Put it back the way it was?")
+                .setPositiveButton("Put it back") { _, _ ->
+                    StuffBootRecovery.undo(this)
+                    StuffHubPrefs.refresh(this)
+                }
+                .setNegativeButton("Keep it off") { _, _ -> StuffBootRecovery.forget(this) }
+                // Not dismissible by tapping outside: the offer lives until it is answered, and a
+                // recovery that quietly changed the user's settings should not be able to fade.
+                .setCancelable(false)
+                .show()
+        }
     }
 }

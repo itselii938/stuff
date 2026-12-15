@@ -109,7 +109,17 @@ class StuffRecoveryActivity : Activity() {
             )
         }
 
-        column.addView(skin.margin(skin.primaryButton("Try again with everything off") { attempt() }, top = 28))
+        column.addView(
+            skin.margin(
+                skin.primaryButton("Try again with everything off") {
+                    // The curtain has to come down before the shell is started, or the guard sends
+                    // the new activity straight back here and the button does nothing at all.
+                    StuffBootGate.retryWithEverythingOff(this)
+                    attempt()
+                },
+                top = 28
+            )
+        )
         column.addView(
             skin.margin(
                 skin.caption(

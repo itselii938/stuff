@@ -140,6 +140,21 @@ class StuffBootRestartTest {
     }
 
     @Test
+    fun `the curtain never relaunches itself`() {
+        // The last screen there is. Relaunching it would be a loop with no repair in it, one
+        // flashing process per second until the platform gives up on the app.
+        val plan = restart(tier = StuffBootGate.TIER_CURTAIN, used = 0)
+        assertEquals(StuffBootGuardDecision.Restart.GIVE_UP, plan.action)
+        assertEquals(StuffBootGate.TIER_CURTAIN, plan.nextTier)
+    }
+
+    @Test
+    fun `a spent budget with the curtain already up still gives up`() {
+        val plan = restart(tier = StuffBootGate.TIER_CURTAIN, used = StuffBootGuardDecision.RESTART_BUDGET)
+        assertEquals(StuffBootGuardDecision.Restart.GIVE_UP, plan.action)
+    }
+
+    @Test
     fun `an old spree starts counting again`() {
         val plan = restart(tier = 0, used = 9, age = StuffBootGuardDecision.RESTART_WINDOW_MS + 1)
         assertTrue(plan.freshWindow)

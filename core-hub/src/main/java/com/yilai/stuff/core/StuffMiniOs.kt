@@ -28,10 +28,15 @@ object StuffMiniOs {
 
     /** The shell is about to run. */
     fun start(context: Context) {
+        // Checked before `started`, not after: Settings can open in the main process without the
+        // shell, and marking the shell as started from there would skip the miniapp sweep forever.
+        if (context.applicationInfo.processName != context.packageName) {
+            startHeadless(context)
+            return
+        }
         if (started) return
         started = true
         startHeadless(context)
-        if (context.applicationInfo.processName != context.packageName) return
         val overrides = StuffBootGate.overrides(context)
         if (overrides.preloadOff) return
         runCatching { MiniAppController.applyAll(context) }

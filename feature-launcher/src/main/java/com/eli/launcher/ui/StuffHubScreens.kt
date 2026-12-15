@@ -3,6 +3,7 @@ package com.eli.launcher.ui
 import android.app.usage.StorageStatsManager
 import android.content.Intent
 import android.net.Uri
+import android.os.Build
 import android.os.Environment
 import android.os.Process
 import android.os.storage.StorageManager
@@ -2549,6 +2550,7 @@ fun StuffHubSettingsScreen(
                                                 }
                                             )
                                         }
+                                    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
                                         HorizontalDivider()
                                         Row(verticalAlignment = Alignment.CenterVertically) {
                                             Column(Modifier.weight(1f)) {
@@ -2648,8 +2650,9 @@ fun StuffHubSettingsScreen(
                                                     com.yilai.stuff.core.StuffHubPrefs.setPathLight(context, lx, ly, lz)
                                                 },
                                                 valueRange = 0.15f..0.85f
-                                            )
+                                                )
                                         }
+                                    }
                                     }
                                 }
                             }

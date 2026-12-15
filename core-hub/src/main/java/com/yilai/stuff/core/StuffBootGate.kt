@@ -55,8 +55,14 @@ object StuffBootGate {
     private const val HUB_STATE = "stuff_hub_state.json"
     private const val HUB_STATE_BAD = "stuff_hub_state.bad.json"
 
-    /** Preferences files the gate must never clear, because it lives in one of them. */
-    private val KEEP_PREFS = setOf(PREFS)
+    /**
+     * Preferences files the gate must never clear.
+     *
+     * The gate lives in one of them. The other holds what the user had before the recovery started
+     * changing things: this rung does not mean the user asked for defaults, it means the ladder ran
+     * out, and the six visual settings are still theirs to get back.
+     */
+    private val KEEP_PREFS = setOf(PREFS, "stuff_boot_recovery")
 
     /** The data directories a wipe clears. Named one by one so nothing outside the sandbox is at risk. */
     private val DATA_DIRS = listOf("files", "databases", "shared_prefs", "cache", "code_cache", "no_backup")
@@ -71,6 +77,22 @@ object StuffBootGate {
     @Volatile
     private var healthyThisProcess = false
 
+    /**
+     * True from the moment the shell's activity is created until it has drawn and stayed up.
+     *
+     * Without it every death in the main process looked like a failed launch: a broadcast receiver,
+     * an alarm, a push worker and a miniapp all die in this process too, and none of them means the
+     * home screen cannot start. Relaunching the shell for those takes the screen away from whatever
+     * the user was doing, and climbs a ladder that cannot repair the thing that actually broke.
+     */
+    @Volatile
+    private var launchingThisProcess = false
+
+    /** The shell is being started. Called before it composes anything, so a crash here counts. */
+    fun noteLaunch() {
+        launchingThisProcess = true
+    }
+
     // --- what the shell asks before it composes -------------------------------------------------
 
     fun tier(context: Context): Int = prefs(context)?.getInt(KEY_TIER, 0) ?: 0
@@ -81,7 +103,15 @@ object StuffBootGate {
     /** What miniOS has to switch off this time. Derived from the tier, never stored twice. */
     fun overrides(context: Context): StuffBootOverrides = StuffBootOverrides.of(tier(context))
 
-    fun crashes(context: Context): List<StuffCrash> = StuffCrashLog.all(context)
+    /**
+     * Crashes that say something about miniOS, which is what the curtain is about.
+     *
+     * The buffer is shared by every process, so a notes crash in its own process would otherwise be
+     * shown as the reason the home screen is being held back, and the real shell failure would be
+     * pushed out of the buffer before anyone read it.
+     */
+    fun crashes(context: Context): List<StuffCrash> =
+        StuffCrashLog.all(context).filter { it.fromShellProcess }
 
     fun lastExitReason(context: Context): String =
         prefs(context)?.getString(KEY_LAST_REASON, "")?.takeIf { it.isNotBlank() } ?: "unknown"
@@ -170,8 +200,10 @@ object StuffBootGate {
         val exit = StuffProcessExit.lastMainProcessExit(context, previousStart)
         val freshExit = exit.whenMs > 0 && exit.whenMs > p.getLong(KEY_LAST_EXIT, 0L)
         // Our own handler is the other witness, for the deaths the system reports late or not at all.
+        // Only the shell's own process counts: a mini-app dying in its own process says nothing
+        // about whether the home screen can start.
         val logged = if (previousStart > 0) {
-            StuffCrashLog.all(context).firstOrNull { it.whenMs >= previousStart }
+            crashes(context).firstOrNull { it.whenMs >= previousStart }
         } else {
             null
         }
@@ -186,11 +218,19 @@ object StuffBootGate {
 
         if (next.clearTier) {
             runCatching {
-                p.edit()
-                    .putInt(KEY_TIER, 0)
-                    .putBoolean(KEY_NOTICE, false)
-                    .putString(KEY_STEPS, "")
-                    .commit()
+                if (p.getBoolean(KEY_CURTAIN, false)) {
+                    // The curtain is a stop the gate chose on purpose. A clean death next to it
+                    // (a swipe away, low memory, an update) does not make the evidence for it go
+                    // away, and clearing the tier under it would leave a screen that says nothing
+                    // was tried while it is still holding the home screen back.
+                    p.edit().putInt(KEY_ATTEMPTS, 0).commit()
+                } else {
+                    p.edit()
+                        .putInt(KEY_TIER, 0)
+                        .putBoolean(KEY_NOTICE, false)
+                        .putString(KEY_STEPS, "")
+                        .commit()
+                }
             }
         } else if (freshExit && exit.verdict != StuffProcessExit.Verdict.CLEAN &&
             !StuffCrashLog.has(context, exit.whenMs)
@@ -296,6 +336,8 @@ object StuffBootGate {
     /** Clear every setting, without launching anything. The recovery environment owns the relaunch. */
     fun clearSettings(context: Context) {
         resetSettingsStores(context)
+        // Asked for defaults, so the offer to put the old ones back goes with them.
+        StuffBootRecovery.forget(context)
         prefs(context)?.edit()
             ?.putInt(KEY_TIER, 0)
             ?.putInt(KEY_ATTEMPTS, 0)
@@ -308,6 +350,7 @@ object StuffBootGate {
     /** The shell drew and stayed up. The ladder goes back to zero. */
     fun markHealthy(context: Context) {
         healthyThisProcess = true
+        launchingThisProcess = false
         val p = prefs(context) ?: return
         p.edit()
             .putInt(KEY_ATTEMPTS, 0)
@@ -341,6 +384,7 @@ object StuffBootGate {
     fun resetSettingsAndRetry(context: Context) {
         val p = prefs(context) ?: return
         resetSettingsStores(context)
+        StuffBootRecovery.forget(context)
         p.edit()
             .putBoolean(KEY_CURTAIN, false)
             .putBoolean(KEY_NOTICE, false)
@@ -370,7 +414,7 @@ object StuffBootGate {
             tier = p.getInt(KEY_TIER, 0),
             fromCrash = StuffProcessExit.readsAsCrash(reason),
             exitReason = reason,
-            crash = StuffCrashLog.latest(context),
+            crash = crashes(context).firstOrNull(),
         )
     }
 
@@ -401,9 +445,15 @@ object StuffBootGate {
      * on the next tier anyway.
      */
     private fun restartOutOfHarmsWay(context: Context): Boolean {
+        // Only the process the shell lives in can be relaunched. Every other process (the worker,
+        // and one per isolated mini-app) has this handler too, and a mini-app dying says nothing
+        // about whether the home screen can start. Letting those climb the ladder is how one broken
+        // app ends up clearing every setting on the phone while the app itself is untouched.
+        if (context.applicationInfo.processName != context.packageName) return false
         // Only launch crashes get hidden. If the shell was already up, the user was doing something,
-        // and relaunching the home screen underneath them would be worse than the crash.
-        if (healthyThisProcess) return false
+        // and relaunching the home screen underneath them would be worse than the crash. If nothing
+        // was launching at all, this is a receiver or a worker, and there is no launch to rescue.
+        if (healthyThisProcess || !launchingThisProcess) return false
         val p = prefs(context) ?: return false
         val now = System.currentTimeMillis()
         val window = p.getLong(KEY_RESTART_WINDOW, 0L)
@@ -413,6 +463,7 @@ object StuffBootGate {
             restartsUsed = p.getInt(KEY_RESTARTS, 0),
             windowAgeMs = age,
         )
+        if (plan.action == StuffBootGuardDecision.Restart.GIVE_UP) return false
         p.edit()
             .putInt(KEY_PENDING_TIER, plan.nextTier)
             .putInt(KEY_RESTARTS, plan.restartsUsed)
@@ -458,9 +509,10 @@ object StuffBootGate {
         tier = tier,
         exitReason = exit.reason,
         version = StuffCrashLog.version(context),
+        process = StuffCrash.MAIN_PROCESS,
     )
 
-    fun lastCrashSummary(context: Context): String? = StuffCrashLog.latest(context)?.summary()
+    fun lastCrashSummary(context: Context): String? = crashes(context).firstOrNull()?.summary()
 
     fun clearCrash(context: Context) {
         StuffCrashLog.clear(context)

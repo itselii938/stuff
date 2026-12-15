@@ -24,16 +24,43 @@ class StuffCrashLogTest {
     }
 
     @Test
-    fun `only two are kept`() {
-        val merged = StuffCrashLog.merge(listOf(crash(100), crash(50)), crash(200))
-        assertEquals(2, merged.size)
-        assertEquals(listOf(200L, 100L), merged.map { it.whenMs })
+    fun `the buffer stops at four`() {
+        val existing = listOf(crash(100), crash(90), crash(80), crash(70))
+        val merged = StuffCrashLog.merge(existing, crash(200))
+        assertEquals(4, merged.size)
+        assertEquals(listOf(200L, 100L, 90L, 80L), merged.map { it.whenMs })
     }
 
     @Test
-    fun `a record survives a round trip through json`() {
-        val original = crash(1234)
+    fun `a shell crash is not pushed out by mini-app crashes`() {
+        // Four slots, because every process writes this file and an app that dies twice in its own
+        // process must not be able to hide the failure that actually stopped the home screen.
+        val merged = StuffCrashLog.merge(
+            listOf(
+                crash(100).copy(process = ":iso_notes"),
+                crash(90).copy(process = ":iso_notes"),
+                crash(80).copy(process = ":worker"),
+                crash(70),
+            ),
+            crash(110).copy(process = ":iso_sms")
+        )
+        assertEquals(4, merged.size)
+        assertEquals(listOf(110L, 100L, 90L, 80L), merged.map { it.whenMs })
+    }
+
+    @Test
+    fun `a crash from a mini-app process is not a shell crash`() {
+        assertEquals(true, crash(1).copy(process = "").fromShellProcess)
+        assertEquals(true, crash(1).copy(process = "main").fromShellProcess)
+        assertEquals(false, crash(1).copy(process = ":iso_notes").fromShellProcess)
+        assertEquals(true, crash(1).copy(process = ":iso_notes").summary().contains("process: :iso_notes"))
+    }
+
+    @Test
+    fun `the process survives a round trip through json`() {
+        val original = crash(77).copy(process = ":iso_notes")
         val restored = StuffCrash.fromJson(original.toJson())
+        assertEquals(":iso_notes", restored.process)
         assertEquals(original, restored)
     }
 
