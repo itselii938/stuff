@@ -79,6 +79,9 @@ object ChannelInstaller {
             )
         }
 
+        override suspend fun submitCrash(context: Context, crash: com.yilai.stuff.core.StuffCrash): String? =
+            com.yilai.stuff.channel.telemetry.StuffCrashUpload.submit(appContext, crash)
+
         override fun onStartupStage(layer: StuffStartupStage) {
             StuffCrashInjector.check(appContext, layer)
         }

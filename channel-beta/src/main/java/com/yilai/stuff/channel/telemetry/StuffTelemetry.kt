@@ -326,6 +326,9 @@ object StuffTelemetry {
     suspend fun postReport(context: Context, report: JSONObject): Boolean =
         postReportResult(context, report).isSuccess
 
+    /** The build number the running APK reports, not whatever a store listing says. */
+    fun installedVersionCode(context: Context): Long = versionCode(context)
+
     private val uploadClient by lazy {
         okhttp3.OkHttpClient.Builder()
             .connectTimeout(15, java.util.concurrent.TimeUnit.SECONDS)

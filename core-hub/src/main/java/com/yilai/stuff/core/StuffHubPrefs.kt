@@ -720,6 +720,29 @@ object StuffHubPrefs {
         return refresh(context).permissionDecisions[appId]?.get(group.id) ?: InternalPermissionDecision.UNSET
     }
 
+    /**
+     * The same map as a permission group, addressed by key instead of by group.
+     *
+     * Capabilities share it on purpose: one store that the reset clears, that the provider owns, and
+     * that every process can read. Capability keys are namespaced by [StuffCapabilities.key], so a
+     * group and a capability can never collide.
+     */
+    internal fun getDecisionByKey(context: Context, appId: String, key: String): InternalPermissionDecision =
+        refresh(context).permissionDecisions[appId]?.get(key) ?: InternalPermissionDecision.UNSET
+
+    internal fun setDecisionByKey(context: Context, appId: String, key: String, decision: InternalPermissionDecision) {
+        val extras = Bundle().apply {
+            putString(StuffHubProvider.KEY_GROUP, key)
+            putString(StuffHubProvider.KEY_DECISION, decision.name)
+        }
+        val bundle = runCatching {
+            context.contentResolver.call(providerUri(context), StuffHubProvider.METHOD_SET_PERMISSION, appId, extras)
+        }.getOrNull()
+        bundle?.getString(StuffHubProvider.KEY_JSON)?.let {
+            runCatching { StuffHubProvider.decodeState(it) }.getOrNull()?.let { s -> _state.value = s }
+        }
+    }
+
     fun setPermissionDecision(
         context: Context,
         appId: String,

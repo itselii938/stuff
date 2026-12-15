@@ -1,6 +1,7 @@
 package com.yilai.stuff
 
 import androidx.work.Configuration
+import kotlinx.coroutines.launch
 import com.eli.screentime.ScreenTimeApp
 import com.yilai.stuff.core.StuffForeground
 import com.yilai.stuff.core.StuffEdgeFadeCallback
@@ -50,6 +51,31 @@ class StuffApplication : ScreenTimeApp(), Configuration.Provider {
         runCatching { StuffForeground.attach(this) }
         // miniOS owns the AI side; this gives it something to call. Not a subsystem of its own.
         runCatching { StuffAiHost.install(this) }
+        // The buffer is shared by every process, so only the main one files what is in it. A mini-app
+        // that died in its own process is therefore reported from here, without that process having
+        // to stay alive long enough to say anything.
+        if (process == packageName) runCatching { submitPendingCrashes() }
+    }
+
+    /**
+     * Anything in the crash buffer that has not been filed yet, newest first.
+     *
+     * Two, not four: a record from four launches ago has been overtaken, and the dedupe means a
+     * repeat costs nothing after the first send. Reporting off exits before the buffer is even read,
+     * so a build with reporting off does not touch the file on start.
+     */
+    private fun submitPendingCrashes() {
+        val channel = com.yilai.stuff.core.StuffChannels.current
+        if (!channel.reportsUsage) return
+        val app = applicationContext
+        kotlinx.coroutines.CoroutineScope(kotlinx.coroutines.Dispatchers.IO).launch {
+            runCatching {
+                if (!channel.isUsageOptedIn(app)) return@runCatching
+                com.yilai.stuff.core.StuffCrashLog.all(app)
+                    .take(2)
+                    .forEach { channel.submitCrash(app, it) }
+            }
+        }
     }
 
     private fun registerMiniApps() {
@@ -371,7 +397,10 @@ class StuffApplication : ScreenTimeApp(), Configuration.Provider {
                     mainActivityClass = "com.eli.feedback.MainActivity",
                     isolatedActivityClass = "com.yilai.stuff.FeedbackIsolatedActivity",
                     iconRes = com.eli.feedback.R.mipmap.ic_miniapp_feedback,
-                    defaultIsolated = false
+                    defaultIsolated = false,
+                    // The only app that asks: a report is worth more with the crash attached, and
+                    // the grant is a switch the user owns, off until they say otherwise.
+                    capabilities = listOf(com.yilai.stuff.core.StuffCapability.DIAGNOSTICS)
                 )
             )
         )

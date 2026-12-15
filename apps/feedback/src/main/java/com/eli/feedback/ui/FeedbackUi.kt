@@ -113,6 +113,11 @@ internal fun FeedbackScreen() {
     }
     var votedPolls by remember { mutableStateOf(prefs.getStringSet("voted_polls", emptySet()) ?: emptySet()) }
 
+    // Granted and non-empty, because the caption under the fields promises records it can actually
+    // attach. A grant with nothing in the buffer says nothing, like any other empty report.
+    val diagnosticsAllowed = remember {
+        com.yilai.stuff.core.StuffCapabilities.readCrashes(context, "feedback").isNotEmpty()
+    }
     val deviceInfo = "${Build.MANUFACTURER} ${Build.MODEL} (Android ${Build.VERSION.RELEASE})"
     val appVersion = runCatching {
         context.packageManager.getPackageInfo(context.packageName, 0).versionName ?: "1.6.0"
@@ -232,6 +237,15 @@ internal fun FeedbackScreen() {
                         style = MaterialTheme.typography.labelSmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
+                    // Only when the grant is there: a line saying crash logs are attached when they
+                    // are not is worse than no line at all.
+                    if (diagnosticsAllowed) {
+                        Text(
+                            "Crash logs attached",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
                     StuffGlassPillButton(
                         label = if (submitting) "Sending…" else "Submit",
                         leadingIcon = Icons.AutoMirrored.Rounded.Send,
@@ -247,6 +261,18 @@ internal fun FeedbackScreen() {
                                             .put("details", details.trim())
                                             .put("device", deviceInfo)
                                             .put("appVersion", appVersion)
+                                        // Read here, inside the grant check, so a revoked capability
+                                        // cannot ride along on a payload built earlier in the session.
+                                        val diagnostics = com.yilai.stuff.core.StuffCapabilities
+                                            .readCrashes(context, "feedback")
+                                        if (diagnostics.isNotEmpty()) {
+                                            payload.put(
+                                                "diagnostics",
+                                                diagnostics.joinToString("\n\n") {
+                                                    com.yilai.stuff.core.StuffCrashScrub.reportText(it)
+                                                }
+                                            )
+                                        }
                                         if (workerUrl.isBlank()) {
                                             val saved = JSONArray(prefs.getString("local_queue", "[]") ?: "[]")
                                             saved.put(payload)

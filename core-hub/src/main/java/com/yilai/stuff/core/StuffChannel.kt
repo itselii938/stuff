@@ -54,6 +54,16 @@ interface StuffChannel {
     suspend fun sendUsageReportNow(context: Context): String? = null
 
     /**
+     * Hand one crash to whatever this build does with crashes.
+     *
+     * Null when nothing was sent, and the reasons are all legitimate: a store-owned build has
+     * nowhere to send it, the user has reporting off, or this exact death on this build was already
+     * filed. The recovery screen reads null as "the copy button is what you have", which is true in
+     * every one of those cases.
+     */
+    suspend fun submitCrash(context: Context, crash: StuffCrash): String? = null
+
+    /**
      * The software update panel, when this build has updates at all. Stable returns null, so the
      * settings screen renders nothing there and the update UI does not exist in that APK.
      */

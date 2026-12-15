@@ -2369,6 +2369,47 @@ fun StuffHubSettingsScreen(
                                                         color = MaterialTheme.colorScheme.onSurfaceVariant
                                                     )
                                                 }
+
+                                                if (app.capabilities.isNotEmpty()) {
+                                                    HorizontalDivider()
+                                                    Text(
+                                                        "Capabilities",
+                                                        style = MaterialTheme.typography.labelMedium,
+                                                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                                                    )
+                                                    app.capabilities.forEach { capability ->
+                                                        val granted = hubState.permissionDecisions[app.id]
+                                                            ?.get(com.yilai.stuff.core.StuffCapabilities.key(capability)) ==
+                                                            InternalPermissionDecision.ALLOW
+                                                        Row(
+                                                            modifier = Modifier.fillMaxWidth(),
+                                                            verticalAlignment = Alignment.CenterVertically
+                                                        ) {
+                                                            Column(Modifier.weight(1f)) {
+                                                                Text(capability.label, style = MaterialTheme.typography.bodyMedium)
+                                                                Text(
+                                                                    capability.description,
+                                                                    style = MaterialTheme.typography.bodySmall,
+                                                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                                                )
+                                                            }
+                                                            Spacer(Modifier.width(12.dp))
+                                                            Switch(
+                                                                checked = granted,
+                                                                onCheckedChange = { on ->
+                                                                    com.yilai.stuff.core.StuffCapabilities.grant(
+                                                                        context, app.id, capability, on
+                                                                    )
+                                                                }
+                                                            )
+                                                        }
+                                                    }
+                                                    Text(
+                                                        "Off until you allow it, and revoking takes effect at once.",
+                                                        style = MaterialTheme.typography.bodySmall,
+                                                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                                                    )
+                                                }
                                             }
                                         }
                                     }

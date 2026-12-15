@@ -17,6 +17,8 @@ import com.yilai.minios.recovery.RecoverySkin
 import com.yilai.stuff.core.StuffBootGate
 import com.yilai.stuff.core.StuffCrash
 import com.yilai.stuff.core.StuffCrashLog
+import com.yilai.stuff.core.StuffCrashScrub
+import kotlinx.coroutines.launch
 
 /**
  * The curtain. The only screen the BIOS owns.
@@ -125,6 +127,13 @@ class StuffRecoveryActivity : Activity() {
             )
         )
 
+        // One line, either "Sending report" or the outcome. It stays blank when this build does not
+        // report at all, because a line explaining that reporting exists and is off is worse than
+        // no line: the two buttons under it already do the job.
+        val status = skin.caption("")
+        status.visibility = android.view.View.GONE
+        column.addView(skin.margin(status, top = 14))
+
         column.addView(
             skin.margin(
                 skin.row(
@@ -144,11 +153,22 @@ class StuffRecoveryActivity : Activity() {
                         clipboard.setPrimaryClip(ClipData.newPlainText("Stuff recovery", report))
                         Toast.makeText(this, "Copied", Toast.LENGTH_SHORT).show()
                     },
+                    skin.textButton("Share") {
+                        // Same text the copy button puts on the clipboard. A share sheet that sends
+                        // something different from what was reviewed is how a report leaks.
+                        val send = Intent(Intent.ACTION_SEND)
+                            .setType("text/plain")
+                            .putExtra(Intent.EXTRA_TEXT, report)
+                        runCatching { startActivity(Intent.createChooser(send, "Share report")) }
+                        Unit
+                    },
                     weight = true
                 ),
                 top = 18
             )
         )
+
+        if (crashes.isNotEmpty()) autoSubmit(crashes.first(), status)
 
         // Evidence last, under the ways out. Four failure cards are taller than a screen on their
         // own, and an exit that needs a scroll to find is not an exit.
@@ -225,9 +245,32 @@ class StuffRecoveryActivity : Activity() {
         val inner = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
         crashes.forEachIndexed { index, crash ->
             if (index > 0) inner.addView(skin.margin(skin.rule(), top = 14, bottom = 14))
-            inner.addView(skin.mono(crash.summary()))
+            inner.addView(skin.mono(crash.let { com.yilai.stuff.core.StuffCrashScrub.reportText(it) }))
         }
         return skin.card(inner)
+    }
+
+    /**
+     * Send the newest death on its own, and say so in one line.
+     *
+     * Only when reporting is already on. Off means off: the screen then offers copy and share, which
+     * is the whole of what a build that reports nothing can honestly do. A build that does not report
+     * at all returns null from [StuffChannels.current], which leaves the line hidden.
+     */
+    private fun autoSubmit(crash: StuffCrash, status: android.widget.TextView) {
+        val channel = com.yilai.stuff.core.StuffChannels.current
+        if (!channel.reportsUsage || !channel.isUsageOptedIn(this)) return
+        status.visibility = android.view.View.VISIBLE
+        status.text = "Sending report"
+        val app = applicationContext
+        kotlinx.coroutines.CoroutineScope(kotlinx.coroutines.Dispatchers.IO).launch {
+            val line = runCatching { channel.submitCrash(app, crash) }.getOrNull()
+            runOnUiThread {
+                // A null result is "nothing sent", and the reason is never the screen's business:
+                // reporting can be off, or this exact death can already be filed.
+                status.text = line ?: "Report not sent"
+            }
+        }
     }
 
     /** Nothing here needs to survive a config change, and recreating it would re-run the recovery. */
@@ -265,8 +308,10 @@ class StuffRecoveryActivity : Activity() {
             append("\nladder: ").append(steps.joinToString(" -> ") { "${it.tier}(${it.why})" })
         }
         crashes.forEach { crash ->
-            append("\n\n").append(crash.summary())
-            crash.frames.drop(1).take(6).forEach { append("\n  at ").append(it) }
+            append("\n\n").append(StuffCrashScrub.reportText(crash))
+            crash.frames.drop(1).take(6).forEach {
+                append("\n  at ").append(StuffCrashScrub.text(it, 200))
+            }
         }
     }
 

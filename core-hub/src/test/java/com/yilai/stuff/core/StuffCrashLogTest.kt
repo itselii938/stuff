@@ -132,4 +132,89 @@ class StuffCrashLogTest {
         assertEquals(false, crash(2).copy(process = ":iso_notes").fromShellProcess)
         assertEquals(true, crash(3).fromShellProcess)
     }
+
+    @Test
+    fun `a repeat replaces its own row instead of taking a second slot`() {
+        val first = crash(100).copy(hash = "abc", count = 1)
+        val merged = StuffCrashLog.merge(listOf(first), crash(200).copy(hash = "abc", count = 2))
+        assertEquals(1, merged.size)
+        assertEquals(2, merged.first().count)
+        assertEquals(200L, merged.first().whenMs)
+    }
+
+    @Test
+    fun `records without a fingerprint are never folded together`() {
+        // An old record cannot say it is the same bug, so the buffer keeps both rather than guessing.
+        val merged = StuffCrashLog.merge(listOf(crash(100)), crash(200))
+        assertEquals(2, merged.size)
+    }
+
+    @Test
+    fun `the same death gets the same fingerprint`() {
+        assertEquals(StuffCrashLog.stackHash(crash(1)), StuffCrashLog.stackHash(crash(2)))
+    }
+
+    @Test
+    fun `the message does not change the fingerprint`() {
+        // "file 3 of 9" versus "file 4 of 9" is the same bug. If the message were hashed, every run
+        // would look like a new one and the dedupe would never fire.
+        val a = StuffCrashLog.stackHash(crash(1).copy(message = "file 3 of 9"))
+        val b = StuffCrashLog.stackHash(crash(1).copy(message = "file 4 of 9"))
+        assertEquals(a, b)
+    }
+
+    @Test
+    fun `another build or another process is another fingerprint`() {
+        val base = StuffCrashLog.stackHash(crash(1))
+        assertEquals(true, base != StuffCrashLog.stackHash(crash(1).copy(version = "1.7.0-beta9 (129)")))
+        assertEquals(true, base != StuffCrashLog.stackHash(crash(1).copy(process = ":iso_notes")))
+        assertEquals(true, base != StuffCrashLog.stackHash(crash(1).copy(exception = "java.lang.Error")))
+    }
+
+    @Test
+    fun `a repeat counts up and a different death starts again`() {
+        val hash = StuffCrashLog.stackHash(crash(1))
+        assertEquals(1, StuffCrashLog.nextCount(emptyList(), hash))
+        assertEquals(2, StuffCrashLog.nextCount(listOf(crash(1).copy(hash = hash, count = 1)), hash))
+        // Highest wins, not size: one row that already says nine is still one row.
+        assertEquals(10, StuffCrashLog.nextCount(listOf(crash(1).copy(hash = hash, count = 9)), hash))
+        assertEquals(1, StuffCrashLog.nextCount(listOf(crash(1).copy(hash = "other", count = 4)), hash))
+    }
+
+    @Test
+    fun `the device line survives as much of the name as the phone gives`() {
+        assertEquals("Pixel 10 Pro XL, API 37", StuffCrashLog.deviceLabel("Pixel 10 Pro XL", 37))
+        assertEquals("unknown, API 33", StuffCrashLog.deviceLabel(null, 33))
+        assertEquals("unknown, API 33", StuffCrashLog.deviceLabel("  ", 33))
+    }
+
+    @Test
+    fun `the report carries the build the device and the count`() {
+        val text = crash(1).copy(hash = "abc123", device = "Pixel 10 Pro XL, API 37", count = 3).reportText()
+        assertEquals(true, text.contains("build: 1.7.0-beta1 (121)"))
+        assertEquals(true, text.contains("device: Pixel 10 Pro XL, API 37"))
+        assertEquals(true, text.contains("hash: abc123"))
+        assertEquals(true, text.contains("seen: 3 times"))
+    }
+
+    @Test
+    fun `a first occurrence does not claim a repeat`() {
+        assertEquals(false, crash(1).reportText().contains("seen:"))
+    }
+
+    @Test
+    fun `the new fields survive a round trip through json`() {
+        val original = crash(5).copy(device = "Pixel 10 Pro XL, API 37", hash = "abc123", count = 7)
+        val restored = StuffCrash.fromJson(original.toJson())
+        assertEquals(original, restored)
+    }
+
+    @Test
+    fun `a record written before counts existed reads as one`() {
+        val json = crash(5).toJson().apply { remove("count"); remove("hash"); remove("device") }
+        val restored = StuffCrash.fromJson(json)
+        assertEquals(1, restored.count)
+        assertEquals("", restored.hash)
+        assertEquals("", restored.device)
+    }
 }

@@ -128,7 +128,15 @@ data class MiniAppSpec(
      * id to "settings" somewhere in the shell. A second app claiming it is a registry bug, not a
      * runtime decision, so it fails the registration instead of quietly picking one.
      */
-    val controlsMiniOs: Boolean = false
+    val controlsMiniOs: Boolean = false,
+    /**
+     * Capabilities this app asks for: things miniOS owns the data for, not Android permissions.
+     *
+     * An app that declares nothing gets nothing, and a grant is stored per app, per capability, so
+     * revoking one takes it away from the app that asked and from no other. Declaring is only half:
+     * the data is gated at the read, in [StuffCapabilities.readCrashes].
+     */
+    val capabilities: List<StuffCapability> = emptyList()
 )
 
 object MiniAppRegistry {
@@ -166,4 +174,71 @@ object MiniAppRegistry {
 
     fun defaultIsolatedIds(): Set<String> =
         _apps.filter { it.defaultIsolated }.mapTo(mutableSetOf()) { it.id }
+}
+
+/**
+ * What an app may read that miniOS owns, as opposed to what Android will let it touch.
+ *
+ * Today this is one entry on purpose. [DIAGNOSTICS] is a real capability with a real audience: the
+ * feedback app can attach the last crashes to a report, which is worth having and worth being able
+ * to take away. It is not logcat, not screen time and not another app's storage, and adding entries
+ * here is how any of those would get in, so the list stays short and explicit.
+ */
+enum class StuffCapability(
+    val id: String,
+    val label: String,
+    val description: String
+) {
+    DIAGNOSTICS(
+        id = "diagnostics",
+        label = "Diagnostics",
+        description = "Read Stuff's own crash records and recent app events"
+    );
+
+    companion object {
+        fun byId(id: String?): StuffCapability? = entries.firstOrNull { it.id == id }
+    }
+}
+
+/**
+ * Where a capability grant lives, and the only place it is read.
+ *
+ * Stored in the same per-app decision map as permission groups, under a `cap:` prefix, because that
+ * map already survives process boundaries through the hub provider, is already cleared by a settings
+ * reset, and already belongs to the app id. A second store would be a second thing to reset.
+ *
+ * Default is denied. A key that is missing means no, and [granted] is the only way in, so an app
+ * cannot get data by never having been asked.
+ */
+object StuffCapabilities {
+
+    fun key(capability: StuffCapability): String = "cap:${capability.id}"
+
+    /** Everything this app declared, whether or not any of it is granted. */
+    fun declared(appId: String): List<StuffCapability> =
+        MiniAppRegistry.byId(appId)?.capabilities.orEmpty()
+
+    fun granted(context: android.content.Context, appId: String, capability: StuffCapability): Boolean {
+        if (capability !in declared(appId)) return false
+        return StuffHubPrefs.getDecisionByKey(context, appId, key(capability)) == InternalPermissionDecision.ALLOW
+    }
+
+    fun grant(context: android.content.Context, appId: String, capability: StuffCapability, granted: Boolean) {
+        if (capability !in declared(appId)) return
+        val decision = if (granted) InternalPermissionDecision.ALLOW else InternalPermissionDecision.DENY
+        StuffHubPrefs.setDecisionByKey(context, appId, key(capability), decision)
+    }
+
+    /** Apps that ask for anything, for the settings screen to render. */
+    fun declaringApps(): List<MiniAppSpec> = MiniAppRegistry.allApps.filter { it.capabilities.isNotEmpty() }
+
+    /**
+     * The read the capability gates.
+     *
+     * Returns nothing rather than throwing, because the caller is a screen that should say "no crash
+     * records" the same way whether the buffer is empty or the grant is missing. Nothing else in the
+     * app may read [StuffCrashLog] on another app's behalf.
+     */
+    fun readCrashes(context: android.content.Context, appId: String): List<StuffCrash> =
+        if (granted(context, appId, StuffCapability.DIAGNOSTICS)) StuffCrashLog.all(context) else emptyList()
 }

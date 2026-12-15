@@ -78,6 +78,24 @@ data class StuffCrash(
      * keeps those apart: a record with an app id is an app's problem and never climbs a tier.
      */
     val app: String = "",
+    /**
+     * What the phone was: "Pixel 10 Pro XL, API 37". Blank on records written before this existed.
+     *
+     * The build says which code died; this says which hardware and which Android. A crash that only
+     * happens on one device is a different bug from one that happens everywhere, and the report is
+     * read weeks later on a machine that cannot ask.
+     */
+    val device: String = "",
+    /**
+     * Stable fingerprint of this death: exception, top frames, build.
+     *
+     * Two runs of the same bug have the same hash, which is what lets a repeat be counted instead of
+     * filed again, and what lets the server drop a report it already has. Empty for old records,
+     * which is honest: a record with no hash is one we cannot promise is new.
+     */
+    val hash: String = "",
+    /** How many times this exact death has been recorded, this one included. */
+    val count: Int = 1,
 ) {
     /** True for the shell's own failures, and for records too old to say. Mini-app deaths are not. */
     val fromShellProcess: Boolean
@@ -95,6 +113,21 @@ data class StuffCrash(
         append("\n  exit: ").append(exitReason)
     }
 
+    /**
+     * What the recovery screen copies: the death, then the surroundings that make it actionable.
+     *
+     * Build and device are printed even though the header repeats the build, because this block is
+     * what gets pasted into an issue on its own, and a report stripped of the two lines that say
+     * where it came from cannot be reproduced.
+     */
+    fun reportText(): String = buildString {
+        append(summary())
+        if (count > 1) append("\n  seen: ").append(count).append(" times")
+        if (hash.isNotBlank()) append("\n  hash: ").append(hash)
+        if (version.isNotBlank()) append("\n  build: ").append(version)
+        if (device.isNotBlank()) append("\n  device: ").append(device)
+    }
+
     fun toJson(): JSONObject = JSONObject()
         .put("ts", whenMs)
         .put("exception", exception)
@@ -107,6 +140,9 @@ data class StuffCrash(
         .put("cause", cause)
         .put("process", process)
         .put("app", app)
+        .put("device", device)
+        .put("hash", hash)
+        .put("count", count)
 
     companion object {
         const val MAIN_PROCESS = "main"
@@ -125,6 +161,9 @@ data class StuffCrash(
             cause = json.optString("cause"),
             process = json.optString("process"),
             app = json.optString("app"),
+            device = json.optString("device"),
+            hash = json.optString("hash"),
+            count = json.optInt("count", 1).coerceAtLeast(1),
         )
     }
 }
@@ -166,7 +205,10 @@ object StuffCrashLog {
      * reads as "no crashes at all", which is the one answer the recovery screen must never invent.
      */
     fun record(context: Context, crash: StuffCrash) {
-        val next = merge(all(context), crash)
+        val existing = all(context)
+        val hash = crash.hash.ifBlank { stackHash(crash) }
+        val filled = crash.copy(hash = hash, count = maxOf(crash.count, nextCount(existing, hash)))
+        val next = merge(existing, filled)
         val arr = JSONArray().apply { next.forEach { put(it.toJson()) } }
         runCatching {
             val file = File(context.filesDir, FILE)
@@ -179,9 +221,53 @@ object StuffCrashLog {
         }
     }
 
-    /** Newest first, at most [KEEP] of them. Split out so the ordering can be checked on a JVM. */
-    internal fun merge(existing: List<StuffCrash>, crash: StuffCrash): List<StuffCrash> =
-        (listOf(crash) + existing).take(KEEP)
+    /**
+     * Fingerprint of one death, twelve hex characters.
+     *
+     * Exception, the first three frames and the build. The message is left out on purpose: it is
+     * where the varying part lives ("file 3 of 9"), so including it would file the same bug as a new
+     * bug every time. Frames past the third are left out because a deep call chain differs by
+     * runtime, not by cause, and would split a single bug into a family.
+     */
+    internal fun stackHash(crash: StuffCrash): String {
+        val seed = buildString {
+            append(crash.exception)
+            crash.frames.take(3).forEach { append('\n').append(it) }
+            append('\n').append(crash.version)
+            append('\n').append(crash.process)
+        }
+        val digest = java.security.MessageDigest.getInstance("SHA-256").digest(seed.toByteArray())
+        return digest.take(6).joinToString("") { "%02x".format(it) }
+    }
+
+    /**
+     * The count this death should carry: one more than the highest already recorded for its hash.
+     *
+     * Highest rather than size, because the buffer holds four records and a hash seen nine times is
+     * represented by one row that already says nine. Split out so the arithmetic can be checked
+     * without a phone.
+     */
+    internal fun nextCount(existing: List<StuffCrash>, hash: String): Int =
+        (existing.filter { it.hash == hash }.maxOfOrNull { it.count } ?: 0) + 1
+
+    /** "Pixel 10 Pro XL, API 37", or as much of it as this phone will say. */
+    internal fun deviceLabel(model: String?, sdk: Int): String {
+        val name = model?.trim().orEmpty().ifBlank { "unknown" }
+        return "$name, API $sdk"
+    }
+
+    /**
+     * Newest first, at most [KEEP] of them, with a repeat of the same death folded into one row.
+     *
+     * Without the fold, an app that dies in a loop fills all four slots with one bug and the buffer
+     * stops being a history. The row that is kept is the newest, and its count is what says it has
+     * happened before. Split out so both rules can be checked on a JVM.
+     */
+    internal fun merge(existing: List<StuffCrash>, crash: StuffCrash): List<StuffCrash> {
+        val same = crash.hash.takeIf { it.isNotBlank() }
+        val kept = if (same == null) existing else existing.filter { it.hash != same }
+        return (listOf(crash) + kept).take(KEEP)
+    }
 
     /** True when this exact death has already been recorded, so the boot count does not double it. */
     fun has(context: Context, whenMs: Long): Boolean =
@@ -211,6 +297,7 @@ object StuffCrashLog {
             cause = rootCause(error),
             process = processLabel(context),
             app = app,
+            device = deviceLabel(android.os.Build.MODEL, android.os.Build.VERSION.SDK_INT),
         )
         record(context, crash)
     }
