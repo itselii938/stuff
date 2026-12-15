@@ -47,6 +47,7 @@ class StuffApplication : ScreenTimeApp(), Configuration.Provider {
         // Pure data: the specs are a literal list. Activities in other processes resolve themselves
         // through it, so it has to exist in every process, not just the one with a screen.
         runCatching { registerMiniApps() }
+        runCatching { com.yilai.stuff.core.StuffBackups.install(com.yilai.stuff.backup.StuffBackupSources) }
         super.onCreate()
         // Before anything else that reacts to an activity existing: when the gate has the recovery screen up
         // up, miniOS is not running, and an app with nothing under it must not run either.
