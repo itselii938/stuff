@@ -1,6 +1,7 @@
 package com.yilai.stuff.core
 
 import android.app.ActivityManager
+import android.app.Application
 import android.app.ApplicationExitInfo
 import android.content.Context
 import org.json.JSONArray
@@ -24,7 +25,7 @@ enum class StuffStartupStage(val label: String, val onlyReaches: Int, val note: 
     /** Inside Application.onCreate. The shell has not been built yet. */
     APPLICATION(
         "application start", 1,
-        "after the gate, before miniOS. The relaunch ladder still works, so the user sees the next tier.",
+        "before anything asks for the shell, so there is no relaunch to make. The next start climbs a tier.",
     ),
 
     /** Inside the shell activity before it composed anything. */
@@ -214,16 +215,22 @@ object StuffCrashLog {
         record(context, crash)
     }
 
-    /** "main", or the process suffix, resolved without touching the package manager. */
+    /**
+     * "main", or the process suffix, read from the process this code is actually running in.
+     *
+     * `applicationInfo.processName` is not that: it is the package's main process in every process,
+     * which made every record read "main" and, through [StuffAppHealth.processAppId], kept every
+     * mini-app death looking like the shell's own.
+     */
     fun processLabel(context: Context): String = runCatching {
-        val name = context.applicationInfo.processName.orEmpty()
-        val pkg = context.packageName
-        when {
-            name.isBlank() || name == pkg -> StuffCrash.MAIN_PROCESS
-            name.startsWith("$pkg:") -> name.removePrefix(pkg)
-            else -> name
-        }
+        labelFor(Application.getProcessName().orEmpty(), context.packageName)
     }.getOrDefault(StuffCrash.MAIN_PROCESS)
+
+    internal fun labelFor(rawName: String, pkg: String): String = when {
+        rawName.isBlank() || rawName == pkg -> StuffCrash.MAIN_PROCESS
+        rawName.startsWith("$pkg:") -> rawName.removePrefix(pkg)
+        else -> rawName
+    }
 
     /**
      * "IllegalStateException: Deliberate crash" for the deepest throwable in the chain, or blank when

@@ -46,7 +46,7 @@
 
         <!-- The curtain. Framework views only: no Compose, no miniOS theme, no hub state. -->
         <activity
-            android:name="com.eli.launcher.StuffRecoveryActivity"
+            android:name="com.yilai.minios.StuffRecoveryActivity"
             android:exported="false"
             android:excludeFromRecents="true"
             android:label="@string/app_name"
@@ -58,7 +58,7 @@
              needed, but it must not be the shell's task, or finishing it would drop the user on a
              home screen that cannot open. -->
         <activity
-            android:name="com.eli.launcher.recovery.StuffRecoveryEnvActivity"
+            android:name="com.yilai.minios.recovery.StuffRecoveryEnvActivity"
             android:exported="false"
             android:excludeFromRecents="true"
             android:label="@string/app_name"
@@ -91,7 +91,7 @@
 
         <!-- Dedicated Stuff Settings mini-app (main + isolated proxy) -->
         <activity
-            android:name="com.eli.launcher.StuffShareActivity"
+            android:name="com.yilai.minios.StuffShareActivity"
             android:exported="true"
             android:label="Share to Stuff"
             android:theme="@android:style/Theme.Translucent.NoTitleBar">
@@ -113,7 +113,7 @@
         </activity>
 
         <activity
-            android:name="com.eli.launcher.StuffSettingsActivity"
+            android:name="com.yilai.minios.StuffSettingsActivity"
             android:exported="true"
             android:label="Settings"
             android:launchMode="singleTask"

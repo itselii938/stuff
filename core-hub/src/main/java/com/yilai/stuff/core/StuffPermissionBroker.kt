@@ -74,22 +74,46 @@ internal fun isEffectivelyGranted(
 internal fun planPermissionLaunch(
     permissions: List<String>,
     isOsGranted: (String) -> Boolean,
-    decisionForGroup: (StuffPermissionGroup) -> InternalPermissionDecision
+    decisionForGroup: (StuffPermissionGroup) -> InternalPermissionDecision,
+    declaredGroups: Set<StuffPermissionGroup>? = null
 ): PermissionLaunchPlan {
     if (permissions.isEmpty()) return PermissionLaunchPlan.Empty
-    val groups = resolvePermissionGroups(permissions)
+    // The spec is the policy. A group the app never declared is refused without a prompt, so a
+    // mini-app cannot talk its way into a capability by requesting it.
+    val askable = if (declaredGroups == null) permissions else permissions.filter { permission ->
+        val group = StuffPermissionGroup.forAndroidPermission(permission)
+        group == null || group in declaredGroups
+    }
+    if (askable.isEmpty()) return PermissionLaunchPlan.DirectResult(permissions.associateWith { false })
+    val groups = resolvePermissionGroups(askable)
     val allInternallyAllowed = groups.isEmpty() || groups.all {
         decisionForGroup(it) == InternalPermissionDecision.ALLOW
     }
     if (allInternallyAllowed) {
-        val missingOs = permissions.filterNot(isOsGranted)
+        val missingOs = askable.filterNot(isOsGranted)
         return if (missingOs.isEmpty()) {
-            PermissionLaunchPlan.DirectResult(permissions.associateWith { true })
+            PermissionLaunchPlan.DirectResult(permissions.associateWith { it in askable })
         } else {
             PermissionLaunchPlan.RequestOs(missingOs)
         }
     }
-    return PermissionLaunchPlan.ShowDialog(permissions = permissions, groups = groups)
+    return PermissionLaunchPlan.ShowDialog(permissions = askable, groups = groups)
+}
+
+/** Groups the app's spec declares, or null when the app is not in the registry. */
+internal fun declaredGroupsFor(miniAppId: String): Set<StuffPermissionGroup>? =
+    MiniAppRegistry.byId(miniAppId)?.permissionGroups?.toSet()
+
+/**
+ * Permissions this app never declared. Empty when the app is unknown, because a typo in an id would
+ * otherwise deny everything that app owns; a registered app is held to its own spec.
+ */
+internal fun undeclaredPermissions(miniAppId: String, permissions: List<String>): Set<String> {
+    val declared = declaredGroupsFor(miniAppId) ?: return emptySet()
+    return permissions.filterTo(mutableSetOf()) { permission ->
+        val group = StuffPermissionGroup.forAndroidPermission(permission)
+        group != null && group !in declared
+    }
 }
 
 internal fun resolveDialogAction(
@@ -303,15 +327,18 @@ fun rememberStuffMultiplePermissionsLauncher(
 
     return remember(miniAppId, context) {
         StuffPermissionLauncher { perms ->
+            val refused = undeclaredPermissions(miniAppId, perms)
+            val asked = perms.filterNot { it in refused }
+            val refusedResult = refused.associateWith { false }
             when (val plan = planPermissionLaunch(
-                permissions = perms,
+                permissions = asked,
                 isOsGranted = { StuffPermissionBroker.isOsGranted(context, it) },
                 decisionForGroup = { StuffHubPrefs.getPermissionDecision(context, miniAppId, it) }
             )) {
-                PermissionLaunchPlan.Empty -> latestOnResult(emptyMap())
-                is PermissionLaunchPlan.DirectResult -> latestOnResult(plan.results)
+                PermissionLaunchPlan.Empty -> latestOnResult(refusedResult)
+                is PermissionLaunchPlan.DirectResult -> latestOnResult(plan.results + refusedResult)
                 is PermissionLaunchPlan.RequestOs -> {
-                    pendingOsPermissions = perms
+                    pendingOsPermissions = asked
                     osLauncher.launch(plan.missingPermissions.toTypedArray())
                 }
                 is PermissionLaunchPlan.ShowDialog -> {
@@ -335,6 +362,11 @@ fun requestStuffPermissionsDialog(
     onDenied: () -> Unit = {}
 ) {
     val perms = permissions.toList()
+    // Same rule as the Compose path: anything the spec did not declare is refused before a prompt.
+    if (undeclaredPermissions(miniAppId, perms).isNotEmpty()) {
+        onDenied()
+        return
+    }
     val groups = resolvePermissionGroups(perms)
     val primaryGroup = groups.firstOrNull()
     val allInternallyAllowed = primaryGroup != null && groups.all {

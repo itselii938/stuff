@@ -568,5 +568,5 @@ object StuffBootGate {
     private const val ENTRY_CLASS = "com.yilai.stuff.StuffLauncherActivity"
 
     /** The curtain, by name, so the gate never links against it. */
-    private const val CURTAIN_CLASS = "com.eli.launcher.StuffRecoveryActivity"
+    private const val CURTAIN_CLASS = "com.yilai.minios.StuffRecoveryActivity"
 }

@@ -60,5 +60,10 @@ object StuffMiniOs {
         if (!overrides.connectivityOff) {
             runCatching { StuffConnectivityWatcher.attach(context) }
         }
+        // The AI side is miniOS's to start, not the chat screen's. The daemon, the model and the
+        // queue still live in `:ai` and `:worker`; this is the only place that asks for them.
+        if (StuffHubPrefs.stateFlow.value.aiFeaturesEnabled) {
+            runCatching { StuffAiRuntime.ensureRunning() }
+        }
     }
 }

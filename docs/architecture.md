@@ -72,20 +72,20 @@ between Android and the mini-apps, and it owns all of the following.
 | Code | Module | Notes |
 |---|---|---|
 | Shell surfaces and services | `core-hub` | island, status bar, quick panel, SuperHub, glass, theme, prefs, boot guard, AI broker |
-| Shell activities | `feature-launcher` | `MainActivity`, settings screens, home and drawer composables |
+| Shell activities | `minios` | `MainActivity`, settings screens, home and drawer composables |
 | Mini-app UX contract | `miniapp-kit` | gutter 20, header 56, row 72, radii 10/16/22/50, five states, two search states |
 | Mini-apps | `apps/*` | 30 modules, each with its own activity, icon and data |
 | Secure storage | `core-vault` | keystore-backed store used by passwords and authenticator |
 | App entry | `app` | manifest, registry, channel flavours, signing |
 
-`feature-launcher` is shell activity code that happens to live in its own Gradle module today. It
+`minios` is shell activity code, and as of item 2 of the 1.7 list it is the module that owns it. It
 is part of miniOS, not a layer of its own. The module split is packaging, not architecture.
 
 ## Ownership that moves after 1.6 ships
 
 These are agreed, ordered work, not open questions. None of them are allowed to land mid-merge.
 
-1. `:minios` module absorbs `feature-launcher`, and `core-hub` stays the shared runtime under it.
+1. Done in beta8: `:minios` absorbed `feature-launcher` (package `com.yilai.minios`), and `core-hub` stays the shared runtime under it.
    Package renames happen then, not now.
 2. ShallowFind's worker, model loading and queue move under miniOS ownership. They stay in a
    separate process (`:ai`), because pulling a llama.cpp allocation into the shell process means

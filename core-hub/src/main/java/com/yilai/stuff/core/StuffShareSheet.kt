@@ -9,7 +9,7 @@ import android.content.Intent
  * Android system share sheet.
  */
 object StuffShareSheet {
-    const val SHARE_ACTIVITY_CLASS = "com.eli.launcher.StuffShareActivity"
+    const val SHARE_ACTIVITY_CLASS = "com.yilai.minios.StuffShareActivity"
 
     fun shareText(context: Context, text: String, subject: String? = null) {
         val sendIntent = Intent(Intent.ACTION_SEND).apply {

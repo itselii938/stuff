@@ -4,8 +4,8 @@ import android.app.Activity
 import android.app.Application
 import android.content.Intent
 import android.os.Bundle
-import com.eli.launcher.StuffRecoveryActivity
-import com.eli.launcher.recovery.StuffRecoveryEnvActivity
+import com.yilai.minios.StuffRecoveryActivity
+import com.yilai.minios.recovery.StuffRecoveryEnvActivity
 import com.yilai.stuff.core.StuffBootGate
 
 /**

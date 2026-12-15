@@ -23,6 +23,11 @@ class StuffApplication : ScreenTimeApp(), Configuration.Provider {
         // not started here any more: see StuffMiniOs, which the shell (or a receiver that needs it)
         // asks for once the gate has said the app is allowed to run.
         runCatching { com.yilai.stuff.core.StuffBootGate.onProcessCreate(this) }
+        // The channel object has to exist before the stage hook below, in every process. Only the
+        // shell's process runs the beta provider, so leaving this at the end of onCreate meant the
+        // hook was a no-op in :worker and all thirty :iso_* processes: a crash injected there could
+        // never fire, and neither could anything else keyed on the startup stages.
+        ChannelInstaller.install(this)
         // Deliberately outside any catch. Also only ever throws in a build that ships an injector
         // and only when it has been armed from developer options.
         com.yilai.stuff.core.StuffChannels.current.onStartupStage(com.yilai.stuff.core.StuffStartupStage.APPLICATION)
@@ -43,9 +48,8 @@ class StuffApplication : ScreenTimeApp(), Configuration.Provider {
             runCatching { com.yilai.stuff.core.StuffHubPrefs.refresh(this) }
         }
         runCatching { StuffForeground.attach(this) }
-        // Installing the channel object is a field write. Its side effects (telemetry, update
-        // scheduling) are StuffMiniOs's job, because they open a database.
-        ChannelInstaller.install(this)
+        // miniOS owns the AI side; this gives it something to call. Not a subsystem of its own.
+        runCatching { StuffAiHost.install(this) }
     }
 
     private fun registerMiniApps() {
@@ -197,10 +201,11 @@ class StuffApplication : ScreenTimeApp(), Configuration.Provider {
                     id = "settings",
                     name = "Settings",
                     defaultFolder = "System",
-                    mainActivityClass = "com.eli.launcher.StuffSettingsActivity",
+                    mainActivityClass = "com.yilai.minios.StuffSettingsActivity",
                     isolatedActivityClass = "com.yilai.stuff.SettingsIsolatedActivity",
                     iconRes = R.mipmap.ic_miniapp_settings,
-                    role = MiniAppRole.SYSTEM
+                    role = MiniAppRole.SYSTEM,
+                    controlsMiniOs = true
                 ),
                 MiniAppSpec(
                     id = "che1",

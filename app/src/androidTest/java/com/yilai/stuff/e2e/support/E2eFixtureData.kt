@@ -42,7 +42,7 @@ object E2eFixtureData {
     const val NAME_SETTINGS = "Settings"
 
     const val LAUNCHER_ACTIVITY = "com.yilai.stuff.StuffLauncherActivity"
-    const val SETTINGS_ACTIVITY = "com.eli.launcher.StuffSettingsActivity"
+    const val SETTINGS_ACTIVITY = "com.yilai.minios.StuffSettingsActivity"
     const val SETTINGS_ISOLATED_ACTIVITY = "com.yilai.stuff.SettingsIsolatedActivity"
 
     const val CAMERA_MAIN_ACTIVITY = "com.eli.camera.MainActivity"

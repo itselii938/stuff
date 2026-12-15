@@ -27,7 +27,7 @@ rootProject.name = "Stuff"
 
 include(":app")
 include(":core-hub")
-include(":feature-launcher")
+include(":minios")
 include(":miniapp-kit")
 include(":channel-beta")
 

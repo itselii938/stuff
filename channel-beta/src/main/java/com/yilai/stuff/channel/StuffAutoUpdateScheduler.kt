@@ -59,8 +59,8 @@ object StuffAutoUpdateScheduler {
             )
         }
         val openIntent = Intent().apply {
-            component = ComponentName(context.packageName, "com.eli.launcher.StuffSettingsActivity")
-            putExtra("com.eli.launcher.EXTRA_INITIAL_SECTION", "UPDATES")
+            component = ComponentName(context.packageName, "com.yilai.minios.StuffSettingsActivity")
+            putExtra("com.yilai.minios.EXTRA_INITIAL_SECTION", "UPDATES")
             addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP)
         }
         val pi = PendingIntent.getActivity(

@@ -44,7 +44,7 @@ That stage is local only. The upload to object storage, the delta patch and the 
 | Path | What it is |
 |---|---|
 | `app/` | The host: `StuffApplication`, the mini-app registry, one isolated activity per mini-app, the merged manifest, ProGuard rules. |
-| `feature-launcher/` | Home screen, app drawer, quick panel, SuperHub search and the settings UI. |
+| `minios/` | Home screen, app drawer, quick panel, SuperHub search and the settings UI. |
 | `core-hub/` | Shared state and plumbing: prefs, the content provider that serves state across processes, permission broker, theme, handoffs, safe boot. |
 | `miniapp-kit/` | The layout contract every mini-app builds against, so gutter, header, row height and corner radii cannot drift. |
 | `channel-beta/` | Beta only. OTA client, auto-update scheduler, update panel and usage reporting. Nothing depends on this module except the beta flavour. |

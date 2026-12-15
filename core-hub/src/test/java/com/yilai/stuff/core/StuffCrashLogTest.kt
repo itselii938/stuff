@@ -113,4 +113,23 @@ class StuffCrashLogTest {
         val summary = crash(1).copy(cause = "IllegalStateException: boom").summary()
         assertEquals(true, summary.contains("caused by: IllegalStateException: boom"))
     }
+
+    @Test
+    fun `a process name is the running process, not the package`() {
+        assertEquals("main", StuffCrashLog.labelFor("com.yilai.stuff.beta", "com.yilai.stuff.beta"))
+        assertEquals("main", StuffCrashLog.labelFor("", "com.yilai.stuff.beta"))
+        assertEquals(":iso_notes", StuffCrashLog.labelFor("com.yilai.stuff.beta:iso_notes", "com.yilai.stuff.beta"))
+        assertEquals(":worker", StuffCrashLog.labelFor("com.yilai.stuff.beta:worker", "com.yilai.stuff.beta"))
+        assertEquals("something.else", StuffCrashLog.labelFor("something.else", "com.yilai.stuff.beta"))
+    }
+
+    @Test
+    fun `a mini-app record does not read as a shell failure`() {
+        val iso = crash(1).copy(process = ":iso_notes", app = "notes")
+        assertEquals(false, iso.fromShellProcess)
+        assertEquals(true, iso.summary().contains("process: :iso_notes"))
+        // A death that never reached the handler still belongs to the app when the process says so.
+        assertEquals(false, crash(2).copy(process = ":iso_notes").fromShellProcess)
+        assertEquals(true, crash(3).fromShellProcess)
+    }
 }

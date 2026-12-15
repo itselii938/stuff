@@ -500,6 +500,11 @@ class WorkerDaemonService : Service() {
             startCompat(context, intent)
         }
 
+        /** miniOS switching AI off is the one caller: nothing else should take the daemon down. */
+        fun stop(context: Context) {
+            runCatching { context.stopService(Intent(context, WorkerDaemonService::class.java)) }
+        }
+
         fun refreshPeer(context: Context) {
             val intent = Intent(context, WorkerDaemonService::class.java).apply {
                 action = ACTION_REFRESH_PEER

@@ -120,7 +120,15 @@ data class MiniAppSpec(
     val defaultIsolated: Boolean = false,
     val permissionGroups: List<StuffPermissionGroup> = emptyList(),
     val usesLocalDatabase: Boolean = false,
-    val role: MiniAppRole = MiniAppRole.USER
+    val role: MiniAppRole = MiniAppRole.USER,
+    /**
+     * May change miniOS state: theme, palettes, glass, island geometry, search order.
+     *
+     * One app carries it, and the rule is checked by [MiniAppRegistry] instead of by comparing an
+     * id to "settings" somewhere in the shell. A second app claiming it is a registry bug, not a
+     * runtime decision, so it fails the registration instead of quietly picking one.
+     */
+    val controlsMiniOs: Boolean = false
 )
 
 object MiniAppRegistry {
@@ -131,10 +139,17 @@ object MiniAppRegistry {
         get() = _apps
 
     fun registerAll(apps: List<MiniAppSpec>) {
+        require(apps.count { it.controlsMiniOs } <= 1) {
+            "more than one app claims controlsMiniOs: " +
+                apps.filter { it.controlsMiniOs }.joinToString { it.id }
+        }
         _apps = apps.toList()
     }
 
     fun byId(id: String): MiniAppSpec? = _apps.firstOrNull { it.id == id }
+
+    /** The app allowed to change miniOS state, whatever it is called this release. */
+    fun miniOsController(): MiniAppSpec? = _apps.firstOrNull { it.controlsMiniOs }
 
     /** Mini-apps the user may disable, freeze or hide. */
     fun userFacingApps(): List<MiniAppSpec> = _apps.filter { it.role == MiniAppRole.USER }

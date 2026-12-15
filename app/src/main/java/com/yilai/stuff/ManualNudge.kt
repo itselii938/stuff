@@ -9,7 +9,7 @@ import android.os.Handler
 import android.os.Looper
 import androidx.core.app.NotificationCompat
 import androidx.core.app.NotificationManagerCompat
-import com.eli.launcher.StuffSettingsActivity
+import com.yilai.minios.StuffSettingsActivity
 
 /**
  * On the very first launch, wait five seconds and point at the manual once.

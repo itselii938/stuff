@@ -2,7 +2,7 @@ package com.yilai.stuff
 
 import android.os.Bundle
 
-class StuffLauncherActivity : com.eli.launcher.MainActivity() {
+class StuffLauncherActivity : com.yilai.minios.MainActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         // The gate may have sent this start to the curtain and finished the activity. Nothing that
@@ -13,7 +13,7 @@ class StuffLauncherActivity : com.eli.launcher.MainActivity() {
     }
 }
 
-class SettingsIsolatedActivity : com.eli.launcher.StuffSettingsActivity()
+class SettingsIsolatedActivity : com.yilai.minios.StuffSettingsActivity()
 
 class ShallowFindIsolatedActivity : com.yilai.ai.MainActivity()
 class CalculatorIsolatedActivity : com.eli.calculator.MainActivity()

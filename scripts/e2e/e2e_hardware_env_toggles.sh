@@ -188,7 +188,7 @@ test_t2_f01_03() {
     local comp out rc
     for comp in \
         "${E2E_APP_PKG}/.StuffLauncherActivity" \
-        "${E2E_APP_PKG}/com.eli.launcher.StuffSettingsActivity" \
+        "${E2E_APP_PKG}/com.yilai.minios.StuffSettingsActivity" \
         "${E2E_APP_PKG}/com.eli.notes.MainActivity" \
         "${E2E_APP_PKG}/com.eli.che1.MainActivity" \
         "${E2E_APP_PKG}/com.eli.camera.MainActivity"; do

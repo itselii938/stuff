@@ -2049,7 +2049,7 @@ private fun ControlCenterPage(
                     onDismiss()
                     runCatching {
                         val intent = Intent().apply {
-                            component = ComponentName(context.packageName, "com.eli.launcher.StuffSettingsActivity")
+                            component = ComponentName(context.packageName, "com.yilai.minios.StuffSettingsActivity")
                             addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
                         }
                         context.startActivity(intent)

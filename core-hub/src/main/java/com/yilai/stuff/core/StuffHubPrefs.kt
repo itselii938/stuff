@@ -738,7 +738,16 @@ object StuffHubPrefs {
         }
     }
 
+    /**
+     * The one rule this file enforces: miniOS state is written by the shell, or by the app that
+     * carries [MiniAppSpec.controlsMiniOs]. Everything else may read it and nothing else may move
+     * it. A refused write changes nothing and returns the state as it was, so a rogue caller cannot
+     * tell the difference between "applied" and "ignored" beyond the value staying put.
+     */
+    private fun allowedToChangeMiniOs(): Boolean = StuffMiniOsPolicy.canChangeHere()
+
     fun setTheme(context: Context, mode: StuffThemeMode, dynamicColor: Boolean) {
+        if (!allowedToChangeMiniOs()) return
         val extras = Bundle().apply {
             putString(StuffHubProvider.KEY_THEME_MODE, mode.name)
             putBoolean(StuffHubProvider.KEY_DYNAMIC_COLOR, dynamicColor)
@@ -762,6 +771,7 @@ object StuffHubPrefs {
     }
 
     fun setGlass(context: Context, darkness: Float, blurDp: Float) {
+        if (!allowedToChangeMiniOs()) return
         val extras = Bundle().apply {
             putFloat(StuffHubProvider.KEY_GLASS_DARKNESS, darkness.coerceIn(0.15f, 0.90f))
             putFloat(StuffHubProvider.KEY_GLASS_BLUR, blurDp.coerceIn(0f, 30f))
@@ -775,6 +785,7 @@ object StuffHubPrefs {
     }
 
     fun setSurfacePalette(context: Context, palette: StuffSurfacePalette) {
+        if (!allowedToChangeMiniOs()) return
         val bundle = runCatching {
             context.contentResolver.call(providerUri(context), StuffHubProvider.METHOD_SET_PALETTE, palette.name, null)
         }.getOrNull()
@@ -784,6 +795,7 @@ object StuffHubPrefs {
     }
 
     fun setAccent(context: Context, accent: StuffAccent) {
+        if (!allowedToChangeMiniOs()) return
         val bundle = runCatching {
             context.contentResolver.call(providerUri(context), StuffHubProvider.METHOD_SET_ACCENT, accent.name, null)
         }.getOrNull()
@@ -823,6 +835,7 @@ object StuffHubPrefs {
     }
 
     fun setPathTracedUi(context: Context, enabled: Boolean) {
+        if (!allowedToChangeMiniOs()) return
         val extras = Bundle().apply { putBoolean(StuffHubProvider.KEY_BOOL, enabled) }
         val bundle = runCatching {
             context.contentResolver.call(providerUri(context), StuffHubProvider.METHOD_SET_PATH_TRACED_UI, null, extras)
@@ -859,6 +872,7 @@ object StuffHubPrefs {
     }
 
     fun setDynamicIsland(context: Context, enabled: Boolean) {
+        if (!allowedToChangeMiniOs()) return
         val extras = Bundle().apply { putBoolean(StuffHubProvider.KEY_BOOL, enabled) }
         val bundle = runCatching {
             context.contentResolver.call(providerUri(context), StuffHubProvider.METHOD_SET_DYNAMIC_ISLAND, null, extras)
@@ -869,6 +883,7 @@ object StuffHubPrefs {
     }
 
     fun setDynamicIslandIdlePill(context: Context, pill: Boolean) {
+        if (!allowedToChangeMiniOs()) return
         val extras = Bundle().apply { putBoolean(StuffHubProvider.KEY_BOOL, pill) }
         val bundle = runCatching {
             context.contentResolver.call(providerUri(context), StuffHubProvider.METHOD_SET_DYNAMIC_ISLAND_IDLE_PILL, null, extras)
@@ -884,6 +899,7 @@ object StuffHubPrefs {
         widthScale: Float,
         heightDp: Float = _state.value.dynamicIslandHeightDp
     ) {
+        if (!allowedToChangeMiniOs()) return
         val extras = Bundle().apply {
             putFloat("island_offset_y", offsetY)
             putFloat("island_width_scale", widthScale)
@@ -898,6 +914,7 @@ object StuffHubPrefs {
     }
 
     fun setUnifiedStatusBar(context: Context, enabled: Boolean) {
+        if (!allowedToChangeMiniOs()) return
         val extras = Bundle().apply { putBoolean(StuffHubProvider.KEY_BOOL, enabled) }
         val bundle = runCatching {
             context.contentResolver.call(providerUri(context), StuffHubProvider.METHOD_SET_UNIFIED_STATUS_BAR, null, extras)
@@ -908,6 +925,7 @@ object StuffHubPrefs {
     }
 
     fun setSuperHubEnabled(context: Context, enabled: Boolean) {
+        if (!allowedToChangeMiniOs()) return
         val extras = Bundle().apply { putBoolean(StuffHubProvider.KEY_BOOL, enabled) }
         val bundle = runCatching {
             context.contentResolver.call(providerUri(context), StuffHubProvider.METHOD_SET_SUPERHUB, null, extras)
@@ -937,7 +955,9 @@ object StuffHubPrefs {
         }
     }
 
-    fun setSuperHubOnLeft(context: Context, onLeft: Boolean) {        val extras = Bundle().apply { putBoolean(StuffHubProvider.KEY_SUPERHUB_ON_LEFT, onLeft) }
+    fun setSuperHubOnLeft(context: Context, onLeft: Boolean) {
+        if (!allowedToChangeMiniOs()) return
+        val extras = Bundle().apply { putBoolean(StuffHubProvider.KEY_SUPERHUB_ON_LEFT, onLeft) }
         val bundle = runCatching {
             context.contentResolver.call(providerUri(context), StuffHubProvider.METHOD_SET_SUPERHUB_SIDE, null, extras)
         }.getOrNull()
@@ -954,6 +974,9 @@ object StuffHubPrefs {
         bundle?.getString(StuffHubProvider.KEY_JSON)?.let {
             runCatching { StuffHubProvider.decodeState(it) }.getOrNull()?.let { s -> _state.value = s }
         }
+        // Off means the process goes with it. Turning AI back on brings it up on the next start
+        // instead of here, because this call can come from a process that has no right to start it.
+        if (!enabled) StuffAiRuntime.shutdown()
     }
 
     fun setAiAppEnabled(context: Context, appId: String, enabled: Boolean) {
@@ -1020,6 +1043,7 @@ object StuffHubPrefs {
     }
 
     fun setSearchSectionOrder(context: Context, order: List<String>) {
+        if (!allowedToChangeMiniOs()) return
         val extras = Bundle().apply { putString(StuffHubProvider.KEY_SEARCH_ORDER, order.joinToString(",")) }
         val bundle = runCatching {
             context.contentResolver.call(providerUri(context), StuffHubProvider.METHOD_SET_SEARCH_ORDER, null, extras)
