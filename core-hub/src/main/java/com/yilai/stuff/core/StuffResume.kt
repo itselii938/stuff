@@ -76,7 +76,15 @@ object StuffResume {
     fun inject(activity: Activity, savedInstanceState: Bundle?): Bundle? {
         if (savedInstanceState != null) return savedInstanceState
         if (!enabled(activity)) return null
-        return consume(activity, activity.javaClass.name)
+        val cls = activity.javaClass.name
+        // An app that has died twice in a row does not get its screen handed back: what it would
+        // restore is the screen it died on. It opens clean until someone opens it on purpose.
+        val appId = MiniAppRegistry.byActivityClass(cls)?.id
+        if (appId != null && StuffAppHealth.isOffender(activity, appId)) {
+            clear(activity)
+            return null
+        }
+        return consume(activity, cls)
     }
 
     /**

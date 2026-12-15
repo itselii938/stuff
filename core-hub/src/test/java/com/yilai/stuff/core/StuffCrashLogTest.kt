@@ -57,6 +57,23 @@ class StuffCrashLogTest {
     }
 
     @Test
+    fun `an app that died in the shell process is still not a shell crash`() {
+        // A mini-app with isolation off dies in the shell's process, so the process name says
+        // "main". The app id is the only thing that keeps it off the boot ladder.
+        val inShell = crash(1).copy(process = "main", app = "notes")
+        assertEquals(false, inShell.fromShellProcess)
+        assertEquals(true, inShell.summary().contains("app: notes"))
+    }
+
+    @Test
+    fun `the app survives a round trip through json`() {
+        val original = crash(77).copy(process = "main", app = "notes")
+        val restored = StuffCrash.fromJson(original.toJson())
+        assertEquals("notes", restored.app)
+        assertEquals(original, restored)
+    }
+
+    @Test
     fun `the process survives a round trip through json`() {
         val original = crash(77).copy(process = ":iso_notes")
         val restored = StuffCrash.fromJson(original.toJson())

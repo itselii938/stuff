@@ -13,6 +13,7 @@ import androidx.compose.runtime.withFrameNanos
 import androidx.fragment.app.FragmentActivity
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.ViewModelProvider
+import com.yilai.stuff.core.StuffAppHealth
 import com.yilai.stuff.core.StuffBootGate
 import com.yilai.stuff.core.StuffBootRecovery
 import com.yilai.stuff.core.StuffChannels
@@ -80,6 +81,12 @@ open class MainActivity : FragmentActivity() {
                     "Stuff did not finish starting (${notice.exitReason}). Island settings went back to default."
             }
             Toast.makeText(this, what, Toast.LENGTH_LONG).show()
+        }
+
+        // A mini-app that died in its own process left no trace of itself: the shell is back and
+        // the app simply is not there. One line, once, while the reason is still on screen.
+        StuffAppHealth.takeClosed(this)?.let { name ->
+            Toast.makeText(this, "$name closed because it crashed", Toast.LENGTH_LONG).show()
         }
 
         setContent {

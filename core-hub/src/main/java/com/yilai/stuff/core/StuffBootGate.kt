@@ -18,6 +18,10 @@ import java.io.File
  *
  * It is deliberately dull. A boot gate that is clever is a boot gate that can be the fault.
  *
+ * One neighbour, and only because the handler needs it: [StuffAppHealth] is a single preferences
+ * file of counters, no Compose and no hub state, so a mini-app's death can be counted without the
+ * gate touching anything a mini-app owns.
+ *
  * Tiers, each one a decision miniOS is told to honour before it composes anything:
  *   0  nothing.
  *   1  island geometry back to defaults.
@@ -66,6 +70,12 @@ object StuffBootGate {
 
     /** The data directories a wipe clears. Named one by one so nothing outside the sandbox is at risk. */
     private val DATA_DIRS = listOf("files", "databases", "shared_prefs", "cache", "code_cache", "no_backup")
+
+    /**
+     * How close a mini-app's death record has to sit to the system's exit record to be the same
+     * death. The handler writes before the process goes, so the two are always within a second.
+     */
+    private const val APP_DEATH_SLACK_MS = 5_000L
 
     @Volatile
     private var openedThisProcess = false
@@ -207,13 +217,25 @@ object StuffBootGate {
         } else {
             null
         }
+        // A death already attributed to a mini-app belongs to that app. The system still reports it
+        // as a crash of our process, because an app that is not isolated dies in the shell's own
+        // process, so without this one broken mini-app climbs the whole ladder on its own.
+        val appDeath = if (previousStart > 0) {
+            StuffCrashLog.all(context)
+                .firstOrNull { it.whenMs >= previousStart && it.app.isNotBlank() }
+        } else {
+            null
+        }
+        val explainedByApp = appDeath != null &&
+            (!freshExit || kotlin.math.abs(exit.whenMs - appDeath.whenMs) <= APP_DEATH_SLACK_MS)
         val verdict = when {
+            explainedByApp -> StuffProcessExit.Verdict.CLEAN
             freshExit -> exit.verdict
             logged != null -> StuffProcessExit.Verdict.CRASH
             else -> StuffProcessExit.Verdict.UNKNOWN
         }
         val next = StuffBootGuardDecision.next(
-            p.getInt(KEY_ATTEMPTS, 0), verdict, freshExit || logged != null
+            p.getInt(KEY_ATTEMPTS, 0), verdict, (freshExit || logged != null) && !explainedByApp
         )
 
         if (next.clearTier) {
@@ -233,7 +255,7 @@ object StuffBootGate {
                 }
             }
         } else if (freshExit && exit.verdict != StuffProcessExit.Verdict.CLEAN &&
-            !StuffCrashLog.has(context, exit.whenMs)
+            !explainedByApp && !StuffCrashLog.has(context, exit.whenMs)
         ) {
             // Native crashes and ANRs never reach our handler, so the system's word is the only
             // record that will exist for those.
@@ -430,9 +452,26 @@ object StuffBootGate {
         val app = context.applicationContext
         val previous = Thread.getDefaultUncaughtExceptionHandler()
         Thread.setDefaultUncaughtExceptionHandler { thread, error ->
-            runCatching { StuffCrashLog.capture(app, thread, error) }
+            // Which app, if any, this death belongs to. The process name answers that for an isolated
+            // app; inside the shell's own process the mini-app that was in front answers it.
+            val miniApp = runCatching {
+                StuffAppHealth.processAppId(app) ?: StuffAppHealth.foregroundApp()
+            }.getOrNull()
+            runCatching { StuffCrashLog.capture(app, thread, error, app = miniApp.orEmpty()) }
+            if (miniApp != null) {
+                runCatching { StuffAppHealth.crash(app, miniApp) }
+                runCatching { StuffAppHealth.noteClosed(app, miniApp) }
+            }
             val restarted = runCatching { restartOutOfHarmsWay(app) }.getOrDefault(false)
-            if (!restarted) previous?.uncaughtException(thread, error)
+            // An app that dies costs only itself: its task goes, the shell comes back, and the user
+            // lands on the home screen with that app missing instead of on a dead screen with the
+            // system's "Stuff keeps stopping" over it. Never the ladder: the home screen is fine,
+            // and resetting the island because Camera threw is nonsense.
+            val contained = !restarted && miniApp != null && runCatching {
+                MiniAppWindowLauncher.closeMiniAppTask(app, miniApp)
+                launchShell(app)
+            }.getOrDefault(false)
+            if (!restarted && !contained) previous?.uncaughtException(thread, error)
             // A restart was launched, or there was no previous handler: either way the dying
             // process must not linger next to the one that is taking over.
             android.os.Process.killProcess(android.os.Process.myPid())

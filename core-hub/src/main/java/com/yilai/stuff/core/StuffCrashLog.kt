@@ -69,10 +69,18 @@ data class StuffCrash(
      * like a failed launch of the home screen. Blank on records written before this existed.
      */
     val process: String = "",
+    /**
+     * The mini-app this death belonged to, or blank when it was the shell's own failure.
+     *
+     * An app that is not isolated dies in the shell's process, so `process` reads "main" either way
+     * and the ladder would treat a broken mini-app as a broken home screen. Naming the app is what
+     * keeps those apart: a record with an app id is an app's problem and never climbs a tier.
+     */
+    val app: String = "",
 ) {
-    /** True for the process the shell lives in, and for records too old to say. */
+    /** True for the shell's own failures, and for records too old to say. Mini-app deaths are not. */
     val fromShellProcess: Boolean
-        get() = process.isBlank() || process == MAIN_PROCESS
+        get() = (process.isBlank() || process == MAIN_PROCESS) && app.isBlank()
 
     /** Two or three lines, the way the recovery screen and the report want it. */
     fun summary(): String = buildString {
@@ -82,6 +90,7 @@ data class StuffCrash(
         if (cause.isNotBlank()) append("\n  caused by: ").append(cause.take(200))
         layer?.let { append("\n  stage: ").append(it) }
         if (!fromShellProcess) append("\n  process: ").append(process)
+        if (app.isNotBlank()) append("\n  app: ").append(app)
         append("\n  exit: ").append(exitReason)
     }
 
@@ -96,6 +105,7 @@ data class StuffCrash(
         .put("version", version)
         .put("cause", cause)
         .put("process", process)
+        .put("app", app)
 
     companion object {
         const val MAIN_PROCESS = "main"
@@ -113,6 +123,7 @@ data class StuffCrash(
             version = json.optString("version"),
             cause = json.optString("cause"),
             process = json.optString("process"),
+            app = json.optString("app"),
         )
     }
 }
@@ -186,7 +197,7 @@ object StuffCrashLog {
     }.getOrDefault("unknown")
 
     /** The handler runs on a dying thread, so this must survive anything. */
-    fun capture(context: Context, thread: Thread, error: Throwable) {
+    fun capture(context: Context, thread: Thread, error: Throwable, app: String = "") {
         val crash = StuffCrash(
             whenMs = System.currentTimeMillis(),
             exception = error.javaClass.name,
@@ -198,6 +209,7 @@ object StuffCrashLog {
             version = version(context),
             cause = rootCause(error),
             process = processLabel(context),
+            app = app,
         )
         record(context, crash)
     }

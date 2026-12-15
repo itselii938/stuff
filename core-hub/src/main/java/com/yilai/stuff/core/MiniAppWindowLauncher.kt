@@ -22,6 +22,8 @@ object MiniAppWindowLauncher {
         }
         val isolated = StuffHubPrefs.isIsolated(context, appId)
         val targetClass = if (isolated) spec.isolatedActivityClass else spec.mainActivityClass
+        // Opened on purpose, so whatever it did last time stops counting against it.
+        runCatching { StuffAppHealth.clear(context, appId) }
         val intent = Intent().apply {
             component = ComponentName(context.packageName, targetClass)
             addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
@@ -63,6 +65,8 @@ class StuffTaskBrandingCallback : Application.ActivityLifecycleCallbacks {
     override fun onActivityCreated(activity: Activity, savedInstanceState: Bundle?) {
         if (MiniAppController.blockIfDisabled(activity)) return
         val spec = MiniAppRegistry.byActivityClass(activity.javaClass.name) ?: return
+        // The handler reads this to blame the right app when one dies inside the shell's process.
+        runCatching { StuffAppHealth.noteForeground(spec.id) }
         runCatching {
             val desc = ActivityManager.TaskDescription.Builder()
                 .setLabel(spec.name)
@@ -104,6 +108,8 @@ class StuffTaskBrandingCallback : Application.ActivityLifecycleCallbacks {
         runCatching {
             originalWindows.remove(activity)?.let { activity.window.callback = it }
         }
+        val spec = MiniAppRegistry.byActivityClass(activity.javaClass.name) ?: return
+        if (StuffAppHealth.foregroundApp() == spec.id) StuffAppHealth.noteForeground(null)
     }
 
     override fun onActivityStopped(activity: Activity) = Unit
