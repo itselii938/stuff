@@ -41,15 +41,26 @@ internal object StuffBootGuardDecision {
      * How many times the gate may relaunch a dying process inside one window.
      *
      * One more than the number of repair tiers, so the last rung (clear the settings) actually gets
-     * a run before the curtain goes up. Every extra relaunch costs the user a moment of launch, and
-     * a ladder that cannot reach its own last rung is worth less than the moment it saves.
+     * a run before the recovery screen goes up. Every extra relaunch costs the user a moment of
+     * launch, and a ladder that cannot reach its own last rung is worth less than the moment it saves.
      */
     const val RESTART_BUDGET = 6
 
     /** Long enough to get through every tier, short enough that an old spree does not count. */
     const val RESTART_WINDOW_MS = 60_000L
 
-    enum class Restart { SHELL, CURTAIN, GIVE_UP }
+    enum class Restart {
+        SHELL,
+        RECOVERY,
+
+        /**
+         * Nothing this process can start. No longer chosen by [restart]: the recovery screen moved
+         * to its own process, so restarting is always possible from the shell. Kept because the
+         * caller still needs a branch for "this process cannot help", which happens when the
+         * platform refuses the activity start.
+         */
+        GIVE_UP,
+    }
 
     data class RestartPlan(
         val action: Restart,
@@ -64,11 +75,12 @@ internal object StuffBootGuardDecision {
      * The aim is that a launch crash is never seen as a crash: the process asks for one tier higher
      * and starts again. The budget is what stops a fault that survives every tier from turning into
      * a relaunch loop, and the window is what stops three unrelated crashes an hour apart from
-     * adding up to a curtain.
+     * adding up to the recovery screen.
      *
-     * Once the curtain is up there is nothing left to climb to. Asking the curtain to relaunch
-     * itself would be a loop with no repair in it, so a death at or past the curtain gives up and
-     * lets the platform do what it does with a crashing process.
+     * Once the recovery screen is the answer there is nothing left to climb to. A shell that dies at
+     * that point did not fail to reach the screen, it failed to keep anything else alive, so the
+     * screen is put back up: it runs in a process of its own and cannot share this fault. A crash
+     * *in* that process never gets here, because only the shell's process is ever restarted.
      *
      * @param windowAgeMs how long ago the current restart spree began, or [RESTART_WINDOW_MS] + 1
      *   when there is no spree.
@@ -77,17 +89,17 @@ internal object StuffBootGuardDecision {
         currentTier: Int,
         restartsUsed: Int,
         windowAgeMs: Long,
-        curtainTier: Int = StuffBootGate.TIER_CURTAIN,
+        recoveryTier: Int = StuffBootGate.TIER_RECOVERY,
     ): RestartPlan {
         val freshWindow = windowAgeMs > RESTART_WINDOW_MS
         val used = if (freshWindow) 0 else restartsUsed
-        // The last screen there is. Relaunching it is not a repair, it is the same fault again.
-        if (currentTier >= curtainTier) {
-            return RestartPlan(Restart.GIVE_UP, currentTier, used, freshWindow)
+        // Nothing left to climb to: show the screen, whatever the shell was doing when it died.
+        if (currentTier >= recoveryTier) {
+            return RestartPlan(Restart.RECOVERY, recoveryTier, used, freshWindow)
         }
-        val next = (currentTier + 1).coerceAtMost(curtainTier)
-        if (used >= RESTART_BUDGET || next >= curtainTier) {
-            return RestartPlan(Restart.CURTAIN, next, used, freshWindow)
+        val next = (currentTier + 1).coerceAtMost(recoveryTier)
+        if (used >= RESTART_BUDGET || next >= recoveryTier) {
+            return RestartPlan(Restart.RECOVERY, next, used, freshWindow)
         }
         return RestartPlan(
             action = Restart.SHELL,

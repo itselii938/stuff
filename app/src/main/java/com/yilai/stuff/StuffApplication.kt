@@ -19,6 +19,18 @@ class StuffApplication : ScreenTimeApp(), Configuration.Provider {
             .build()
 
     override fun onCreate() {
+        // The process the recovery screen runs in, and nothing else. It is deliberately kept to the
+        // gate: no miniOS, no hub, no mini-apps, no work, no AI host. Everything that can break the
+        // shell is absent here, which is what lets a broken shell still have a screen that explains
+        // itself. It also skips the injector hook, because making this process reproduce the shell's
+        // fault would leave no screen at all, and no screen at all is the one outcome this whole
+        // subsystem exists to prevent.
+        if (android.app.Application.getProcessName() == RECOVERY_PROCESS) {
+            runCatching { com.yilai.stuff.core.StuffBootGate.onProcessCreate(this) }
+            runCatching { ChannelInstaller.install(this) }
+            super.onCreate()
+            return
+        }
         // The gate, and only the gate. Everything below this point is either cheap enough that it
         // cannot fail, or something an activity needs before it can exist at all. miniOS itself is
         // not started here any more: see StuffMiniOs, which the shell (or a receiver that needs it)
@@ -36,9 +48,9 @@ class StuffApplication : ScreenTimeApp(), Configuration.Provider {
         // through it, so it has to exist in every process, not just the one with a screen.
         runCatching { registerMiniApps() }
         super.onCreate()
-        // Before anything else that reacts to an activity existing: when the gate has the curtain
+        // Before anything else that reacts to an activity existing: when the gate has the recovery screen up
         // up, miniOS is not running, and an app with nothing under it must not run either.
-        registerActivityLifecycleCallbacks(StuffCurtainGuard())
+        registerActivityLifecycleCallbacks(StuffRecoveryGuard())
         registerActivityLifecycleCallbacks(StuffTaskBrandingCallback())
         registerActivityLifecycleCallbacks(StuffEdgeFadeCallback())
         // An isolated mini-app process reads the hub for theme, edge fade and resume, but only the
@@ -77,6 +89,13 @@ class StuffApplication : ScreenTimeApp(), Configuration.Provider {
             }
         }
     }
+
+    private companion object {
+        /** Where the recovery screen lives. Nothing else is in this process. */
+        const val RECOVERY_PROCESS_SUFFIX = ":recovery"
+    }
+
+    private val RECOVERY_PROCESS: String get() = packageName + RECOVERY_PROCESS_SUFFIX
 
     private fun registerMiniApps() {
         MiniAppRegistry.registerAll(

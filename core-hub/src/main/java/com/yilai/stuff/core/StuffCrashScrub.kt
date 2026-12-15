@@ -64,9 +64,19 @@ object StuffCrashScrub {
         if (raw.isBlank()) return ""
         val carriesPrompts = crash.app == "shallowfind" ||
             crash.process.removePrefix(":").substringAfterLast(':') in promptCarrying
-        if (carriesPrompts && raw.length > 60) return ""
+        if (carriesPrompts && readsAsProse(raw)) return ""
         return text(raw, 160)
     }
+
+    /**
+     * Long and wordy, which is what a prompt and an answer look like.
+     *
+     * Length alone was the first rule and it ate real errors: an exception message is long too. The
+     * difference is shape. An error names a thing and its value, in a handful of words; a prompt is
+     * a sentence. Eight words is the line, and it is a guess that errs toward sending the error.
+     */
+    internal fun readsAsProse(raw: String): Boolean =
+        raw.length > 60 && raw.trim().split(Regex("\\s+")).size >= 8
 
     private fun frames(crash: StuffCrash): List<String> = crash.frames.take(12).map { text(it, 200) }
 

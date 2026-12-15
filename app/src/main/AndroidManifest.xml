@@ -44,10 +44,14 @@
             android:exported="false"
             android:initOrder="50" />
 
-        <!-- The curtain. Framework views only: no Compose, no miniOS theme, no hub state. -->
+        <!-- The recovery screen. Framework views only: no Compose, no miniOS theme, no hub state.
+             Its own process is the point: a fault in the shell's process must not be able to take
+             the screen that explains the fault with it. :recovery therefore runs no provider and no
+             miniOS, and a crash in it is the one death nothing tries to recover from. -->
         <activity
             android:name="com.yilai.minios.StuffRecoveryActivity"
             android:exported="false"
+            android:process=":recovery"
             android:excludeFromRecents="true"
             android:label="@string/app_name"
             android:launchMode="singleTask"
@@ -60,6 +64,7 @@
         <activity
             android:name="com.yilai.minios.recovery.StuffRecoveryEnvActivity"
             android:exported="false"
+            android:process=":recovery"
             android:excludeFromRecents="true"
             android:label="@string/app_name"
             android:launchMode="singleTask"

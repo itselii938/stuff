@@ -125,7 +125,7 @@ resets the streak instead of climbing. With no evidence at all, nothing is count
 Each escalation tells miniOS what to live without before it composes anything: island geometry,
 then the island itself plus path tracing, the unified status bar, resume and glass, then hub state
 quarantined and rebuilt with preload, widgets, push and connectivity skipped. The last tier is the
-curtain, `StuffRecoveryActivity`, built from framework views only. It is free of Compose and of
+recovery screen, `StuffRecoveryActivity`, built from framework views only. It is free of Compose and of
 miniOS, so the one screen that has to work cannot inherit the fault that brought the user there.
 
 A crash before the shell has drawn also relaunches the entry activity one tier higher instead of
@@ -143,7 +143,7 @@ authenticator seeds and screen time are never opened by the gate.
    `Application.onCreate`, and in `initOrder` order, so the gate exists first.
 2. `Application.onCreate` does the gate, the stage hook, the mini-app registry (a literal list, no
    I/O), activity lifecycle callbacks and the channel object. Nothing else.
-3. `MainActivity` asks the gate for the curtain, then applies the overrides, then calls
+3. `MainActivity` asks the gate for the recovery screen, then applies the overrides, then calls
    `StuffMiniOs.start`. miniOS does not exist before that call.
 4. Anything else that wakes the process without a screen calls `StuffMiniOs.startHeadless`: the
    channel's side effects, push channels and scheduling, the connectivity watcher. Each slice is

@@ -120,38 +120,38 @@ class StuffBootRestartTest {
     }
 
     @Test
-    fun `the last repair tier gets a run before the curtain`() {
+    fun `the last repair tier gets a run before the recovery screen`() {
         val plan = restart(tier = StuffBootGate.TIER_MAX - 1, used = 3)
         assertEquals(StuffBootGuardDecision.Restart.SHELL, plan.action)
         assertEquals(StuffBootGate.TIER_MAX, plan.nextTier)
     }
 
     @Test
-    fun `crashed once more after the last repair and the curtain comes up`() {
+    fun `crashed once more after the last repair and the recovery screen comes up`() {
         val plan = restart(tier = StuffBootGate.TIER_MAX, used = 4)
-        assertEquals(StuffBootGuardDecision.Restart.CURTAIN, plan.action)
-        assertEquals(StuffBootGate.TIER_CURTAIN, plan.nextTier)
+        assertEquals(StuffBootGuardDecision.Restart.RECOVERY, plan.action)
+        assertEquals(StuffBootGate.TIER_RECOVERY, plan.nextTier)
     }
 
     @Test
-    fun `a spent budget goes straight to the curtain`() {
+    fun `a spent budget goes straight to the recovery screen`() {
         val plan = restart(tier = 1, used = StuffBootGuardDecision.RESTART_BUDGET)
-        assertEquals(StuffBootGuardDecision.Restart.CURTAIN, plan.action)
+        assertEquals(StuffBootGuardDecision.Restart.RECOVERY, plan.action)
     }
 
     @Test
-    fun `the curtain never relaunches itself`() {
-        // The last screen there is. Relaunching it would be a loop with no repair in it, one
-        // flashing process per second until the platform gives up on the app.
-        val plan = restart(tier = StuffBootGate.TIER_CURTAIN, used = 0)
-        assertEquals(StuffBootGuardDecision.Restart.GIVE_UP, plan.action)
-        assertEquals(StuffBootGate.TIER_CURTAIN, plan.nextTier)
+    fun `the screen comes back instead of another relaunch once nothing is left to climb`() {
+        // It runs in its own process, so putting it up again is not a loop: the two processes do not
+        // share the fault that killed the shell.
+        val plan = restart(tier = StuffBootGate.TIER_RECOVERY, used = 0)
+        assertEquals(StuffBootGuardDecision.Restart.RECOVERY, plan.action)
+        assertEquals(StuffBootGate.TIER_RECOVERY, plan.nextTier)
     }
 
     @Test
-    fun `a spent budget with the curtain already up still gives up`() {
-        val plan = restart(tier = StuffBootGate.TIER_CURTAIN, used = StuffBootGuardDecision.RESTART_BUDGET)
-        assertEquals(StuffBootGuardDecision.Restart.GIVE_UP, plan.action)
+    fun `a spent budget with the screen already the answer still puts the screen up`() {
+        val plan = restart(tier = StuffBootGate.TIER_RECOVERY, used = StuffBootGuardDecision.RESTART_BUDGET)
+        assertEquals(StuffBootGuardDecision.Restart.RECOVERY, plan.action)
     }
 
     @Test
@@ -207,7 +207,7 @@ class StuffBootOverridesTest {
 
     @Test
     fun `clearing the settings keeps every system off as well`() {
-        for (tier in StuffBootGate.TIER_MAX..StuffBootGate.TIER_CURTAIN) {
+        for (tier in StuffBootGate.TIER_MAX..StuffBootGate.TIER_RECOVERY) {
             assertEquals(StuffBootOverrides.of(3), StuffBootOverrides.of(tier))
         }
     }

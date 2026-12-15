@@ -21,7 +21,8 @@ import com.yilai.stuff.core.StuffCrashScrub
 import kotlinx.coroutines.launch
 
 /**
- * The curtain. The only screen the BIOS owns.
+ * The recovery screen. The only UI the boot gate owns, and normally the user never sees it:
+ * it is what the usually invisible autorecovery process puts up when miniOS cannot.
  *
  * Deliberately built out of framework views with no Compose, no theme, no miniOS state and no
  * resources it has to share with the shell. If this screen can be broken by the same fault that
@@ -95,7 +96,7 @@ class StuffRecoveryActivity : Activity() {
         column.addView(
             skin.margin(
                 skin.primaryButton("Try again with everything off") {
-                    // The curtain has to come down before the shell is started, or the guard sends
+                    // The recovery screen has to come down before the shell is started, or the guard sends
                     // the new activity straight back here and the button does nothing at all.
                     StuffBootGate.retryWithEverythingOff(this)
                     attempt()
@@ -187,13 +188,13 @@ class StuffRecoveryActivity : Activity() {
      * One line per rung: what was already switched off, and which one the recovery stopped on.
      *
      * Reading this is how anyone, including a report, can tell whether the ladder actually climbed
-     * or whether the curtain jumped straight to the top.
+     * or whether the recovery screen jumped straight to the top.
      */
     private fun ladder(steps: List<StuffBootGate.Step>, tier: Int): List<android.view.View> {
         val reached = steps.map { it.tier }.toSet()
         val last = steps.lastOrNull()?.tier ?: tier
         val out = mutableListOf<android.view.View>()
-        for (rung in 1 until StuffBootGate.TIER_CURTAIN) {
+        for (rung in 1 until StuffBootGate.TIER_RECOVERY) {
             val done = rung in reached
             val current = rung == last || (rung == tier)
             val marker = when {
@@ -266,9 +267,13 @@ class StuffRecoveryActivity : Activity() {
         kotlinx.coroutines.CoroutineScope(kotlinx.coroutines.Dispatchers.IO).launch {
             val line = runCatching { channel.submitCrash(app, crash) }.getOrNull()
             runOnUiThread {
-                // A null result is "nothing sent", and the reason is never the screen's business:
-                // reporting can be off, or this exact death can already be filed.
-                status.text = line ?: "Report not sent"
+                // Null means this build had nothing to say (reporting off, or no install id). Saying
+                // "not sent" there would be a line about a feature the user turned off.
+                if (line == null) {
+                    status.visibility = android.view.View.GONE
+                } else {
+                    status.text = line
+                }
             }
         }
     }

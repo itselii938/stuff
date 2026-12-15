@@ -9,7 +9,7 @@
         <item name="android:windowLightStatusBar">true</item>
         <item name="android:windowLightNavigationBar">true</item>
     </style>
-<!-- The curtain and the recovery environment. Deliberately plain: these two screens have to
+<!-- The recovery screen and the recovery environment. Deliberately plain: these two screens have to
          keep working when the theme, the hub state and every mini-app do not, so they inherit a
          platform theme and nothing of the shell's. NoActionBar matters: a title bar would draw over
          the top of the screen's own heading. -->

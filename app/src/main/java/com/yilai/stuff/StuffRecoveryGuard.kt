@@ -14,17 +14,17 @@ import com.yilai.stuff.core.StuffBootGate
  * miniOS is the thing every mini-app runs on. When the gate has decided it cannot start, there is
  * nothing underneath an app to run on, so an app that still opens is an app writing into state that
  * was just quarantined and reading settings nobody has loaded. The four screens that are allowed
- * through are the ones that exist to fix this: the curtain, the recovery environment, and their own
+ * through are the ones that exist to fix this: the recovery screen, the recovery environment, and their own
  * dialogs, which are all part of the recovery rather than miniOS.
  *
  * This is one callback instead of a check in thirty activities. Every activity in the app, in any
  * process, goes through it, including the isolated ones and anything added later.
  */
-class StuffCurtainGuard : Application.ActivityLifecycleCallbacks {
+class StuffRecoveryGuard : Application.ActivityLifecycleCallbacks {
 
     override fun onActivityCreated(activity: Activity, savedInstanceState: Bundle?) {
         if (activity is StuffRecoveryActivity || activity is StuffRecoveryEnvActivity) return
-        if (!runCatching { StuffBootGate.curtain(activity) }.getOrDefault(false)) return
+        if (!runCatching { StuffBootGate.recoveryOnly(activity) }.getOrDefault(false)) return
         activity.finish()
         runCatching {
             activity.startActivity(

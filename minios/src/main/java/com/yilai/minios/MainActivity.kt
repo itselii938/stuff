@@ -40,12 +40,12 @@ open class MainActivity : FragmentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         // Before anything can throw: from here until the shell has drawn, a death is a launch
         // crash and the gate is allowed to hide it. After that, a crash is a crash.
-        if (!StuffBootGate.curtain(this)) StuffBootGate.noteLaunch()
+        if (!StuffBootGate.recoveryOnly(this)) StuffBootGate.noteLaunch()
         super.onCreate(savedInstanceState)
 
-        // The BIOS gets the first word, and the only thing it can ask for here is the curtain.
+        // The BIOS gets the first word, and the only thing it can ask for here is the recovery screen.
         // Nothing below this line runs when it does: no miniOS state, no shell, no theme.
-        if (StuffBootGate.curtain(this)) {
+        if (StuffBootGate.recoveryOnly(this)) {
             runCatching { startActivity(Intent(this, StuffRecoveryActivity::class.java)) }
             finish()
             return

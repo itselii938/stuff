@@ -25,7 +25,7 @@ import kotlinx.coroutines.runBlocking
  *
  * It exists because the ladder has a floor. Tiers 1 to 4 switch things off inside a build that is
  * otherwise intact; this screen is for when the build itself, or the data under it, is the problem.
- * It is not the curtain and it is not the BIOS: the gate only has to know it exists, and the shell
+ * It is not the recovery screen and it is not the BIOS: the gate only has to know it exists, and the shell
  * never runs while it is open. Nothing here imports miniOS, a mini-app, or Compose.
  *
  * Three actions, in increasing order of what they cost the user: reinstall and keep everything,

@@ -17,6 +17,10 @@ class StuffBootGuardProvider : ContentProvider() {
 
     override fun onCreate(): Boolean {
         val ctx = context ?: return true
+        // The handler first. A death at this layer has to be caught by us, or it is the platform that
+        // handles it: the app closes with nothing recorded and nothing relaunched, which is the one
+        // outcome the whole design exists to prevent.
+        runCatching { StuffBootGate.onProviderCreate(ctx) }
         // Not wrapped in runCatching, on purpose: an armed crash injector has to kill the process
         // here exactly as a real fault would, before the guard gets to soften anything.
         StuffChannels.current.onStartupStage(StuffStartupStage.PROCESS_START)

@@ -31,7 +31,7 @@ enum class StuffStartupStage(val label: String, val onlyReaches: Int, val note: 
     /** Inside the shell activity before it composed anything. */
     SHELL_ONCREATE(
         "shell onCreate", 3,
-        "the latest point a relaunch can still rescue. Reaches the last repair tier before the curtain.",
+        "the latest point a relaunch can still rescue. Reaches the last repair tier before the recovery screen.",
     ),
 
     /** On the composition frame loop, after onCreate already returned. */

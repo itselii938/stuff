@@ -46,14 +46,15 @@ object StuffCrashUpload {
     }
 
     /**
-     * Returns the line to put on screen, or null when nothing was sent.
+     * Returns the line to put on screen, or null when this build has nothing to say.
      *
-     * Null is not an error and the caller must not render it as one: "reporting is off" and "already
-     * filed" both arrive here, and both mean the copy button is the whole story.
+     * Each refusal reads differently on purpose: "already sent" and "could not send" are the two
+     * things a person retrying a crash actually wants to tell apart. Null is reserved for reporting
+     * being off, where the screen should offer copy and share and say no more than that.
      */
     suspend fun submit(context: Context, crash: StuffCrash): String? {
         if (!StuffTelemetry.isOptedIn(context)) return null
-        if (alreadySent(context, crash)) return null
+        if (alreadySent(context, crash)) return "Already sent"
         val installId = runCatching { StuffTelemetry.installId(context) }.getOrNull() ?: return null
         val versionCode = StuffTelemetry.installedVersionCode(context)
         val payload: JSONObject = StuffCrashScrub.payload(crash, installId, versionCode)
@@ -62,7 +63,7 @@ object StuffCrashUpload {
                 markSent(context, crash)
                 "Report sent"
             },
-            onFailure = { null }
+            onFailure = { "Couldn't send" }
         )
     }
 }

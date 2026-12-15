@@ -81,7 +81,7 @@ class StuffShareActivity : ComponentActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        if (StuffBootGate.curtain(this)) {
+        if (StuffBootGate.recoveryOnly(this)) {
             runCatching { startActivity(Intent(this, StuffRecoveryActivity::class.java)) }
             finish()
             return

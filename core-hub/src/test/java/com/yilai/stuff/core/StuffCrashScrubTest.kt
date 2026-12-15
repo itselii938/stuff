@@ -90,6 +90,28 @@ class StuffCrashScrubTest {
     }
 
     @Test
+    fun `a long error is kept even from the worker`() {
+        // No spaces means no sentence. An allocation failure is long, and losing it would make the
+        // withhold rule useless exactly where it matters.
+        val error = "OutOfMemoryError:Failed allocating 536870912 bytes for context.window=(4096,2048)"
+        assertEquals(error, StuffCrashScrub.message(crash(message = error, process = ":worker")))
+    }
+
+    @Test
+    fun `prose is what gets withheld, not length`() {
+        assertEquals(
+            false,
+            StuffCrashScrub.readsAsProse("OutOfMemoryError:Failed allocating 536870912 bytes")
+        )
+        assertEquals(
+            true,
+            StuffCrashScrub.readsAsProse(
+                "the user asked about the weather in Auckland and the model replied with a full forecast"
+            )
+        )
+    }
+
+    @Test
     fun `the shell's own long message is kept`() {
         val long = "Failed to open the state file for writing because the directory was read only"
         assertEquals(long, StuffCrashScrub.message(crash(message = long)))
@@ -104,11 +126,10 @@ class StuffCrashScrubTest {
 
     @Test
     fun `the copied report says when text was withheld`() {
-        val text = StuffCrashScrub.reportText(
-            crash(message = "a".repeat(80), process = ":worker", app = "shallowfind")
-        )
+        val prose = "summarise the last six emails from the estate agent about the house on the hill"
+        val text = StuffCrashScrub.reportText(crash(message = prose, process = ":worker", app = "shallowfind"))
         assertTrue(text.contains("message: withheld"))
-        assertFalse(text.contains("a".repeat(80)))
+        assertFalse(text.contains("estate agent"))
     }
 
     @Test

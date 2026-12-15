@@ -108,6 +108,13 @@ fun CrashInjectorPanel() {
             }) { Text("Disarm") }
         }
 
+        // Crash reports already filed are remembered by hash and build, which is what stops a loop of
+        // the same death from filling the server. Re-testing a submission means forgetting them.
+        TextButton(onClick = {
+            com.yilai.stuff.core.StuffChannels.current.clearSentCrashReports(context)
+            refresh++
+        }) { Text("Forget sent crash reports") }
+
         Text(
             armed?.let { "Armed: $it" } ?: "Not armed",
             style = MaterialTheme.typography.bodySmall,

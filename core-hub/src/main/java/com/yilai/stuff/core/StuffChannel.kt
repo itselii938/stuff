@@ -64,6 +64,14 @@ interface StuffChannel {
     suspend fun submitCrash(context: Context, crash: StuffCrash): String? = null
 
     /**
+     * Forget which crashes have already been filed, so the next start files them again.
+     *
+     * Developer options only. Without it, re-testing a submission means deleting the app's data by
+     * hand, which is a lot of ceremony for one boolean-shaped thing.
+     */
+    fun clearSentCrashReports(context: Context) {}
+
+    /**
      * The software update panel, when this build has updates at all. Stable returns null, so the
      * settings screen renders nothing there and the update UI does not exist in that APK.
      */

@@ -29,7 +29,7 @@ import java.io.File
  *   3  hub state quarantined and rebuilt, mini-app preload off, widgets left unbound, push and
  *      connectivity skipped for this run.
  *   4  every settings store cleared. Settings only: what the user wrote is untouched.
- *   5  the curtain: miniOS does not start, and the recovery screen is all there is.
+ *   5  the recovery screen: miniOS does not start, and the recovery screen is all there is.
  *
  * Nothing here deletes anything the user typed. Notes, messages, photos, calendar, passwords,
  * authenticator seeds and screen time are never opened.
@@ -40,7 +40,7 @@ object StuffBootGate {
     private const val KEY_ATTEMPTS = "attempts"
     private const val KEY_TIER = "tier"
     private const val KEY_NOTICE = "notice_pending"
-    private const val KEY_CURTAIN = "safe_mode"
+    private const val KEY_RECOVERY_ONLY = "safe_mode"
     private const val KEY_LAST_START = "last_start_ms"
     private const val KEY_LAST_EXIT = "last_exit_ms"
     private const val KEY_LAST_REASON = "last_exit_reason"
@@ -53,8 +53,8 @@ object StuffBootGate {
     /** Last repair tier: every settings store is cleared by this one. */
     const val TIER_MAX = 4
 
-    /** The curtain. miniOS is not started at all. */
-    const val TIER_CURTAIN = 5
+    /** The recovery screen. miniOS is not started at all. */
+    const val TIER_RECOVERY = 5
 
     private const val HUB_STATE = "stuff_hub_state.json"
     private const val HUB_STATE_BAD = "stuff_hub_state.bad.json"
@@ -83,6 +83,19 @@ object StuffBootGate {
     @Volatile
     private var handlerInstalled = false
 
+    /** When this process reached the gate, used only when the platform will not say if it is visible. */
+    @Volatile
+    private var openedAtElapsed = 0L
+
+    /**
+     * How young a start has to be for "no screen and nobody said" to count as a launch.
+     *
+     * A start that dies within this many milliseconds either was a launch or was a background job at
+     * start-up, and between those two the recovery screen is the safer guess. Later than this, with
+     * nothing on screen and the platform refusing to answer, it is a background death.
+     */
+    private const val EARLY_START_MS = 15_000L
+
     /** Once the shell has drawn and stayed up, a crash is not a launch crash and is left alone. */
     @Volatile
     private var healthyThisProcess = false
@@ -108,13 +121,13 @@ object StuffBootGate {
     fun tier(context: Context): Int = prefs(context)?.getInt(KEY_TIER, 0) ?: 0
 
     /** True when miniOS must not start and the recovery screen takes the screen instead. */
-    fun curtain(context: Context): Boolean = prefs(context)?.getBoolean(KEY_CURTAIN, false) ?: false
+    fun recoveryOnly(context: Context): Boolean = prefs(context)?.getBoolean(KEY_RECOVERY_ONLY, false) ?: false
 
     /** What miniOS has to switch off this time. Derived from the tier, never stored twice. */
     fun overrides(context: Context): StuffBootOverrides = StuffBootOverrides.of(tier(context))
 
     /**
-     * Crashes that say something about miniOS, which is what the curtain is about.
+     * Crashes that say something about miniOS, which is what the recovery screen is about.
      *
      * The buffer is shared by every process, so a notes crash in its own process would otherwise be
      * shown as the reason the home screen is being held back, and the real shell failure would be
@@ -145,7 +158,7 @@ object StuffBootGate {
         }.getOrDefault(emptyList())
     }
 
-    /** Short name for a tier, used by the curtain and by developer options. */
+    /** Short name for a tier, used by the recovery screen and by developer options. */
     fun tierLabel(tier: Int): String = when (tier) {
         0 -> "nothing switched off"
         1 -> "island back to its default size"
@@ -156,6 +169,18 @@ object StuffBootGate {
     }
 
     // --- the earliest code Stuff runs ------------------------------------------------------------
+
+    /**
+     * The first line of [StuffBootGuardProvider], before the crash injector's first stage.
+     *
+     * The handler used to be installed by [onProcessCreate], which runs after the injection point.
+     * A deliberate or real crash at process start was therefore handled by the platform instead of
+     * by us: nothing recorded, nothing relaunched, and the app simply closed. Installing the handler
+     * first is what makes the earliest layer recoverable at all.
+     */
+    fun onProviderCreate(context: Context) {
+        installHandler(context)
+    }
 
     /**
      * Called from [StuffBootGuardProvider], which the framework instantiates before
@@ -176,6 +201,7 @@ object StuffBootGate {
     private fun open(context: Context) {
         if (openedThisProcess) return
         openedThisProcess = true
+        if (openedAtElapsed == 0L) openedAtElapsed = android.os.SystemClock.elapsedRealtime()
         val p = prefs(context) ?: return
         val now = System.currentTimeMillis()
         val previousStart = p.getLong(KEY_LAST_START, 0L)
@@ -197,7 +223,7 @@ object StuffBootGate {
         // the recovery attempt rather than as a fresh death of the same crash.
         val pending = p.getInt(KEY_PENDING_TIER, 0)
         if (pending > 0) {
-            applyTier(context, p, pending.coerceAtMost(TIER_CURTAIN), why = "restart")
+            applyTier(context, p, pending.coerceAtMost(TIER_RECOVERY), why = "restart")
             p.edit()
                 .putInt(KEY_PENDING_TIER, 0)
                 .putInt(KEY_ATTEMPTS, 0)
@@ -240,8 +266,8 @@ object StuffBootGate {
 
         if (next.clearTier) {
             runCatching {
-                if (p.getBoolean(KEY_CURTAIN, false)) {
-                    // The curtain is a stop the gate chose on purpose. A clean death next to it
+                if (p.getBoolean(KEY_RECOVERY_ONLY, false)) {
+                    // The recovery screen is a stop the gate chose on purpose. A clean death next to it
                     // (a swipe away, low memory, an update) does not make the evidence for it go
                     // away, and clearing the tier under it would leave a screen that says nothing
                     // was tried while it is still holding the home screen back.
@@ -280,15 +306,15 @@ object StuffBootGate {
         requested: Int,
         why: String,
     ) {
-        val tier = requested.coerceIn(0, TIER_CURTAIN)
+        val tier = requested.coerceIn(0, TIER_RECOVERY)
         if (tier >= 3) quarantineHubState(context)
         if (tier >= TIER_MAX) resetSettingsStores(context)
         val steps = (steps(context) + Step(tier, System.currentTimeMillis(), why)).takeLast(8)
         p.edit()
             .putInt(KEY_TIER, tier)
             .putInt(KEY_ATTEMPTS, 0)
-            .putBoolean(KEY_NOTICE, tier in 1 until TIER_CURTAIN)
-            .putBoolean(KEY_CURTAIN, tier >= TIER_CURTAIN)
+            .putBoolean(KEY_NOTICE, tier in 1 until TIER_RECOVERY)
+            .putBoolean(KEY_RECOVERY_ONLY, tier >= TIER_RECOVERY)
             .putString(KEY_STEPS, encodeSteps(steps))
             .commit()
     }
@@ -318,7 +344,7 @@ object StuffBootGate {
     }
 
     /**
-     * The last rung before the curtain: every preference file cleared except the gate's own.
+     * The last rung before the recovery screen: every preference file cleared except the gate's own.
      *
      * Preferences are settings, so nothing here can lose what the user wrote. The worst it costs is
      * signing in again and putting the island back where it was.
@@ -368,7 +394,7 @@ object StuffBootGate {
             ?.putInt(KEY_TIER, 0)
             ?.putInt(KEY_ATTEMPTS, 0)
             ?.putInt(KEY_PENDING_TIER, 0)
-            ?.putBoolean(KEY_CURTAIN, false)
+            ?.putBoolean(KEY_RECOVERY_ONLY, false)
             ?.putString(KEY_STEPS, "")
             ?.commit()
     }
@@ -381,14 +407,14 @@ object StuffBootGate {
         p.edit()
             .putInt(KEY_ATTEMPTS, 0)
             .putInt(KEY_TIER, 0)
-            .putBoolean(KEY_CURTAIN, false)
+            .putBoolean(KEY_RECOVERY_ONLY, false)
             .putBoolean(KEY_NOTICE, false)
             .putInt(KEY_RESTARTS, 0)
             .putString(KEY_STEPS, "")
             .commit()
     }
 
-    // --- ways out of the curtain ----------------------------------------------------------------
+    // --- ways out of the recovery screen ----------------------------------------------------------------
 
     /**
      * Try again with every optional surface off. This is the honest version of "start normally": it
@@ -399,7 +425,7 @@ object StuffBootGate {
         val p = prefs(context) ?: return
         applyTier(context, p, 3, why = "user")
         p.edit()
-            .putBoolean(KEY_CURTAIN, false)
+            .putBoolean(KEY_RECOVERY_ONLY, false)
             .putBoolean(KEY_NOTICE, false)
             .putInt(KEY_PENDING_TIER, 0)
             .putInt(KEY_RESTARTS, 0)
@@ -412,7 +438,7 @@ object StuffBootGate {
         resetSettingsStores(context)
         StuffBootRecovery.forget(context)
         p.edit()
-            .putBoolean(KEY_CURTAIN, false)
+            .putBoolean(KEY_RECOVERY_ONLY, false)
             .putBoolean(KEY_NOTICE, false)
             .putInt(KEY_TIER, 0)
             .putInt(KEY_ATTEMPTS, 0)
@@ -449,6 +475,12 @@ object StuffBootGate {
     private fun installHandler(context: Context) {
         if (handlerInstalled) return
         handlerInstalled = true
+        // The clock starts here, not in open(). This runs first in the provider, and a crash between
+        // the two has to be able to tell how young the process is: that is the whole fallback when
+        // the platform will not say whether anyone can see it.
+        if (openedAtElapsed == 0L) {
+            openedAtElapsed = android.os.SystemClock.elapsedRealtime()
+        }
         val app = context.applicationContext
         val previous = Thread.getDefaultUncaughtExceptionHandler()
         Thread.setDefaultUncaughtExceptionHandler { thread, error ->
@@ -462,7 +494,10 @@ object StuffBootGate {
                 runCatching { StuffAppHealth.crash(app, miniApp) }
                 runCatching { StuffAppHealth.noteClosed(app, miniApp) }
             }
-            val restarted = runCatching { restartOutOfHarmsWay(app) }.getOrDefault(false)
+            // Whether anyone could see this. A launch that dies at the provider or in onCreate has no
+            // activity and no window yet, so the only witness is the process's own importance.
+            val visible = runCatching { visibleToUser(app) }.getOrDefault(false)
+            val restarted = runCatching { restartOutOfHarmsWay(app, visible) }.getOrDefault(false)
             // An app that dies costs only itself: its task goes, the shell comes back, and the user
             // lands on the home screen with that app missing instead of on a dead screen with the
             // system's "Stuff keeps stopping" over it. Never the ladder: the home screen is fine,
@@ -471,7 +506,13 @@ object StuffBootGate {
                 MiniAppWindowLauncher.closeMiniAppTask(app, miniApp)
                 launchShell(app)
             }.getOrDefault(false)
-            if (!restarted && !contained) previous?.uncaughtException(thread, error)
+            if (!restarted && !contained) {
+                // The process could not start anything itself. Leave the gate a note so the next open
+                // is the recovery screen instead of the same launch that just died. A background
+                // death that nobody saw gets no note: there is no screen to explain.
+                if (visible) runCatching { markRecoveryNext(app) }
+                previous?.uncaughtException(thread, error)
+            }
             // A restart was launched, or there was no previous handler: either way the dying
             // process must not linger next to the one that is taking over.
             android.os.Process.killProcess(android.os.Process.myPid())
@@ -487,22 +528,25 @@ object StuffBootGate {
      * guarantee: when it is refused, the user sees the launcher and opening Stuff again lands them
      * on the next tier anyway.
      */
-    private fun restartOutOfHarmsWay(context: Context): Boolean {
+    private fun restartOutOfHarmsWay(context: Context, visible: Boolean): Boolean {
         // Only the process the shell lives in can be relaunched. Every other process (the worker,
         // and one per isolated mini-app) has this handler too, and a mini-app dying says nothing
         // about whether the home screen can start. Letting those climb the ladder is how one broken
         // app ends up clearing every setting on the phone while the app itself is untouched.
         if (context.applicationInfo.processName != context.packageName) return false
         // Only launch crashes get hidden. If the shell was already up, the user was doing something,
-        // and relaunching the home screen underneath them would be worse than the crash. If nothing
-        // was launching at all, this is a receiver or a worker, and there is no launch to rescue.
-        if (healthyThisProcess || !launchingThisProcess) return false
+        // and relaunching the home screen underneath them would be worse than the crash. If nobody
+        // could see this process, it is a receiver or a worker and there is no launch to rescue.
+        if (healthyThisProcess || !visible) return false
         val p = prefs(context) ?: return false
         val now = System.currentTimeMillis()
         val window = p.getLong(KEY_RESTART_WINDOW, 0L)
         val age = if (window <= 0L) Long.MAX_VALUE else now - window
+        // A tier written by a process that died before it could open the gate has not been applied
+        // yet, so the ladder would climb the same rung forever without counting it here.
+        val current = maxOf(tier(context), p.getInt(KEY_PENDING_TIER, 0))
         val plan = StuffBootGuardDecision.restart(
-            currentTier = tier(context),
+            currentTier = current,
             restartsUsed = p.getInt(KEY_RESTARTS, 0),
             windowAgeMs = age,
         )
@@ -514,9 +558,68 @@ object StuffBootGate {
             .commit()
         return when (plan.action) {
             StuffBootGuardDecision.Restart.SHELL -> launchShell(context)
-            StuffBootGuardDecision.Restart.CURTAIN -> launchCurtain(context)
+            StuffBootGuardDecision.Restart.RECOVERY -> launchRecovery(context)
             StuffBootGuardDecision.Restart.GIVE_UP -> false
         }
+    }
+
+    /**
+     * Is this death one the user could have seen.
+     *
+     * A launch is on screen, so its importance is foreground. A broadcast receiver, an alarm or a
+     * push job is not, and taking the screen away from the user because one of those died is worse
+     * than the death. When the platform will not answer, a start that is seconds old is treated as a
+     * launch: a recovery screen nobody needed costs one tap, a silent close costs the app.
+     */
+    @Suppress("DEPRECATION")
+    private fun visibleToUser(context: Context): Boolean {
+        if (context.applicationInfo.processName != context.packageName) return false
+        // Died before the gate could even run. Nothing in this app can have been up without it, so
+        // this is a start that never started, whatever woke the process. Importance is useless here:
+        // a process woken by an alarm and killed in its provider looks exactly like a background job.
+        if (!openedThisProcess) return true
+        if (launchingThisProcess) return true
+        // A spree already under way means the shell has been failing to start. Importance says
+        // little at that point: the next process to die may have been woken by a job rather than by
+        // the icon, and quitting the climb because of that leaves the user on a launcher that does
+        // nothing when tapped. The ladder is already the answer, so keep climbing it.
+        if (midSpree(context)) return true
+        val am = runCatching {
+            context.getSystemService(Context.ACTIVITY_SERVICE) as? android.app.ActivityManager
+        }.getOrNull()
+        val me = runCatching {
+            am?.runningAppProcesses?.firstOrNull { it.pid == android.os.Process.myPid() }
+        }.getOrNull()
+        if (me != null) {
+            val visible = me.importance <= android.app.ActivityManager.RunningAppProcessInfo.IMPORTANCE_VISIBLE
+            android.util.Log.w(
+                TAG,
+                "death: opened=$openedThisProcess launching=$launchingThisProcess " +
+                    "importance=${me.importance} visible=$visible"
+            )
+            return visible
+        }
+        val opened = openedAtElapsed
+        return opened > 0L && android.os.SystemClock.elapsedRealtime() - opened < EARLY_START_MS
+    }
+
+    /** Has this install's ladder already moved off the bottom rung. */
+    private fun midSpree(context: Context): Boolean {
+        val p = prefs(context) ?: return false
+        return p.getInt(KEY_RESTARTS, 0) > 0 ||
+            p.getInt(KEY_TIER, 0) > 0 ||
+            p.getInt(KEY_PENDING_TIER, 0) > 0
+    }
+
+    /**
+     * The next open must be the recovery screen, not the shell.
+     *
+     * Written from a dying process for the case where that process cannot start anything itself.
+     * The next launch reads it in the provider, before miniOS exists, and puts the screen up there
+     * instead of repeating the launch that just died.
+     */
+    private fun markRecoveryNext(context: Context) {
+        prefs(context)?.edit()?.putInt(KEY_PENDING_TIER, TIER_RECOVERY)?.commit()
     }
 
     private fun launchShell(context: Context): Boolean = runCatching {
@@ -528,10 +631,10 @@ object StuffBootGate {
         true
     }.getOrDefault(false)
 
-    private fun launchCurtain(context: Context): Boolean = runCatching {
+    private fun launchRecovery(context: Context): Boolean = runCatching {
         context.startActivity(
             Intent()
-                .setClassName(context.packageName, CURTAIN_CLASS)
+                .setClassName(context.packageName, RECOVERY_CLASS)
                 .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TASK)
         )
         true
@@ -564,9 +667,11 @@ object StuffBootGate {
     private fun prefs(context: Context): android.content.SharedPreferences? =
         runCatching { context.getSharedPreferences(PREFS, Context.MODE_PRIVATE) }.getOrNull()
 
+    private const val TAG = "StuffBootGate"
+
     /** The class the system starts when the user taps Stuff. Kept as a string: no class loading. */
     private const val ENTRY_CLASS = "com.yilai.stuff.StuffLauncherActivity"
 
-    /** The curtain, by name, so the gate never links against it. */
-    private const val CURTAIN_CLASS = "com.yilai.minios.StuffRecoveryActivity"
+    /** The recovery screen, by name, so the gate never links against it. */
+    private const val RECOVERY_CLASS = "com.yilai.minios.StuffRecoveryActivity"
 }
