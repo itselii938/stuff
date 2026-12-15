@@ -30,7 +30,7 @@ object StuffMiniOs {
     fun start(context: Context) {
         // Checked before `started`, not after: Settings can open in the main process without the
         // shell, and marking the shell as started from there would skip the miniapp sweep forever.
-        if (context.applicationInfo.processName != context.packageName) {
+        if (android.app.Application.getProcessName() != context.packageName) {
             startHeadless(context)
             return
         }
@@ -48,7 +48,7 @@ object StuffMiniOs {
         headlessStarted = true
         val overrides = StuffBootGate.overrides(context)
         runCatching { StuffChannels.current.install(context) }
-        if (context.applicationInfo.processName != context.packageName) return
+        if (android.app.Application.getProcessName() != context.packageName) return
         if (!overrides.pushOff) {
             runCatching {
                 StuffPush.ensureChannels(context)

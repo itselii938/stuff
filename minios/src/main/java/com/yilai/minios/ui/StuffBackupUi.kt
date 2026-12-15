@@ -1,5 +1,6 @@
 package com.yilai.minios.ui
 
+import android.content.ContentUris
 import android.content.ContentValues
 import android.content.Context
 import android.net.Uri
@@ -202,7 +203,7 @@ fun StuffBackupContent(contentPadding: PaddingValues, onClose: () -> Unit = {}) 
                         fontWeight = FontWeight.SemiBold
                     )
                     Text(
-                        "One file with the apps you pick.",
+                        "Pick which apps to include.",
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
@@ -211,7 +212,7 @@ fun StuffBackupContent(contentPadding: PaddingValues, onClose: () -> Unit = {}) 
                         LinearProgressIndicator(modifier = Modifier.fillMaxWidth())
                     } else if (list.isEmpty()) {
                         Text(
-                            "Nothing to back up in this build.",
+                            "Nothing to back up.",
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
@@ -247,7 +248,7 @@ fun StuffBackupContent(contentPadding: PaddingValues, onClose: () -> Unit = {}) 
                         )
                         if (sealedTicked) {
                             Text(
-                                "Passwords and Authenticator are locked with a passphrase you choose next.",
+                                "Passwords and Authenticator need a passphrase.",
                                 style = MaterialTheme.typography.bodySmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant
                             )
@@ -277,8 +278,7 @@ fun StuffBackupContent(contentPadding: PaddingValues, onClose: () -> Unit = {}) 
         item {
             RestoreCard(
                 title = "Restore",
-                body = "From another phone or a backup you kept.",
-                onRestored = { status = it },
+                body = "From another phone or an older backup.",
             )
         }
     }
@@ -304,7 +304,6 @@ fun StuffBackupContent(contentPadding: PaddingValues, onClose: () -> Unit = {}) 
 fun RestoreCard(
     title: String,
     body: String,
-    onRestored: (String) -> Unit,
 ) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
@@ -313,10 +312,25 @@ fun RestoreCard(
     var askForPassphrase by remember { mutableStateOf(false) }
     var busy by remember { mutableStateOf(false) }
     var line by remember { mutableStateOf<String?>(null) }
+    var choices by remember { mutableStateOf<List<DownloadBackup>?>(null) }
 
-    val open = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
-        if (uri == null) return@rememberLauncherForActivityResult
+    fun load(json: String) {
+        StuffBackup.decode(json).fold(
+            onSuccess = { file ->
+                raw = json
+                preview = file
+                busy = false
+            },
+            onFailure = {
+                busy = false
+                line = it.message ?: "That file is not a Stuff backup."
+            }
+        )
+    }
+
+    fun read(uri: Uri) {
         busy = true
+        line = null
         scope.launch {
             val text = withContext(Dispatchers.IO) {
                 runCatching {
@@ -325,25 +339,17 @@ fun RestoreCard(
                 }
             }
             text.fold(
-                onSuccess = { json ->
-                    StuffBackup.decode(json).fold(
-                        onSuccess = { file ->
-                            raw = json
-                            preview = file
-                            busy = false
-                        },
-                        onFailure = {
-                            busy = false
-                            line = it.message ?: "That file is not a Stuff backup."
-                        }
-                    )
-                },
+                onSuccess = { json -> load(json) },
                 onFailure = {
                     busy = false
                     line = "Could not read that file."
                 }
             )
         }
+    }
+
+    val open = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+        if (uri != null) read(uri)
     }
 
     fun run(ids: Set<String>, passphrase: String?) {
@@ -357,19 +363,16 @@ fun RestoreCard(
             preview = null
             result.fold(
                 onSuccess = { restored ->
-                    val text = buildString {
-                        append("Restored ${restored.apps} apps, ${restored.written} items.")
+                    val lines = buildList {
+                        if (restored.apps > 0) add("Restored ${restored.apps} apps.")
                         if (restored.skipped.isNotEmpty()) {
-                            append(" Not in this build: ")
-                            append(restored.skipped.joinToString(", "))
+                            add("Not in this build: ${restored.skipped.joinToString(", ")}.")
                         }
                         if (restored.failed.isNotEmpty()) {
-                            append(" Failed: ")
-                            append(restored.failed.joinToString(", "))
+                            add("Couldn't restore:\n" + restored.failed.joinToString("\n") { "  $it" })
                         }
                     }
-                    line = text
-                    onRestored(text)
+                    line = lines.joinToString("\n").ifEmpty { "Nothing was restored." }
                 },
                 onFailure = { line = "Restore failed: ${why(it)}" }
             )
@@ -388,7 +391,22 @@ fun RestoreCard(
                 color = MaterialTheme.colorScheme.onSurfaceVariant
             )
             OutlinedButton(
-                onClick = { open.launch(arrayOf("application/json", "*/*")) },
+                onClick = {
+                    line = null
+                    // No DocumentsUI on some phones: launch throws ActivityNotFoundException here.
+                    // Then fall back to the backups lying in Downloads, where export puts them.
+                    val picker = runCatching { open.launch(arrayOf("application/json", "*/*")) }.isSuccess
+                    if (!picker) {
+                        busy = true
+                        scope.launch {
+                            val found = withContext(Dispatchers.IO) {
+                                runCatching { downloadBackups(context) }.getOrDefault(emptyList())
+                            }
+                            busy = false
+                            if (found.isEmpty()) line = "No backups in Downloads." else choices = found
+                        }
+                    }
+                },
                 enabled = !busy,
                 modifier = Modifier.fillMaxWidth()
             ) {
@@ -402,6 +420,38 @@ fun RestoreCard(
                 )
             }
         }
+    }
+
+    choices?.let { list ->
+        AlertDialog(
+            onDismissRequest = { choices = null },
+            title = { Text("Pick a backup") },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                    list.forEach { choice ->
+                        Column(
+                            Modifier
+                                .fillMaxWidth()
+                                .clickable {
+                                    choices = null
+                                    read(choice.uri)
+                                }
+                                .padding(vertical = 8.dp)
+                        ) {
+                            Text(choice.name, style = MaterialTheme.typography.bodyMedium)
+                            Text(
+                                choice.detail,
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
+                    }
+                }
+            },
+            confirmButton = {
+                TextButton(onClick = { choices = null }) { Text("Cancel") }
+            }
+        )
     }
 
     val file = preview
@@ -463,7 +513,7 @@ private fun PassphraseDialog(
             Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 Text(
                     if (confirm) {
-                        "Passwords and Authenticator are locked with it. It is not saved anywhere."
+                        "Locks Passwords and Authenticator. It isn't saved anywhere, so don't forget it."
                     } else {
                         "The passphrase the backup was made with."
                     },
@@ -528,17 +578,70 @@ private data class BackupRow(
         }
 }
 
+private data class DownloadBackup(val name: String, val detail: String, val uri: Uri)
+
+/**
+ * Backup files in Downloads, for phones with no document picker to show.
+ *
+ * MediaStore without any read permission only returns rows this app wrote itself, which is exactly
+ * the files the export fallback saves. With All Files access it returns the user's other .json files
+ * too. Newest first, capped: a picker nobody can scroll to the end of is not a picker.
+ */
+private fun downloadBackups(context: Context): List<DownloadBackup> {
+    val out = ArrayList<DownloadBackup>()
+    val projection = arrayOf(
+        MediaStore.Downloads._ID,
+        MediaStore.Downloads.DISPLAY_NAME,
+        MediaStore.Downloads.SIZE,
+        MediaStore.Downloads.DATE_MODIFIED,
+    )
+    context.contentResolver.query(
+        MediaStore.Downloads.EXTERNAL_CONTENT_URI,
+        projection,
+        "${MediaStore.Downloads.DISPLAY_NAME} LIKE ?",
+        arrayOf("%.json"),
+        "${MediaStore.Downloads.DATE_MODIFIED} DESC",
+    )?.use { c ->
+        val idCol = c.getColumnIndexOrThrow(MediaStore.Downloads._ID)
+        val nameCol = c.getColumnIndexOrThrow(MediaStore.Downloads.DISPLAY_NAME)
+        val sizeCol = c.getColumnIndexOrThrow(MediaStore.Downloads.SIZE)
+        val dateCol = c.getColumnIndexOrThrow(MediaStore.Downloads.DATE_MODIFIED)
+        val format = SimpleDateFormat("d MMM yyyy, HH:mm", Locale.getDefault())
+        while (c.moveToNext() && out.size < 40) {
+            val name = c.getString(nameCol) ?: continue
+            if (!name.endsWith(".json")) continue
+            val size = c.getLong(sizeCol)
+            val date = format.format(Date(c.getLong(dateCol) * 1000L))
+            out += DownloadBackup(
+                name = name,
+                detail = "$date · ${formatBackupSize(size)}",
+                uri = ContentUris.withAppendedId(MediaStore.Downloads.EXTERNAL_CONTENT_URI, c.getLong(idCol)),
+            )
+        }
+    }
+    return out
+}
+
 /** Falls back to Downloads when the phone has no document picker to show. */
 private fun saveToDownloads(context: Context, bytes: ByteArray, name: String): Uri {
     val values = ContentValues().apply {
         put(MediaStore.MediaColumns.DISPLAY_NAME, name)
         put(MediaStore.MediaColumns.MIME_TYPE, "application/json")
         put(MediaStore.MediaColumns.RELATIVE_PATH, Environment.DIRECTORY_DOWNLOADS)
+        put(MediaStore.MediaColumns.IS_PENDING, 1)
     }
     val uri = context.contentResolver.insert(MediaStore.Downloads.EXTERNAL_CONTENT_URI, values)
         ?: error("could not create a file")
     context.contentResolver.openOutputStream(uri)?.use { it.write(bytes) }
         ?: error("could not write the file")
+    runCatching {
+        context.contentResolver.update(
+            uri,
+            ContentValues().apply { put(MediaStore.MediaColumns.IS_PENDING, 0) },
+            null,
+            null,
+        )
+    }
     return uri
 }
 

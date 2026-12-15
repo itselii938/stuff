@@ -1,6 +1,7 @@
 package com.yilai.minios.recovery
 
 import android.app.Activity
+import android.app.ActivityManager
 import android.app.AlertDialog
 import android.content.ClipData
 import android.content.ClipboardManager
@@ -39,6 +40,9 @@ class StuffRecoveryEnvActivity : Activity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        // A cached main process still holds its own copy of the gate preferences; any button here
+        // writes a setting it would not see. Drop it so the next start reads the file.
+        StuffBootGate.evictMainProcess(this)
         skin = RecoverySkin(this)
         window?.setBackgroundDrawable(skin.rounded(skin.background, radius = 0, width = 0))
 
@@ -68,9 +72,7 @@ class StuffRecoveryEnvActivity : Activity() {
         column.addView(skin.heading("Fix Stuff"))
         column.addView(
             skin.margin(
-                skin.body(
-                    "Works without the home screen. Stuff " + StuffCrashLog.version(this) + "."
-                ),
+                skin.body("Stuff " + StuffCrashLog.version(this)),
                 top = 12
             )
         )
@@ -86,7 +88,7 @@ class StuffRecoveryEnvActivity : Activity() {
         column.addView(skin.margin(skin.label("Reinstall"), top = 20))
         column.addView(
             skin.margin(
-                skin.caption("Newest build, installed over this one. Nothing is deleted."),
+                skin.caption("Downloads the newest build from " + StuffChannels.current.sourceLabel + "."),
                 top = 6
             )
         )
@@ -95,16 +97,13 @@ class StuffRecoveryEnvActivity : Activity() {
         if (reinstaller == null) {
             column.addView(
                 skin.margin(
-                    skin.body(
-                        "Updates come from " + StuffChannels.current.sourceLabel +
-                            ", so there is nothing here to fetch. Update it there."
-                    ),
+                    skin.body("Updates come from " + StuffChannels.current.sourceLabel + "."),
                     top = 12
                 )
             )
             column.addView(
                 skin.margin(
-                    skin.secondaryButton("Open the store page") { openStore() },
+                    skin.secondaryButton("Open store page") { openStore() },
                     top = 14
                 )
             )
@@ -126,7 +125,7 @@ class StuffRecoveryEnvActivity : Activity() {
         column.addView(
             skin.margin(
                 skin.caption(
-                    "Defaults for every setting, then opens Stuff. Your files stay. You'll sign in again."
+                    "Resets settings and opens Stuff. Files stay; you'll sign in again."
                 ),
                 top = 6
             )
@@ -148,7 +147,7 @@ class StuffRecoveryEnvActivity : Activity() {
         column.addView(
             skin.margin(
                 skin.caption(
-                    "Everything, including what you wrote. Same as Android's Clear storage. No undo."
+                    "Deletes all Stuff data on this phone. Can't be undone."
                 ),
                 top = 6
             )
@@ -188,7 +187,7 @@ class StuffRecoveryEnvActivity : Activity() {
      */
     private fun startReinstall() {
         val reinstaller = StuffChannels.current.reinstaller ?: return
-        reinstallStatus.text = "Checking the channel for the newest build"
+        reinstallStatus.text = "Checking for the newest build"
         Thread {
             val message = runCatching { runBlocking { reinstaller.reinstall(this@StuffRecoveryEnvActivity) } }
                 .getOrElse { "Reinstall failed: ${it.message ?: it.javaClass.simpleName}" }
@@ -200,18 +199,32 @@ class StuffRecoveryEnvActivity : Activity() {
         AlertDialog.Builder(this)
             .setTitle("Delete everything?")
             .setMessage(
-                "Notes, messages, photos, passwords and settings will be gone. No undo."
+                "Notes, chats, passwords and settings will be deleted. This can't be undone."
             )
-            .setNegativeButton("Keep my data", null)
-            .setPositiveButton("Delete everything") { _, _ ->
-                // The deletion cannot happen in this process with the databases open, so it is
-                // written down and the next start does it before miniOS exists.
-                StuffBootGate.requestWipe(this)
-                Toast.makeText(this, "Clearing", Toast.LENGTH_SHORT).show()
-                finishAffinity()
-                Process.killProcess(Process.myPid())
-            }
+            .setNegativeButton("Cancel", null)
+            .setPositiveButton("Delete everything") { _, _ -> wipeEverything() }
             .show()
+    }
+
+    /**
+     * Clear storage, done by the system rather than by hand.
+     *
+     * The old version only wrote a flag for the next fresh main process to act on. A cached main
+     * process never reads it, and the launcher task that comes back still has every file open, so
+     * the screen looked like it had done nothing. ActivityManager.clearApplicationUserData() is the
+     * same call Settings makes: it deletes every data directory in every process and kills them.
+     */
+    private fun wipeEverything() {
+        val am = getSystemService(Context.ACTIVITY_SERVICE) as? ActivityManager
+        val cleared = am != null && runCatching { am.clearApplicationUserData() }.getOrDefault(false)
+        if (cleared) {
+            finishAffinity()
+            return
+        }
+        // The platform refused (rare). Fall back to the next-start wipe.
+        StuffBootGate.requestWipe(this)
+        finishAffinity()
+        Process.killProcess(Process.myPid())
     }
 
     private fun openShell() {

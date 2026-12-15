@@ -101,7 +101,7 @@ internal fun FeedbackScreen() {
                 PollUi(
                     id = "next-miniapp-v17",
                     title = "Next major focus for Stuff?",
-                    description = "Optional community poll — only your vote count is recorded.",
+                    description = "Optional community poll. Only your vote count is recorded.",
                     options = listOf(
                         PollOptionUi("maps-ar", "AR Walking Directions in Maps", 0),
                         PollOptionUi("terminal", "Full Terminal Mini-App", 0),

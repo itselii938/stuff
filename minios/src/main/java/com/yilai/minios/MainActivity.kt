@@ -70,15 +70,15 @@ open class MainActivity : FragmentActivity() {
         StuffBootGate.consumeNotice(this)?.let { notice ->
             val what = when {
                 notice.fromCrash && notice.tier >= StuffBootGate.TIER_MAX ->
-                    "Stuff crashed on start, so its settings went back to defaults."
+                    "Stuff crashed on start. Settings are back to defaults."
                 notice.fromCrash && notice.tier >= 3 ->
-                    "Stuff crashed on start. The settings were rebuilt and the extras are off."
+                    "Stuff crashed on start. Settings were rebuilt; extras are off."
                 notice.fromCrash && notice.tier >= 2 ->
-                    "Stuff crashed on start. The island and the heavier effects are off."
+                    "Stuff crashed on start. Island and heavy effects are off."
                 notice.fromCrash ->
-                    "Stuff crashed on start. Island size and position went back to default."
+                    "Stuff crashed on start. Island size is back to default."
                 else ->
-                    "Stuff did not finish starting (${notice.exitReason}). Island settings went back to default."
+                    "Stuff didn't finish starting (${notice.exitReason}). Island size is back to default."
             }
             Toast.makeText(this, what, Toast.LENGTH_LONG).show()
         }
@@ -153,13 +153,13 @@ open class MainActivity : FragmentActivity() {
         if (what.isBlank()) return
         runCatching {
             android.app.AlertDialog.Builder(this, android.R.style.Theme_DeviceDefault_Dialog_Alert)
-                .setTitle("Put your settings back?")
-                .setMessage("The recovery changed $what to get Stuff starting. Put it back the way it was?")
-                .setPositiveButton("Put it back") { _, _ ->
+                .setTitle("Turn settings back on?")
+                .setMessage("Recovery turned off: $what.")
+                .setPositiveButton("Turn back on") { _, _ ->
                     StuffBootRecovery.undo(this)
                     StuffHubPrefs.refresh(this)
                 }
-                .setNegativeButton("Keep it off") { _, _ -> StuffBootRecovery.forget(this) }
+                .setNegativeButton("Leave off") { _, _ -> StuffBootRecovery.forget(this) }
                 // Not dismissible by tapping outside: the offer lives until it is answered, and a
                 // recovery that quietly changed the user's settings should not be able to fade.
                 .setCancelable(false)

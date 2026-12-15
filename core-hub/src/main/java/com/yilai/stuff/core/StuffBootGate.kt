@@ -45,6 +45,7 @@ object StuffBootGate {
     private const val KEY_LAST_EXIT = "last_exit_ms"
     private const val KEY_LAST_REASON = "last_exit_reason"
     private const val KEY_PENDING_TIER = "pending_tier"
+    private const val KEY_PENDING_WHY = "pending_why"
     private const val KEY_RESTARTS = "restarts"
     private const val KEY_RESTART_WINDOW = "restart_window_ms"
     private const val KEY_STEPS = "steps"
@@ -188,14 +189,40 @@ object StuffBootGate {
      */
     fun onProcessCreate(context: Context) {
         installHandler(context)
-        if (context.applicationInfo.processName != context.packageName) return
+        if (!isMainProcess(context)) return
         open(context)
     }
 
     /** Fallback for the provider never running. No-ops once this process has opened the gate. */
     fun bumpIfMainProcess(context: Context) {
-        if (context.applicationInfo.processName != context.packageName) return
+        if (!isMainProcess(context)) return
         open(context)
+    }
+
+    /**
+     * applicationInfo.processName is the app's main process name in every process; only
+     * Application.getProcessName() says which one this is. Comparing the wrong one made every
+     * process (worker, isolated mini-apps, the recovery screen) open the gate and rewrite its state.
+     */
+    private fun isMainProcess(context: Context): Boolean =
+        android.app.Application.getProcessName() == context.packageName
+
+    /**
+     * Recovery runs in its own process, so the main process can still be cached with its own copy of
+     * the gate preferences. Every write made from the recovery screen (retry, clear settings, wipe)
+     * would be invisible to that copy until it dies; killing it here means the next launcher start is
+     * a fresh process that reads what the user just asked for.
+     */
+    fun evictMainProcess(context: Context) {
+        runCatching {
+            val am = context.getSystemService(Context.ACTIVITY_SERVICE) as? android.app.ActivityManager ?: return
+            val mine = android.os.Process.myPid()
+            am.runningAppProcesses.orEmpty().forEach { proc ->
+                if (proc.pid != mine && proc.processName == context.packageName) {
+                    android.os.Process.killProcess(proc.pid)
+                }
+            }
+        }
     }
 
     private fun open(context: Context) {
@@ -223,10 +250,15 @@ object StuffBootGate {
         // the recovery attempt rather than as a fresh death of the same crash.
         val pending = p.getInt(KEY_PENDING_TIER, 0)
         if (pending > 0) {
-            applyTier(context, p, pending.coerceAtMost(TIER_RECOVERY), why = "restart")
+            val why = p.getString(KEY_PENDING_WHY, "").orEmpty().ifBlank { "restart" }
+            applyTier(context, p, pending.coerceAtMost(TIER_RECOVERY), why = why)
             p.edit()
                 .putInt(KEY_PENDING_TIER, 0)
+                .putString(KEY_PENDING_WHY, "")
                 .putInt(KEY_ATTEMPTS, 0)
+                // The user just tapped retry. They already know what happened; the crash toast is for
+                // the restarts the gate did on its own.
+                .putBoolean(KEY_NOTICE, why != "user")
                 .putLong(KEY_LAST_START, now)
                 .putLong(KEY_LAST_EXIT, now)
                 .commit()
@@ -382,6 +414,12 @@ object StuffBootGate {
                 }
             }
         }
+        runCatching {
+            // The fallback for a refused clearApplicationUserData(): take the external app dir too.
+            context.getExternalFilesDir(null)?.parentFile?.listFiles()?.forEach {
+                runCatching { it.deleteRecursively() }
+            }
+        }
         runCatching { p.edit().clear().commit() }
     }
 
@@ -423,12 +461,17 @@ object StuffBootGate {
      */
     fun retryWithEverythingOff(context: Context) {
         val p = prefs(context) ?: return
-        applyTier(context, p, 3, why = "user")
+        // Armed as a pending tier rather than applied here: the next fresh process opens the gate
+        // before MainActivity reads recoveryOnly, applies tier 3 there, and only then starts miniOS.
+        // Applying it directly loses to the clean exit the evicted main process leaves behind, which
+        // clears the tier again on the way in.
         p.edit()
+            .putInt(KEY_PENDING_TIER, 3)
+            .putString(KEY_PENDING_WHY, "user")
             .putBoolean(KEY_RECOVERY_ONLY, false)
             .putBoolean(KEY_NOTICE, false)
-            .putInt(KEY_PENDING_TIER, 0)
             .putInt(KEY_RESTARTS, 0)
+            .putInt(KEY_ATTEMPTS, 0)
             .commit()
     }
 
@@ -533,7 +576,7 @@ object StuffBootGate {
         // and one per isolated mini-app) has this handler too, and a mini-app dying says nothing
         // about whether the home screen can start. Letting those climb the ladder is how one broken
         // app ends up clearing every setting on the phone while the app itself is untouched.
-        if (context.applicationInfo.processName != context.packageName) return false
+        if (!isMainProcess(context)) return false
         // Only launch crashes get hidden. If the shell was already up, the user was doing something,
         // and relaunching the home screen underneath them would be worse than the crash. If nobody
         // could see this process, it is a receiver or a worker and there is no launch to rescue.
@@ -573,7 +616,7 @@ object StuffBootGate {
      */
     @Suppress("DEPRECATION")
     private fun visibleToUser(context: Context): Boolean {
-        if (context.applicationInfo.processName != context.packageName) return false
+        if (!isMainProcess(context)) return false
         // Died before the gate could even run. Nothing in this app can have been up without it, so
         // this is a start that never started, whatever woke the process. Importance is useless here:
         // a process woken by an alarm and killed in its provider looks exactly like a background job.

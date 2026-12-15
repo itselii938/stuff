@@ -201,7 +201,7 @@ fun StuffOnboardingScreen(onComplete: () -> Unit) {
             ),
             OnboardingGroup(
                 title = "Contacts, Calendar & Phone/SMS",
-                subtitle = "Optional — used by ShallowFind AI tools",
+                subtitle = "Optional, used by ShallowFind AI tools",
                 permissions = StuffPermissionGroup.CONTACTS_CALENDAR.androidPermissions +
                     StuffPermissionGroup.PHONE_SMS.androidPermissions
             )
@@ -345,8 +345,7 @@ fun StuffOnboardingScreen(onComplete: () -> Unit) {
                 item {
                     RestoreCard(
                         title = "Restore from a backup",
-                        body = "From another phone or a previous install.",
-                        onRestored = { }
+                        body = "From another phone or an older backup.",
                     )
                 }
 
@@ -1528,7 +1527,7 @@ fun StuffHubSettingsScreen(
                                                 Text("Notification Access", style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.Medium)
                                                 Text(
                                                     if (notifAccess) "Connected (showing Stuff + external app notifications)"
-                                                    else "Stuff notifications only — tap to allow all apps",
+                                                    else "Stuff notifications only. Tap to allow all apps",
                                                     style = MaterialTheme.typography.bodySmall,
                                                     color = MaterialTheme.colorScheme.onSurfaceVariant
                                                 )

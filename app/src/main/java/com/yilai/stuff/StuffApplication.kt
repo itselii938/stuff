@@ -57,7 +57,9 @@ class StuffApplication : ScreenTimeApp(), Configuration.Provider {
         // An isolated mini-app process reads the hub for theme, edge fade and resume, but only the
         // shell ever asked for the state to be loaded. Without this every one of those settings is
         // the default in exactly the processes that were split off for isolation.
-        val process = applicationInfo.processName.orEmpty()
+        // Application.getProcessName(), not applicationInfo.processName: the latter is the main
+        // process name in every process, which made both branches below run in all of them.
+        val process = android.app.Application.getProcessName().orEmpty()
         if (process.startsWith("$packageName:iso_")) {
             runCatching { com.yilai.stuff.core.StuffHubPrefs.refresh(this) }
         }

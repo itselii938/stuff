@@ -39,6 +39,11 @@ class StuffRecoveryActivity : Activity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        // The main process that opened this screen has finished its activity but is still cached
+        // with its own copy of the gate preferences. Retry, clear settings and wipe all write to
+        // that file; if it stays alive the next start reads the old values and lands right back
+        // here. Evicting it makes the next start a fresh process.
+        StuffBootGate.evictMainProcess(this)
         skin = RecoverySkin(this)
         window?.setBackgroundDrawable(skin.rounded(skin.background, radius = 0, width = 0))
 
@@ -79,10 +84,9 @@ class StuffRecoveryActivity : Activity() {
             skin.margin(
                 skin.body(
                     if (crashes.isEmpty()) {
-                        "It stopped before the home screen appeared. Last exit: $exitReason."
+                        "Stuff closed before the home screen opened. Last exit: $exitReason."
                     } else {
-                        "It failed on start, and again when retried. The recovery stopped it there. " +
-                            "Nothing you wrote has been changed."
+                        "Stuff crashed while starting."
                     }
                 ),
                 top = 12
@@ -96,8 +100,8 @@ class StuffRecoveryActivity : Activity() {
         column.addView(
             skin.margin(
                 skin.primaryButton("Try again with everything off") {
-                    // The recovery screen has to come down before the shell is started, or the guard sends
-                    // the new activity straight back here and the button does nothing at all.
+                    // The old main process was evicted when this screen opened; arm the tier as
+                    // pending so the fresh process applies it before MainActivity reads the gate.
                     StuffBootGate.retryWithEverythingOff(this)
                     attempt()
                 },

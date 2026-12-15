@@ -100,7 +100,7 @@ class MessagesSource : SystemSource("messages", "Messages", Manifest.permission.
 
     override fun write(context: Context, rows: JSONArray): Int {
         check(granted(context, "android.permission.WRITE_SMS") || isDefaultMessaging(context)) {
-            "Set Stuff as your messaging app first, then restore"
+            "Set Stuff as your messaging app first"
         }
         var written = 0
         for (index in 0 until rows.length()) {
