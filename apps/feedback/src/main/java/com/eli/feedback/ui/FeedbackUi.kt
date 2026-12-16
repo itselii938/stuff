@@ -16,7 +16,6 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.Send
@@ -48,6 +47,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import com.yilai.stuff.core.StuffRadii
 import com.yilai.stuff.core.StuffFloatingPillRow
 import com.yilai.stuff.core.StuffGlassHost
 import com.yilai.stuff.core.StuffGlassIconButton
@@ -55,6 +55,9 @@ import com.yilai.stuff.core.StuffGlassPillButton
 import com.yilai.stuff.core.StuffGlassSegmentTab
 import com.yilai.stuff.core.StuffThemeRoot
 import com.yilai.stuff.kit.StuffMiniAppHeader
+import com.yilai.stuff.kit.StuffScreenState
+import com.yilai.stuff.kit.StuffSkeletonRows
+import com.yilai.stuff.kit.StuffStateView
 import com.yilai.stuff.kit.StuffSpace
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
@@ -94,6 +97,8 @@ internal fun FeedbackScreen() {
     var details by remember { mutableStateOf("") }
     var submitting by remember { mutableStateOf(false) }
     var showSettings by remember { mutableStateOf(false) }
+    var pollsLoading by remember { mutableStateOf(false) }
+    var pollsAttempt by remember { mutableStateOf(0) }
 
     var polls by remember {
         mutableStateOf(
@@ -144,8 +149,9 @@ internal fun FeedbackScreen() {
         }
     }
 
-    LaunchedEffect(tab, workerUrl) {
+    LaunchedEffect(tab, workerUrl, pollsAttempt) {
         if (tab == "polls" && workerUrl.isNotBlank()) {
+            pollsLoading = true
             withContext(Dispatchers.IO) {
                 runCatching {
                     val req = Request.Builder().url("${workerUrl.trimEnd('/')}/polls").build()
@@ -166,6 +172,7 @@ internal fun FeedbackScreen() {
                     }
                 }
             }
+            pollsLoading = false
         }
     }
 
@@ -209,13 +216,13 @@ internal fun FeedbackScreen() {
                             selected = kind == "feature",
                             onClick = { kind = "feature" },
                             leadingIcon = { Icon(Icons.Rounded.Lightbulb, null) },
-                            label = { Text("Feature Request") }
+                            label = { Text("Feature request") }
                         )
                         FilterChip(
                             selected = kind == "bug",
                             onClick = { kind = "bug" },
                             leadingIcon = { Icon(Icons.Rounded.BugReport, null) },
-                            label = { Text("Bug Report") }
+                            label = { Text("Bug report") }
                         )
                     }
                     OutlinedTextField(
@@ -228,7 +235,7 @@ internal fun FeedbackScreen() {
                     OutlinedTextField(
                         value = details,
                         onValueChange = { details = it },
-                        label = { Text("Details / Steps to reproduce") },
+                        label = { Text("Details or steps to reproduce") },
                         minLines = 5,
                         modifier = Modifier.fillMaxWidth()
                     )
@@ -300,12 +307,23 @@ internal fun FeedbackScreen() {
                             }
                         }
                     )
+                } else if (pollsLoading && polls.isEmpty()) {
+                    StuffSkeletonRows(count = 3)
+                } else if (polls.isEmpty()) {
+                    StuffStateView(
+                        state = StuffScreenState.Empty(
+                            glyph = Icons.Rounded.Lightbulb,
+                            message = "No polls yet.",
+                            actionLabel = "Refresh",
+                            onAction = { pollsAttempt++ }
+                        )
+                    )
                 } else {
                     polls.forEach { poll ->
                         val hasVoted = poll.id in votedPolls
                         val total = poll.options.sumOf { it.votes }.coerceAtLeast(1)
                         Card(
-                            shape = RoundedCornerShape(20.dp),
+                            shape = StuffRadii.largeShape,
                             colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow)
                         ) {
                             Column(modifier = Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -363,12 +381,12 @@ internal fun FeedbackScreen() {
         var url by remember { mutableStateOf(workerUrl) }
         AlertDialog(
             onDismissRequest = { showSettings = false },
-            title = { Text("Feedback Worker URL") },
+            title = { Text("Feedback worker URL") },
             text = {
                 OutlinedTextField(
                     value = url,
                     onValueChange = { url = it },
-                    label = { Text("https://stuff-feedback.<sub>.workers.dev") },
+                    label = { Text("Worker URL") },
                     singleLine = true
                 )
             },
