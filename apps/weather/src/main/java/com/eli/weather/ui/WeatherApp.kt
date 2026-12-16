@@ -15,11 +15,10 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.MyLocation
-import androidx.compose.material.icons.filled.Refresh
-import androidx.compose.material.icons.filled.SearchOff
+import androidx.compose.material.icons.rounded.MyLocation
+import androidx.compose.material.icons.rounded.Refresh
+import androidx.compose.material.icons.rounded.SearchOff
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -226,7 +225,7 @@ fun WeatherApp() {
         ),
         actions = {
             StuffGlassIconButton(
-                icon = Icons.Default.MyLocation,
+                icon = Icons.Rounded.MyLocation,
                 contentDescription = "Use my location",
                 onClick = {
                     if (repo.hasLocationPermission()) loadHere() else requestLocation()
@@ -241,7 +240,7 @@ fun WeatherApp() {
                 item(key = "search_wait") {
                     StuffStateView(
                         state = StuffScreenState.Empty(
-                            glyph = Icons.Default.SearchOff,
+                            glyph = Icons.Rounded.SearchOff,
                             message = "No city matches \"$query\"."
                         )
                     )
@@ -281,7 +280,7 @@ fun WeatherApp() {
             item(key = "empty") {
                 StuffStateView(
                     state = StuffScreenState.Empty(
-                        glyph = Icons.Default.MyLocation,
+                        glyph = Icons.Rounded.MyLocation,
                         message = "No weather yet. Search for a city, or use where you are.",
                         actionLabel = "Use my location",
                         onAction = {
@@ -416,17 +415,17 @@ private fun HeroCard(forecast: WeatherForecast, onRefresh: () -> Unit) {
             )
             Box(
                 modifier = Modifier
-                    .size(32.dp)
+                    .size(44.dp)
                     .clip(StuffRadii.pillShape)
                     .background(onSky.copy(alpha = 0.12f))
                     .clickable { onRefresh() },
                 contentAlignment = Alignment.Center
             ) {
                 Icon(
-                    imageVector = Icons.Default.Refresh,
+                    imageVector = Icons.Rounded.Refresh,
                     contentDescription = "Refresh",
                     tint = onSky,
-                    modifier = Modifier.size(16.dp)
+                    modifier = Modifier.size(20.dp)
                 )
             }
         }

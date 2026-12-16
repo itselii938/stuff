@@ -18,12 +18,12 @@ class WeatherLogicTest {
                 "weather_code": 2
               },
               "hourly": {
-                "time": ["2026-11-25T14:00", "2026-11-25T15:00"],
+                "time": ["2099-11-25T14:00", "2099-11-25T15:00"],
                 "temperature_2m": [19.4, 20.1],
                 "weather_code": [2, 1]
               },
               "daily": {
-                "time": ["2026-11-25"],
+                "time": ["2099-11-25"],
                 "temperature_2m_max": [21.0],
                 "temperature_2m_min": [13.2],
                 "weather_code": [2]
