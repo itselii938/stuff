@@ -120,7 +120,7 @@ private fun BrowseRow(
             Icon(
                 imageVector = icon,
                 contentDescription = null,
-                tint = MaterialTheme.colorScheme.onSurfaceVariant
+                tint = MaterialTheme.colorScheme.primary
             )
         },
         trailing = {
@@ -246,7 +246,7 @@ fun AlbumsScreen(
                             Icon(
                                 imageVector = Icons.Rounded.PhotoAlbum,
                                 contentDescription = null,
-                                tint = MaterialTheme.colorScheme.onSurfaceVariant
+                                tint = MaterialTheme.colorScheme.primary
                             )
                         },
                         trailing = {

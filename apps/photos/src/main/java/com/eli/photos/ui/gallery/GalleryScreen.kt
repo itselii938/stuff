@@ -130,15 +130,18 @@ fun PhotosTabScreen(
                 modifier = Modifier
                     .align(Alignment.TopCenter)
                     .statusBarsPadding()
-                    .padding(top = 6.dp),
+                    .padding(top = 14.dp),
                 shape = CircleShape,
                 elevation = 6.dp
             ) {
                 Text(
                     text = label,
                     style = MaterialTheme.typography.labelLarge,
+                    color = Color.White,
                     fontWeight = FontWeight.SemiBold,
-                    modifier = Modifier.padding(horizontal = 16.dp, vertical = 7.dp)
+                    modifier = Modifier
+                        .background(Color.Black.copy(alpha = 0.55f), CircleShape)
+                        .padding(horizontal = 16.dp, vertical = 7.dp)
                 )
             }
         }
