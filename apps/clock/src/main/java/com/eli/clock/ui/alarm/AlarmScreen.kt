@@ -8,9 +8,9 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Add
-import androidx.compose.material.icons.filled.Alarm
-import androidx.compose.material.icons.filled.Delete
+import androidx.compose.material.icons.rounded.Add
+import androidx.compose.material.icons.rounded.Alarm
+import androidx.compose.material.icons.rounded.Delete
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -20,6 +20,9 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.eli.clock.data.Alarm
+import com.yilai.stuff.core.StuffRadii
+import com.yilai.stuff.kit.StuffSpace
+import com.yilai.stuff.kit.StuffType
 import java.util.*
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -53,12 +56,15 @@ fun AlarmScreen(viewModel: AlarmViewModel) {
             onConfirm = { updatedAlarm ->
                 viewModel.updateAlarm(updatedAlarm)
                 alarmToEdit = null
+            },
+            onDelete = {
+                viewModel.deleteAlarm(alarm)
+                alarmToEdit = null
             }
         )
     }
 
-    val topInset = androidx.compose.foundation.layout.WindowInsets.statusBars
-        .asPaddingValues().calculateTopPadding()
+    val topInset = 0.dp
     val bottomInset = androidx.compose.foundation.layout.WindowInsets.navigationBars
         .asPaddingValues().calculateBottomPadding()
 
@@ -66,18 +72,18 @@ fun AlarmScreen(viewModel: AlarmViewModel) {
         LazyColumn(
             modifier = Modifier.fillMaxSize(),
             contentPadding = PaddingValues(
-                start = 20.dp,
-                end = 20.dp,
+                start = StuffSpace.gutter,
+                end = StuffSpace.gutter,
                 top = topInset + 12.dp,
                 bottom = bottomInset + 168.dp
             ),
-            verticalArrangement = Arrangement.spacedBy(12.dp)
+            verticalArrangement = Arrangement.spacedBy(StuffSpace.gapTight)
         ) {
             if (alarms.isEmpty()) {
                 item {
                     com.yilai.stuff.kit.StuffStateView(
                         state = com.yilai.stuff.kit.StuffScreenState.Empty(
-                            glyph = Icons.Default.Alarm,
+                            glyph = Icons.Rounded.Alarm,
                             message = "No alarms yet",
                             actionLabel = "Add alarm",
                             onAction = { showAddDialog = true }
@@ -95,8 +101,8 @@ fun AlarmScreen(viewModel: AlarmViewModel) {
             }
         }
         com.yilai.stuff.core.StuffGlassFab(
-            icon = Icons.Default.Add,
-            contentDescription = "Add Alarm",
+            icon = Icons.Rounded.Add,
+            contentDescription = "Add alarm",
             onClick = { showAddDialog = true },
             modifier = Modifier
                 .align(Alignment.BottomEnd)
@@ -117,7 +123,7 @@ fun AlarmItem(
         modifier = Modifier
             .fillMaxWidth()
             .clickable(onClick = onClick),
-        shape = com.yilai.stuff.core.StuffRadii.largeShape,
+        shape = StuffRadii.largeShape,
         color = if (alarm.isEnabled) {
             MaterialTheme.colorScheme.surfaceContainerLow
         } else {
@@ -126,7 +132,7 @@ fun AlarmItem(
     ) {
         Row(
             modifier = Modifier
-                .padding(horizontal = com.yilai.stuff.kit.StuffSpace.gutterTight, vertical = 14.dp)
+                .padding(horizontal = StuffSpace.gutter, vertical = 14.dp)
                 .fillMaxWidth(),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.SpaceBetween
@@ -143,14 +149,14 @@ fun AlarmItem(
                     if (alarm.label.isNotEmpty()) {
                         Surface(
                             modifier = Modifier.padding(start = 12.dp),
-                            color = MaterialTheme.colorScheme.primaryContainer,
-                            shape = MaterialTheme.shapes.extraSmall
+                            color = MaterialTheme.colorScheme.surfaceContainerHigh,
+                            shape = StuffRadii.smallShape
                         ) {
                             Text(
-                                text = alarm.label.uppercase(),
+                                text = alarm.label,
                                 modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp),
-                                style = MaterialTheme.typography.labelSmall,
-                                color = MaterialTheme.colorScheme.onPrimaryContainer
+                                style = StuffType.label,
+                                color = MaterialTheme.colorScheme.onSurface
                             )
                         }
                     }
@@ -160,7 +166,7 @@ fun AlarmItem(
                 
                 Text(
                     text = if (alarm.daysOfWeek.isEmpty()) "Once" else formatDays(alarm.daysOfWeek),
-                    style = MaterialTheme.typography.labelLarge,
+                    style = StuffType.label,
                     color = if (alarm.isEnabled) MaterialTheme.colorScheme.secondary else MaterialTheme.colorScheme.secondary.copy(alpha = 0.4f)
                 )
             }
@@ -177,7 +183,8 @@ fun AlarmItem(
 fun AlarmEditDialog(
     alarm: Alarm,
     onDismiss: () -> Unit,
-    onConfirm: (Alarm) -> Unit
+    onConfirm: (Alarm) -> Unit,
+    onDelete: () -> Unit = {}
 ) {
     var hour by remember { mutableIntStateOf(alarm.hour) }
     var minute by remember { mutableIntStateOf(alarm.minute) }
@@ -187,11 +194,12 @@ fun AlarmEditDialog(
     var selectedDays by remember {
         mutableStateOf(alarm.daysOfWeek.split(",").filter { it.isNotEmpty() }.toSet())
     }
+    var confirmDelete by remember { mutableStateOf(false) }
     val context = LocalContext.current
 
     AlertDialog(
         onDismissRequest = onDismiss,
-        title = { Text("Edit Alarm") },
+        title = { Text("Edit alarm") },
         text = {
             Column(modifier = Modifier.verticalScroll(rememberScrollState())) {
                 TextButton(onClick = {
@@ -219,7 +227,7 @@ fun AlarmEditDialog(
                 )
                 Spacer(modifier = Modifier.height(16.dp))
                 
-                Text("Repeat", style = MaterialTheme.typography.labelMedium)
+                Text("Repeat", style = StuffType.label)
                 Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceEvenly) {
                     val days = listOf("S", "M", "T", "W", "T", "F", "S")
                     days.forEachIndexed { index, day ->
@@ -236,7 +244,7 @@ fun AlarmEditDialog(
                 }
 
                 Spacer(modifier = Modifier.height(16.dp))
-                Text("Snooze Duration: $snoozeDuration min", style = MaterialTheme.typography.labelMedium)
+                Text("Snooze: $snoozeDuration min", style = StuffType.label)
                 Slider(
                     value = snoozeDuration.toFloat(),
                     onValueChange = { snoozeDuration = it.toInt() },
@@ -245,13 +253,13 @@ fun AlarmEditDialog(
                 )
 
                 Spacer(modifier = Modifier.height(16.dp))
-                Text("Wake-up Challenge", style = MaterialTheme.typography.labelMedium)
+                Text("Wake-up challenge", style = StuffType.label)
                 Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceEvenly) {
                     listOf("NONE", "MATH", "SHAKE").forEach { type ->
                         FilterChip(
                             selected = challengeType == type,
                             onClick = { challengeType = type },
-                            label = { Text(type) }
+                            label = { Text(type.lowercase().replaceFirstChar { it.uppercase() }) }
                         )
                     }
                 }
@@ -273,16 +281,30 @@ fun AlarmEditDialog(
         },
         dismissButton = {
             Row {
-                TextButton(
-                    onClick = { 
-                        // We need a way to trigger delete from here. 
-                        // For now, I'll just keep it as Cancel.
-                        onDismiss() 
-                    }
-                ) { Text("Cancel") }
+                TextButton(onClick = { confirmDelete = true }) {
+                    Text("Delete", color = MaterialTheme.colorScheme.error)
+                }
+                TextButton(onClick = onDismiss) { Text("Cancel") }
             }
         }
     )
+
+    if (confirmDelete) {
+        AlertDialog(
+            onDismissRequest = { confirmDelete = false },
+            title = { Text("Delete alarm?") },
+            text = { Text(String.format(Locale.UK, "The %02d:%02d alarm is removed from this device.", hour, minute)) },
+            confirmButton = {
+                TextButton(onClick = {
+                    confirmDelete = false
+                    onDelete()
+                }) { Text("Delete", color = MaterialTheme.colorScheme.error) }
+            },
+            dismissButton = {
+                TextButton(onClick = { confirmDelete = false }) { Text("Cancel") }
+            }
+        )
+    }
 }
 
 fun formatDays(daysStr: String): String {

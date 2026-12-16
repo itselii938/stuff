@@ -64,7 +64,7 @@ class AlarmActivity : ComponentActivity(), SensorEventListener {
             ClockTheme {
                 Surface(
                     modifier = Modifier.fillMaxSize(),
-                    color = MaterialTheme.colorScheme.errorContainer
+                    color = MaterialTheme.colorScheme.surfaceContainerHigh
                 ) {
                     AlarmTriggerScreen(
                         label = label,

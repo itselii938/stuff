@@ -8,6 +8,11 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.yilai.stuff.kit.StuffListRow
+import com.yilai.stuff.kit.StuffSectionLabel
+import com.yilai.stuff.kit.StuffSpace
+import com.yilai.stuff.kit.StuffType
+import com.yilai.stuff.core.StuffRadii
 import androidx.lifecycle.viewmodel.compose.viewModel
 import kotlinx.coroutines.delay
 import java.text.SimpleDateFormat
@@ -46,7 +51,7 @@ fun ClockScreen(viewModel: ClockViewModel = viewModel()) {
             ) {
                 Text(
                     text = dateFormat.format(currentTime).uppercase(),
-                    style = MaterialTheme.typography.labelLarge,
+                    style = StuffType.label,
                     color = MaterialTheme.colorScheme.primary,
                     letterSpacing = 2.sp
                 )
@@ -58,12 +63,12 @@ fun ClockScreen(viewModel: ClockViewModel = viewModel()) {
                             fontSize = 100.sp,
                             fontWeight = FontWeight.Bold
                         ),
-                        color = MaterialTheme.colorScheme.onBackground
+                        color = MaterialTheme.colorScheme.onSurface
                     )
                     Text(
                         text = secondsFormat.format(currentTime),
                         style = MaterialTheme.typography.displaySmall,
-                        color = MaterialTheme.colorScheme.secondary,
+                        color = MaterialTheme.colorScheme.primary,
                         modifier = Modifier.padding(bottom = 20.dp, start = 4.dp)
                     )
                 }
@@ -72,14 +77,14 @@ fun ClockScreen(viewModel: ClockViewModel = viewModel()) {
                 
                 nextAlarm?.let { alarm ->
                     Surface(
-                        color = MaterialTheme.colorScheme.secondaryContainer,
-                        shape = MaterialTheme.shapes.medium
+                        color = MaterialTheme.colorScheme.surfaceContainerHigh,
+                        shape = StuffRadii.mediumShape
                     ) {
                         Text(
-                            text = "Next Alarm: ${String.format(Locale.UK, "%02d:%02d", alarm.hour, alarm.minute)}",
+                            text = "Next alarm: ${String.format(Locale.UK, "%02d:%02d", alarm.hour, alarm.minute)}",
                             modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp),
-                            style = MaterialTheme.typography.bodyMedium,
-                            color = MaterialTheme.colorScheme.onSecondaryContainer
+                            style = StuffType.body,
+                            color = MaterialTheme.colorScheme.onSurface
                         )
                     }
                 }
@@ -91,15 +96,11 @@ fun ClockScreen(viewModel: ClockViewModel = viewModel()) {
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(horizontal = 24.dp)
-                    .padding(bottom = 32.dp)
+                    .padding(horizontal = StuffSpace.gutter)
+                    .padding(bottom = 120.dp)
             ) {
-                Text(
-                    "World Clocks",
-                    style = MaterialTheme.typography.titleMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                )
-                Spacer(modifier = Modifier.height(12.dp))
+                StuffSectionLabel("World clocks")
+                Spacer(modifier = Modifier.height(StuffSpace.gapTight))
                 worldClocks.forEach { worldClock ->
                     WorldClockItem(worldClock)
                 }
@@ -115,26 +116,17 @@ fun WorldClockItem(worldClock: com.eli.clock.data.WorldClock) {
     val timeFormat = SimpleDateFormat("HH:mm", Locale.UK).apply {
         this.timeZone = timeZone
     }
-
-    Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .padding(vertical = 8.dp),
-        horizontalArrangement = Arrangement.SpaceBetween,
-        verticalAlignment = Alignment.CenterVertically
-    ) {
-        Column {
-            Text(worldClock.cityName, style = MaterialTheme.typography.bodyLarge)
+    StuffListRow(
+        title = worldClock.cityName,
+        subtitle = timeZone.displayName,
+        trailing = {
             Text(
-                timeZone.displayName,
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant
+                text = timeFormat.format(calendar.time),
+                style = StuffType.title,
+                fontWeight = FontWeight.SemiBold,
+                color = MaterialTheme.colorScheme.onSurface
             )
-        }
-        Text(
-            timeFormat.format(calendar.time),
-            style = MaterialTheme.typography.headlineSmall,
-            fontWeight = FontWeight.Bold
-        )
-    }
+        },
+        onClick = {}
+    )
 }

@@ -6,12 +6,11 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Add
-import androidx.compose.material.icons.filled.Clear
-import androidx.compose.material.icons.filled.Delete
+import androidx.compose.material.icons.rounded.Add
+import androidx.compose.material.icons.rounded.Clear
+import androidx.compose.material.icons.rounded.Delete
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -20,6 +19,10 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.yilai.stuff.core.StuffRadii
+import com.yilai.stuff.kit.StuffListRow
+import com.yilai.stuff.kit.StuffSpace
+import com.yilai.stuff.kit.StuffType
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.eli.clock.ui.theme.ClockTheme
 import java.text.SimpleDateFormat
@@ -34,11 +37,12 @@ fun MoneyCountingScreen(viewModel: MoneyCountingViewModel = viewModel()) {
     val history by viewModel.history.collectAsState()
     val totalEarned by viewModel.totalEarned.collectAsState()
     val targetGoal by viewModel.targetGoal.collectAsState()
+    var pendingDelete by remember { mutableStateOf<com.eli.clock.data.MoneySession?>(null) }
 
     Column(
         modifier = Modifier
             .fillMaxSize()
-            .padding(horizontal = 24.dp),
+            .padding(horizontal = StuffSpace.gutter),
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.Top
     ) {
@@ -70,7 +74,7 @@ fun MoneyCountingScreen(viewModel: MoneyCountingViewModel = viewModel()) {
         Surface(
             modifier = Modifier.fillMaxWidth().weight(1f),
             color = MaterialTheme.colorScheme.surfaceContainerLow,
-            shape = RoundedCornerShape(32.dp)
+            shape = StuffRadii.largeShape
         ) {
             Column(modifier = Modifier.padding(16.dp)) {
                 Row(
@@ -78,10 +82,10 @@ fun MoneyCountingScreen(viewModel: MoneyCountingViewModel = viewModel()) {
                     horizontalArrangement = Arrangement.SpaceBetween,
                     verticalAlignment = Alignment.CenterVertically
                 ) {
-                    Text("Total Recorded", style = MaterialTheme.typography.titleMedium)
+                    Text("Total recorded", style = StuffType.title)
                     Text(
                         String.format(Locale.UK, "$%.2f", totalEarned),
-                        style = MaterialTheme.typography.headlineSmall,
+                        style = StuffType.title,
                         color = MaterialTheme.colorScheme.primary,
                         fontWeight = FontWeight.Bold
                     )
@@ -94,12 +98,29 @@ fun MoneyCountingScreen(viewModel: MoneyCountingViewModel = viewModel()) {
                         SessionItem(
                             session = session,
                             onToggle = { viewModel.toggleSession(session) },
-                            onDelete = { viewModel.deleteSession(session) }
+                            onDelete = { pendingDelete = session }
                         )
                     }
                 }
             }
         }
+    }
+
+    pendingDelete?.let { session ->
+        AlertDialog(
+            onDismissRequest = { pendingDelete = null },
+            title = { Text("Delete this session?") },
+            text = { Text(String.format(Locale.UK, "The $%.2f session is removed from this device.", session.totalEarned)) },
+            confirmButton = {
+                TextButton(onClick = {
+                    viewModel.deleteSession(session)
+                    pendingDelete = null
+                }) { Text("Delete", color = MaterialTheme.colorScheme.error) }
+            },
+            dismissButton = {
+                TextButton(onClick = { pendingDelete = null }) { Text("Cancel") }
+            }
+        )
     }
 }
 
@@ -110,34 +131,23 @@ fun SessionItem(
     onDelete: () -> Unit
 ) {
     val dateFormat = SimpleDateFormat("d MMM, HH:mm", Locale.UK)
-    
-    ListItem(
-        headlineContent = {
-            Text(
-                String.format(Locale.UK, "$%.2f", session.totalEarned),
-                style = MaterialTheme.typography.titleMedium,
-                textDecoration = if (session.isExcluded) androidx.compose.ui.text.style.TextDecoration.LineThrough else null,
-                color = if (session.isExcluded) MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.5f) else MaterialTheme.colorScheme.onSurface
-            )
-        },
-        supportingContent = {
-            Text(dateFormat.format(Date(session.startTime)))
-        },
-        trailingContent = {
+    StuffListRow(
+        title = String.format(Locale.UK, "$%.2f", session.totalEarned),
+        subtitle = dateFormat.format(Date(session.startTime)),
+        trailing = {
             Row {
                 IconButton(onClick = onToggle) {
                     Icon(
-                        if (session.isExcluded) Icons.Default.Add 
-                        else Icons.Default.Clear, 
-                        contentDescription = "Toggle"
+                        imageVector = if (session.isExcluded) Icons.Rounded.Add else Icons.Rounded.Clear,
+                        contentDescription = if (session.isExcluded) "Include session" else "Exclude session"
                     )
                 }
                 IconButton(onClick = onDelete) {
-                    Icon(Icons.Default.Delete, contentDescription = "Delete")
+                    Icon(Icons.Rounded.Delete, contentDescription = "Delete session")
                 }
             }
         },
-        colors = ListItemDefaults.colors(containerColor = androidx.compose.ui.graphics.Color.Transparent)
+        onClick = onToggle
     )
 }
 
@@ -149,8 +159,8 @@ fun RateInput(onStart: (Double, Double?, Double) -> Unit) {
     var isError by remember { mutableStateOf(false) }
 
     Text(
-        text = "Work Session Setup",
-        style = MaterialTheme.typography.headlineMedium,
+        text = "Work session setup",
+        style = StuffType.title,
         color = MaterialTheme.colorScheme.primary
     )
     
@@ -168,7 +178,7 @@ fun RateInput(onStart: (Double, Double?, Double) -> Unit) {
         },
         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
         singleLine = true,
-        shape = CircleShape,
+        shape = StuffRadii.mediumShape,
         modifier = Modifier.fillMaxWidth()
     )
 
@@ -177,10 +187,10 @@ fun RateInput(onStart: (Double, Double?, Double) -> Unit) {
     OutlinedTextField(
         value = targetText,
         onValueChange = { targetText = it },
-        label = { Text("Target Goal ($) (Optional)") },
+        label = { Text("Target goal ($, optional)") },
         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
         singleLine = true,
-        shape = CircleShape,
+        shape = StuffRadii.mediumShape,
         modifier = Modifier.fillMaxWidth()
     )
 
@@ -189,10 +199,10 @@ fun RateInput(onStart: (Double, Double?, Double) -> Unit) {
     OutlinedTextField(
         value = taxText,
         onValueChange = { taxText = it },
-        label = { Text("Tax Rate (%) (Optional)") },
+        label = { Text("Tax rate (%, optional)") },
         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
         singleLine = true,
-        shape = CircleShape,
+        shape = StuffRadii.mediumShape,
         modifier = Modifier.fillMaxWidth()
     )
 
@@ -208,9 +218,9 @@ fun RateInput(onStart: (Double, Double?, Double) -> Unit) {
             }
         },
         modifier = Modifier.fillMaxWidth().height(56.dp),
-        shape = CircleShape
+        shape = StuffRadii.mediumShape
     ) {
-        Text("Start Work Session")
+        Text("Start session")
     }
 }
 
@@ -242,7 +252,7 @@ fun StopwatchWithMoney(
                     fontWeight = FontWeight.Bold,
                     fontFeatureSettings = "tnum"
                 ),
-                color = MaterialTheme.colorScheme.onBackground
+                color = MaterialTheme.colorScheme.onSurface
             )
         }
 
@@ -277,12 +287,12 @@ fun StopwatchWithMoney(
             LinearProgressIndicator(
                 progress = { it },
                 modifier = Modifier.fillMaxWidth().height(8.dp),
-                color = if (it >= 1f) androidx.compose.ui.graphics.Color.Green else MaterialTheme.colorScheme.primary,
+                color = MaterialTheme.colorScheme.primary,
                 strokeCap = androidx.compose.ui.graphics.StrokeCap.Round
             )
             Text(
                 "Goal: $${String.format(Locale.UK, "%.2f", targetGoal)}",
-                style = MaterialTheme.typography.labelSmall,
+                style = StuffType.label,
                 modifier = Modifier.padding(top = 4.dp)
             )
         }
@@ -296,17 +306,17 @@ fun StopwatchWithMoney(
             OutlinedButton(
                 onClick = onReset,
                 modifier = Modifier.weight(1f).height(56.dp),
-                shape = MaterialTheme.shapes.extraLarge
+                shape = StuffRadii.largeShape
             ) {
-                Text("Stop/Save")
+                Text("Stop and save")
             }
             Button(
                 onClick = { if (isRunning) onPause() else onStart() },
                 modifier = Modifier.weight(1f).height(56.dp),
-                shape = MaterialTheme.shapes.extraLarge,
+                shape = StuffRadii.largeShape,
                 colors = ButtonDefaults.buttonColors(
-                    containerColor = if (isRunning) MaterialTheme.colorScheme.errorContainer else MaterialTheme.colorScheme.primary,
-                    contentColor = if (isRunning) MaterialTheme.colorScheme.onErrorContainer else MaterialTheme.colorScheme.onPrimary
+                    containerColor = if (isRunning) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.primary,
+                    contentColor = if (isRunning) MaterialTheme.colorScheme.onError else MaterialTheme.colorScheme.onPrimary
                 )
             ) {
                 Text(if (isRunning) "Pause" else "Resume")

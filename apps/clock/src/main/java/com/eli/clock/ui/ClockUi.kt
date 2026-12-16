@@ -10,6 +10,7 @@ import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.*
+import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.*
@@ -22,6 +23,10 @@ import com.yilai.stuff.core.StuffFloatingNavBar
 import com.yilai.stuff.core.StuffNavTab
 import com.yilai.stuff.core.StuffLiquidGlassSurface
 import com.yilai.stuff.core.StuffMotion
+import com.yilai.stuff.core.StuffGlassVariant
+import com.yilai.stuff.kit.StuffListRow
+import com.yilai.stuff.core.StuffRadii
+import com.yilai.stuff.kit.StuffType
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
@@ -56,8 +61,8 @@ import com.eli.clock.ui.screens.ClockViewModelFactory
 import com.eli.clock.ui.screensaver.ScreensaverActivity
 import android.content.Intent
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.PlayArrow
-import androidx.compose.material.icons.filled.Settings
+import androidx.compose.material.icons.rounded.Settings
+import androidx.compose.material.icons.rounded.PlayArrow
 import com.eli.clock.ui.screens.ClockScreen
 import com.eli.clock.ui.screens.MoneyCountingViewModel
 import com.eli.clock.ui.screens.MoneyCountingViewModelFactory
@@ -86,7 +91,6 @@ fun MainScreen(
     )
     
     var showSettings by remember { mutableStateOf(false) }
-    val sheetState = rememberModalBottomSheetState()
 
     val items = listOf(
         Screen.Alarm,
@@ -126,63 +130,76 @@ fun MainScreen(
 
     if (showSettings) {
         BackHandler { showSettings = false }
-        ModalBottomSheet(
-            onDismissRequest = { showSettings = false },
-            sheetState = sheetState,
-            containerColor = MaterialTheme.colorScheme.surface,
-            dragHandle = { BottomSheetDefaults.DragHandle() }
+        Box(
+            modifier = Modifier
+                .fillMaxSize()
+                .background(MaterialTheme.colorScheme.scrim.copy(alpha = 0.56f))
+                .clickable(
+                    interactionSource = remember { MutableInteractionSource() },
+                    indication = null,
+                    onClick = { showSettings = false }
+                ),
+            contentAlignment = Alignment.BottomCenter
         ) {
-            Column(
+            StuffLiquidGlassSurface(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(horizontal = 24.dp)
-                    .padding(bottom = 48.dp)
+                    .fillMaxHeight(0.62f)
+                    .clickable(
+                        interactionSource = remember { MutableInteractionSource() },
+                        indication = null,
+                        onClick = {}
+                    ),
+                shape = StuffRadii.largeShape,
+                variant = StuffGlassVariant.SHEET
             ) {
-                Text(
-                    "Settings",
-                    style = MaterialTheme.typography.headlineSmall,
-                    modifier = Modifier.padding(vertical = 16.dp)
-                )
-                
-                // OLED Mode Toggle
-                Row(
-                    modifier = Modifier.fillMaxWidth().padding(vertical = 8.dp),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically
+                Column(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .padding(horizontal = com.yilai.stuff.kit.StuffSpace.gutter)
+                        .padding(top = com.yilai.stuff.kit.StuffSpace.gutter, bottom = 32.dp)
                 ) {
-                    Column {
-                        Text("OLED Mode", style = MaterialTheme.typography.bodyLarge)
-                        Text(
-                            "Pure black background",
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                    Text(
+                        "Settings",
+                        style = StuffType.title,
+                        modifier = Modifier.padding(vertical = 12.dp)
+                    )
+                    Row(
+                        modifier = Modifier.fillMaxWidth().padding(vertical = 8.dp),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Column {
+                            Text("OLED mode", style = StuffType.body)
+                            Text(
+                                "Pure black background",
+                                style = StuffType.secondary,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
+                        Switch(
+                            checked = isOledMode,
+                            onCheckedChange = onOledModeChange
                         )
                     }
-                    Switch(
-                        checked = isOledMode,
-                        onCheckedChange = onOledModeChange
-                    )
-                }
-
-                HorizontalDivider(
-                    modifier = Modifier.padding(vertical = 8.dp),
-                    color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f)
-                )
-
-                // Screensaver Launcher
-                ListItem(
-                    headlineContent = { Text("Launch Screensaver") },
-                    supportingContent = { Text("OLED-safe clock display") },
-                    trailingContent = { 
-                        IconButton(onClick = {
+                    Spacer(Modifier.height(8.dp))
+                    StuffListRow(
+                        title = "Launch screensaver",
+                        subtitle = "OLED-safe clock display",
+                        trailing = {
+                            IconButton(onClick = {
+                                val intent = Intent(navController.context, ScreensaverActivity::class.java)
+                                navController.context.startActivity(intent)
+                            }) {
+                                Icon(Icons.Rounded.PlayArrow, contentDescription = "Launch screensaver")
+                            }
+                        },
+                        onClick = {
                             val intent = Intent(navController.context, ScreensaverActivity::class.java)
                             navController.context.startActivity(intent)
-                        }) {
-                            Icon(Icons.Default.PlayArrow, contentDescription = "Launch")
                         }
-                    },
-                    colors = ListItemDefaults.colors(containerColor = Color.Transparent)
-                )
+                    )
+                }
             }
         }
     }
@@ -203,7 +220,7 @@ fun MainScreen(
                     modifier = Modifier.align(Alignment.TopCenter),
                     actions = {
                         com.yilai.stuff.core.StuffGlassIconButton(
-                            icon = Icons.Default.Settings,
+                            icon = Icons.Rounded.Settings,
                             contentDescription = "Clock settings",
                             onClick = { showSettings = true }
                         )
@@ -224,7 +241,7 @@ fun MainScreen(
                     modifier = Modifier
                         .align(Alignment.BottomCenter)
                         .navigationBarsPadding()
-                        .padding(horizontal = 16.dp, vertical = 12.dp)
+                        .padding(horizontal = 20.dp, vertical = 12.dp)
                 )
             }
         ) { sourceModifier ->

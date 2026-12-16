@@ -2,8 +2,8 @@ package com.eli.clock.ui.screens
 
 import androidx.compose.foundation.layout.*
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.KeyboardArrowDown
-import androidx.compose.material.icons.filled.KeyboardArrowUp
+import androidx.compose.material.icons.rounded.KeyboardArrowDown
+import androidx.compose.material.icons.rounded.KeyboardArrowUp
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -12,6 +12,9 @@ import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.yilai.stuff.core.StuffRadii
+import com.yilai.stuff.kit.StuffSpace
+import com.yilai.stuff.kit.StuffType
 import androidx.lifecycle.viewmodel.compose.viewModel
 
 @Composable
@@ -28,14 +31,14 @@ fun TimerScreen(viewModel: TimerViewModel = viewModel()) {
     Column(
         modifier = Modifier
             .fillMaxSize()
-            .padding(24.dp),
+            .padding(horizontal = StuffSpace.gutter, vertical = StuffSpace.gap),
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.Center
     ) {
         if (!isRunning && remainingTime == initialTime) {
             Text(
-                text = "Set Timer",
-                style = MaterialTheme.typography.headlineSmall,
+                text = "Set timer",
+                style = StuffType.title,
                 color = MaterialTheme.colorScheme.primary
             )
             Spacer(modifier = Modifier.height(48.dp))
@@ -45,11 +48,11 @@ fun TimerScreen(viewModel: TimerViewModel = viewModel()) {
                 horizontalArrangement = Arrangement.Center,
                 modifier = Modifier.fillMaxWidth()
             ) {
-                TimePickerUnit("H", h) { h = (h + it).coerceIn(0, 99) }
+                TimePickerUnit("h", h) { h = (h + it).coerceIn(0, 99) }
                 Text(":", style = MaterialTheme.typography.displayMedium, modifier = Modifier.padding(bottom = 24.dp))
-                TimePickerUnit("M", m) { m = (m + it).coerceIn(0, 59) }
+                TimePickerUnit("m", m) { m = (m + it).coerceIn(0, 59) }
                 Text(":", style = MaterialTheme.typography.displayMedium, modifier = Modifier.padding(bottom = 24.dp))
-                TimePickerUnit("S", s) { s = (s + it).coerceIn(0, 59) }
+                TimePickerUnit("s", s) { s = (s + it).coerceIn(0, 59) }
             }
 
             Spacer(modifier = Modifier.height(32.dp))
@@ -80,19 +83,18 @@ fun TimerScreen(viewModel: TimerViewModel = viewModel()) {
                 },
                 enabled = (h > 0 || m > 0 || s > 0),
                 modifier = Modifier.height(56.dp).fillMaxWidth(0.6f),
-                shape = MaterialTheme.shapes.extraLarge
+                shape = StuffRadii.largeShape
             ) {
-                Text("Start Timer", style = MaterialTheme.typography.titleLarge)
+                Text("Start timer", style = StuffType.title)
             }
         } else {
             // Countdown UI
             Box(contentAlignment = Alignment.Center, modifier = Modifier.size(300.dp)) {
-                CircularProgressIndicator(
+                LinearProgressIndicator(
                     progress = { if (initialTime > 0) remainingTime.toFloat() / initialTime else 0f },
-                    modifier = Modifier.fillMaxSize(),
-                    strokeWidth = 12.dp,
+                    modifier = Modifier.width(240.dp).height(10.dp),
                     color = MaterialTheme.colorScheme.primary,
-                    trackColor = MaterialTheme.colorScheme.surfaceVariant,
+                    trackColor = MaterialTheme.colorScheme.surfaceContainerHigh,
                     strokeCap = StrokeCap.Round
                 )
                 Text(
@@ -110,14 +112,14 @@ fun TimerScreen(viewModel: TimerViewModel = viewModel()) {
                 OutlinedButton(
                     onClick = { viewModel.cancel(context) },
                     modifier = Modifier.weight(1f).height(56.dp),
-                    shape = MaterialTheme.shapes.extraLarge
+                    shape = StuffRadii.largeShape
                 ) {
                     Text("Cancel")
                 }
                 Button(
                     onClick = { if (isRunning) viewModel.pause(context) else viewModel.start(context) },
                     modifier = Modifier.weight(1f).height(56.dp),
-                    shape = MaterialTheme.shapes.extraLarge
+                    shape = StuffRadii.largeShape
                 ) {
                     Text(if (isRunning) "Pause" else "Resume")
                 }
@@ -130,7 +132,7 @@ fun TimerScreen(viewModel: TimerViewModel = viewModel()) {
 fun TimePickerUnit(label: String, value: Int, onValueChange: (Int) -> Unit) {
     Column(horizontalAlignment = Alignment.CenterHorizontally, modifier = Modifier.padding(horizontal = 8.dp)) {
         IconButton(onClick = { onValueChange(1) }) {
-            Icon(Icons.Default.KeyboardArrowUp, contentDescription = "Increase $label", modifier = Modifier.size(32.dp))
+            Icon(Icons.Rounded.KeyboardArrowUp, contentDescription = "Increase $label", modifier = Modifier.size(32.dp))
         }
         Text(
             text = String.format("%02d", value),
@@ -139,11 +141,11 @@ fun TimePickerUnit(label: String, value: Int, onValueChange: (Int) -> Unit) {
         )
         Text(
             text = label,
-            style = MaterialTheme.typography.labelLarge,
+            style = StuffType.label,
             color = MaterialTheme.colorScheme.secondary
         )
         IconButton(onClick = { onValueChange(-1) }) {
-            Icon(Icons.Default.KeyboardArrowDown, contentDescription = "Decrease $label", modifier = Modifier.size(32.dp))
+            Icon(Icons.Rounded.KeyboardArrowDown, contentDescription = "Decrease $label", modifier = Modifier.size(32.dp))
         }
     }
 }

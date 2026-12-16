@@ -13,6 +13,10 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.yilai.stuff.core.StuffRadii
+import com.yilai.stuff.kit.StuffListRow
+import com.yilai.stuff.kit.StuffSpace
+import com.yilai.stuff.kit.StuffType
 import androidx.lifecycle.viewmodel.compose.viewModel
 
 @Composable
@@ -25,10 +29,10 @@ fun StopwatchScreen(viewModel: StopwatchViewModel = viewModel()) {
     Column(
         modifier = Modifier
             .fillMaxSize()
-            .padding(horizontal = 24.dp),
+            .padding(horizontal = StuffSpace.gutter),
         horizontalAlignment = Alignment.CenterHorizontally
     ) {
-        Spacer(modifier = Modifier.height(80.dp))
+        Spacer(modifier = Modifier.height(56.dp))
 
         Text(
             text = viewModel.formatTime(elapsedTime),
@@ -37,7 +41,7 @@ fun StopwatchScreen(viewModel: StopwatchViewModel = viewModel()) {
                 fontWeight = FontWeight.Bold,
                 fontFeatureSettings = "tnum"
             ),
-            color = MaterialTheme.colorScheme.onBackground
+            color = MaterialTheme.colorScheme.onSurface
         )
 
         Spacer(modifier = Modifier.height(48.dp))
@@ -50,17 +54,17 @@ fun StopwatchScreen(viewModel: StopwatchViewModel = viewModel()) {
                 onClick = { if (isRunning) viewModel.lap(context) else viewModel.reset(context) },
                 enabled = isRunning || elapsedTime > 0L,
                 modifier = Modifier.weight(1f).height(56.dp),
-                shape = MaterialTheme.shapes.extraLarge
+                shape = StuffRadii.largeShape
             ) {
                 Text(if (isRunning) "Lap" else "Reset")
             }
             Button(
                 onClick = { if (isRunning) viewModel.pause(context) else viewModel.start(context) },
                 modifier = Modifier.weight(1f).height(56.dp),
-                shape = MaterialTheme.shapes.extraLarge,
+                shape = StuffRadii.largeShape,
                 colors = ButtonDefaults.buttonColors(
-                    containerColor = if (isRunning) MaterialTheme.colorScheme.errorContainer else MaterialTheme.colorScheme.primary,
-                    contentColor = if (isRunning) MaterialTheme.colorScheme.onErrorContainer else MaterialTheme.colorScheme.onPrimary
+                    containerColor = if (isRunning) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.primary,
+                    contentColor = if (isRunning) MaterialTheme.colorScheme.onError else MaterialTheme.colorScheme.onPrimary
                 )
             ) {
                 Text(if (isRunning) "Pause" else if (elapsedTime > 0) "Resume" else "Start")
@@ -71,36 +75,25 @@ fun StopwatchScreen(viewModel: StopwatchViewModel = viewModel()) {
 
         Surface(
             modifier = Modifier.fillMaxWidth().weight(1f),
-            color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.3f),
-            shape = MaterialTheme.shapes.large.copy(bottomStart = CornerSize(0.dp), bottomEnd = CornerSize(0.dp))
+            color = MaterialTheme.colorScheme.surfaceContainerLow,
+            shape = StuffRadii.largeShape
         ) {
             LazyColumn(
                 modifier = Modifier.fillMaxSize(),
-                contentPadding = PaddingValues(16.dp)
+                contentPadding = PaddingValues(horizontal = StuffSpace.gutter, vertical = StuffSpace.gapTight)
             ) {
                 itemsIndexed(laps) { index, lapTime ->
                     val lapNumber = laps.size - index
-                    ListItem(
-                        headlineContent = {
-                            Text(
-                                "Lap $lapNumber",
-                                style = MaterialTheme.typography.titleMedium
-                            )
-                        },
-                        trailingContent = {
+                    StuffListRow(
+                        title = "Lap $lapNumber",
+                        trailing = {
                             Text(
                                 viewModel.formatTime(lapTime),
-                                style = MaterialTheme.typography.bodyLarge.copy(fontFeatureSettings = "tnum")
+                                style = StuffType.body.copy(fontFeatureSettings = "tnum")
                             )
                         },
-                        colors = ListItemDefaults.colors(containerColor = Color.Transparent)
+                        onClick = {}
                     )
-                    if (index < laps.size - 1) {
-                        HorizontalDivider(
-                            modifier = Modifier.padding(horizontal = 16.dp),
-                            color = MaterialTheme.colorScheme.outlineVariant
-                        )
-                    }
                 }
             }
         }
