@@ -84,8 +84,6 @@ import com.yilai.stuff.kit.StuffSpace
 import com.yilai.stuff.kit.StuffStateView
 import com.yilai.stuff.kit.rememberStuffChromeFraction
 import com.yilai.stuff.kit.stuffHeaderHeight
-import com.yilai.stuff.core.StuffFloatingSearchBar
-import com.yilai.stuff.core.StuffFloatingTopBar
 import com.yilai.stuff.core.StuffGlassFab
 import com.yilai.stuff.core.StuffGlassHost
 import com.yilai.stuff.core.StuffGlassIconButton
@@ -116,6 +114,7 @@ internal fun PasswordsScreen(repo: PasswordVaultRepository) {
     var backupMode by remember { mutableStateOf<String?>(null) } // "export" | "import_vault"
     var pendingImportUri by remember { mutableStateOf<Uri?>(null) }
     var revealedIds by remember { mutableStateOf(setOf<String>()) }
+    var deleteTarget by remember { mutableStateOf<PasswordEntry?>(null) }
 
     val exportLauncher = rememberLauncherForActivityResult(
         ActivityResultContracts.CreateDocument("application/octet-stream")
@@ -205,7 +204,7 @@ internal fun PasswordsScreen(repo: PasswordVaultRepository) {
                                 )
                                 DropdownMenu(expanded = showMenu, onDismissRequest = { showMenu = false }) {
                                     DropdownMenuItem(
-                                        text = { Text("Enable System Autofill") },
+                                        text = { Text("Enable system autofill") },
                                         leadingIcon = { Icon(Icons.Rounded.AutoFixHigh, null) },
                                         onClick = {
                                             showMenu = false
@@ -235,7 +234,7 @@ internal fun PasswordsScreen(repo: PasswordVaultRepository) {
                                         }
                                     )
                                     DropdownMenuItem(
-                                        text = { Text("Import CSV / JSON") },
+                                        text = { Text("Import CSV or JSON") },
                                         leadingIcon = { Icon(Icons.Rounded.Download, null) },
                                         onClick = {
                                             showMenu = false
@@ -362,7 +361,7 @@ internal fun PasswordsScreen(repo: PasswordVaultRepository) {
                                                 leadingIcon = { Icon(Icons.Rounded.Delete, null) },
                                                 onClick = {
                                                     rowMenu = null
-                                                    entries = repo.delete(item.id)
+                                                    deleteTarget = item
                                                 }
                                             )
                                         }
@@ -375,6 +374,23 @@ internal fun PasswordsScreen(repo: PasswordVaultRepository) {
                 }
             }
         }
+    }
+
+    deleteTarget?.let { item ->
+        AlertDialog(
+            onDismissRequest = { deleteTarget = null },
+            title = { Text("Delete ${item.title}?") },
+            text = { Text("The login and password are removed from this device.") },
+            confirmButton = {
+                TextButton(onClick = {
+                    entries = repo.delete(item.id)
+                    deleteTarget = null
+                }) { Text("Delete", color = MaterialTheme.colorScheme.error) }
+            },
+            dismissButton = {
+                TextButton(onClick = { deleteTarget = null }) { Text("Cancel") }
+            }
+        )
     }
 
     if (showAdd || editing != null) {
@@ -391,7 +407,7 @@ internal fun PasswordsScreen(repo: PasswordVaultRepository) {
 
     if (backupMode != null && pendingImportUri != null) {
         BackupPasswordDialog(
-            title = if (backupMode == "export") "Encrypt .stuffvault Backup" else "Decrypt .stuffvault Backup",
+            title = if (backupMode == "export") "Encrypt .stuffvault backup" else "Decrypt .stuffvault backup",
             onDismiss = { backupMode = null; pendingImportUri = null },
             onConfirm = { pw ->
                 val uri = pendingImportUri!!
@@ -431,7 +447,7 @@ private fun PasswordEditorDialog(
 
     AlertDialog(
         onDismissRequest = onDismiss,
-        title = { Text(if (initial == null) "New Login" else "Edit Login") },
+        title = { Text(if (initial == null) "New login" else "Edit login") },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 OutlinedTextField(value = title, onValueChange = { title = it }, label = { Text("Title") }, singleLine = true)
