@@ -10,9 +10,15 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.BasicTextField
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.ContentCopy
 import androidx.compose.material.icons.rounded.Delete
@@ -26,7 +32,8 @@ import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.ModalBottomSheet
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -50,6 +57,8 @@ import com.eli.translate.SUPPORTED_LANGUAGES
 import com.eli.translate.TranslateLang
 import com.eli.translate.TranslateRepository
 import com.yilai.stuff.core.StuffGlassIconButton
+import com.yilai.stuff.core.StuffGlassVariant
+import com.yilai.stuff.core.StuffLiquidGlassSurface
 import com.yilai.stuff.core.StuffRadii
 import com.yilai.stuff.kit.StuffCard
 import com.yilai.stuff.kit.StuffListRow
@@ -367,96 +376,138 @@ private fun InputCard(
     }
 }
 
-@OptIn(androidx.compose.material3.ExperimentalMaterial3Api::class)
 @Composable
 private fun ToolsSheet(repo: TranslateRepository, onDismiss: () -> Unit) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     var packs by remember { mutableStateOf(repo.listOfflinePacks()) }
     var workerUrl by remember { mutableStateOf(repo.workerUrl) }
+    var pendingDelete by remember { mutableStateOf<TranslateLang?>(null) }
 
-    ModalBottomSheet(onDismissRequest = onDismiss) {
-        Column(
+    BackHandler { onDismiss() }
+    Box(
+        modifier = Modifier
+            .fillMaxSize()
+            .background(MaterialTheme.colorScheme.scrim.copy(alpha = 0.56f))
+            .clickable(
+                interactionSource = remember { MutableInteractionSource() },
+                indication = null,
+                onClick = onDismiss
+            ),
+        contentAlignment = Alignment.BottomCenter
+    ) {
+        StuffLiquidGlassSurface(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(horizontal = StuffSpace.gutter)
-                .padding(bottom = 32.dp),
-            verticalArrangement = Arrangement.spacedBy(StuffSpace.gap)
+                .fillMaxHeight(0.82f)
+                .clickable(
+                    interactionSource = remember { MutableInteractionSource() },
+                    indication = null,
+                    onClick = {}
+                ),
+            shape = StuffRadii.largeShape,
+            variant = StuffGlassVariant.SHEET
         ) {
-            Text(
-                text = "Offline packs",
-                style = StuffType.title,
-                color = MaterialTheme.colorScheme.onSurface
-            )
-            Text(
-                text = "Phrase packs keep a handful of common phrases on device for when there is no data.",
-                style = StuffType.secondary,
-                color = MaterialTheme.colorScheme.onSurfaceVariant
-            )
-            packs.take(6).forEach { pack ->
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(StuffSpace.gap)
-                ) {
-                    Column(Modifier.weight(1f)) {
-                        Text(pack.lang.name, style = StuffType.body)
-                        Text(
-                            text = if (pack.downloaded) "${pack.sizeBytes} bytes on device" else "Not downloaded",
-                            style = StuffType.secondary,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
-                        )
-                    }
-                    if (pack.downloaded) {
-                        Icon(
-                            imageVector = Icons.Rounded.Delete,
-                            contentDescription = "Delete ${pack.lang.name} pack",
-                            tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                            modifier = Modifier
-                                .size(20.dp)
-                                .clickable {
-                                    repo.deleteOfflinePack(pack.lang.code)
-                                    packs = repo.listOfflinePacks()
-                                }
-                        )
-                    } else {
-                        Icon(
-                            imageVector = Icons.Rounded.Download,
-                            contentDescription = "Download ${pack.lang.name} pack",
-                            tint = MaterialTheme.colorScheme.primary,
-                            modifier = Modifier
-                                .size(20.dp)
-                                .clickable {
+            Column(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .verticalScroll(rememberScrollState())
+                    .padding(horizontal = StuffSpace.gutter)
+                    .padding(top = StuffSpace.gutter, bottom = 32.dp),
+                verticalArrangement = Arrangement.spacedBy(StuffSpace.gap)
+            ) {
+                Text(
+                    text = "Offline packs",
+                    style = StuffType.title,
+                    color = MaterialTheme.colorScheme.onSurface
+                )
+                Text(
+                    text = "Phrase packs keep common phrases on device for when there is no data.",
+                    style = StuffType.secondary,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+                packs.take(6).forEach { pack ->
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(StuffSpace.gapTight)
+                    ) {
+                        Column(Modifier.weight(1f)) {
+                            Text(pack.lang.name, style = StuffType.body)
+                            Text(
+                                text = if (pack.downloaded) "${pack.sizeBytes} bytes on device" else "Not downloaded",
+                                style = StuffType.secondary,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
+                        if (pack.downloaded) {
+                            IconButton(onClick = { pendingDelete = pack.lang }) {
+                                Icon(
+                                    imageVector = Icons.Rounded.Delete,
+                                    contentDescription = "Delete ${pack.lang.name} pack",
+                                    tint = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                            }
+                        } else {
+                            IconButton(
+                                onClick = {
                                     scope.launch {
                                         repo.downloadOfflinePack(pack.lang.code)
                                         packs = repo.listOfflinePacks()
                                     }
                                 }
-                        )
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Rounded.Download,
+                                    contentDescription = "Download ${pack.lang.name} pack",
+                                    tint = MaterialTheme.colorScheme.primary
+                                )
+                            }
+                        }
                     }
                 }
-            }
-            HorizontalDivider(color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.12f))
-            Text(
-                text = "Worker",
-                style = StuffType.secondary,
-                color = MaterialTheme.colorScheme.onSurfaceVariant
-            )
-            OutlinedTextField(
-                value = workerUrl,
-                onValueChange = { workerUrl = it },
-                label = { Text("https://stuff-translate.workers.dev") },
-                singleLine = true,
-                shape = StuffRadii.mediumShape
-            )
-            TextButton(
-                onClick = {
-                    repo.workerUrl = workerUrl
-                    android.widget.Toast.makeText(context, "Saved", android.widget.Toast.LENGTH_SHORT).show()
+                HorizontalDivider(color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.12f))
+                Text(
+                    text = "Worker",
+                    style = StuffType.secondary,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+                OutlinedTextField(
+                    value = workerUrl,
+                    onValueChange = { workerUrl = it },
+                    label = { Text("Worker URL") },
+                    singleLine = true,
+                    shape = StuffRadii.mediumShape
+                )
+                TextButton(
+                    onClick = {
+                        repo.workerUrl = workerUrl
+                        android.widget.Toast.makeText(context, "Saved", android.widget.Toast.LENGTH_SHORT).show()
+                    }
+                ) {
+                    Text("Save worker")
                 }
-            ) {
-                Text("Save worker")
             }
         }
+    }
+
+    pendingDelete?.let { lang ->
+        AlertDialog(
+            onDismissRequest = { pendingDelete = null },
+            title = { Text("Delete ${lang.name} pack?") },
+            text = { Text("The downloaded pack is removed from this device.") },
+            confirmButton = {
+                TextButton(
+                    onClick = {
+                        repo.deleteOfflinePack(lang.code)
+                        packs = repo.listOfflinePacks()
+                        pendingDelete = null
+                    }
+                ) { Text("Delete") }
+            },
+            dismissButton = {
+                TextButton(onClick = { pendingDelete = null }) { Text("Cancel") }
+            }
+        )
     }
 }
