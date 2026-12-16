@@ -1,5 +1,6 @@
 package com.eli.phone
 
+import com.yilai.stuff.core.StuffRadii
 import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
@@ -16,8 +17,8 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material.icons.filled.Add
-import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.rounded.Add
+import androidx.compose.material.icons.rounded.Close
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.layout.height
@@ -33,15 +34,15 @@ import androidx.compose.material.icons.automirrored.filled.CallMade
 import androidx.compose.material.icons.automirrored.filled.CallMissed
 import androidx.compose.material.icons.automirrored.filled.CallReceived
 import androidx.compose.material.icons.automirrored.filled.Message
-import androidx.compose.material.icons.filled.Call
-import androidx.compose.material.icons.filled.ContentCopy
-import androidx.compose.material.icons.filled.DeleteOutline
-import androidx.compose.material.icons.filled.Edit
-import androidx.compose.material.icons.filled.Email
-import androidx.compose.material.icons.filled.Person
-import androidx.compose.material.icons.filled.PersonAdd
-import androidx.compose.material.icons.filled.Star
-import androidx.compose.material.icons.filled.StarBorder
+import androidx.compose.material.icons.rounded.Call
+import androidx.compose.material.icons.rounded.ContentCopy
+import androidx.compose.material.icons.rounded.DeleteOutline
+import androidx.compose.material.icons.rounded.Edit
+import androidx.compose.material.icons.rounded.Email
+import androidx.compose.material.icons.rounded.Person
+import androidx.compose.material.icons.rounded.PersonAdd
+import androidx.compose.material.icons.rounded.Star
+import androidx.compose.material.icons.rounded.StarBorder
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
@@ -110,13 +111,13 @@ private val DarkAvatarPalettes = listOf(
  * replaced read as stock clip art next to the rest of the launcher.
  */
 object PhoneAccents {
-    val answer = Color(0xFF5B8C6E)
-    val end = Color(0xFFA85A55)
-    val missed = Color(0xFFB06A63)
-    val outgoing = Color(0xFF7E9B86)
-    val incoming = Color(0xFF8FA6B8)
-    val favourite = Color(0xFFC2A878)
-    val onAccent = Color(0xFFF4F4F5)
+    val answer: Color @Composable get() = MaterialTheme.colorScheme.primary
+    val end: Color @Composable get() = MaterialTheme.colorScheme.error
+    val missed: Color @Composable get() = MaterialTheme.colorScheme.error
+    val outgoing: Color @Composable get() = MaterialTheme.colorScheme.primary
+    val incoming: Color @Composable get() = MaterialTheme.colorScheme.onSurfaceVariant
+    val favourite: Color @Composable get() = MaterialTheme.colorScheme.tertiary
+    val onAccent: Color @Composable get() = MaterialTheme.colorScheme.onPrimary
 }
 
 fun formatPhoneNumberNice(raw: String): String {
@@ -159,7 +160,7 @@ fun PhoneContactAvatar(
             )
         } else if (initials == "#") {
             Icon(
-                imageVector = Icons.Default.Person,
+                imageVector = Icons.Rounded.Person,
                 contentDescription = null,
                 tint = palette.content,
                 modifier = Modifier.size(size * 0.52f)
@@ -195,13 +196,13 @@ fun QuickPillAction(
     label: String,
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
-    containerColor: Color = MaterialTheme.colorScheme.secondaryContainer,
-    contentColor: Color = MaterialTheme.colorScheme.onSecondaryContainer
+    containerColor: Color = MaterialTheme.colorScheme.surfaceContainerHigh,
+    contentColor: Color = MaterialTheme.colorScheme.onSurface
 ) {
     Column(
         horizontalAlignment = Alignment.CenterHorizontally,
         modifier = modifier
-            .clip(RoundedCornerShape(16.dp))
+            .clip(StuffRadii.mediumShape)
             .clickable(onClick = onClick)
             .padding(vertical = 8.dp, horizontal = 6.dp)
     ) {
@@ -233,7 +234,7 @@ fun FavouriteContactChip(
     onCall: () -> Unit
 ) {
     Surface(
-        shape = RoundedCornerShape(20.dp),
+        shape = StuffRadii.largeShape,
         color = MaterialTheme.colorScheme.surfaceContainerLow,
         tonalElevation = 1.dp,
         modifier = Modifier
@@ -259,7 +260,7 @@ fun FavouriteContactChip(
                 ) {
                     Box(contentAlignment = Alignment.Center) {
                         Icon(
-                            Icons.Default.Call,
+                            Icons.Rounded.Call,
                             contentDescription = "Call ${contact.displayName}",
                             modifier = Modifier.size(13.dp)
                         )
@@ -341,14 +342,14 @@ fun CallDetailBottomSheet(
                 horizontalArrangement = Arrangement.SpaceEvenly
             ) {
                 QuickPillAction(
-                    icon = Icons.Default.Call,
+                    icon = Icons.Rounded.Call,
                     label = "Call",
                     onClick = {
                         onDismiss()
                         onCall(primary.number)
                     },
-                    containerColor = MaterialTheme.colorScheme.primaryContainer,
-                    contentColor = MaterialTheme.colorScheme.onPrimaryContainer
+                    containerColor = MaterialTheme.colorScheme.primary.copy(alpha = 0.16f),
+                    contentColor = MaterialTheme.colorScheme.onSurface
                 )
                 QuickPillAction(
                     icon = Icons.AutoMirrored.Filled.Message,
@@ -360,14 +361,14 @@ fun CallDetailBottomSheet(
                 )
                 if (primary.number.isNotBlank()) {
                     QuickPillAction(
-                        icon = Icons.Default.ContentCopy,
+                        icon = Icons.Rounded.ContentCopy,
                         label = "Copy",
                         onClick = { onCopyNumber(primary.number) }
                     )
                 }
                 if (matchedContact != null) {
                     QuickPillAction(
-                        icon = Icons.Default.Person,
+                        icon = Icons.Rounded.Person,
                         label = "Contact",
                         onClick = {
                             onDismiss()
@@ -376,7 +377,7 @@ fun CallDetailBottomSheet(
                     )
                 } else if (primary.number.isNotBlank()) {
                     QuickPillAction(
-                        icon = Icons.Default.PersonAdd,
+                        icon = Icons.Rounded.PersonAdd,
                         label = "Save",
                         onClick = {
                             onDismiss()
@@ -438,7 +439,7 @@ fun CallDetailBottomSheet(
                 colors = ButtonDefaults.outlinedButtonColors(contentColor = MaterialTheme.colorScheme.error),
                 modifier = Modifier.fillMaxWidth()
             ) {
-                Icon(Icons.Default.DeleteOutline, contentDescription = null, modifier = Modifier.size(18.dp))
+                Icon(Icons.Rounded.DeleteOutline, contentDescription = null, modifier = Modifier.size(18.dp))
                 Spacer(Modifier.width(8.dp))
                 Text("Remove from Recents")
             }
@@ -499,7 +500,7 @@ fun ContactDetailBottomSheet(
                 }
                 IconButton(onClick = { onToggleFavorite(contact) }) {
                     Icon(
-                        imageVector = if (contact.isFavorite) Icons.Default.Star else Icons.Default.StarBorder,
+                        imageVector = if (contact.isFavorite) Icons.Rounded.Star else Icons.Rounded.StarBorder,
                         contentDescription = if (contact.isFavorite) "Remove from Favourites" else "Add to Favourites",
                         tint = if (contact.isFavorite) PhoneAccents.favourite else MaterialTheme.colorScheme.onSurfaceVariant
                     )
@@ -508,7 +509,7 @@ fun ContactDetailBottomSheet(
                     onDismiss()
                     onEdit(contact)
                 }) {
-                    Icon(Icons.Default.Edit, contentDescription = "Edit contact")
+                    Icon(Icons.Rounded.Edit, contentDescription = "Edit contact")
                 }
             }
 
@@ -525,7 +526,7 @@ fun ContactDetailBottomSheet(
 
             contact.numbers.forEach { num ->
                 Surface(
-                    shape = RoundedCornerShape(16.dp),
+                    shape = StuffRadii.mediumShape,
                     color = MaterialTheme.colorScheme.surfaceContainerLow,
                     modifier = Modifier
                         .fillMaxWidth()
@@ -548,7 +549,7 @@ fun ContactDetailBottomSheet(
                             )
                         }
                         IconButton(onClick = { onCopyNumber(num) }) {
-                            Icon(Icons.Default.ContentCopy, contentDescription = "Copy number")
+                            Icon(Icons.Rounded.ContentCopy, contentDescription = "Copy number")
                         }
                         IconButton(onClick = {
                             onDismiss()
@@ -563,7 +564,7 @@ fun ContactDetailBottomSheet(
                             },
                             contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp)
                         ) {
-                            Icon(Icons.Default.Call, contentDescription = "Call", modifier = Modifier.size(16.dp))
+                            Icon(Icons.Rounded.Call, contentDescription = "Call", modifier = Modifier.size(16.dp))
                         }
                     }
                 }
@@ -579,7 +580,7 @@ fun ContactDetailBottomSheet(
                 Spacer(Modifier.height(8.dp))
                 contact.emails.forEach { addr ->
                     Surface(
-                        shape = RoundedCornerShape(16.dp),
+                        shape = StuffRadii.mediumShape,
                         color = MaterialTheme.colorScheme.surfaceContainerLow,
                         modifier = Modifier
                             .fillMaxWidth()
@@ -602,7 +603,7 @@ fun ContactDetailBottomSheet(
                                 },
                                 contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp)
                             ) {
-                                Icon(Icons.Default.Email, contentDescription = "Email", modifier = Modifier.size(16.dp))
+                                Icon(Icons.Rounded.Email, contentDescription = "Email", modifier = Modifier.size(16.dp))
                             }
                         }
                     }
@@ -618,7 +619,7 @@ fun ContactDetailBottomSheet(
                 colors = ButtonDefaults.outlinedButtonColors(contentColor = MaterialTheme.colorScheme.error),
                 modifier = Modifier.fillMaxWidth()
             ) {
-                Icon(Icons.Default.DeleteOutline, contentDescription = null, modifier = Modifier.size(18.dp))
+                Icon(Icons.Rounded.DeleteOutline, contentDescription = null, modifier = Modifier.size(18.dp))
                 Spacer(Modifier.width(8.dp))
                 Text("Delete contact")
             }
@@ -654,7 +655,7 @@ fun AddEditContactDialog(
                     onValueChange = { name = it },
                     label = { Text("Name") },
                     singleLine = true,
-                    shape = RoundedCornerShape(14.dp),
+                    shape = StuffRadii.mediumShape,
                     modifier = Modifier.fillMaxWidth()
                 )
                 phones.forEachIndexed { idx, num ->
@@ -664,18 +665,18 @@ fun AddEditContactDialog(
                             onValueChange = { v -> phones = phones.toMutableList().also { it[idx] = v } },
                             label = { Text(if (idx == 0) "Phone number" else "Phone number ${idx + 1}") },
                             singleLine = true,
-                            shape = RoundedCornerShape(14.dp),
+                            shape = StuffRadii.mediumShape,
                             modifier = Modifier.weight(1f)
                         )
                         if (phones.size > 1) {
                             IconButton(onClick = { phones = phones.toMutableList().also { it.removeAt(idx) } }) {
-                                Icon(Icons.Default.Close, contentDescription = "Remove number")
+                                Icon(Icons.Rounded.Close, contentDescription = "Remove number")
                             }
                         }
                     }
                 }
                 TextButton(onClick = { phones = phones + "" }) {
-                    Icon(Icons.Default.Add, contentDescription = null, modifier = Modifier.size(16.dp))
+                    Icon(Icons.Rounded.Add, contentDescription = null, modifier = Modifier.size(16.dp))
                     Spacer(Modifier.width(6.dp))
                     Text("Add number")
                 }
@@ -686,16 +687,16 @@ fun AddEditContactDialog(
                             onValueChange = { v -> emails = emails.toMutableList().also { it[idx] = v } },
                             label = { Text("Email") },
                             singleLine = true,
-                            shape = RoundedCornerShape(14.dp),
+                            shape = StuffRadii.mediumShape,
                             modifier = Modifier.weight(1f)
                         )
                         IconButton(onClick = { emails = emails.toMutableList().also { it.removeAt(idx) } }) {
-                            Icon(Icons.Default.Close, contentDescription = "Remove email")
+                            Icon(Icons.Rounded.Close, contentDescription = "Remove email")
                         }
                     }
                 }
                 TextButton(onClick = { emails = emails + "" }) {
-                    Icon(Icons.Default.Add, contentDescription = null, modifier = Modifier.size(16.dp))
+                    Icon(Icons.Rounded.Add, contentDescription = null, modifier = Modifier.size(16.dp))
                     Spacer(Modifier.width(6.dp))
                     Text("Add email")
                 }

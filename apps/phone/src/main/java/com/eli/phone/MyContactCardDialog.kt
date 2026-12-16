@@ -1,5 +1,6 @@
 package com.eli.phone
 
+import com.yilai.stuff.core.StuffRadii
 import android.Manifest
 import android.content.Context
 import android.content.pm.PackageManager
@@ -212,7 +213,7 @@ fun MyContactCardDialog(
                         Box(
                             modifier = Modifier
                                 .size(220.dp)
-                                .clip(RoundedCornerShape(20.dp))
+                                .clip(StuffRadii.largeShape)
                                 .background(Color.White)
                                 .padding(12.dp),
                             contentAlignment = Alignment.Center

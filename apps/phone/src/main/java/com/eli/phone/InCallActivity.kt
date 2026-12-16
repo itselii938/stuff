@@ -1,5 +1,6 @@
 package com.eli.phone
 
+import com.yilai.stuff.core.StuffRadii
 import android.content.Intent
 import android.os.Bundle
 import android.view.WindowManager
@@ -33,13 +34,13 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.VolumeUp
-import androidx.compose.material.icons.filled.BluetoothAudio
-import androidx.compose.material.icons.filled.Call
-import androidx.compose.material.icons.filled.CallEnd
-import androidx.compose.material.icons.filled.Dialpad
-import androidx.compose.material.icons.filled.KeyboardArrowDown
-import androidx.compose.material.icons.filled.MicOff
-import androidx.compose.material.icons.filled.Pause
+import androidx.compose.material.icons.rounded.BluetoothAudio
+import androidx.compose.material.icons.rounded.Call
+import androidx.compose.material.icons.rounded.CallEnd
+import androidx.compose.material.icons.rounded.Dialpad
+import androidx.compose.material.icons.rounded.KeyboardArrowDown
+import androidx.compose.material.icons.rounded.MicOff
+import androidx.compose.material.icons.rounded.Pause
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
@@ -67,7 +68,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import kotlinx.coroutines.delay
 
-private val InCallBackdrop = Color(0xFF0E0E10)
+private val InCallBackdrop = Color.Black
 
 class InCallActivity : ComponentActivity() {
 
@@ -209,14 +210,14 @@ class InCallActivity : ComponentActivity() {
                                         horizontalArrangement = Arrangement.SpaceEvenly
                                     ) {
                                         InCallPillButton(
-                                            icon = Icons.Default.MicOff,
+                                            icon = Icons.Rounded.MicOff,
                                             label = if (state.isMuted) "Unmute" else "Mute",
                                             active = state.isMuted,
                                             enabled = inActiveCall,
                                             onClick = { StuffInCallService.activeService?.toggleMute() }
                                         )
                                         InCallPillButton(
-                                            icon = Icons.Default.Dialpad,
+                                            icon = Icons.Rounded.Dialpad,
                                             label = "Keypad",
                                             active = false,
                                             enabled = inActiveCall,
@@ -236,7 +237,7 @@ class InCallActivity : ComponentActivity() {
                                         horizontalArrangement = Arrangement.SpaceEvenly
                                     ) {
                                         InCallPillButton(
-                                            icon = Icons.Default.Pause,
+                                            icon = Icons.Rounded.Pause,
                                             label = if (state.isOnHold) "Resume" else "Hold",
                                             active = state.isOnHold,
                                             enabled = state.state == Call.STATE_ACTIVE || state.state == Call.STATE_HOLDING,
@@ -244,7 +245,7 @@ class InCallActivity : ComponentActivity() {
                                         )
                                         if (state.bluetoothAvailable) {
                                             InCallPillButton(
-                                                icon = Icons.Default.BluetoothAudio,
+                                                icon = Icons.Rounded.BluetoothAudio,
                                                 label = "Bluetooth",
                                                 active = state.isBluetooth,
                                                 enabled = true,
@@ -272,7 +273,7 @@ class InCallActivity : ComponentActivity() {
                                         modifier = Modifier.size(72.dp)
                                     ) {
                                         Box(contentAlignment = Alignment.Center) {
-                                            Icon(Icons.Default.CallEnd, contentDescription = "Decline", tint = Color.White, modifier = Modifier.size(30.dp))
+                                            Icon(Icons.Rounded.CallEnd, contentDescription = "Decline", tint = Color.White, modifier = Modifier.size(30.dp))
                                         }
                                     }
                                     Spacer(Modifier.height(6.dp))
@@ -287,7 +288,7 @@ class InCallActivity : ComponentActivity() {
                                         modifier = Modifier.size(72.dp)
                                     ) {
                                         Box(contentAlignment = Alignment.Center) {
-                                            Icon(Icons.Default.Call, contentDescription = "Answer", tint = Color.White, modifier = Modifier.size(30.dp))
+                                            Icon(Icons.Rounded.Call, contentDescription = "Answer", tint = Color.White, modifier = Modifier.size(30.dp))
                                         }
                                     }
                                     Spacer(Modifier.height(6.dp))
@@ -296,7 +297,7 @@ class InCallActivity : ComponentActivity() {
                             } else {
                                 Surface(
                                     onClick = { StuffInCallService.activeService?.disconnect() },
-                                    shape = RoundedCornerShape(36.dp),
+                                    shape = StuffRadii.largeShape,
                                     color = PhoneAccents.end,
                                     modifier = Modifier
                                         .width(180.dp)
@@ -306,7 +307,7 @@ class InCallActivity : ComponentActivity() {
                                         verticalAlignment = Alignment.CenterVertically,
                                         horizontalArrangement = Arrangement.Center
                                     ) {
-                                        Icon(Icons.Default.CallEnd, contentDescription = "End call", tint = Color.White, modifier = Modifier.size(28.dp))
+                                        Icon(Icons.Rounded.CallEnd, contentDescription = "End call", tint = Color.White, modifier = Modifier.size(28.dp))
                                     }
                                 }
                             }
@@ -391,13 +392,13 @@ private fun InCallPillButton(
     }
     val fg = when {
         !enabled -> Color.White.copy(alpha = 0.3f)
-        active -> Color(0xFF121214)
+        active -> Color.Black
         else -> Color.White
     }
     Column(
         horizontalAlignment = Alignment.CenterHorizontally,
         modifier = Modifier
-            .clip(RoundedCornerShape(16.dp))
+            .clip(StuffRadii.mediumShape)
             .clickable(enabled = enabled, onClick = onClick)
             .padding(6.dp)
     ) {
@@ -432,7 +433,7 @@ private fun InCallDtmfPanel(
         listOf('*', '0', '#')
     )
     Surface(
-        shape = RoundedCornerShape(24.dp),
+        shape = StuffRadii.largeShape,
         color = Color.White.copy(alpha = 0.08f),
         modifier = Modifier.fillMaxWidth()
     ) {
@@ -462,7 +463,7 @@ private fun InCallDtmfPanel(
                         verticalAlignment = Alignment.CenterVertically,
                         modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp)
                     ) {
-                        Icon(Icons.Default.KeyboardArrowDown, contentDescription = "Hide keypad", tint = Color.White, modifier = Modifier.size(18.dp))
+                        Icon(Icons.Rounded.KeyboardArrowDown, contentDescription = "Hide keypad", tint = Color.White, modifier = Modifier.size(18.dp))
                         Text("Hide", color = Color.White, style = MaterialTheme.typography.labelMedium)
                     }
                 }
