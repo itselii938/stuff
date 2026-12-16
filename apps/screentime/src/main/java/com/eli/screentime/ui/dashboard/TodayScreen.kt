@@ -20,14 +20,14 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.OpenInNew
-import androidx.compose.material.icons.automirrored.filled.TrendingDown
-import androidx.compose.material.icons.automirrored.filled.TrendingUp
-import androidx.compose.material.icons.filled.Block
-import androidx.compose.material.icons.filled.Bolt
-import androidx.compose.material.icons.filled.LockOpen
-import androidx.compose.material.icons.filled.Refresh
-import androidx.compose.material.icons.filled.Timer
+import androidx.compose.material.icons.automirrored.rounded.OpenInNew
+import androidx.compose.material.icons.automirrored.rounded.TrendingDown
+import androidx.compose.material.icons.automirrored.rounded.TrendingUp
+import androidx.compose.material.icons.rounded.Block
+import androidx.compose.material.icons.rounded.Bolt
+import androidx.compose.material.icons.rounded.LockOpen
+import androidx.compose.material.icons.rounded.Refresh
+import androidx.compose.material.icons.rounded.Timer
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -81,6 +81,36 @@ fun TodayScreen(
     val bottomInset = androidx.compose.foundation.layout.WindowInsets.navigationBars
         .asPaddingValues().calculateBottomPadding()
 
+    if (state.isLoading && summary == null) {
+        Box(
+            modifier = Modifier
+                .fillMaxSize()
+                .padding(top = topInset + 68.dp, start = 20.dp, end = 20.dp)
+        ) {
+            com.yilai.stuff.kit.StuffSkeletonRows(count = 6)
+        }
+        return
+    }
+
+    if (summary == null) {
+        Box(
+            modifier = Modifier
+                .fillMaxSize()
+                .padding(top = topInset + 68.dp)
+        ) {
+            com.yilai.stuff.kit.StuffStateView(
+                state = com.yilai.stuff.kit.StuffScreenState.Empty(
+                    glyph = Icons.Rounded.Timer,
+                    message = "No screen time recorded today.",
+                    actionLabel = "Refresh",
+                    onAction = onRefresh
+                ),
+                modifier = Modifier.fillMaxSize()
+            )
+        }
+        return
+    }
+
     Box(modifier = Modifier.fillMaxSize()) {
         PullToRefreshBox(
             isRefreshing = state.isRefreshing,
@@ -101,9 +131,9 @@ fun TodayScreen(
                 if (activeFocus != null) {
                     item(key = "focus_banner") {
                         Card(
-                            shape = RoundedCornerShape(20.dp),
+                            shape = com.yilai.stuff.core.StuffRadii.largeShape,
                             colors = CardDefaults.cardColors(
-                                containerColor = MaterialTheme.colorScheme.tertiaryContainer
+                                containerColor = MaterialTheme.colorScheme.surfaceContainerHigh
                             )
                         ) {
                             Row(
@@ -113,9 +143,9 @@ fun TodayScreen(
                                 verticalAlignment = Alignment.CenterVertically
                             ) {
                                 Icon(
-                                    Icons.Default.Bolt,
+                                    Icons.Rounded.Bolt,
                                     contentDescription = null,
-                                    tint = MaterialTheme.colorScheme.onTertiaryContainer
+                                    tint = MaterialTheme.colorScheme.onSurfaceVariant
                                 )
                                 Spacer(modifier = Modifier.width(12.dp))
                                 Column(modifier = Modifier.weight(1f)) {
@@ -123,12 +153,12 @@ fun TodayScreen(
                                         text = activeFocus.label,
                                         style = MaterialTheme.typography.titleSmall,
                                         fontWeight = FontWeight.Bold,
-                                        color = MaterialTheme.colorScheme.onTertiaryContainer
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant
                                     )
                                     Text(
                                         text = "${TimeUtils.formatDuration(activeFocus.remainingMillis(), includeSecondsWhenShort = true)} remaining",
                                         style = MaterialTheme.typography.bodySmall,
-                                        color = MaterialTheme.colorScheme.onTertiaryContainer.copy(alpha = 0.85f)
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.85f)
                                     )
                                 }
                                 FilledTonalButton(onClick = onStopFocus) {
@@ -142,9 +172,9 @@ fun TodayScreen(
                 // Hero Card: Goal Ring + Delta vs 7-day average
                 item(key = "hero") {
                     Card(
-                        shape = RoundedCornerShape(28.dp),
+                        shape = com.yilai.stuff.core.StuffRadii.largeShape,
                         colors = CardDefaults.cardColors(
-                            containerColor = MaterialTheme.colorScheme.primaryContainer
+                            containerColor = MaterialTheme.colorScheme.surfaceContainerHigh
                         ),
                         modifier = Modifier
                             .fillMaxWidth()
@@ -170,7 +200,7 @@ fun TodayScreen(
                                 val diffPct = (((totalMillis - avg).toDouble() / avg.toDouble()) * 100.0).roundToInt()
                                 val isLower = diffPct <= 0
                                 Surface(
-                                    shape = RoundedCornerShape(50),
+                                    shape = com.yilai.stuff.core.StuffRadii.pillShape,
                                     color = MaterialTheme.colorScheme.surface.copy(alpha = 0.72f)
                                 ) {
                                     Row(
@@ -178,7 +208,7 @@ fun TodayScreen(
                                         verticalAlignment = Alignment.CenterVertically
                                     ) {
                                         Icon(
-                                            imageVector = if (isLower) Icons.AutoMirrored.Filled.TrendingDown else Icons.AutoMirrored.Filled.TrendingUp,
+                                            imageVector = if (isLower) Icons.AutoMirrored.Rounded.TrendingDown else Icons.AutoMirrored.Rounded.TrendingUp,
                                             contentDescription = null,
                                             tint = if (isLower) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.error,
                                             modifier = Modifier.size(16.dp)
@@ -195,7 +225,7 @@ fun TodayScreen(
                                 Text(
                                     text = "Tap to adjust daily goal",
                                     style = MaterialTheme.typography.labelMedium,
-                                    color = MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.7f)
+                                    color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.7f)
                                 )
                             }
                         }
@@ -210,19 +240,19 @@ fun TodayScreen(
                         horizontalArrangement = Arrangement.spacedBy(10.dp)
                     ) {
                         StatChipCard(
-                            icon = Icons.Default.LockOpen,
+                            icon = Icons.Rounded.LockOpen,
                             label = "Unlocks",
                             value = (summary?.unlocks ?: 0).toString(),
                             modifier = Modifier.weight(1f)
                         )
                         StatChipCard(
-                            icon = Icons.AutoMirrored.Filled.OpenInNew,
+                            icon = Icons.AutoMirrored.Rounded.OpenInNew,
                             label = "App Opens",
                             value = (summary?.totalLaunches ?: 0).toString(),
                             modifier = Modifier.weight(1f)
                         )
                         StatChipCard(
-                            icon = Icons.Default.Timer,
+                            icon = Icons.Rounded.Timer,
                             label = "Active Rules",
                             value = activeLimitCount.toString(),
                             modifier = Modifier.weight(1f)
@@ -242,7 +272,7 @@ fun TodayScreen(
                     val fgShare = (fgMs.toFloat() / fgBgSum.toFloat()).coerceIn(0f, 1f)
 
                     Card(
-                        shape = RoundedCornerShape(22.dp),
+                        shape = com.yilai.stuff.core.StuffRadii.largeShape,
                         colors = CardDefaults.cardColors(
                             containerColor = MaterialTheme.colorScheme.surfaceContainerLow
                         )
@@ -290,7 +320,7 @@ fun TodayScreen(
                                 modifier = Modifier
                                     .fillMaxWidth()
                                     .height(8.dp)
-                                    .clip(RoundedCornerShape(4.dp))
+                                    .clip(com.yilai.stuff.core.StuffRadii.smallShape)
                             )
                             Text(
                                 text = "Foreground ${(fgShare * 100).roundToInt()}% • Background ${((1f - fgShare) * 100).roundToInt()}%",
@@ -304,7 +334,7 @@ fun TodayScreen(
                 // 24-Hour Activity Chart
                 item(key = "hourly_chart") {
                     Card(
-                        shape = RoundedCornerShape(22.dp),
+                        shape = com.yilai.stuff.core.StuffRadii.largeShape,
                         colors = CardDefaults.cardColors(
                             containerColor = MaterialTheme.colorScheme.surfaceContainerLow
                         )
@@ -346,7 +376,7 @@ fun TodayScreen(
                 if (apps.isEmpty()) {
                     item(key = "empty_apps") {
                         Card(
-                            shape = RoundedCornerShape(18.dp),
+                            shape = com.yilai.stuff.core.StuffRadii.largeShape,
                             colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow)
                         ) {
                             Text(
@@ -381,7 +411,7 @@ private fun StatChipCard(
     modifier: Modifier = Modifier
 ) {
     Card(
-        shape = RoundedCornerShape(18.dp),
+        shape = com.yilai.stuff.core.StuffRadii.largeShape,
         colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow),
         modifier = modifier
     ) {
@@ -417,7 +447,7 @@ fun AppUsageRowCard(
     onClick: () -> Unit
 ) {
     Card(
-        shape = RoundedCornerShape(18.dp),
+        shape = com.yilai.stuff.core.StuffRadii.largeShape,
         colors = CardDefaults.cardColors(
             containerColor = if (item.isBlockedNow) {
                 MaterialTheme.colorScheme.errorContainer.copy(alpha = 0.45f)
@@ -495,7 +525,7 @@ fun AppUsageRowCard(
                     }
                     if (item.isBlockedNow) {
                         Icon(
-                            imageVector = Icons.Default.Block,
+                            imageVector = Icons.Rounded.Block,
                             contentDescription = "Blocked",
                             tint = MaterialTheme.colorScheme.error,
                             modifier = Modifier.size(14.dp)
@@ -513,7 +543,7 @@ fun AppUsageRowCard(
                         modifier = Modifier
                             .fillMaxWidth()
                             .height(5.dp)
-                            .clip(RoundedCornerShape(50)),
+                            .clip(com.yilai.stuff.core.StuffRadii.pillShape),
                         color = if (ratio >= 0.95f || item.isBlockedNow) {
                             MaterialTheme.colorScheme.error
                         } else {

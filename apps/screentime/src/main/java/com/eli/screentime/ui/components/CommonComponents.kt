@@ -13,6 +13,7 @@ import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -25,11 +26,11 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Add
-import androidx.compose.material.icons.filled.Android
-import androidx.compose.material.icons.filled.Close
-import androidx.compose.material.icons.filled.Remove
-import androidx.compose.material.icons.filled.Search
+import androidx.compose.material.icons.rounded.Add
+import androidx.compose.material.icons.rounded.Android
+import androidx.compose.material.icons.rounded.Close
+import androidx.compose.material.icons.rounded.Remove
+import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -98,18 +99,18 @@ fun AsyncAppIcon(
             contentDescription = null,
             modifier = modifier
                 .size(size)
-                .clip(RoundedCornerShape(10.dp))
+                .clip(com.yilai.stuff.core.StuffRadii.smallShape)
         )
     } else {
         Box(
             modifier = modifier
                 .size(size)
-                .clip(RoundedCornerShape(10.dp))
+                .clip(com.yilai.stuff.core.StuffRadii.smallShape)
                 .background(MaterialTheme.colorScheme.surfaceVariant),
             contentAlignment = Alignment.Center
         ) {
             Icon(
-                imageVector = Icons.Default.Android,
+                imageVector = Icons.Rounded.Android,
                 contentDescription = null,
                 tint = MaterialTheme.colorScheme.onSurfaceVariant,
                 modifier = Modifier.size(size * 0.6f)
@@ -132,7 +133,7 @@ fun GoalRing(
         animationSpec = tween(durationMillis = 650),
         label = "goal_ring"
     )
-    val trackColor = MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.14f)
+    val trackColor = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.14f)
     val activeColor = if (overGoal) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.primary
 
     Box(
@@ -169,12 +170,12 @@ fun GoalRing(
                 text = primaryText,
                 style = MaterialTheme.typography.headlineMedium,
                 fontWeight = FontWeight.Bold,
-                color = MaterialTheme.colorScheme.onPrimaryContainer
+                color = MaterialTheme.colorScheme.onSurface
             )
             Text(
                 text = secondaryText,
                 style = MaterialTheme.typography.labelMedium,
-                color = MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.75f)
+                color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.75f)
             )
         }
     }
@@ -195,7 +196,7 @@ fun HourlyUsageChart(
         val sel = selectedHour
         if (sel != null && sel in 0..23) {
             Text(
-                text = "%02d:00–%02d:59  •  %s".format(sel, sel, TimeUtils.formatDuration(hourlyMillis[sel])),
+                text = "%02d:00 to %02d:59  •  %s".format(sel, sel, TimeUtils.formatDuration(hourlyMillis[sel])),
                 style = MaterialTheme.typography.labelMedium,
                 color = MaterialTheme.colorScheme.primary,
                 fontWeight = FontWeight.SemiBold,
@@ -272,6 +273,7 @@ fun WeeklyUsageBarChart(
 
     val primary = MaterialTheme.colorScheme.primary
     val inactive = MaterialTheme.colorScheme.primary.copy(alpha = 0.38f)
+    val trackEmpty = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.18f)
     val avgLineColor = MaterialTheme.colorScheme.tertiary
 
     Column(modifier = modifier.fillMaxWidth()) {
@@ -352,7 +354,7 @@ fun WeeklyUsageBarChart(
                                     )
                                 } else {
                                     drawRoundRect(
-                                        color = Color.Gray.copy(alpha = 0.18f),
+                                        color = trackEmpty,
                                         topLeft = Offset(0f, size.height - 3.dp.toPx()),
                                         size = Size(size.width, 3.dp.toPx()),
                                         cornerRadius = r
@@ -552,11 +554,11 @@ private fun StepperColumn(
     Column(horizontalAlignment = Alignment.CenterHorizontally) {
         Text(label, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
         IconButton(onClick = onIncrement) {
-            Icon(Icons.Default.Add, contentDescription = "Increase $label")
+            Icon(Icons.Rounded.Add, contentDescription = "Increase $label")
         }
         Surface(
-            shape = RoundedCornerShape(12.dp),
-            color = MaterialTheme.colorScheme.secondaryContainer
+            shape = com.yilai.stuff.core.StuffRadii.mediumShape,
+            color = MaterialTheme.colorScheme.surfaceContainerHigh
         ) {
             Text(
                 text = "%02d".format(value),
@@ -566,7 +568,7 @@ private fun StepperColumn(
             )
         }
         IconButton(onClick = onDecrement) {
-            Icon(Icons.Default.Remove, contentDescription = "Decrease $label")
+            Icon(Icons.Rounded.Remove, contentDescription = "Decrease $label")
         }
     }
 }
@@ -636,87 +638,110 @@ fun AppPickerBottomSheet(
         }
     }
 
-    ModalBottomSheet(onDismissRequest = onDismiss) {
-        Column(
+    androidx.compose.ui.window.Dialog(
+        onDismissRequest = onDismiss,
+        properties = androidx.compose.ui.window.DialogProperties(
+            usePlatformDefaultWidth = false,
+            decorFitsSystemWindows = false
+        )
+    ) {
+        Box(
             modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = 16.dp)
-                .padding(bottom = 24.dp)
+                .fillMaxSize()
+                .background(Color.Black.copy(alpha = 0.35f))
+                .clickable { onDismiss() },
+            contentAlignment = Alignment.BottomCenter
         ) {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Text(title, style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
-                if (!singleSelect) {
-                    TextButton(onClick = { onConfirm(selected) }) {
-                        Text("Done (${selected.size})")
-                    }
-                }
-            }
-            Spacer(modifier = Modifier.height(8.dp))
-            OutlinedTextField(
-                value = query,
-                onValueChange = { query = it },
-                placeholder = { Text("Search installed apps…") },
-                leadingIcon = { Icon(Icons.Default.Search, contentDescription = null) },
-                trailingIcon = {
-                    if (query.isNotEmpty()) {
-                        IconButton(onClick = { query = "" }) {
-                            Icon(Icons.Default.Close, contentDescription = "Clear")
-                        }
-                    }
-                },
-                singleLine = true,
-                shape = RoundedCornerShape(16.dp),
-                modifier = Modifier.fillMaxWidth()
-            )
-            Spacer(modifier = Modifier.height(12.dp))
-            LazyColumn(
+            androidx.activity.compose.BackHandler(onBack = onDismiss)
+            com.yilai.stuff.core.StuffLiquidGlassSurface(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .height(420.dp)
+                    .fillMaxHeight(0.88f),
+                shape = com.yilai.stuff.core.StuffRadii.largeShape,
+                variant = com.yilai.stuff.core.StuffGlassVariant.SHEET
             ) {
-                items(filtered, key = { it.packageName }) { app ->
-                    val isChecked = app.packageName in selected
+                Column(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .padding(horizontal = 20.dp)
+                        .padding(top = 16.dp, bottom = 24.dp)
+                ) {
                     Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .clickable {
-                                if (singleSelect) {
-                                    onConfirm(setOf(app.packageName))
-                                } else {
-                                    selected = if (isChecked) selected - app.packageName else selected + app.packageName
-                                }
-                            }
-                            .padding(vertical = 10.dp, horizontal = 4.dp),
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
                         verticalAlignment = Alignment.CenterVertically
                     ) {
-                        AsyncAppIcon(app.packageName, appsProvider, size = 38.dp)
-                        Spacer(modifier = Modifier.width(12.dp))
-                        Column(modifier = Modifier.weight(1f)) {
-                            Text(
-                                text = app.label,
-                                style = MaterialTheme.typography.bodyLarge,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis
-                            )
-                            Text(
-                                text = app.packageName,
-                                style = MaterialTheme.typography.labelSmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis
-                            )
-                        }
+                        Text(title, style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
                         if (!singleSelect) {
-                            Checkbox(
-                                checked = isChecked,
-                                onCheckedChange = { checked ->
-                                    selected = if (checked) selected + app.packageName else selected - app.packageName
+                            TextButton(onClick = { onConfirm(selected) }) {
+                                Text("Done (${selected.size})")
+                            }
+                        }
+                    }
+                    Spacer(modifier = Modifier.height(8.dp))
+                    OutlinedTextField(
+                        value = query,
+                        onValueChange = { query = it },
+                        placeholder = { Text("Search installed apps…") },
+                        leadingIcon = { Icon(Icons.Rounded.Search, contentDescription = null) },
+                        trailingIcon = {
+                            if (query.isNotEmpty()) {
+                                IconButton(onClick = { query = "" }) {
+                                    Icon(Icons.Rounded.Close, contentDescription = "Clear")
                                 }
-                            )
+                            }
+                        },
+                        singleLine = true,
+                        shape = com.yilai.stuff.core.StuffRadii.mediumShape,
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                    Spacer(modifier = Modifier.height(12.dp))
+                    LazyColumn(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .weight(1f)
+                    ) {
+                        items(filtered, key = { it.packageName }) { app ->
+                            val isChecked = app.packageName in selected
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .clickable {
+                                        if (singleSelect) {
+                                            onConfirm(setOf(app.packageName))
+                                        } else {
+                                            selected = if (isChecked) selected - app.packageName else selected + app.packageName
+                                        }
+                                    }
+                                    .padding(vertical = 10.dp, horizontal = 4.dp),
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                AsyncAppIcon(app.packageName, appsProvider, size = 38.dp)
+                                Spacer(modifier = Modifier.width(12.dp))
+                                Column(modifier = Modifier.weight(1f)) {
+                                    Text(
+                                        text = app.label,
+                                        style = MaterialTheme.typography.bodyLarge,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis
+                                    )
+                                    Text(
+                                        text = app.packageName,
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis
+                                    )
+                                }
+                                if (!singleSelect) {
+                                    Checkbox(
+                                        checked = isChecked,
+                                        onCheckedChange = { checked ->
+                                            selected = if (checked) selected + app.packageName else selected - app.packageName
+                                        }
+                                    )
+                                }
+                            }
                         }
                     }
                 }

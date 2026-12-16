@@ -16,7 +16,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -98,7 +98,7 @@ fun AppDetailScreen(
             // App Identity & Summary
             item(key = "header") {
                 Card(
-                    shape = RoundedCornerShape(22.dp),
+                    shape = com.yilai.stuff.core.StuffRadii.largeShape,
                     colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerHigh)
                 ) {
                     Row(
@@ -132,7 +132,7 @@ fun AppDetailScreen(
             // 7-Day Chart
             item(key = "chart") {
                 Card(
-                    shape = RoundedCornerShape(22.dp),
+                    shape = com.yilai.stuff.core.StuffRadii.largeShape,
                     colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow)
                 ) {
                     Column(modifier = Modifier.padding(16.dp)) {
@@ -150,7 +150,7 @@ fun AppDetailScreen(
             // Daily Limit & Weekend Override
             item(key = "limits") {
                 Card(
-                    shape = RoundedCornerShape(22.dp),
+                    shape = com.yilai.stuff.core.StuffRadii.largeShape,
                     colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow)
                 ) {
                     Column(
@@ -184,7 +184,7 @@ fun AppDetailScreen(
                                 verticalAlignment = Alignment.CenterVertically
                             ) {
                                 Column(modifier = Modifier.weight(1f)) {
-                                    Text("Weekend Limit (Sat–Sun)", style = MaterialTheme.typography.bodyMedium)
+                                    Text("Weekend Limit (Sat to Sun)", style = MaterialTheme.typography.bodyMedium)
                                     Text(
                                         text = limit.weekendLimitMinutes?.let { TimeUtils.formatMinutes(it) } ?: "Same as weekday",
                                         style = MaterialTheme.typography.bodySmall,
@@ -232,7 +232,7 @@ fun AppDetailScreen(
             // Mindful Launch Pause & Exclusions
             item(key = "behavior") {
                 Card(
-                    shape = RoundedCornerShape(22.dp),
+                    shape = com.yilai.stuff.core.StuffRadii.largeShape,
                     colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow)
                 ) {
                     Column(
@@ -289,7 +289,7 @@ fun AppDetailScreen(
             if (detail.memberGroups.isNotEmpty()) {
                 item(key = "groups") {
                     Card(
-                        shape = RoundedCornerShape(18.dp),
+                        shape = com.yilai.stuff.core.StuffRadii.largeShape,
                         colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow)
                     ) {
                         Column(modifier = Modifier.padding(16.dp)) {

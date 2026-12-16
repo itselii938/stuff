@@ -14,13 +14,13 @@ import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.navigationBarsPadding
-import androidx.compose.material.icons.filled.Refresh
+import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.BarChart
-import androidx.compose.material.icons.filled.Dashboard
-import androidx.compose.material.icons.filled.Settings
-import androidx.compose.material.icons.filled.Shield
+import androidx.compose.material.icons.rounded.BarChart
+import androidx.compose.material.icons.rounded.Dashboard
+import androidx.compose.material.icons.rounded.Settings
+import androidx.compose.material.icons.rounded.Shield
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SnackbarHost
@@ -212,7 +212,7 @@ internal fun ScreenTimeRoot(vm: ScreenTimeViewModel = viewModel()) {
                         actions = {
                             if (currentRoute == TopTab.TODAY.route) {
                                 com.yilai.stuff.core.StuffGlassIconButton(
-                                    icon = Icons.Default.Refresh,
+                                    icon = Icons.Rounded.Refresh,
                                     contentDescription = "Refresh",
                                     onClick = vm::refreshAll
                                 )

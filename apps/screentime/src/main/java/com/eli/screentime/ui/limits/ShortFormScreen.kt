@@ -16,7 +16,7 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
@@ -94,8 +94,8 @@ fun ShortFormScreen(
             // Shared Daily Budget Card
             item(key = "budget_card") {
                 Card(
-                    shape = RoundedCornerShape(22.dp),
-                    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.secondaryContainer)
+                    shape = com.yilai.stuff.core.StuffRadii.largeShape,
+                    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerHigh)
                 ) {
                     Column(modifier = Modifier.padding(16.dp)) {
                         Row(
@@ -130,14 +130,14 @@ fun ShortFormScreen(
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .height(6.dp)
-                                .clip(RoundedCornerShape(50)),
-                            trackColor = MaterialTheme.colorScheme.onSecondaryContainer.copy(alpha = 0.18f)
+                                .clip(com.yilai.stuff.core.StuffRadii.pillShape),
+                            trackColor = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.18f)
                         )
                         Spacer(modifier = Modifier.height(8.dp))
                         Text(
                             text = "Works only inside enabled apps, and skips chats, DMs and long videos.",
                             style = MaterialTheme.typography.labelSmall,
-                            color = MaterialTheme.colorScheme.onSecondaryContainer.copy(alpha = 0.8f)
+                            color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.8f)
                         )
                     }
                 }
@@ -146,7 +146,7 @@ fun ShortFormScreen(
             items(ShortFormPlatform.entries, key = { it.id }) { platform ->
                 val rule = state.shortFormRules[platform.id] ?: ShortFormRule(platform.id)
                 Card(
-                    shape = RoundedCornerShape(18.dp),
+                    shape = com.yilai.stuff.core.StuffRadii.largeShape,
                     colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow),
                     modifier = Modifier.fillMaxWidth()
                 ) {

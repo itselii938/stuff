@@ -16,12 +16,12 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.AccessibilityNew
-import androidx.compose.material.icons.filled.BatteryChargingFull
-import androidx.compose.material.icons.filled.CheckCircle
-import androidx.compose.material.icons.filled.Lock
-import androidx.compose.material.icons.filled.Notifications
-import androidx.compose.material.icons.filled.QueryStats
+import androidx.compose.material.icons.rounded.AccessibilityNew
+import androidx.compose.material.icons.rounded.BatteryChargingFull
+import androidx.compose.material.icons.rounded.CheckCircle
+import androidx.compose.material.icons.rounded.Lock
+import androidx.compose.material.icons.rounded.Notifications
+import androidx.compose.material.icons.rounded.QueryStats
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
@@ -78,7 +78,7 @@ fun OnboardingScreen(
 
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Icon(
-                    imageVector = Icons.Default.Lock,
+                    imageVector = Icons.Rounded.Lock,
                     contentDescription = null,
                     tint = MaterialTheme.colorScheme.onSurfaceVariant,
                     modifier = Modifier.size(15.dp)
@@ -93,7 +93,7 @@ fun OnboardingScreen(
             Spacer(modifier = Modifier.height(6.dp))
 
             PermissionCard(
-                icon = Icons.Default.QueryStats,
+                icon = Icons.Rounded.QueryStats,
                 title = "Usage data",
                 badge = "Required",
                 description = "Screen time, launches and unlocks per app.",
@@ -102,7 +102,7 @@ fun OnboardingScreen(
             )
 
             PermissionCard(
-                icon = Icons.Default.AccessibilityNew,
+                icon = Icons.Rounded.AccessibilityNew,
                 title = "Accessibility",
                 badge = "Required",
                 description = "Needed for limits and Focus Mode. On Android 13+, allow restricted settings in App Info.",
@@ -111,7 +111,7 @@ fun OnboardingScreen(
             )
 
             PermissionCard(
-                icon = Icons.Default.Notifications,
+                icon = Icons.Rounded.Notifications,
                 title = "Notifications",
                 badge = "Recommended",
                 description = "Warnings before a limit hits, plus daily goal alerts.",
@@ -120,7 +120,7 @@ fun OnboardingScreen(
             )
 
             PermissionCard(
-                icon = Icons.Default.BatteryChargingFull,
+                icon = Icons.Rounded.BatteryChargingFull,
                 title = "Battery",
                 badge = "Recommended",
                 description = "Keeps Screen Time running in the background.",
@@ -141,7 +141,7 @@ private fun PermissionCard(
     onAction: () -> Unit
 ) {
     Card(
-        shape = RoundedCornerShape(20.dp),
+        shape = com.yilai.stuff.core.StuffRadii.largeShape,
         colors = CardDefaults.cardColors(
             containerColor = MaterialTheme.colorScheme.surfaceContainer
         ),
@@ -155,14 +155,14 @@ private fun PermissionCard(
                 Box(
                     modifier = Modifier
                         .size(34.dp)
-                        .clip(RoundedCornerShape(12.dp))
-                        .background(if (granted) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surfaceContainerHigh),
+                        .clip(com.yilai.stuff.core.StuffRadii.mediumShape)
+                        .background(if (granted) MaterialTheme.colorScheme.surfaceContainerHigh else MaterialTheme.colorScheme.surfaceContainerHigh),
                     contentAlignment = Alignment.Center
                 ) {
                     Icon(
-                        imageVector = if (granted) Icons.Default.CheckCircle else icon,
+                        imageVector = if (granted) Icons.Rounded.CheckCircle else icon,
                         contentDescription = null,
-                        tint = if (granted) MaterialTheme.colorScheme.onPrimaryContainer else MaterialTheme.colorScheme.onSurfaceVariant,
+                        tint = if (granted) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.onSurfaceVariant,
                         modifier = Modifier.size(18.dp)
                     )
                 }

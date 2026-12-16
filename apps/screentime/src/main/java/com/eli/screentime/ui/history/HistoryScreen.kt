@@ -19,8 +19,8 @@ import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.KeyboardArrowLeft
-import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
+import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowLeft
+import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowRight
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -84,9 +84,9 @@ fun HistoryScreen(
     val weekStart = state.selectedWeekStart
     val weekEnd = weekStart.plusDays(6)
     val weekHeader = when (state.selectedWeekOffset) {
-        0 -> "This Week (${weekStart.format(rangeFmt)} – ${weekEnd.format(rangeFmt)})"
-        1 -> "Last Week (${weekStart.format(rangeFmt)} – ${weekEnd.format(rangeFmt)})"
-        else -> "${weekStart.format(rangeFmt)} – ${weekEnd.format(rangeFmt)}"
+        0 -> "This Week (${weekStart.format(rangeFmt)}  to  ${weekEnd.format(rangeFmt)})"
+        1 -> "Last Week (${weekStart.format(rangeFmt)}  to  ${weekEnd.format(rangeFmt)})"
+        else -> "${weekStart.format(rangeFmt)} to ${weekEnd.format(rangeFmt)}"
     }
 
     val daySummary = state.selectedHistoryDaySummary
@@ -127,7 +127,7 @@ fun HistoryScreen(
             if (mode == 0) {
                 item(key = "week_card") {
                     Card(
-                        shape = RoundedCornerShape(22.dp),
+                        shape = com.yilai.stuff.core.StuffRadii.largeShape,
                         colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow)
                     ) {
                         Column(modifier = Modifier.padding(16.dp)) {
@@ -143,7 +143,7 @@ fun HistoryScreen(
                                     },
                                     enabled = pagerState.currentPage > 0
                                 ) {
-                                    Icon(Icons.AutoMirrored.Filled.KeyboardArrowLeft, contentDescription = "Previous week")
+                                    Icon(Icons.AutoMirrored.Rounded.KeyboardArrowLeft, contentDescription = "Previous week")
                                 }
 
                                 Text(
@@ -159,7 +159,7 @@ fun HistoryScreen(
                                     },
                                     enabled = pagerState.currentPage < MAX_WEEKS - 1
                                 ) {
-                                    Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, contentDescription = "Next week")
+                                    Icon(Icons.AutoMirrored.Rounded.KeyboardArrowRight, contentDescription = "Next week")
                                 }
                             }
 
@@ -183,7 +183,7 @@ fun HistoryScreen(
                     val avg30 = if (nonZero.isEmpty()) 0L else nonZero.sum() / nonZero.size
                     val total30 = state.thirtyDayTotals.sumOf { it.second }
                     Card(
-                        shape = RoundedCornerShape(22.dp),
+                        shape = com.yilai.stuff.core.StuffRadii.largeShape,
                         colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow)
                     ) {
                         Column(modifier = Modifier.padding(16.dp)) {
@@ -209,7 +209,7 @@ fun HistoryScreen(
             if (daySummary != null) {
                 item(key = "selected_day_header") {
                     Card(
-                        shape = RoundedCornerShape(20.dp),
+                        shape = com.yilai.stuff.core.StuffRadii.largeShape,
                         colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerHigh)
                     ) {
                         Column(modifier = Modifier.padding(16.dp)) {

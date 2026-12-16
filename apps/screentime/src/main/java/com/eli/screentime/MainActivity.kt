@@ -14,13 +14,13 @@ import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.navigationBarsPadding
-import androidx.compose.material.icons.filled.Refresh
+import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.BarChart
-import androidx.compose.material.icons.filled.Dashboard
-import androidx.compose.material.icons.filled.Settings
-import androidx.compose.material.icons.filled.Shield
+import androidx.compose.material.icons.rounded.BarChart
+import androidx.compose.material.icons.rounded.Dashboard
+import androidx.compose.material.icons.rounded.Settings
+import androidx.compose.material.icons.rounded.Shield
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SnackbarHost
@@ -65,10 +65,10 @@ import com.eli.screentime.ui.theme.ScreenTimeTheme
 import kotlinx.coroutines.launch
 
 internal enum class TopTab(val route: String, val label: String, val icon: ImageVector) {
-    TODAY("today", "Today", Icons.Default.Dashboard),
-    LIMITS("limits", "Limits", Icons.Default.Shield),
-    HISTORY("history", "History", Icons.Default.BarChart),
-    SETTINGS("settings", "Settings", Icons.Default.Settings)
+    TODAY("today", "Today", Icons.Rounded.Dashboard),
+    LIMITS("limits", "Limits", Icons.Rounded.Shield),
+    HISTORY("history", "History", Icons.Rounded.BarChart),
+    SETTINGS("settings", "Settings", Icons.Rounded.Settings)
 }
 
 open class MainActivity : ComponentActivity() {
@@ -76,7 +76,7 @@ open class MainActivity : ComponentActivity() {
         super.onCreate(com.yilai.stuff.core.StuffResume.inject(this, savedInstanceState))
         enableEdgeToEdge()
         setContent {
-            ScreenTimeTheme(dynamicColor = true) {
+            ScreenTimeTheme() {
                 ScreenTimeRoot()
             }
         }

@@ -22,12 +22,12 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Add
-import androidx.compose.material.icons.filled.Bolt
-import androidx.compose.material.icons.filled.ChevronRight
-import androidx.compose.material.icons.filled.Delete
-import androidx.compose.material.icons.filled.PlayDisabled
-import androidx.compose.material.icons.filled.Schedule
+import androidx.compose.material.icons.rounded.Add
+import androidx.compose.material.icons.rounded.Bolt
+import androidx.compose.material.icons.rounded.ChevronRight
+import androidx.compose.material.icons.rounded.Delete
+import androidx.compose.material.icons.rounded.PlayDisabled
+import androidx.compose.material.icons.rounded.Schedule
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
@@ -116,18 +116,18 @@ fun LimitsScreen(
             item(key = "focus_card") {
                 Card(
                     modifier = Modifier.fillMaxWidth(),
-                    shape = RoundedCornerShape(22.dp),
+                    shape = com.yilai.stuff.core.StuffRadii.largeShape,
                     colors = CardDefaults.cardColors(
                         containerColor = if (activeFocus != null) {
-                            MaterialTheme.colorScheme.tertiaryContainer
+                            MaterialTheme.colorScheme.surfaceContainerHigh
                         } else {
-                            MaterialTheme.colorScheme.secondaryContainer
+                            MaterialTheme.colorScheme.surfaceContainerHigh
                         }
                     )
                 ) {
                     Column(modifier = Modifier.padding(16.dp)) {
                         Row(verticalAlignment = Alignment.CenterVertically) {
-                            Icon(Icons.Default.Bolt, contentDescription = null)
+                            Icon(Icons.Rounded.Bolt, contentDescription = null)
                             Spacer(modifier = Modifier.width(8.dp))
                             Text(
                                 text = if (activeFocus != null) activeFocus.label else "One-Tap Focus Mode",
@@ -172,7 +172,7 @@ fun LimitsScreen(
             // Short-Form Content Blocker Entry Card
             item(key = "short_form_card") {
                 Card(
-                    shape = RoundedCornerShape(20.dp),
+                    shape = com.yilai.stuff.core.StuffRadii.largeShape,
                     colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerHigh),
                     modifier = Modifier
                         .fillMaxWidth()
@@ -185,7 +185,7 @@ fun LimitsScreen(
                         verticalAlignment = Alignment.CenterVertically
                     ) {
                         Icon(
-                            imageVector = Icons.Default.PlayDisabled,
+                            imageVector = Icons.Rounded.PlayDisabled,
                             contentDescription = null,
                             tint = MaterialTheme.colorScheme.primary,
                             modifier = Modifier.size(28.dp)
@@ -207,7 +207,7 @@ fun LimitsScreen(
                                 color = MaterialTheme.colorScheme.onSurfaceVariant
                             )
                         }
-                        Icon(Icons.Default.ChevronRight, contentDescription = null)
+                        Icon(Icons.Rounded.ChevronRight, contentDescription = null)
                     }
                 }
             }
@@ -234,7 +234,7 @@ fun LimitsScreen(
                             onClick = { showAddAppLimitPicker = true },
                             modifier = Modifier.fillMaxWidth()
                         ) {
-                            Icon(Icons.Default.Add, contentDescription = null)
+                            Icon(Icons.Rounded.Add, contentDescription = null)
                             Spacer(modifier = Modifier.width(6.dp))
                             Text("Add Limit to Any Installed App")
                         }
@@ -248,7 +248,7 @@ fun LimitsScreen(
                         items(state.limits, key = { it.packageName }) { limit ->
                             val label = appsProvider.getAppLabel(limit.packageName)
                             Card(
-                                shape = RoundedCornerShape(18.dp),
+                                shape = com.yilai.stuff.core.StuffRadii.largeShape,
                                 colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow),
                                 modifier = Modifier
                                     .fillMaxWidth()
@@ -296,7 +296,7 @@ fun LimitsScreen(
                             },
                             modifier = Modifier.fillMaxWidth()
                         ) {
-                            Icon(Icons.Default.Add, contentDescription = null)
+                            Icon(Icons.Rounded.Add, contentDescription = null)
                             Spacer(modifier = Modifier.width(6.dp))
                             Text("Create Shared Quota Group")
                         }
@@ -308,7 +308,7 @@ fun LimitsScreen(
                     } else {
                         items(state.groups, key = { it.id }) { group ->
                             Card(
-                                shape = RoundedCornerShape(18.dp),
+                                shape = com.yilai.stuff.core.StuffRadii.largeShape,
                                 colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow),
                                 modifier = Modifier
                                     .fillMaxWidth()
@@ -358,19 +358,19 @@ fun LimitsScreen(
                             },
                             modifier = Modifier.fillMaxWidth()
                         ) {
-                            Icon(Icons.Default.Add, contentDescription = null)
+                            Icon(Icons.Rounded.Add, contentDescription = null)
                             Spacer(modifier = Modifier.width(6.dp))
                             Text("Create Block Schedule")
                         }
                     }
                     if (state.schedules.isEmpty()) {
                         item(key = "no_schedules") {
-                            EmptySectionCard("Create recurring downtime windows like Bedtime (23:00–07:00) or Work/Study (09:00–17:00).")
+                            EmptySectionCard("Create recurring downtime windows like Bedtime (23:00 to 07:00) or Work/Study (09:00 to 17:00).")
                         }
                     } else {
                         items(state.schedules, key = { it.id }) { schedule ->
                             Card(
-                                shape = RoundedCornerShape(18.dp),
+                                shape = com.yilai.stuff.core.StuffRadii.largeShape,
                                 colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow),
                                 modifier = Modifier
                                     .fillMaxWidth()
@@ -383,7 +383,7 @@ fun LimitsScreen(
                                     verticalAlignment = Alignment.CenterVertically
                                 ) {
                                     Icon(
-                                        Icons.Default.Schedule,
+                                        Icons.Rounded.Schedule,
                                         contentDescription = null,
                                         tint = MaterialTheme.colorScheme.primary
                                     )
@@ -391,7 +391,7 @@ fun LimitsScreen(
                                     Column(modifier = Modifier.weight(1f)) {
                                         Text(schedule.name, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
                                         Text(
-                                            text = "${TimeUtils.formatMinuteOfDay(schedule.startMinuteOfDay)}–${TimeUtils.formatMinuteOfDay(schedule.endMinuteOfDay)} • ${schedule.packages.size} apps, ${schedule.groupIds.size} groups",
+                                            text = "${TimeUtils.formatMinuteOfDay(schedule.startMinuteOfDay)} to ${TimeUtils.formatMinuteOfDay(schedule.endMinuteOfDay)} • ${schedule.packages.size} apps, ${schedule.groupIds.size} groups",
                                             style = MaterialTheme.typography.bodySmall,
                                             color = MaterialTheme.colorScheme.onSurfaceVariant
                                         )
@@ -502,7 +502,7 @@ fun LimitsScreen(
 @Composable
 private fun EmptySectionCard(text: String) {
     Card(
-        shape = RoundedCornerShape(18.dp),
+        shape = com.yilai.stuff.core.StuffRadii.largeShape,
         colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow),
         modifier = Modifier.fillMaxWidth()
     ) {
@@ -529,10 +529,11 @@ private fun GroupEditorDialog(
     var selectedPackages by remember { mutableStateOf(initial.packages.toSet()) }
     var showAppPicker by remember { mutableStateOf(false) }
     var showDurationPicker by remember { mutableStateOf(false) }
+    var showDeleteDialog by remember { mutableStateOf(false) }
 
     AlertDialog(
         onDismissRequest = onDismiss,
-        title = { Text(if (initial.id > 0L) "Edit App Group" else "New App Group") },
+        title = { Text(if (initial.id > 0L) "Edit app group" else "New app group") },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
                 OutlinedTextField(
@@ -573,14 +574,33 @@ private fun GroupEditorDialog(
         dismissButton = {
             Row {
                 if (onDelete != null) {
-                    IconButton(onClick = onDelete) {
-                        Icon(Icons.Default.Delete, contentDescription = "Delete", tint = MaterialTheme.colorScheme.error)
+                    IconButton(onClick = { showDeleteDialog = true }) {
+                        Icon(Icons.Rounded.Delete, contentDescription = "Delete", tint = MaterialTheme.colorScheme.error)
                     }
                 }
                 TextButton(onClick = onDismiss) { Text("Cancel") }
             }
         }
     )
+
+    if (showDeleteDialog && onDelete != null) {
+        AlertDialog(
+            onDismissRequest = { showDeleteDialog = false },
+            title = { Text("Delete app group?") },
+            text = { Text(initial.name.ifBlank { "This group" }) },
+            confirmButton = {
+                TextButton(onClick = {
+                    showDeleteDialog = false
+                    onDelete()
+                }) {
+                    Text("Delete", color = MaterialTheme.colorScheme.error)
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { showDeleteDialog = false }) { Text("Cancel") }
+            }
+        )
+    }
 
     if (showDurationPicker) {
         DurationPickerDialog(
@@ -627,6 +647,7 @@ private fun ScheduleEditorDialog(
     var selectedPackages by remember { mutableStateOf(initial.packages.toSet()) }
     var selectedGroupIds by remember { mutableStateOf(initial.groupIds.toSet()) }
     var showAppPicker by remember { mutableStateOf(false) }
+    var showDeleteDialog by remember { mutableStateOf(false) }
 
     val dayLabels = listOf(
         DayOfWeek.MONDAY to "M",
@@ -640,7 +661,7 @@ private fun ScheduleEditorDialog(
 
     AlertDialog(
         onDismissRequest = onDismiss,
-        title = { Text(if (initial.id > 0L) "Edit Schedule" else "New Block Schedule") },
+        title = { Text(if (initial.id > 0L) "Edit schedule" else "New block schedule") },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 OutlinedTextField(
@@ -730,14 +751,33 @@ private fun ScheduleEditorDialog(
         dismissButton = {
             Row {
                 if (onDelete != null) {
-                    IconButton(onClick = onDelete) {
-                        Icon(Icons.Default.Delete, contentDescription = "Delete", tint = MaterialTheme.colorScheme.error)
+                    IconButton(onClick = { showDeleteDialog = true }) {
+                        Icon(Icons.Rounded.Delete, contentDescription = "Delete", tint = MaterialTheme.colorScheme.error)
                     }
                 }
                 TextButton(onClick = onDismiss) { Text("Cancel") }
             }
         }
     )
+
+    if (showDeleteDialog && onDelete != null) {
+        AlertDialog(
+            onDismissRequest = { showDeleteDialog = false },
+            title = { Text("Delete schedule?") },
+            text = { Text(initial.name.ifBlank { "This schedule" }) },
+            confirmButton = {
+                TextButton(onClick = {
+                    showDeleteDialog = false
+                    onDelete()
+                }) {
+                    Text("Delete", color = MaterialTheme.colorScheme.error)
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { showDeleteDialog = false }) { Text("Cancel") }
+            }
+        )
+    }
 
     if (showAppPicker) {
         AppPickerBottomSheet(

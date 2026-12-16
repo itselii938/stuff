@@ -98,7 +98,7 @@ object RuleEvaluator {
                 )
         }
         if (activeSchedule != null) {
-            val windowText = "${TimeUtils.formatMinuteOfDay(activeSchedule.startMinuteOfDay)}–${TimeUtils.formatMinuteOfDay(activeSchedule.endMinuteOfDay)}"
+            val windowText = "${TimeUtils.formatMinuteOfDay(activeSchedule.startMinuteOfDay)} to ${TimeUtils.formatMinuteOfDay(activeSchedule.endMinuteOfDay)}"
             return RuleEvaluation(
                 packageName = packageName,
                 isBlockedNow = true,
