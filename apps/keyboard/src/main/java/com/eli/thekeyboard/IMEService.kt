@@ -1,5 +1,6 @@
 package com.eli.thekeyboard
 
+import com.yilai.stuff.core.StuffRadii
 import android.content.ClipDescription
 import android.content.ClipboardManager
 import android.content.Context
@@ -1985,15 +1986,15 @@ private fun TopSuggestionAndToolsBar(
             modifier = Modifier
                 .fillMaxWidth()
                 .height(44.dp)
-                .clip(RoundedCornerShape(12.dp))
-                .background(MaterialTheme.colorScheme.secondaryContainer)
+                .clip(StuffRadii.mediumShape)
+                .background(MaterialTheme.colorScheme.surfaceContainerHigh)
                 .padding(horizontal = 8.dp),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(6.dp)
         ) {
             Text(
                 text = "\"$pendingSuggestionActionWord\"",
-                color = MaterialTheme.colorScheme.onSecondaryContainer,
+                color = MaterialTheme.colorScheme.onSurface,
                 fontSize = 13.sp,
                 fontWeight = FontWeight.Bold,
                 maxLines = 1,
@@ -2002,8 +2003,8 @@ private fun TopSuggestionAndToolsBar(
             )
             Surface(
                 onClick = { onForgetSuggestion(pendingSuggestionActionWord) },
-                shape = RoundedCornerShape(12.dp),
-                color = MaterialTheme.colorScheme.errorContainer,
+                shape = StuffRadii.mediumShape,
+                color = MaterialTheme.colorScheme.error.copy(alpha = 0.18f),
                 modifier = Modifier.height(30.dp)
             ) {
                 Row(
@@ -2014,12 +2015,12 @@ private fun TopSuggestionAndToolsBar(
                     Icon(
                         imageVector = KeyboardIcons.TrashDelete,
                         contentDescription = null,
-                        tint = MaterialTheme.colorScheme.onErrorContainer,
+                        tint = MaterialTheme.colorScheme.onSurface,
                         modifier = Modifier.size(14.dp)
                     )
                     Text(
                         text = "Remove",
-                        color = MaterialTheme.colorScheme.onErrorContainer,
+                        color = MaterialTheme.colorScheme.onSurface,
                         fontSize = 12.sp,
                         fontWeight = FontWeight.Bold
                     )
@@ -2027,8 +2028,8 @@ private fun TopSuggestionAndToolsBar(
             }
             Surface(
                 onClick = { onSaveSuggestionToDict(pendingSuggestionActionWord) },
-                shape = RoundedCornerShape(12.dp),
-                color = MaterialTheme.colorScheme.primaryContainer,
+                shape = StuffRadii.mediumShape,
+                color = MaterialTheme.colorScheme.primary.copy(alpha = 0.22f),
                 modifier = Modifier.height(30.dp)
             ) {
                 Box(
@@ -2037,7 +2038,7 @@ private fun TopSuggestionAndToolsBar(
                 ) {
                     Text(
                         text = "Save",
-                        color = MaterialTheme.colorScheme.onPrimaryContainer,
+                        color = MaterialTheme.colorScheme.onSurface,
                         fontSize = 12.sp,
                         fontWeight = FontWeight.Bold
                     )
@@ -2050,7 +2051,7 @@ private fun TopSuggestionAndToolsBar(
                 Icon(
                     imageVector = KeyboardIcons.Close,
                     contentDescription = "Cancel",
-                    tint = MaterialTheme.colorScheme.onSecondaryContainer,
+                    tint = MaterialTheme.colorScheme.onSurface,
                     modifier = Modifier.size(16.dp)
                 )
             }
@@ -2062,7 +2063,7 @@ private fun TopSuggestionAndToolsBar(
         modifier = Modifier
             .fillMaxWidth()
             .height(44.dp)
-            .clip(RoundedCornerShape(12.dp))
+            .clip(StuffRadii.mediumShape)
             .background(MaterialTheme.colorScheme.surfaceContainerHigh)
             .padding(horizontal = 4.dp),
         verticalAlignment = Alignment.CenterVertically
@@ -2177,8 +2178,8 @@ private fun TopSuggestionAndToolsBar(
         if (!hasActiveComposing && quickPasteChipText != null) {
             Surface(
                 onClick = { onQuickPasteClick(quickPasteChipText) },
-                shape = RoundedCornerShape(16.dp),
-                color = MaterialTheme.colorScheme.primaryContainer,
+                shape = StuffRadii.mediumShape,
+                color = MaterialTheme.colorScheme.primary.copy(alpha = 0.22f),
                 modifier = Modifier
                     .padding(horizontal = 6.dp)
                     .height(32.dp)
@@ -2191,12 +2192,12 @@ private fun TopSuggestionAndToolsBar(
                     Icon(
                         imageVector = KeyboardIcons.Clipboard,
                         contentDescription = null,
-                        tint = MaterialTheme.colorScheme.onPrimaryContainer,
+                        tint = MaterialTheme.colorScheme.onSurface,
                         modifier = Modifier.size(14.dp)
                     )
                     Text(
                         text = quickPasteChipText,
-                        color = MaterialTheme.colorScheme.onPrimaryContainer,
+                        color = MaterialTheme.colorScheme.onSurface,
                         fontSize = 13.sp,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
@@ -2205,7 +2206,7 @@ private fun TopSuggestionAndToolsBar(
                     Icon(
                         imageVector = KeyboardIcons.Close,
                         contentDescription = "Dismiss clip",
-                        tint = MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.7f),
+                        tint = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.7f),
                         modifier = Modifier
                             .size(14.dp)
                             .clickable { onDismissQuickPaste() }
@@ -2219,13 +2220,13 @@ private fun TopSuggestionAndToolsBar(
             // Pre-edit pill when typing Pinyin
             if (pinyinPreEdit.isNotEmpty()) {
                 Surface(
-                    shape = RoundedCornerShape(8.dp),
-                    color = MaterialTheme.colorScheme.primaryContainer,
+                    shape = StuffRadii.smallShape,
+                    color = MaterialTheme.colorScheme.primary.copy(alpha = 0.22f),
                     modifier = Modifier.padding(horizontal = 4.dp)
                 ) {
                     Text(
                         text = pinyinPreEdit,
-                        color = MaterialTheme.colorScheme.onPrimaryContainer,
+                        color = MaterialTheme.colorScheme.onSurface,
                         fontSize = 13.sp,
                         fontWeight = FontWeight.SemiBold,
                         modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp)
@@ -2242,7 +2243,7 @@ private fun TopSuggestionAndToolsBar(
                 pinyinCandidates.take(16).forEachIndexed { idx, cand ->
                     Box(
                         modifier = Modifier
-                            .clip(RoundedCornerShape(8.dp))
+                            .clip(StuffRadii.smallShape)
                             .pointerInput(cand) {
                                 detectTapGestures(
                                     onTap = { onPinyinCandidateClick(cand) },
@@ -2293,9 +2294,9 @@ private fun TopSuggestionAndToolsBar(
                             .weight(1f)
                             .fillMaxHeight()
                             .padding(horizontal = 2.dp, vertical = 4.dp)
-                            .clip(RoundedCornerShape(10.dp))
+                            .clip(StuffRadii.smallShape)
                             .background(
-                                if (isAutoCommit) MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.65f)
+                                if (isAutoCommit) MaterialTheme.colorScheme.primary.copy(alpha = 0.22f).copy(alpha = 0.65f)
                                 else Color.Transparent
                             )
                             .pointerInput(suggestion, index) {
@@ -2309,7 +2310,7 @@ private fun TopSuggestionAndToolsBar(
                         Text(
                             text = suggestion,
                             color = if (isAutoCommit) {
-                                MaterialTheme.colorScheme.onPrimaryContainer
+                                MaterialTheme.colorScheme.onSurface
                             } else {
                                 MaterialTheme.colorScheme.onSurface
                             },
@@ -2349,8 +2350,8 @@ private fun TopSuggestionAndToolsBar(
         if (activeLanguage == LanguageMode.ZH_CN) {
             Surface(
                 onClick = onToggleChineseAscii,
-                shape = RoundedCornerShape(10.dp),
-                color = MaterialTheme.colorScheme.secondaryContainer,
+                shape = StuffRadii.smallShape,
+                color = MaterialTheme.colorScheme.surfaceContainerHigh,
                 modifier = Modifier
                     .padding(start = 2.dp)
                     .height(30.dp)
@@ -2361,7 +2362,7 @@ private fun TopSuggestionAndToolsBar(
                 ) {
                     Text(
                         text = if (chineseAsciiSubMode) "英" else "中",
-                        color = MaterialTheme.colorScheme.onSecondaryContainer,
+                        color = MaterialTheme.colorScheme.onSurface,
                         fontSize = 13.sp,
                         fontWeight = FontWeight.Bold
                     )
@@ -2391,8 +2392,8 @@ private fun ToolPillChip(
 ) {
     Surface(
         onClick = onClick,
-        shape = RoundedCornerShape(16.dp),
-        color = MaterialTheme.colorScheme.secondaryContainer,
+        shape = StuffRadii.mediumShape,
+        color = MaterialTheme.colorScheme.surfaceContainerHigh,
         modifier = Modifier.height(32.dp)
     ) {
         Row(
@@ -2403,12 +2404,12 @@ private fun ToolPillChip(
             Icon(
                 imageVector = icon,
                 contentDescription = label,
-                tint = MaterialTheme.colorScheme.onSecondaryContainer,
+                tint = MaterialTheme.colorScheme.onSurface,
                 modifier = Modifier.size(15.dp)
             )
             Text(
                 text = label,
-                color = MaterialTheme.colorScheme.onSecondaryContainer,
+                color = MaterialTheme.colorScheme.onSurface,
                 fontSize = 12.sp,
                 fontWeight = FontWeight.Medium
             )
@@ -2447,7 +2448,7 @@ private fun InteractiveKeyCap(
 
     val shape = RoundedCornerShape(keyShape.cornerDp.dp)
     val bgColor = when {
-        isPressed -> MaterialTheme.colorScheme.primaryContainer
+        isPressed -> MaterialTheme.colorScheme.primary.copy(alpha = 0.22f)
         !showBorders && keyShape == KeyShapeOption.FLAT_BORDERLESS -> Color.Transparent
         else -> MaterialTheme.colorScheme.surfaceContainerHighest
     }
@@ -2597,7 +2598,7 @@ private fun InteractiveKeyCap(
             val mainSp = (18f * fontSizeScale).coerceIn(13f, 25f)
             Text(
                 text = spec.label,
-                color = if (isPressed) MaterialTheme.colorScheme.onPrimaryContainer else MaterialTheme.colorScheme.onSurface,
+                color = if (isPressed) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.onSurface,
                 fontSize = mainSp.sp,
                 lineHeight = mainSp.sp,
                 fontWeight = FontWeight.Medium,
@@ -2636,10 +2637,10 @@ private fun KeyPreviewOverlay(
             }
             .height(bubbleHeightDp)
             .widthIn(min = 52.dp)
-            .shadow(6.dp, RoundedCornerShape(16.dp))
-            .clip(RoundedCornerShape(16.dp))
-            .background(MaterialTheme.colorScheme.primaryContainer)
-            .border(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.4f), RoundedCornerShape(16.dp))
+            .shadow(6.dp, StuffRadii.mediumShape)
+            .clip(StuffRadii.mediumShape)
+            .background(MaterialTheme.colorScheme.primary.copy(alpha = 0.22f))
+            .border(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.4f), StuffRadii.mediumShape)
             .padding(horizontal = 8.dp),
         contentAlignment = Alignment.Center
     ) {
@@ -2653,7 +2654,7 @@ private fun KeyPreviewOverlay(
                     Box(
                         modifier = Modifier
                             .size(width = 34.dp, height = 38.dp)
-                            .clip(RoundedCornerShape(10.dp))
+                            .clip(StuffRadii.smallShape)
                             .background(
                                 if (selected) MaterialTheme.colorScheme.primary else Color.Transparent
                             ),
@@ -2664,7 +2665,7 @@ private fun KeyPreviewOverlay(
                             color = if (selected) {
                                 MaterialTheme.colorScheme.onPrimary
                             } else {
-                                MaterialTheme.colorScheme.onPrimaryContainer
+                                MaterialTheme.colorScheme.onSurface
                             },
                             fontSize = if (opt.length > 2) 12.sp else 18.sp,
                             fontWeight = FontWeight.Bold
@@ -2675,7 +2676,7 @@ private fun KeyPreviewOverlay(
         } else {
             Text(
                 text = popup.keySpec.label,
-                color = MaterialTheme.colorScheme.onPrimaryContainer,
+                color = MaterialTheme.colorScheme.onSurface,
                 fontSize = 24.sp,
                 fontWeight = FontWeight.Bold
             )
@@ -2698,14 +2699,14 @@ private fun ShiftKeyButton(
     val shape = RoundedCornerShape(keyShape.cornerDp.dp)
     val active = shiftState > 0
     val bgColor = if (active) {
-        MaterialTheme.colorScheme.primaryContainer
+        MaterialTheme.colorScheme.primary.copy(alpha = 0.22f)
     } else {
-        MaterialTheme.colorScheme.secondaryContainer
+        MaterialTheme.colorScheme.surfaceContainerHigh
     }
     val iconColor = if (active) {
-        MaterialTheme.colorScheme.onPrimaryContainer
+        MaterialTheme.colorScheme.onSurface
     } else {
-        MaterialTheme.colorScheme.onSecondaryContainer
+        MaterialTheme.colorScheme.onSurface
     }
 
     Box(
@@ -2761,9 +2762,9 @@ private fun BackspaceKeyButton(
     val scope = rememberCoroutineScope()
     val shape = RoundedCornerShape(keyShape.cornerDp.dp)
     val bgColor = if (isPressed) {
-        MaterialTheme.colorScheme.errorContainer
+        MaterialTheme.colorScheme.error.copy(alpha = 0.18f)
     } else {
-        MaterialTheme.colorScheme.secondaryContainer
+        MaterialTheme.colorScheme.surfaceContainerHigh
     }
 
     Box(
@@ -2833,9 +2834,9 @@ private fun BackspaceKeyButton(
             imageVector = KeyboardIcons.Backspace,
             contentDescription = null,
             tint = if (isPressed) {
-                MaterialTheme.colorScheme.onErrorContainer
+                MaterialTheme.colorScheme.onSurface
             } else {
-                MaterialTheme.colorScheme.onSecondaryContainer
+                MaterialTheme.colorScheme.onSurface
             },
             modifier = Modifier.size(21.dp)
         )
@@ -2860,7 +2861,7 @@ private fun ModifierKeyButton(
             .height(keyHeightDp)
             .then(if (showShadows && showBorders) Modifier.shadow(1.dp, shape) else Modifier)
             .clip(shape)
-            .background(MaterialTheme.colorScheme.secondaryContainer)
+            .background(MaterialTheme.colorScheme.surfaceContainerHigh)
             .pointerInput(label) {
                 detectTapGestures(
                     onPress = { onPressFeedback() },
@@ -2872,7 +2873,7 @@ private fun ModifierKeyButton(
     ) {
         Text(
             text = label,
-            color = MaterialTheme.colorScheme.onSecondaryContainer,
+            color = MaterialTheme.colorScheme.onSurface,
             fontSize = 14.sp,
             fontWeight = FontWeight.SemiBold
         )
@@ -2954,7 +2955,7 @@ private fun BottomControlRow(
                 .height(keyHeightDp)
                 .then(if (showShadows && showBorders) Modifier.shadow(1.dp, shape) else Modifier)
                 .clip(shape)
-                .background(MaterialTheme.colorScheme.secondaryContainer)
+                .background(MaterialTheme.colorScheme.surfaceContainerHigh)
                 .pointerInput(Unit) {
                     detectTapGestures(
                         onPress = { onPressFeedback() },
@@ -2972,12 +2973,12 @@ private fun BottomControlRow(
                 Icon(
                     imageVector = KeyboardIcons.Globe,
                     contentDescription = null,
-                    tint = MaterialTheme.colorScheme.onSecondaryContainer,
+                    tint = MaterialTheme.colorScheme.onSurface,
                     modifier = Modifier.size(14.dp)
                 )
                 Text(
                     text = activeLanguage.shortBadge,
-                    color = MaterialTheme.colorScheme.onSecondaryContainer,
+                    color = MaterialTheme.colorScheme.onSurface,
                     fontSize = 12.sp,
                     fontWeight = FontWeight.Bold
                 )
@@ -3019,7 +3020,7 @@ private fun BottomControlRow(
                 .then(if (showShadows && showBorders) Modifier.shadow(1.2.dp, shape) else Modifier)
                 .clip(shape)
                 .background(
-                    if (isSpacePressed) MaterialTheme.colorScheme.primaryContainer
+                    if (isSpacePressed) MaterialTheme.colorScheme.primary.copy(alpha = 0.22f)
                     else MaterialTheme.colorScheme.surfaceContainerHighest
                 )
                 .then(
@@ -3111,7 +3112,7 @@ private fun BottomControlRow(
                 if (isScrubbingCursor) {
                     Text(
                         text = "◀  Cursor  ▶",
-                        color = MaterialTheme.colorScheme.onPrimaryContainer,
+                        color = MaterialTheme.colorScheme.onSurface,
                         fontSize = 12.sp,
                         fontWeight = FontWeight.SemiBold
                     )
@@ -3267,7 +3268,7 @@ private fun PadGrid(
                         else -> {
                             val shape = RoundedCornerShape(keyShape.cornerDp.dp)
                             val bg = if (spec.isModifier) {
-                                MaterialTheme.colorScheme.secondaryContainer
+                                MaterialTheme.colorScheme.surfaceContainerHigh
                             } else {
                                 MaterialTheme.colorScheme.surfaceContainerHighest
                             }
@@ -3331,7 +3332,7 @@ private fun ExpandedPinyinCandidatePanel(
             modifier = Modifier
                 .fillMaxWidth()
                 .height(42.dp)
-                .clip(RoundedCornerShape(12.dp))
+                .clip(StuffRadii.mediumShape)
                 .background(MaterialTheme.colorScheme.surfaceContainerHigh)
                 .padding(horizontal = 10.dp),
             verticalAlignment = Alignment.CenterVertically,
@@ -3363,7 +3364,7 @@ private fun ExpandedPinyinCandidatePanel(
             items(candidates) { cand ->
                 Surface(
                     onClick = { onCandidateClick(cand) },
-                    shape = RoundedCornerShape(10.dp),
+                    shape = StuffRadii.smallShape,
                     color = MaterialTheme.colorScheme.surfaceContainerHighest,
                     modifier = Modifier.height(42.dp)
                 ) {
@@ -3476,9 +3477,9 @@ fun EmojiPickerPanel(
                         val selected = selectedCategory == catName
                         Surface(
                             onClick = { selectedCategory = catName },
-                            shape = RoundedCornerShape(14.dp),
+                            shape = StuffRadii.mediumShape,
                             color = if (selected) {
-                                MaterialTheme.colorScheme.primaryContainer
+                                MaterialTheme.colorScheme.primary.copy(alpha = 0.22f)
                             } else {
                                 Color.Transparent
                             }
@@ -3486,7 +3487,7 @@ fun EmojiPickerPanel(
                             Text(
                                 text = catName,
                                 color = if (selected) {
-                                    MaterialTheme.colorScheme.onPrimaryContainer
+                                    MaterialTheme.colorScheme.onSurface
                                 } else {
                                     MaterialTheme.colorScheme.onSurfaceVariant
                                 },
@@ -3504,8 +3505,8 @@ fun EmojiPickerPanel(
         val targetBase = skinToneTarget
         if (targetBase != null) {
             Surface(
-                shape = RoundedCornerShape(14.dp),
-                color = MaterialTheme.colorScheme.secondaryContainer,
+                shape = StuffRadii.mediumShape,
+                color = MaterialTheme.colorScheme.surfaceContainerHigh,
                 modifier = Modifier
                     .fillMaxWidth()
                     .padding(vertical = 4.dp)
@@ -3565,7 +3566,7 @@ fun EmojiPickerPanel(
                 Box(
                     modifier = Modifier
                         .height(42.dp)
-                        .clip(RoundedCornerShape(10.dp))
+                        .clip(StuffRadii.smallShape)
                         .background(
                             if (isKaomoji) MaterialTheme.colorScheme.surfaceContainerHighest else Color.Transparent
                         )
@@ -3705,9 +3706,9 @@ fun ClipboardPanel(
                 items(combined, key = { it.first }) { (clipText, isPinned) ->
                     Surface(
                         onClick = { onPasteClip(clipText) },
-                        shape = RoundedCornerShape(12.dp),
+                        shape = StuffRadii.mediumShape,
                         color = if (isPinned) {
-                            MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.55f)
+                            MaterialTheme.colorScheme.primary.copy(alpha = 0.22f).copy(alpha = 0.55f)
                         } else {
                             MaterialTheme.colorScheme.surfaceContainerHighest
                         },
@@ -3866,11 +3867,11 @@ fun TextEditingDPadPanel(
                     )
                     Surface(
                         onClick = { selectActive = !selectActive },
-                        shape = RoundedCornerShape(12.dp),
+                        shape = StuffRadii.mediumShape,
                         color = if (selectActive) {
                             MaterialTheme.colorScheme.primary
                         } else {
-                            MaterialTheme.colorScheme.secondaryContainer
+                            MaterialTheme.colorScheme.surfaceContainerHigh
                         },
                         modifier = Modifier
                             .weight(1f)
@@ -3882,7 +3883,7 @@ fun TextEditingDPadPanel(
                                 color = if (selectActive) {
                                     MaterialTheme.colorScheme.onPrimary
                                 } else {
-                                    MaterialTheme.colorScheme.onSecondaryContainer
+                                    MaterialTheme.colorScheme.onSurface
                                 },
                                 fontSize = 12.sp,
                                 fontWeight = FontWeight.Bold
@@ -3920,7 +3921,7 @@ private fun EditActionPill(
 ) {
     Surface(
         onClick = onClick,
-        shape = RoundedCornerShape(12.dp),
+        shape = StuffRadii.mediumShape,
         color = MaterialTheme.colorScheme.surfaceContainerHighest,
         modifier = modifier
             .fillMaxWidth()
@@ -3946,15 +3947,15 @@ private fun DPadArrowButton(
 ) {
     Surface(
         onClick = onClick,
-        shape = RoundedCornerShape(12.dp),
-        color = MaterialTheme.colorScheme.primaryContainer,
+        shape = StuffRadii.mediumShape,
+        color = MaterialTheme.colorScheme.primary.copy(alpha = 0.22f),
         modifier = modifier.fillMaxHeight()
     ) {
         Box(contentAlignment = Alignment.Center) {
             Icon(
                 imageVector = icon,
                 contentDescription = contentDesc,
-                tint = MaterialTheme.colorScheme.onPrimaryContainer,
+                tint = MaterialTheme.colorScheme.onSurface,
                 modifier = Modifier.size(20.dp)
             )
         }
@@ -3985,7 +3986,7 @@ private fun LiveResizeOverlay(
             .fillMaxSize()
             .zIndex(40f)
             .background(MaterialTheme.colorScheme.scrim.copy(alpha = 0.28f))
-            .border(2.5.dp, MaterialTheme.colorScheme.primary, RoundedCornerShape(14.dp))
+            .border(2.5.dp, MaterialTheme.colorScheme.primary, StuffRadii.mediumShape)
     ) {
         // Top Handle: Drag UP to stretch taller, DOWN to squeeze shorter
         Box(
@@ -4087,7 +4088,7 @@ private fun LiveResizeOverlay(
 
         // Center Controls (Live Readout + Reset + Done)
         Surface(
-            shape = RoundedCornerShape(18.dp),
+            shape = StuffRadii.largeShape,
             color = MaterialTheme.colorScheme.surfaceContainerHighest.copy(alpha = 0.96f),
             shadowElevation = 6.dp,
             modifier = Modifier.align(Alignment.Center)
