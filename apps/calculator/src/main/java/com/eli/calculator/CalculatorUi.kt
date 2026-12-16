@@ -23,11 +23,10 @@ import androidx.compose.foundation.layout.systemBars
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.Backspace
-import androidx.compose.material.icons.filled.ArrowDropDown
-import androidx.compose.material.icons.filled.SwapVert
+import androidx.compose.material.icons.automirrored.rounded.Backspace
+import androidx.compose.material.icons.rounded.ArrowDropDown
+import androidx.compose.material.icons.rounded.SwapVert
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.FilterChip
@@ -57,6 +56,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.eli.calculator.ui.theme.CalculatorTheme
+import com.yilai.stuff.core.StuffRadii
 import com.yilai.stuff.kit.StuffMiniAppHeader
 import com.yilai.stuff.kit.StuffSpace
 import com.yilai.stuff.kit.stuffHeaderHeight
@@ -230,13 +230,13 @@ fun CalculatorApp(modifier: Modifier = Modifier) {
                                 val isTop = key in listOf("AC", "⌫", "%")
                                 val bg = when {
                                     isEq -> scheme.primary
-                                    isOp -> scheme.secondaryContainer
+                                    isOp -> scheme.primary.copy(alpha = 0.18f)
                                     isTop -> scheme.surfaceContainerHighest
                                     else -> scheme.surfaceContainerLow
                                 }
                                 val fg = when {
                                     isEq -> scheme.onPrimary
-                                    isOp -> scheme.onSecondaryContainer
+                                    isOp -> scheme.primary
                                     else -> scheme.onSurface
                                 }
                                 CalcKey(
@@ -306,7 +306,7 @@ private fun UnitConverterPane(
     // Real-time live conversion as user types (also supports inline math like 12+5!)
     val convertedText = remember(inputText, fromUnit, toUnit) {
         val parsed = ScientificEvaluator.evaluate(inputText) ?: inputText.toDoubleOrNull()
-        if (parsed == null) "—"
+        if (parsed == null) "Invalid"
         else ScientificEvaluator.formatNumber(UnitConverterEngine.convert(parsed, fromUnit, toUnit))
     }
 
@@ -336,7 +336,7 @@ private fun UnitConverterPane(
 
         // From Card
         Surface(
-            shape = RoundedCornerShape(22.dp),
+            shape = StuffRadii.largeShape,
             color = scheme.surfaceContainerLow,
             modifier = Modifier.fillMaxWidth()
         ) {
@@ -345,7 +345,7 @@ private fun UnitConverterPane(
                     Row(
                         verticalAlignment = Alignment.CenterVertically,
                         modifier = Modifier
-                            .clip(RoundedCornerShape(10.dp))
+                            .clip(StuffRadii.smallShape)
                             .clickable { showFromMenu = true }
                             .padding(horizontal = 4.dp, vertical = 2.dp)
                     ) {
@@ -355,7 +355,7 @@ private fun UnitConverterPane(
                             color = scheme.primary,
                             fontWeight = FontWeight.SemiBold
                         )
-                        Icon(Icons.Default.ArrowDropDown, contentDescription = null, tint = scheme.primary)
+                        Icon(Icons.Rounded.ArrowDropDown, contentDescription = null, tint = scheme.primary)
                     }
                     DropdownMenu(expanded = showFromMenu, onDismissRequest = { showFromMenu = false }) {
                         units.forEachIndexed { idx, u ->
@@ -384,7 +384,7 @@ private fun UnitConverterPane(
         // Swap button
         Box(modifier = Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
             StuffGlassIconButton(
-                icon = Icons.Default.SwapVert,
+                icon = Icons.Rounded.SwapVert,
                 contentDescription = "Swap units",
                 onClick = {
                     val tmp = fromIndex
@@ -398,18 +398,18 @@ private fun UnitConverterPane(
 
         // To Card (live real-time answer!)
         Surface(
-            shape = RoundedCornerShape(22.dp),
+            shape = StuffRadii.largeShape,
             color = scheme.surfaceContainerHigh,
             modifier = Modifier
                 .fillMaxWidth()
-                .clickable(enabled = convertedText != "—") { onCopy(convertedText) }
+                .clickable(enabled = convertedText != "Invalid") { onCopy(convertedText) }
         ) {
             Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                 Box {
                     Row(
                         verticalAlignment = Alignment.CenterVertically,
                         modifier = Modifier
-                            .clip(RoundedCornerShape(10.dp))
+                            .clip(StuffRadii.smallShape)
                             .clickable { showToMenu = true }
                             .padding(horizontal = 4.dp, vertical = 2.dp)
                     ) {
@@ -419,7 +419,7 @@ private fun UnitConverterPane(
                             color = scheme.primary,
                             fontWeight = FontWeight.SemiBold
                         )
-                        Icon(Icons.Default.ArrowDropDown, contentDescription = null, tint = scheme.primary)
+                        Icon(Icons.Rounded.ArrowDropDown, contentDescription = null, tint = scheme.primary)
                     }
                     DropdownMenu(expanded = showToMenu, onDismissRequest = { showToMenu = false }) {
                         units.forEachIndexed { idx, u ->
@@ -510,7 +510,7 @@ private fun CalcKey(
     ) {
         if (isBackspace) {
             Icon(
-                imageVector = Icons.AutoMirrored.Filled.Backspace,
+                imageVector = Icons.AutoMirrored.Rounded.Backspace,
                 contentDescription = "Backspace",
                 tint = contentColor,
                 modifier = Modifier.size(22.dp)
