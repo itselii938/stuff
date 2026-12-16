@@ -5,7 +5,7 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.*
+import androidx.compose.material.icons.rounded.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -16,6 +16,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.eli.appstore.data.InstalledAppInfo
+import com.yilai.stuff.core.StuffRadii
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
@@ -34,10 +35,9 @@ fun CommandAppItem(
             .fillMaxWidth()
             .padding(vertical = 4.dp)
             .clickable { expanded = !expanded },
-        shape = RoundedCornerShape(20.dp),
+        shape = StuffRadii.largeShape,
         colors = CardDefaults.cardColors(
-            containerColor = if (!isEnabled) MaterialTheme.colorScheme.errorContainer.copy(alpha = 0.14f)
-            else MaterialTheme.colorScheme.surfaceVariant
+            containerColor = MaterialTheme.colorScheme.surfaceContainerLow
         ),
         border = androidx.compose.foundation.BorderStroke(
             0.5.dp,
@@ -60,10 +60,10 @@ fun CommandAppItem(
                             Spacer(modifier = Modifier.width(8.dp))
                             Surface(
                                 color = MaterialTheme.colorScheme.error,
-                                shape = RoundedCornerShape(6.dp)
+                                shape = StuffRadii.smallShape
                             ) {
                                 Text(
-                                    text = if (isHidden) "HIDDEN" else "FROZEN",
+                                    text = if (isHidden) "Hidden" else "Frozen",
                                     modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp),
                                     style = MaterialTheme.typography.labelSmall,
                                     color = MaterialTheme.colorScheme.onError
@@ -85,13 +85,13 @@ fun CommandAppItem(
 
                 IconButton(onClick = { onAction("launch", app.packageInfo.packageName) }) {
                     Icon(
-                        imageVector = Icons.Default.OpenInNew,
+                        imageVector = Icons.Rounded.OpenInNew,
                         contentDescription = "Launch",
                         tint = MaterialTheme.colorScheme.primary
                     )
                 }
                 Icon(
-                    imageVector = if (expanded) Icons.Default.ExpandLess else Icons.Default.ExpandMore,
+                    imageVector = if (expanded) Icons.Rounded.ExpandLess else Icons.Rounded.ExpandMore,
                     contentDescription = "Expand actions",
                     tint = MaterialTheme.colorScheme.onSurfaceVariant
                 )
@@ -107,33 +107,33 @@ fun CommandAppItem(
                         horizontalArrangement = Arrangement.spacedBy(8.dp),
                         verticalArrangement = Arrangement.spacedBy(8.dp)
                     ) {
-                        CommandActionChip("App Info", Icons.Default.Info) {
+                        CommandActionChip("App Info", Icons.Rounded.Info) {
                             onAction("info", app.packageInfo.packageName)
                         }
-                        CommandActionChip("Inspect", Icons.Default.Search) {
+                        CommandActionChip("Inspect", Icons.Rounded.Search) {
                             onAction("inspect", app.packageInfo.packageName)
                         }
-                        CommandActionChip("Export APK", Icons.Default.Share) {
+                        CommandActionChip("Export APK", Icons.Rounded.Share) {
                             onAction("export", app.packageInfo.packageName)
                         }
                         if (hasPrivilegedAccess) {
                             CommandActionChip(
                                 label = if (isEnabled) "Freeze" else "Unfreeze",
-                                icon = if (isEnabled) Icons.Default.PauseCircle else Icons.Default.PlayArrow,
-                                tint = if (isEnabled) MaterialTheme.colorScheme.error else Color(0xFF4CAF50)
+                                icon = if (isEnabled) Icons.Rounded.PauseCircle else Icons.Rounded.PlayArrow,
+                                tint = if (isEnabled) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.primary
                             ) {
                                 onAction(if (isEnabled) "disable" else "enable", app.packageInfo.packageName)
                             }
                             if (hasShizuku) {
-                                CommandActionChip("Force Stop", Icons.Default.StopCircle, tint = Color(0xFFFF9800)) {
+                                CommandActionChip("Force Stop", Icons.Rounded.StopCircle, tint = MaterialTheme.colorScheme.tertiary) {
                                     onAction("force_stop", app.packageInfo.packageName)
                                 }
                             }
-                            CommandActionChip("Clear Data", Icons.Default.CleaningServices, tint = MaterialTheme.colorScheme.error) {
+                            CommandActionChip("Clear Data", Icons.Rounded.CleaningServices, tint = MaterialTheme.colorScheme.error) {
                                 onAction("clear_data", app.packageInfo.packageName)
                             }
                         }
-                        CommandActionChip("Uninstall", Icons.Default.Delete, tint = MaterialTheme.colorScheme.error) {
+                        CommandActionChip("Uninstall", Icons.Rounded.Delete, tint = MaterialTheme.colorScheme.error) {
                             onAction("uninstall", app.packageInfo.packageName)
                         }
                     }
@@ -156,6 +156,6 @@ private fun CommandActionChip(
         leadingIcon = {
             Icon(icon, contentDescription = null, modifier = Modifier.size(16.dp), tint = tint)
         },
-        shape = RoundedCornerShape(12.dp)
+        shape = StuffRadii.mediumShape
     )
 }

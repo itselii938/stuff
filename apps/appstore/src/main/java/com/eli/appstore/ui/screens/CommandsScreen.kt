@@ -22,7 +22,7 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.*
+import androidx.compose.material.icons.rounded.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -46,8 +46,8 @@ import com.eli.appstore.utils.LocalShell
 import com.eli.appstore.utils.PackageInspection
 import com.eli.appstore.utils.PackageInspector
 import com.eli.appstore.utils.ShizukuHelper
-import com.yilai.stuff.core.StuffFloatingSearchBar
-import com.yilai.stuff.core.StuffGlassHost
+import com.yilai.stuff.core.StuffRadii
+import com.yilai.stuff.kit.StuffSectionLabel
 import kotlinx.coroutines.launch
 import rikka.shizuku.Shizuku
 
@@ -82,6 +82,8 @@ fun CommandsScreen(viewModel: MainViewModel) {
     var activeFilter by remember { mutableStateOf(AppFilter.USER) }
     var inspectedPkg by remember { mutableStateOf<PackageInspection?>(null) }
     var confirmClearPkg by remember { mutableStateOf<String?>(null) }
+    var confirmUninstallPkg by remember { mutableStateOf<String?>(null) }
+    var confirmForceStopPkg by remember { mutableStateOf<String?>(null) }
 
     DisposableEffect(Unit) {
         val permListener = Shizuku.OnRequestPermissionResultListener { _, grantResult ->
@@ -146,12 +148,7 @@ fun CommandsScreen(viewModel: MainViewModel) {
         listContent = {
             item {
                     // --- Quick Device & Store Commands ---
-                    Text(
-                        text = "QUICK COMMANDS",
-                        style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold, letterSpacing = 1.sp),
-                        color = MaterialTheme.colorScheme.primary
-                    )
-                    Spacer(modifier = Modifier.height(8.dp))
+                    StuffSectionLabel("Quick commands")
 
                     FlowRow(
                         modifier = Modifier.fillMaxWidth(),
@@ -159,14 +156,14 @@ fun CommandsScreen(viewModel: MainViewModel) {
                         verticalArrangement = Arrangement.spacedBy(8.dp),
                         maxItemsInEachRow = 3
                     ) {
-                        QuickCommandChip("Device Health", Icons.Default.HealthAndSafety) {
+                        QuickCommandChip("Device Health", Icons.Rounded.HealthAndSafety) {
                             deviceHealth = com.eli.appstore.utils.DeviceDiagnostics.collectHealthSnapshot(context)
                         }
-                        QuickCommandChip("Refresh Packages", Icons.Default.Refresh) {
+                        QuickCommandChip("Refresh Packages", Icons.Rounded.Refresh) {
                             viewModel.fetchInstalledApps(context)
                             Toast.makeText(context, "Refreshing installed packages...", Toast.LENGTH_SHORT).show()
                         }
-                        QuickCommandChip("Clear Cache", Icons.Default.CleaningServices) {
+                        QuickCommandChip("Clear Cache", Icons.Rounded.CleaningServices) {
                             viewModel.clearApkCaches(context) {
                                 Toast.makeText(context, it, Toast.LENGTH_SHORT).show()
                             }
@@ -182,16 +179,16 @@ fun CommandsScreen(viewModel: MainViewModel) {
                         verticalArrangement = Arrangement.spacedBy(8.dp),
                         maxItemsInEachRow = 3
                     ) {
-                        QuickCommandChip("Dev Options", Icons.Default.DeveloperMode) {
+                        QuickCommandChip("Dev Options", Icons.Rounded.DeveloperMode) {
                             openSettingsSafe(context, Settings.ACTION_APPLICATION_DEVELOPMENT_SETTINGS)
                         }
-                        QuickCommandChip("Notifications", Icons.Default.Notifications) {
+                        QuickCommandChip("Notifications", Icons.Rounded.Notifications) {
                             openSettingsSafe(context, Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS)
                         }
-                        QuickCommandChip("Accessibility", Icons.Default.AccessibilityNew) {
+                        QuickCommandChip("Accessibility", Icons.Rounded.AccessibilityNew) {
                             openSettingsSafe(context, Settings.ACTION_ACCESSIBILITY_SETTINGS)
                         }
-                        QuickCommandChip("Unknown Apps", Icons.Default.InstallMobile) {
+                        QuickCommandChip("Unknown Apps", Icons.Rounded.InstallMobile) {
                             try {
                                 context.startActivity(
                                     Intent(Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES, Uri.parse("package:${context.packageName}"))
@@ -207,12 +204,12 @@ fun CommandsScreen(viewModel: MainViewModel) {
                     // --- Privileged Backend Card (Shizuku + Device Owner) ---
                     Card(
                         modifier = Modifier.fillMaxWidth(),
-                        shape = RoundedCornerShape(20.dp),
+                        shape = StuffRadii.largeShape,
                         colors = CardDefaults.cardColors(
                             containerColor = if (hasPrivileged) {
-                                MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.2f)
+                                MaterialTheme.colorScheme.surfaceContainerHigh
                             } else {
-                                MaterialTheme.colorScheme.surfaceVariant
+                                MaterialTheme.colorScheme.surfaceContainerLow
                             }
                         ),
                         border = androidx.compose.foundation.BorderStroke(
@@ -223,7 +220,7 @@ fun CommandsScreen(viewModel: MainViewModel) {
                         Column(modifier = Modifier.padding(14.dp)) {
                             Row(verticalAlignment = Alignment.CenterVertically) {
                                 Icon(
-                                    imageVector = if (hasPrivileged) Icons.Default.Shield else Icons.Default.Terminal,
+                                    imageVector = if (hasPrivileged) Icons.Rounded.Shield else Icons.Rounded.Terminal,
                                     contentDescription = null,
                                     tint = MaterialTheme.colorScheme.primary
                                 )
@@ -252,7 +249,7 @@ fun CommandsScreen(viewModel: MainViewModel) {
                                 if (shizukuAlive && !shizukuGranted) {
                                     Button(
                                         onClick = { ShizukuHelper.requestPermission() },
-                                        shape = RoundedCornerShape(50.dp),
+                                        shape = StuffRadii.pillShape,
                                         contentPadding = PaddingValues(horizontal = 12.dp, vertical = 4.dp)
                                     ) {
                                         Text("Grant", style = MaterialTheme.typography.labelSmall)
@@ -260,7 +257,7 @@ fun CommandsScreen(viewModel: MainViewModel) {
                                 } else {
                                     IconButton(onClick = { showPrivilegesHelp = !showPrivilegesHelp }) {
                                         Icon(
-                                            imageVector = if (showPrivilegesHelp) Icons.Default.ExpandLess else Icons.Default.ExpandMore,
+                                            imageVector = if (showPrivilegesHelp) Icons.Rounded.ExpandLess else Icons.Rounded.ExpandMore,
                                             contentDescription = "Details"
                                         )
                                     }
@@ -280,8 +277,8 @@ fun CommandsScreen(viewModel: MainViewModel) {
                                         color = MaterialTheme.colorScheme.onSurface
                                     )
                                     Surface(
-                                        color = Color.Black.copy(alpha = 0.45f),
-                                        shape = RoundedCornerShape(8.dp),
+                                        color = MaterialTheme.colorScheme.surfaceContainerLowest,
+                                        shape = StuffRadii.smallShape,
                                         modifier = Modifier.fillMaxWidth()
                                     ) {
                                         Text(
@@ -300,10 +297,10 @@ fun CommandsScreen(viewModel: MainViewModel) {
                     Spacer(modifier = Modifier.height(10.dp))
                     OutlinedButton(
                         onClick = { showTerminal = true },
-                        shape = RoundedCornerShape(12.dp),
+                        shape = StuffRadii.mediumShape,
                         modifier = Modifier.fillMaxWidth()
                     ) {
-                        Icon(Icons.Default.Terminal, contentDescription = null, modifier = Modifier.size(16.dp))
+                        Icon(Icons.Rounded.Terminal, contentDescription = null, modifier = Modifier.size(16.dp))
                         Spacer(modifier = Modifier.width(6.dp))
                         Text("Terminal")
                     }
@@ -369,13 +366,9 @@ fun CommandsScreen(viewModel: MainViewModel) {
                             "disable" -> viewModel.setPackageState(context, packageName, false) {
                                 Toast.makeText(context, it, Toast.LENGTH_SHORT).show()
                             }
-                            "force_stop" -> viewModel.forceStopPackage(context, packageName) {
-                                Toast.makeText(context, it, Toast.LENGTH_SHORT).show()
-                            }
+                            "force_stop" -> confirmForceStopPkg = packageName
                             "clear_data" -> confirmClearPkg = packageName
-                            "uninstall" -> viewModel.uninstallPackageCommand(context, packageName) {
-                                Toast.makeText(context, it, Toast.LENGTH_SHORT).show()
-                            }
+                            "uninstall" -> confirmUninstallPkg = packageName
                         }
                     }
                 }
@@ -447,6 +440,48 @@ fun CommandsScreen(viewModel: MainViewModel) {
             },
             dismissButton = {
                 TextButton(onClick = { confirmClearPkg = null }) { Text("Cancel") }
+            }
+        )
+    }
+
+    confirmUninstallPkg?.let { pkg ->
+        AlertDialog(
+            onDismissRequest = { confirmUninstallPkg = null },
+            title = { Text("Uninstall $pkg?") },
+            text = { Text("The app and its stored data are removed from this device.") },
+            confirmButton = {
+                TextButton(onClick = {
+                    confirmUninstallPkg = null
+                    viewModel.uninstallPackageCommand(context, pkg) {
+                        Toast.makeText(context, it, Toast.LENGTH_SHORT).show()
+                    }
+                }) {
+                    Text("Uninstall", color = MaterialTheme.colorScheme.error)
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { confirmUninstallPkg = null }) { Text("Cancel") }
+            }
+        )
+    }
+
+    confirmForceStopPkg?.let { pkg ->
+        AlertDialog(
+            onDismissRequest = { confirmForceStopPkg = null },
+            title = { Text("Force stop $pkg?") },
+            text = { Text("The app stops immediately and unsaved state is lost.") },
+            confirmButton = {
+                TextButton(onClick = {
+                    confirmForceStopPkg = null
+                    viewModel.forceStopPackage(context, pkg) {
+                        Toast.makeText(context, it, Toast.LENGTH_SHORT).show()
+                    }
+                }) {
+                    Text("Force stop", color = MaterialTheme.colorScheme.error)
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { confirmForceStopPkg = null }) { Text("Cancel") }
             }
         )
     }
@@ -560,7 +595,7 @@ private fun QuickCommandChip(
         leadingIcon = {
             Icon(icon, contentDescription = null, modifier = Modifier.size(16.dp), tint = MaterialTheme.colorScheme.primary)
         },
-        shape = RoundedCornerShape(14.dp)
+        shape = StuffRadii.mediumShape
     )
 }
 
@@ -585,9 +620,9 @@ private fun TerminalWindow(
 ) {
     val listState = rememberLazyListState()
     val focusRequester = remember { FocusRequester() }
-    val background = Color(0xFF0B0F0D)
-    val promptColor = Color(0xFF7BE3A4)
-    val textColor = Color(0xFFDCE7E0)
+    val background = MaterialTheme.colorScheme.surfaceContainerLowest
+    val promptColor = MaterialTheme.colorScheme.primary
+    val textColor = MaterialTheme.colorScheme.onSurface
 
     LaunchedEffect(lines.size) {
         if (lines.isNotEmpty()) listState.animateScrollToItem(lines.lastIndex)
@@ -625,21 +660,21 @@ private fun TerminalWindow(
                             else -> "app user"
                         },
                         style = MaterialTheme.typography.labelSmall,
-                        color = if (running) Color(0xFFF2C14E) else promptColor
+                        color = if (running) MaterialTheme.colorScheme.tertiary else promptColor
                     )
                     Spacer(modifier = Modifier.weight(1f))
                     TextButton(onClick = onClear) {
                         Text("Clear", color = textColor.copy(alpha = 0.7f))
                     }
                     IconButton(onClick = onDismiss) {
-                        Icon(Icons.Default.Close, contentDescription = "Close", tint = textColor.copy(alpha = 0.7f))
+                        Icon(Icons.Rounded.Close, contentDescription = "Close", tint = textColor.copy(alpha = 0.7f))
                     }
                 }
                 Box(
                     modifier = Modifier
                         .fillMaxWidth()
                         .height(1.dp)
-                        .background(Color.White.copy(alpha = 0.08f))
+                        .background(MaterialTheme.colorScheme.onSurface.copy(alpha = 0.08f))
                 )
 
                 LazyColumn(
