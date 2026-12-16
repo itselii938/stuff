@@ -12,7 +12,7 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.*
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Settings
+import androidx.compose.material.icons.rounded.Settings
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -42,6 +42,7 @@ fun BrowserScreen(
 
     val currentTab = tabViewModel.currentTab
     val selectedIndex = tabViewModel.selectedTabIndex.intValue
+    val topInset = WindowInsets.statusBars.asPaddingValues().calculateTopPadding()
 
     var hitTestResult by remember { mutableStateOf<WebView.HitTestResult?>(null) }
 
@@ -84,14 +85,16 @@ fun BrowserScreen(
                     FindInPageBar(tabViewModel = tabViewModel)
                 }
             } else if (currentTab == null || currentTab.url == "lan://home" || currentTab.url.isBlank()) {
-                com.yilai.stuff.core.StuffGlassIconButton(
-                    icon = Icons.Default.Settings,
-                    contentDescription = "LAN settings",
-                    onClick = onOpenSettings,
-                    modifier = Modifier
-                        .align(Alignment.TopEnd)
-                        .statusBarsPadding()
-                        .padding(top = 12.dp, end = 16.dp)
+                com.yilai.stuff.kit.StuffMiniAppHeader(
+                    title = "Browser",
+                    modifier = Modifier.align(Alignment.TopCenter),
+                    actions = {
+                        com.yilai.stuff.core.StuffGlassIconButton(
+                            icon = Icons.Rounded.Settings,
+                            contentDescription = "Browser settings",
+                            onClick = onOpenSettings
+                        )
+                    }
                 )
             }
 
@@ -129,13 +132,17 @@ fun BrowserScreen(
         Box(modifier = sourceModifier.fillMaxSize()) {
             if (currentTab != null) {
                 if (currentTab.url == "lan://home" || currentTab.url.isBlank()) {
-                    StartPage(
-                        tabViewModel = tabViewModel,
-                        onNavigate = { url -> tabViewModel.loadUrl(url) },
-                        onFocusSearch = {
-                            // Focus Omnibox
-                        }
-                    )
+                    Box(
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .padding(top = topInset + 56.dp)
+                    ) {
+                        StartPage(
+                            tabViewModel = tabViewModel,
+                            onNavigate = { url -> tabViewModel.loadUrl(url) },
+                            onFocusSearch = {}
+                        )
+                    }
                 } else {
                     BrowserWebView(
                         tab = currentTab,

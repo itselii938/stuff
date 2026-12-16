@@ -6,13 +6,13 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.ArrowBack
-import androidx.compose.material.icons.filled.Add
-import androidx.compose.material.icons.filled.Bookmark
-import androidx.compose.material.icons.filled.Clear
-import androidx.compose.material.icons.filled.Delete
-import androidx.compose.material.icons.filled.Search
-import androidx.compose.material.icons.filled.Star
+import androidx.compose.material.icons.automirrored.rounded.ArrowBack
+import androidx.compose.material.icons.rounded.Add
+import androidx.compose.material.icons.rounded.Bookmark
+import androidx.compose.material.icons.rounded.Clear
+import androidx.compose.material.icons.rounded.Delete
+import androidx.compose.material.icons.rounded.Search
+import androidx.compose.material.icons.rounded.Star
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -48,6 +48,7 @@ fun BookmarksScreen(
     }
 
     var showAddDialog by remember { mutableStateOf(false) }
+    var bookmarkToDelete by remember { mutableStateOf<BookmarkEntity?>(null) }
 
     StuffMiniAppScreen(
         title = "Bookmarks",
@@ -60,15 +61,15 @@ fun BookmarksScreen(
         ),
         actions = {
             com.yilai.stuff.core.StuffGlassIconButton(
-                icon = Icons.Default.Add,
+                icon = Icons.Rounded.Add,
                 contentDescription = "Add bookmark",
                 onClick = { showAddDialog = true }
             )
         },
         state = if (bookmarks.isEmpty()) {
             StuffScreenState.Empty(
-                glyph = Icons.Default.Bookmark,
-                message = if (searchQuery.isBlank()) "No bookmarks" else "No matching bookmarks"
+                glyph = Icons.Rounded.Bookmark,
+                message = if (searchQuery.isBlank()) "No bookmarks." else "No matching bookmarks."
             )
         } else {
             StuffScreenState.Ready
@@ -80,7 +81,7 @@ fun BookmarksScreen(
                 subtitle = bookmark.url,
                 leading = {
                     Icon(
-                        imageVector = if (bookmark.isSpeedDial) Icons.Default.Star else Icons.Default.Bookmark,
+                        imageVector = if (bookmark.isSpeedDial) Icons.Rounded.Star else Icons.Rounded.Bookmark,
                         contentDescription = null,
                         tint = if (bookmark.isSpeedDial) {
                             MaterialTheme.colorScheme.primary
@@ -91,13 +92,9 @@ fun BookmarksScreen(
                 },
                 trailing = {
                     com.yilai.stuff.core.StuffGlassIconButton(
-                        icon = Icons.Default.Delete,
+                        icon = Icons.Rounded.Delete,
                         contentDescription = "Delete",
-                        onClick = {
-                            coroutineScope.launch {
-                                bookmarkDao.delete(bookmark)
-                            }
-                        }
+                        onClick = { bookmarkToDelete = bookmark }
                     )
                 },
                 onClick = { onNavigateToUrl(bookmark.url) }
@@ -112,7 +109,7 @@ fun BookmarksScreen(
 
         AlertDialog(
             onDismissRequest = { showAddDialog = false },
-            title = { Text("Add Bookmark") },
+            title = { Text("Add bookmark") },
             text = {
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     OutlinedTextField(
@@ -167,6 +164,27 @@ fun BookmarksScreen(
             },
             dismissButton = {
                 TextButton(onClick = { showAddDialog = false }) {
+                    Text("Cancel")
+                }
+            }
+        )
+    }
+
+    bookmarkToDelete?.let { bookmark ->
+        AlertDialog(
+            onDismissRequest = { bookmarkToDelete = null },
+            title = { Text("Delete bookmark?") },
+            text = { Text(bookmark.title.ifBlank { bookmark.url }) },
+            confirmButton = {
+                TextButton(onClick = {
+                    bookmarkToDelete = null
+                    coroutineScope.launch { bookmarkDao.delete(bookmark) }
+                }) {
+                    Text("Delete", color = MaterialTheme.colorScheme.error)
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { bookmarkToDelete = null }) {
                     Text("Cancel")
                 }
             }

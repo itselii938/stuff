@@ -2,9 +2,9 @@ package com.eli.lan.ui.browser
 
 import androidx.compose.foundation.layout.*
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Close
-import androidx.compose.material.icons.filled.KeyboardArrowDown
-import androidx.compose.material.icons.filled.KeyboardArrowUp
+import androidx.compose.material.icons.rounded.Close
+import androidx.compose.material.icons.rounded.KeyboardArrowDown
+import androidx.compose.material.icons.rounded.KeyboardArrowUp
 import androidx.compose.material3.*
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
@@ -41,19 +41,19 @@ fun FindInPageBar(tabViewModel: TabViewModel) {
             }
         )
         StuffGlassIconButton(
-            icon = Icons.Default.KeyboardArrowUp,
+            icon = Icons.Rounded.KeyboardArrowUp,
             contentDescription = "Previous match",
             size = 42.dp,
             onClick = { tabViewModel.findNext(forward = false) }
         )
         StuffGlassIconButton(
-            icon = Icons.Default.KeyboardArrowDown,
+            icon = Icons.Rounded.KeyboardArrowDown,
             contentDescription = "Next match",
             size = 42.dp,
             onClick = { tabViewModel.findNext(forward = true) }
         )
         StuffGlassIconButton(
-            icon = Icons.Default.Close,
+            icon = Icons.Rounded.Close,
             contentDescription = "Close search",
             size = 42.dp,
             onClick = { tabViewModel.clearFindInPage() }

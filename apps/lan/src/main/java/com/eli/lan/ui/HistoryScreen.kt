@@ -4,9 +4,9 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Clear
-import androidx.compose.material.icons.filled.DeleteSweep
-import androidx.compose.material.icons.filled.History
+import androidx.compose.material.icons.rounded.Clear
+import androidx.compose.material.icons.rounded.DeleteSweep
+import androidx.compose.material.icons.rounded.History
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -39,6 +39,7 @@ fun HistoryScreen(
     }
 
     var showClearDialog by remember { mutableStateOf(false) }
+    var entryToRemove by remember { mutableStateOf<HistoryEntity?>(null) }
 
     StuffMiniAppScreen(
         title = "History",
@@ -52,7 +53,7 @@ fun HistoryScreen(
         actions = {
             if (historyEntries.isNotEmpty()) {
                 com.yilai.stuff.core.StuffGlassIconButton(
-                    icon = Icons.Default.DeleteSweep,
+                    icon = Icons.Rounded.DeleteSweep,
                     contentDescription = "Clear history",
                     onClick = { showClearDialog = true }
                 )
@@ -60,8 +61,8 @@ fun HistoryScreen(
         },
         state = if (historyEntries.isEmpty()) {
             StuffScreenState.Empty(
-                glyph = Icons.Default.History,
-                message = if (searchQuery.isBlank()) "No history recorded" else "No matching history found"
+                glyph = Icons.Rounded.History,
+                message = if (searchQuery.isBlank()) "No history yet." else "No matches."
             )
         } else {
             StuffScreenState.Ready
@@ -71,13 +72,30 @@ fun HistoryScreen(
             HistoryItem(
                 entry = entry,
                 onClick = { onNavigateToUrl(entry.url) },
-                onDelete = {
-                    coroutineScope.launch {
-                        historyDao.delete(entry)
-                    }
-                }
+                onDelete = { entryToRemove = entry }
             )
         }
+    }
+
+    entryToRemove?.let { entry ->
+        AlertDialog(
+            onDismissRequest = { entryToRemove = null },
+            title = { Text("Remove history entry?") },
+            text = { Text(entry.title.ifBlank { entry.url }) },
+            confirmButton = {
+                TextButton(onClick = {
+                    entryToRemove = null
+                    coroutineScope.launch { historyDao.delete(entry) }
+                }) {
+                    Text("Remove", color = MaterialTheme.colorScheme.error)
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { entryToRemove = null }) {
+                    Text("Cancel")
+                }
+            }
+        )
     }
 
     if (showClearDialog) {
@@ -146,14 +164,14 @@ fun HistoryItem(
         subtitle = "$dateString  •  ${entry.visitCount} visits",
         leading = {
             Icon(
-                imageVector = Icons.Default.History,
+                imageVector = Icons.Rounded.History,
                 contentDescription = null,
                 tint = MaterialTheme.colorScheme.onSurfaceVariant
             )
         },
         trailing = {
             com.yilai.stuff.core.StuffGlassIconButton(
-                icon = Icons.Default.Clear,
+                icon = Icons.Rounded.Clear,
                 contentDescription = "Remove",
                 onClick = onDelete
             )

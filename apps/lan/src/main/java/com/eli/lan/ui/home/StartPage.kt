@@ -12,9 +12,9 @@ import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Add
-import androidx.compose.material.icons.filled.Search
-import androidx.compose.material.icons.filled.Security
+import androidx.compose.material.icons.rounded.Add
+import androidx.compose.material.icons.rounded.Search
+import androidx.compose.material.icons.rounded.Security
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -51,27 +51,17 @@ fun StartPage(
     Column(
         modifier = Modifier
             .fillMaxSize()
-            .statusBarsPadding()
             .navigationBarsPadding()
             .padding(horizontal = 20.dp),
         horizontalAlignment = Alignment.Start
     ) {
-        Spacer(modifier = Modifier.height(52.dp))
-
-        Text(
-            text = "Browser",
-            style = MaterialTheme.typography.headlineLarge,
-            fontWeight = FontWeight.Bold,
-            modifier = Modifier.fillMaxWidth()
-        )
-
-        Spacer(modifier = Modifier.height(18.dp))
+        Spacer(modifier = Modifier.height(8.dp))
 
         // Privacy Shield Pill
         if (blockedCount > 0) {
             Surface(
-                shape = RoundedCornerShape(16.dp),
-                color = MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.6f),
+                shape = com.yilai.stuff.core.StuffRadii.mediumShape,
+                color = MaterialTheme.colorScheme.surfaceContainerHigh,
                 modifier = Modifier.padding(bottom = 16.dp)
             ) {
                 Row(
@@ -79,16 +69,16 @@ fun StartPage(
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     Icon(
-                        Icons.Default.Security,
+                        Icons.Rounded.Security,
                         contentDescription = null,
                         modifier = Modifier.size(16.dp),
-                        tint = MaterialTheme.colorScheme.onSecondaryContainer
+                        tint = MaterialTheme.colorScheme.onSurfaceVariant
                     )
                     Spacer(modifier = Modifier.width(6.dp))
                     Text(
                         text = "$blockedCount ads & trackers blocked",
                         style = MaterialTheme.typography.labelMedium,
-                        color = MaterialTheme.colorScheme.onSecondaryContainer
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
                 }
             }
@@ -119,14 +109,12 @@ fun StartPage(
             horizontalArrangement = Arrangement.SpaceBetween,
             verticalAlignment = Alignment.CenterVertically
         ) {
-            Text(
-                text = "Favourites",
-                style = MaterialTheme.typography.titleMedium,
-                fontWeight = FontWeight.SemiBold
+            com.yilai.stuff.kit.StuffSectionLabel("Favourites")
+            com.yilai.stuff.core.StuffGlassIconButton(
+                icon = Icons.Rounded.Add,
+                contentDescription = "Add favourite",
+                onClick = { showAddDialog = true }
             )
-            IconButton(onClick = { showAddDialog = true }) {
-                Icon(Icons.Default.Add, contentDescription = "Add shortcut")
-            }
         }
 
         // Speed Dial Grid
@@ -153,7 +141,7 @@ fun StartPage(
 
         AlertDialog(
             onDismissRequest = { showAddDialog = false },
-            title = { Text("Add to Favourites") },
+            title = { Text("Add to favourites") },
             text = {
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     OutlinedTextField(
@@ -166,7 +154,7 @@ fun StartPage(
                     OutlinedTextField(
                         value = url,
                         onValueChange = { url = it },
-                        label = { Text("URL (e.g. https://example.com)") },
+                        label = { Text("URL") },
                         singleLine = true,
                         modifier = Modifier.fillMaxWidth()
                     )
@@ -242,7 +230,7 @@ fun SpeedDialItem(
     Column(
         horizontalAlignment = Alignment.CenterHorizontally,
         modifier = Modifier
-            .clip(RoundedCornerShape(12.dp))
+            .clip(com.yilai.stuff.core.StuffRadii.smallShape)
             .combinedClickable(
                 onClick = onClick,
                 onLongClick = onLongClick
@@ -253,14 +241,14 @@ fun SpeedDialItem(
             modifier = Modifier
                 .size(52.dp)
                 .clip(CircleShape)
-                .background(MaterialTheme.colorScheme.primaryContainer),
+                .background(MaterialTheme.colorScheme.surfaceContainerHigh),
             contentAlignment = Alignment.Center
         ) {
             Text(
                 text = initial,
                 style = MaterialTheme.typography.titleMedium,
                 fontWeight = FontWeight.Bold,
-                color = MaterialTheme.colorScheme.onPrimaryContainer
+                color = MaterialTheme.colorScheme.primary
             )
         }
         Spacer(modifier = Modifier.height(6.dp))

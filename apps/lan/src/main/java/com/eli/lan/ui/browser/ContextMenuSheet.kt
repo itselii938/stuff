@@ -9,7 +9,7 @@ import android.widget.Toast
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.*
+import androidx.compose.material.icons.rounded.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
@@ -55,7 +55,7 @@ fun ContextMenuSheet(
 
             if (isLink) {
                 ContextMenuItem(
-                    icon = Icons.Default.OpenInNew,
+                    icon = Icons.Rounded.OpenInNew,
                     title = "Open in new tab",
                     onClick = {
                         tabViewModel.addNewTab(extra, isIncognito = false)
@@ -63,7 +63,7 @@ fun ContextMenuSheet(
                     }
                 )
                 ContextMenuItem(
-                    icon = Icons.Default.VisibilityOff,
+                    icon = Icons.Rounded.VisibilityOff,
                     title = "Open in incognito tab",
                     onClick = {
                         tabViewModel.addNewTab(extra, isIncognito = true)
@@ -71,7 +71,7 @@ fun ContextMenuSheet(
                     }
                 )
                 ContextMenuItem(
-                    icon = Icons.Default.ContentCopy,
+                    icon = Icons.Rounded.ContentCopy,
                     title = "Copy link address",
                     onClick = {
                         val clip = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
@@ -81,7 +81,7 @@ fun ContextMenuSheet(
                     }
                 )
                 ContextMenuItem(
-                    icon = Icons.Default.Share,
+                    icon = Icons.Rounded.Share,
                     title = "Share link",
                     onClick = {
                         val shareIntent = Intent(Intent.ACTION_SEND).apply {
@@ -96,7 +96,7 @@ fun ContextMenuSheet(
 
             if (isImage) {
                 ContextMenuItem(
-                    icon = Icons.Default.Image,
+                    icon = Icons.Rounded.Image,
                     title = "Open image in new tab",
                     onClick = {
                         tabViewModel.addNewTab(extra)
@@ -104,7 +104,7 @@ fun ContextMenuSheet(
                     }
                 )
                 ContextMenuItem(
-                    icon = Icons.Default.Download,
+                    icon = Icons.Rounded.Download,
                     title = "Download image",
                     onClick = {
                         tabViewModel.downloadManager.startDownload(extra, "LanBrowser", null, "image/*")
@@ -112,7 +112,7 @@ fun ContextMenuSheet(
                     }
                 )
                 ContextMenuItem(
-                    icon = Icons.Default.ContentCopy,
+                    icon = Icons.Rounded.ContentCopy,
                     title = "Copy image address",
                     onClick = {
                         val clip = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager

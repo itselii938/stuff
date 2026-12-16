@@ -9,8 +9,8 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.ArrowBack
-import androidx.compose.material.icons.filled.*
+import androidx.compose.material.icons.automirrored.rounded.ArrowBack
+import androidx.compose.material.icons.rounded.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -22,7 +22,7 @@ import androidx.compose.ui.unit.dp
 import androidx.core.content.FileProvider
 import com.eli.lan.data.db.LanDatabase
 import com.eli.lan.data.db.entities.DownloadEntity
-import androidx.compose.material.icons.filled.MoreVert
+import androidx.compose.material.icons.rounded.MoreVert
 import kotlinx.coroutines.launch
 import java.io.File
 import java.text.SimpleDateFormat
@@ -39,6 +39,9 @@ fun DownloadsScreen(
     val downloadDao = db.downloadDao()
     val downloads by downloadDao.getAllDownloads().collectAsState(initial = emptyList())
 
+    var showClearDialog by remember { mutableStateOf(false) }
+    var downloadToDelete by remember { mutableStateOf<DownloadEntity?>(null) }
+
     val topInset = WindowInsets.statusBars.asPaddingValues().calculateTopPadding()
     val bottomInset = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
 
@@ -49,20 +52,16 @@ fun DownloadsScreen(
         actions = {
             if (downloads.isNotEmpty()) {
                 com.yilai.stuff.core.StuffGlassIconButton(
-                    icon = Icons.Default.DeleteSweep,
+                    icon = Icons.Rounded.DeleteSweep,
                     contentDescription = "Clear all downloads",
-                    onClick = {
-                        coroutineScope.launch {
-                            downloadDao.clearAll()
-                        }
-                    }
+                    onClick = { showClearDialog = true }
                 )
             }
         },
         state = if (downloads.isEmpty()) {
             com.yilai.stuff.kit.StuffScreenState.Empty(
-                glyph = Icons.Default.Download,
-                message = "No downloads"
+                glyph = Icons.Rounded.Download,
+                message = "No downloads yet."
             )
         } else {
             com.yilai.stuff.kit.StuffScreenState.Ready
@@ -73,7 +72,39 @@ fun DownloadsScreen(
                 entity = item,
                 onClick = { openFile(context, item.filePath, item.mimeType) },
                 onShare = { shareFile(context, item.filePath) },
-                onDelete = {
+                onDelete = { downloadToDelete = item }
+            )
+        }
+    }
+    if (showClearDialog) {
+        AlertDialog(
+            onDismissRequest = { showClearDialog = false },
+            title = { Text("Clear all downloads?") },
+            text = { Text("Saved files and their download records will be removed.") },
+            confirmButton = {
+                TextButton(onClick = {
+                    showClearDialog = false
+                    coroutineScope.launch { downloadDao.clearAll() }
+                }) {
+                    Text("Clear", color = MaterialTheme.colorScheme.error)
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { showClearDialog = false }) {
+                    Text("Cancel")
+                }
+            }
+        )
+    }
+
+    downloadToDelete?.let { item ->
+        AlertDialog(
+            onDismissRequest = { downloadToDelete = null },
+            title = { Text("Delete file?") },
+            text = { Text(item.fileName) },
+            confirmButton = {
+                TextButton(onClick = {
+                    downloadToDelete = null
                     coroutineScope.launch {
                         downloadDao.delete(item)
                         try {
@@ -82,9 +113,16 @@ fun DownloadsScreen(
                             e.printStackTrace()
                         }
                     }
+                }) {
+                    Text("Delete", color = MaterialTheme.colorScheme.error)
                 }
-            )
-        }
+            },
+            dismissButton = {
+                TextButton(onClick = { downloadToDelete = null }) {
+                    Text("Cancel")
+                }
+            }
+        )
     }
 }
 
@@ -124,7 +162,7 @@ fun DownloadItemRow(
             var rowMenu by remember(entity.id) { mutableStateOf(false) }
             Box {
                 com.yilai.stuff.core.StuffGlassIconButton(
-                    icon = Icons.Default.MoreVert,
+                    icon = Icons.Rounded.MoreVert,
                     contentDescription = "File actions",
                     onClick = { rowMenu = true }
                 )
@@ -153,14 +191,14 @@ fun DownloadItemRow(
 private fun getFileIcon(fileName: String): ImageVector {
     val ext = fileName.substringAfterLast(".", "").lowercase()
     return when (ext) {
-        "pdf" -> Icons.Default.PictureAsPdf
-        "png", "jpg", "jpeg", "webp", "gif" -> Icons.Default.Image
-        "mp4", "mkv", "webm", "avi" -> Icons.Default.VideoFile
-        "mp3", "wav", "flac", "m4a", "ogg" -> Icons.Default.AudioFile
-        "zip", "rar", "7z", "tar", "gz" -> Icons.Default.FolderZip
-        "apk" -> Icons.Default.Android
-        "html", "htm", "mhtml" -> Icons.Default.Html
-        else -> Icons.Default.InsertDriveFile
+        "pdf" -> Icons.Rounded.PictureAsPdf
+        "png", "jpg", "jpeg", "webp", "gif" -> Icons.Rounded.Image
+        "mp4", "mkv", "webm", "avi" -> Icons.Rounded.VideoFile
+        "mp3", "wav", "flac", "m4a", "ogg" -> Icons.Rounded.AudioFile
+        "zip", "rar", "7z", "tar", "gz" -> Icons.Rounded.FolderZip
+        "apk" -> Icons.Rounded.Android
+        "html", "htm", "mhtml" -> Icons.Rounded.Html
+        else -> Icons.Rounded.InsertDriveFile
     }
 }
 

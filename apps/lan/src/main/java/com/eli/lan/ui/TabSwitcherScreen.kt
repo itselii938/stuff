@@ -10,11 +10,11 @@ import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.itemsIndexed
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.ArrowBack
-import androidx.compose.material.icons.filled.Add
-import androidx.compose.material.icons.filled.Close
-import androidx.compose.material.icons.filled.DeleteSweep
-import androidx.compose.material.icons.filled.VisibilityOff
+import androidx.compose.material.icons.automirrored.rounded.ArrowBack
+import androidx.compose.material.icons.rounded.Add
+import androidx.compose.material.icons.rounded.Close
+import androidx.compose.material.icons.rounded.DeleteSweep
+import androidx.compose.material.icons.rounded.VisibilityOff
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -39,6 +39,7 @@ fun TabSwitcherScreen(
     onBack: () -> Unit
 ) {
     var isIncognitoMode by remember { mutableStateOf(false) }
+    var showCloseAllDialog by remember { mutableStateOf(false) }
 
     val allTabs = tabViewModel.tabs
     val filteredTabs = allTabs.filter { it.isIncognito == isIncognitoMode }
@@ -50,48 +51,52 @@ fun TabSwitcherScreen(
     com.yilai.stuff.core.StuffGlassHost(
         modifier = Modifier.fillMaxSize(),
         overlay = {
-            Row(
+            Column(
                 modifier = Modifier
                     .align(Alignment.TopCenter)
-                    .fillMaxWidth()
-                    .statusBarsPadding()
-                    .padding(horizontal = 16.dp, vertical = 8.dp),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    .fillMaxWidth(),
+                verticalArrangement = Arrangement.spacedBy(8.dp)
             ) {
-                com.yilai.stuff.core.StuffGlassIconButton(
-                    icon = Icons.AutoMirrored.Filled.ArrowBack,
-                    contentDescription = "Back",
-                    onClick = onBack
+                com.yilai.stuff.kit.StuffMiniAppHeader(
+                    title = "Tabs",
+                    onBack = onBack,
+                    actions = {
+                        if (filteredTabs.isNotEmpty()) {
+                            com.yilai.stuff.core.StuffGlassIconButton(
+                                icon = Icons.Rounded.DeleteSweep,
+                                contentDescription = "Close all tabs",
+                                onClick = { showCloseAllDialog = true }
+                            )
+                        }
+                    }
                 )
-                com.yilai.stuff.core.StuffFloatingPillRow {
-                    val normalCount = allTabs.count { !it.isIncognito }
-                    val incognitoCount = allTabs.count { it.isIncognito }
-                    com.yilai.stuff.core.StuffGlassSegmentTab(
-                        label = "Tabs ($normalCount)",
-                        selected = !isIncognitoMode,
-                        onClick = { isIncognitoMode = false }
-                    )
-                    com.yilai.stuff.core.StuffGlassSegmentTab(
-                        label = "Private ($incognitoCount)",
-                        selected = isIncognitoMode,
-                        onClick = { isIncognitoMode = true }
-                    )
-                }
-                Spacer(Modifier.weight(1f))
-                if (filteredTabs.isNotEmpty()) {
-                    com.yilai.stuff.core.StuffGlassIconButton(
-                        icon = Icons.Default.DeleteSweep,
-                        contentDescription = "Close all tabs",
-                        onClick = { tabViewModel.closeAllTabs(incognitoOnly = isIncognitoMode) }
-                    )
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 20.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    com.yilai.stuff.core.StuffFloatingPillRow {
+                        val normalCount = allTabs.count { !it.isIncognito }
+                        val incognitoCount = allTabs.count { it.isIncognito }
+                        com.yilai.stuff.core.StuffGlassSegmentTab(
+                            label = "Tabs ($normalCount)",
+                            selected = !isIncognitoMode,
+                            onClick = { isIncognitoMode = false }
+                        )
+                        com.yilai.stuff.core.StuffGlassSegmentTab(
+                            label = "Private ($incognitoCount)",
+                            selected = isIncognitoMode,
+                            onClick = { isIncognitoMode = true }
+                        )
+                    }
                 }
             }
 
             com.yilai.stuff.core.StuffGlassFab(
-                icon = Icons.Default.Add,
-                contentDescription = if (isIncognitoMode) "New Private Tab" else "New Tab",
-                label = if (isIncognitoMode) "New Private Tab" else "New Tab",
+                icon = Icons.Rounded.Add,
+                contentDescription = if (isIncognitoMode) "New private tab" else "New tab",
+                label = if (isIncognitoMode) "New private tab" else "New tab",
                 onClick = {
                     tabViewModel.addNewTab("lan://home", isIncognito = isIncognitoMode)
                     onBack()
@@ -104,18 +109,13 @@ fun TabSwitcherScreen(
         }
     ) { sourceModifier ->
         if (filteredTabs.isEmpty()) {
-            Box(
-                modifier = sourceModifier.fillMaxSize(),
-                contentAlignment = Alignment.Center
-            ) {
-                Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                    Text(
-                        text = if (isIncognitoMode) "No private tabs open" else "No tabs open",
-                        style = MaterialTheme.typography.titleMedium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
-                }
-            }
+            com.yilai.stuff.kit.StuffStateView(
+                state = com.yilai.stuff.kit.StuffScreenState.Empty(
+                    glyph = Icons.Rounded.Add,
+                    message = if (isIncognitoMode) "No private tabs open." else "No tabs open."
+                ),
+                modifier = sourceModifier.fillMaxSize()
+            )
         } else {
             LazyVerticalGrid(
                 columns = GridCells.Fixed(2),
@@ -123,7 +123,7 @@ fun TabSwitcherScreen(
                 contentPadding = PaddingValues(
                     start = 16.dp,
                     end = 16.dp,
-                    top = topInset + 68.dp,
+                    top = topInset + 116.dp,
                     bottom = bottomInset + 96.dp
                 ),
                 horizontalArrangement = Arrangement.spacedBy(14.dp),
@@ -151,6 +151,31 @@ fun TabSwitcherScreen(
             }
         }
     }
+    if (showCloseAllDialog) {
+        AlertDialog(
+            onDismissRequest = { showCloseAllDialog = false },
+            title = { Text("Close all tabs?") },
+            text = {
+                Text(
+                    if (isIncognitoMode) "All private tabs will be closed."
+                    else "All open tabs will be closed."
+                )
+            },
+            confirmButton = {
+                TextButton(onClick = {
+                    showCloseAllDialog = false
+                    tabViewModel.closeAllTabs(incognitoOnly = isIncognitoMode)
+                }) {
+                    Text("Close all", color = MaterialTheme.colorScheme.error)
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { showCloseAllDialog = false }) {
+                    Text("Cancel")
+                }
+            }
+        )
+    }
 }
 
 @Composable
@@ -175,7 +200,7 @@ fun TabCard(
             .fillMaxWidth()
             .aspectRatio(0.72f)
             .clickable { onClick() },
-        shape = RoundedCornerShape(16.dp),
+        shape = com.yilai.stuff.core.StuffRadii.mediumShape,
         border = if (isSelected) CardDefaults.outlinedCardBorder().copy(
             brush = androidx.compose.ui.graphics.SolidColor(MaterialTheme.colorScheme.primary),
             width = 3.dp
@@ -196,12 +221,12 @@ fun TabCard(
                         contentDescription = null,
                         modifier = Modifier
                             .size(16.dp)
-                            .clip(RoundedCornerShape(2.dp))
+                            .clip(com.yilai.stuff.core.StuffRadii.smallShape)
                     )
                     Spacer(modifier = Modifier.width(6.dp))
                 } else if (tab.isIncognito) {
                     Icon(
-                        Icons.Default.VisibilityOff,
+                        Icons.Rounded.VisibilityOff,
                         contentDescription = null,
                         modifier = Modifier.size(16.dp),
                         tint = MaterialTheme.colorScheme.primary
@@ -210,7 +235,7 @@ fun TabCard(
                 }
 
                 Text(
-                    text = if (tab.url == "lan://home" || tab.url.isBlank()) "Start Page" else tab.title.ifBlank { tab.url },
+                    text = if (tab.url == "lan://home" || tab.url.isBlank()) "Start page" else tab.title.ifBlank { tab.url },
                     style = MaterialTheme.typography.labelMedium,
                     fontWeight = FontWeight.SemiBold,
                     maxLines = 1,
@@ -223,8 +248,8 @@ fun TabCard(
                     modifier = Modifier.size(24.dp)
                 ) {
                     Icon(
-                        Icons.Default.Close,
-                        contentDescription = "Close Tab",
+                        Icons.Rounded.Close,
+                        contentDescription = "Close tab",
                         modifier = Modifier.size(16.dp)
                     )
                 }
@@ -235,8 +260,8 @@ fun TabCard(
                 modifier = Modifier
                     .fillMaxSize()
                     .padding(start = 8.dp, end = 8.dp, bottom = 8.dp)
-                    .clip(RoundedCornerShape(10.dp))
-                    .background(MaterialTheme.colorScheme.surfaceVariant),
+                    .clip(com.yilai.stuff.core.StuffRadii.smallShape)
+                    .background(MaterialTheme.colorScheme.surfaceContainerLow),
                 contentAlignment = Alignment.Center
             ) {
                 if (thumbnail != null) {
@@ -252,7 +277,7 @@ fun TabCard(
                         modifier = Modifier.padding(16.dp)
                     ) {
                         Text(
-                            text = if (tab.url == "lan://home" || tab.url.isBlank()) "览" else tab.url.take(30),
+                            text = if (tab.url == "lan://home" || tab.url.isBlank()) "Start page" else tab.url.take(30),
                             fontSize = if (tab.url == "lan://home") 36.sp else 12.sp,
                             fontWeight = FontWeight.Light,
                             color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.6f),

@@ -10,8 +10,8 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.ArrowBack
-import androidx.compose.material.icons.filled.*
+import androidx.compose.material.icons.automirrored.rounded.ArrowBack
+import androidx.compose.material.icons.rounded.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -56,6 +56,7 @@ fun SettingsScreen(
     var showReaderThemeDialog by remember { mutableStateOf(false) }
     var showOfflineArchivesDialog by remember { mutableStateOf(false) }
     var showClearDataDialog by remember { mutableStateOf(false) }
+    var archiveToDelete by remember { mutableStateOf<SavedArchive?>(null) }
 
     val topInset = WindowInsets.statusBars.asPaddingValues().calculateTopPadding()
     val bottomInset = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
@@ -77,7 +78,7 @@ fun SettingsScreen(
                 SettingsSwitchItem(
                     title = "Lan Shield Ad & Tracker Blocker",
                     subtitle = if (adBlockEnabled) "Active ($adBlockCount blocked)" else "Disabled",
-                    icon = Icons.Default.Security,
+                    icon = Icons.Rounded.Security,
                     checked = adBlockEnabled,
                     onCheckedChange = { coroutineScope.launch { settingsManager.saveAdBlockEnabled(it) } }
                 )
@@ -86,7 +87,7 @@ fun SettingsScreen(
                 SettingsSwitchItem(
                     title = "Do Not Track (DNT) & GPC",
                     subtitle = "Request websites not to sell or track your browsing activity",
-                    icon = Icons.Default.PrivacyTip,
+                    icon = Icons.Rounded.PrivacyTip,
                     checked = doNotTrack,
                     onCheckedChange = { coroutineScope.launch { settingsManager.saveDoNotTrack(it) } }
                 )
@@ -95,7 +96,7 @@ fun SettingsScreen(
                 SettingsSwitchItem(
                     title = "HTTPS-Only Mode",
                     subtitle = "Automatically upgrade connections to secure HTTPS",
-                    icon = Icons.Default.Lock,
+                    icon = Icons.Rounded.Lock,
                     checked = httpsOnly,
                     onCheckedChange = { coroutineScope.launch { settingsManager.saveHttpsOnly(it) } }
                 )
@@ -106,16 +107,16 @@ fun SettingsScreen(
                 SettingsSwitchItem(
                     title = "Force Dark Mode",
                     subtitle = "Renders dark themes on web pages via Algorithmic Darkening",
-                    icon = Icons.Default.Palette,
+                    icon = Icons.Rounded.Palette,
                     checked = forceDarkMode,
                     onCheckedChange = { coroutineScope.launch { settingsManager.saveForceDarkMode(it) } }
                 )
             }
             item {
                 SettingsListItem(
-                    title = "Reader Mode Theme",
+                    title = "Reader mode theme",
                     subtitle = readerTheme,
-                    icon = Icons.Default.MenuBook,
+                    icon = Icons.Rounded.MenuBook,
                     onClick = { showReaderThemeDialog = true }
                 )
             }
@@ -124,8 +125,8 @@ fun SettingsScreen(
             item {
                 SettingsListItem(
                     title = "Homepage",
-                    subtitle = if (homepageUrl == "lan://home") "览 Start Page" else homepageUrl,
-                    icon = Icons.Default.Home,
+                    subtitle = if (homepageUrl == "lan://home") "Start page" else homepageUrl,
+                    icon = Icons.Rounded.Home,
                     onClick = { showHomepageDialog = true }
                 )
             }
@@ -133,7 +134,7 @@ fun SettingsScreen(
                 SettingsListItem(
                     title = "Default User Agent",
                     subtitle = userAgentType,
-                    icon = Icons.Default.Devices,
+                    icon = Icons.Rounded.Devices,
                     onClick = {
                         coroutineScope.launch {
                             val next = if (userAgentType == "Mobile") "Desktop" else "Mobile"
@@ -144,17 +145,17 @@ fun SettingsScreen(
             }
             item {
                 SettingsListItem(
-                    title = "Max Tabs in Memory",
+                    title = "Max tabs in memory",
                     subtitle = if (maxTabsInMemory < 0) "Unlimited" else "$maxTabsInMemory tabs",
-                    icon = Icons.Default.Storage,
+                    icon = Icons.Rounded.Storage,
                     onClick = { showMaxTabsDialog = true }
                 )
             }
             item {
                 SettingsListItem(
-                    title = "Saved Offline Pages",
+                    title = "Saved offline pages",
                     subtitle = "View and manage downloaded MHTML pages",
-                    icon = Icons.Default.SaveAlt,
+                    icon = Icons.Rounded.SaveAlt,
                     onClick = { showOfflineArchivesDialog = true }
                 )
             }
@@ -162,11 +163,11 @@ fun SettingsScreen(
             item { SettingHeader("Data & Storage") }
             item {
                 SettingsListItem(
-                    title = "Clear Browsing Data",
+                    title = "Clear browsing data",
                     subtitle = "Cookies, cache, history, and offline storage",
-                    icon = Icons.Default.Delete,
+                    icon = Icons.Rounded.Delete,
                     onClick = { showClearDataDialog = true },
-                    textColor = MaterialTheme.colorScheme.error
+                    iconTint = MaterialTheme.colorScheme.error
                 )
             }
 
@@ -179,7 +180,7 @@ fun SettingsScreen(
                 SettingsListItem(
                     title = "Lan Browser",
                     subtitle = "Version $versionName",
-                    icon = Icons.Default.Info,
+                    icon = Icons.Rounded.Info,
                     onClick = {}
                 )
             }
@@ -190,7 +191,7 @@ fun SettingsScreen(
         var text by remember { mutableStateOf(homepageUrl) }
         AlertDialog(
             onDismissRequest = { showHomepageDialog = false },
-            title = { Text("Set Homepage") },
+            title = { Text("Set homepage") },
             text = {
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     OutlinedTextField(
@@ -201,7 +202,7 @@ fun SettingsScreen(
                         modifier = Modifier.fillMaxWidth()
                     )
                     TextButton(onClick = { text = "lan://home" }) {
-                        Text("Use Default 览 Start Page")
+                        Text("Use default start page")
                     }
                 }
             },
@@ -220,7 +221,7 @@ fun SettingsScreen(
     if (showMaxTabsDialog) {
         AlertDialog(
             onDismissRequest = { showMaxTabsDialog = false },
-            title = { Text("Max Tabs in Memory") },
+            title = { Text("Max tabs in memory") },
             text = {
                 Column {
                     listOf(2, 5, 10, -1).forEach { limit ->
@@ -248,7 +249,7 @@ fun SettingsScreen(
     if (showReaderThemeDialog) {
         AlertDialog(
             onDismissRequest = { showReaderThemeDialog = false },
-            title = { Text("Reader Mode Theme") },
+            title = { Text("Reader mode theme") },
             text = {
                 Column {
                     listOf("Light", "Sepia", "Dark", "Black").forEach { theme ->
@@ -280,7 +281,7 @@ fun SettingsScreen(
 
         AlertDialog(
             onDismissRequest = { showClearDataDialog = false },
-            title = { Text("Clear Browsing Data") },
+            title = { Text("Clear browsing data") },
             text = {
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     Row(verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
@@ -335,10 +336,10 @@ fun SettingsScreen(
 
         AlertDialog(
             onDismissRequest = { showOfflineArchivesDialog = false },
-            title = { Text("Saved Offline Pages (${archives.size})") },
+            title = { Text("Saved offline pages (${archives.size})") },
             text = {
                 if (archives.isEmpty()) {
-                    Text("No saved pages found")
+                    Text("No saved pages.")
                 } else {
                     LazyColumn(modifier = Modifier.heightIn(max = 350.dp)) {
                         items(archives.size) { idx ->
@@ -351,13 +352,8 @@ fun SettingsScreen(
                                     showOfflineArchivesDialog = false
                                 },
                                 trailingContent = {
-                                    IconButton(onClick = {
-                                        coroutineScope.launch {
-                                            archiveManager.deleteArchive(archive.file)
-                                            archives = archiveManager.getSavedArchives()
-                                        }
-                                    }) {
-                                        Icon(Icons.Default.Delete, contentDescription = "Delete")
+                                    IconButton(onClick = { archiveToDelete = archive }) {
+                                        Icon(Icons.Rounded.Delete, contentDescription = "Delete page")
                                     }
                                 }
                             )
@@ -370,15 +366,39 @@ fun SettingsScreen(
             }
         )
     }
+
+    archiveToDelete?.let { archive ->
+        AlertDialog(
+            onDismissRequest = { archiveToDelete = null },
+            title = { Text("Delete saved page?") },
+            text = { Text(archive.title) },
+            confirmButton = {
+                TextButton(onClick = {
+                    val target = archive
+                    archiveToDelete = null
+                    coroutineScope.launch {
+                        archiveManager.deleteArchive(target.file)
+                        Toast.makeText(context, "Saved page deleted", Toast.LENGTH_SHORT).show()
+                        showOfflineArchivesDialog = false
+                    }
+                }) {
+                    Text("Delete", color = MaterialTheme.colorScheme.error)
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { archiveToDelete = null }) {
+                    Text("Cancel")
+                }
+            }
+        )
+    }
 }
 
 @Composable
 fun SettingHeader(title: String) {
-    Text(
+    com.yilai.stuff.kit.StuffSectionLabel(
         text = title,
-        style = MaterialTheme.typography.labelLarge,
-        color = MaterialTheme.colorScheme.primary,
-        modifier = Modifier.padding(start = 16.dp, top = 20.dp, bottom = 6.dp)
+        modifier = Modifier
     )
 }
 
@@ -388,13 +408,13 @@ fun SettingsListItem(
     subtitle: String,
     icon: ImageVector,
     onClick: () -> Unit,
-    textColor: androidx.compose.ui.graphics.Color = MaterialTheme.colorScheme.onSurface
+    iconTint: androidx.compose.ui.graphics.Color = MaterialTheme.colorScheme.onSurfaceVariant
 ) {
-    ListItem(
-        headlineContent = { Text(title, color = textColor) },
-        supportingContent = { Text(subtitle) },
-        leadingContent = { Icon(icon, contentDescription = null) },
-        modifier = Modifier.clickable { onClick() }
+    com.yilai.stuff.kit.StuffListRow(
+        title = title,
+        subtitle = subtitle,
+        leading = { Icon(icon, contentDescription = null, tint = iconTint) },
+        onClick = onClick
     )
 }
 
@@ -406,14 +426,14 @@ fun SettingsSwitchItem(
     checked: Boolean,
     onCheckedChange: (Boolean) -> Unit
 ) {
-    ListItem(
-        headlineContent = { Text(title) },
-        supportingContent = { Text(subtitle) },
-        leadingContent = { Icon(icon, contentDescription = null) },
-        trailingContent = {
+    com.yilai.stuff.kit.StuffListRow(
+        title = title,
+        subtitle = subtitle,
+        leading = { Icon(icon, contentDescription = null, tint = MaterialTheme.colorScheme.onSurfaceVariant) },
+        trailing = {
             Switch(checked = checked, onCheckedChange = onCheckedChange)
         },
-        modifier = Modifier.clickable { onCheckedChange(!checked) }
+        onClick = { onCheckedChange(!checked) }
     )
 }
 

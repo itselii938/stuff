@@ -13,9 +13,9 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.ArrowBack
-import androidx.compose.material.icons.automirrored.filled.ArrowForward
-import androidx.compose.material.icons.filled.*
+import androidx.compose.material.icons.automirrored.rounded.ArrowBack
+import androidx.compose.material.icons.automirrored.rounded.ArrowForward
+import androidx.compose.material.icons.rounded.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -118,7 +118,7 @@ fun OmniboxBar(
                                 },
                                 label = { Text("Paste & Go", fontWeight = FontWeight.Bold) },
                                 colors = SuggestionChipDefaults.suggestionChipColors(
-                                    containerColor = MaterialTheme.colorScheme.primaryContainer
+                                    containerColor = MaterialTheme.colorScheme.surfaceContainerHigh
                                 )
                             )
                         }
@@ -129,7 +129,7 @@ fun OmniboxBar(
 
         // Floating Liquid Glass Omnibox Bar with Gesture Swiping
         com.yilai.stuff.core.StuffLiquidGlassSurface(
-            shape = androidx.compose.foundation.shape.RoundedCornerShape(28.dp),
+            shape = com.yilai.stuff.core.StuffRadii.pillShape,
             elevation = 10.dp,
             modifier = Modifier
                 .fillMaxWidth()
@@ -192,20 +192,20 @@ fun OmniboxBar(
                     ) {
                         if (isHome) {
                             Icon(
-                                Icons.Default.Search,
+                                Icons.Rounded.Search,
                                 contentDescription = "Home",
                                 tint = MaterialTheme.colorScheme.onSurfaceVariant
                             )
                         } else if (isHttps) {
                             Icon(
-                                Icons.Default.Lock,
+                                Icons.Rounded.Lock,
                                 contentDescription = "Secure",
                                 tint = MaterialTheme.colorScheme.primary,
                                 modifier = Modifier.size(20.dp)
                             )
                         } else {
                             Icon(
-                                Icons.Default.Warning,
+                                Icons.Rounded.Warning,
                                 contentDescription = "Insecure",
                                 tint = MaterialTheme.colorScheme.error,
                                 modifier = Modifier.size(20.dp)
@@ -252,16 +252,16 @@ fun OmniboxBar(
                                 }
                             ),
                             colors = TextFieldDefaults.colors(
-                                focusedContainerColor = MaterialTheme.colorScheme.surfaceVariant,
-                                unfocusedContainerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.6f),
+                                focusedContainerColor = MaterialTheme.colorScheme.surfaceContainerLow,
+                                unfocusedContainerColor = MaterialTheme.colorScheme.surfaceContainerLow.copy(alpha = 0.6f),
                                 focusedIndicatorColor = Color.Transparent,
                                 unfocusedIndicatorColor = Color.Transparent
                             ),
-                            shape = RoundedCornerShape(20.dp),
+                            shape = com.yilai.stuff.core.StuffRadii.mediumShape,
                             trailingIcon = {
                                 if (isFocused && textState.text.isNotEmpty()) {
                                     IconButton(onClick = { textState = TextFieldValue("") }) {
-                                        Icon(Icons.Default.Clear, contentDescription = "Clear", modifier = Modifier.size(18.dp))
+                                        Icon(Icons.Rounded.Clear, contentDescription = "Clear", modifier = Modifier.size(18.dp))
                                     }
                                 }
                             }
@@ -275,7 +275,7 @@ fun OmniboxBar(
                             modifier = Modifier.size(36.dp)
                         ) {
                             Icon(
-                                Icons.Default.MenuBook,
+                                Icons.Rounded.MenuBook,
                                 contentDescription = "Reader Mode",
                                 tint = if (tab?.isReaderModeActive == true) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
                                 modifier = Modifier.size(20.dp)
@@ -295,7 +295,7 @@ fun OmniboxBar(
                         modifier = Modifier.size(36.dp)
                     ) {
                         Icon(
-                            if (tab?.isLoading == true) Icons.Default.Close else Icons.Default.Refresh,
+                            if (tab?.isLoading == true) Icons.Rounded.Close else Icons.Rounded.Refresh,
                             contentDescription = "Reload",
                             modifier = Modifier.size(20.dp)
                         )
@@ -308,7 +308,7 @@ fun OmniboxBar(
                     ) {
                         Box(contentAlignment = Alignment.Center) {
                             Icon(
-                                Icons.Default.Square,
+                                Icons.Rounded.Square,
                                 contentDescription = "Tabs",
                                 modifier = Modifier.size(24.dp)
                             )
@@ -327,7 +327,7 @@ fun OmniboxBar(
                             onClick = { menuExpanded = true },
                             modifier = Modifier.size(36.dp)
                         ) {
-                            Icon(Icons.Default.MoreVert, contentDescription = "Options")
+                            Icon(Icons.Rounded.MoreVert, contentDescription = "Options")
                         }
 
                         DropdownMenu(
@@ -343,13 +343,13 @@ fun OmniboxBar(
                                     onClick = { tabViewModel.goBack(); menuExpanded = false },
                                     enabled = tab?.canGoBack == true
                                 ) {
-                                    Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back")
+                                    Icon(Icons.AutoMirrored.Rounded.ArrowBack, contentDescription = "Back")
                                 }
                                 IconButton(
                                     onClick = { tabViewModel.goForward(); menuExpanded = false },
                                     enabled = tab?.canGoForward == true
                                 ) {
-                                    Icon(Icons.AutoMirrored.Filled.ArrowForward, contentDescription = "Forward")
+                                    Icon(Icons.AutoMirrored.Rounded.ArrowForward, contentDescription = "Forward")
                                 }
                                 IconButton(
                                     onClick = {
@@ -357,21 +357,21 @@ fun OmniboxBar(
                                         menuExpanded = false
                                     }
                                 ) {
-                                    Icon(Icons.Default.StarBorder, contentDescription = "Bookmark")
+                                    Icon(Icons.Rounded.StarBorder, contentDescription = "Bookmark")
                                 }
                             }
 
                             HorizontalDivider()
 
                             DropdownMenuItem(
-                                text = { Text("New Tab") },
+                                text = { Text("New tab") },
                                 onClick = { tabViewModel.addNewTab("lan://home"); menuExpanded = false },
-                                leadingIcon = { Icon(Icons.Default.Add, null) }
+                                leadingIcon = { Icon(Icons.Rounded.Add, null) }
                             )
                             DropdownMenuItem(
                                 text = { Text("New Incognito Tab") },
                                 onClick = { tabViewModel.addNewTab("lan://home", isIncognito = true); menuExpanded = false },
-                                leadingIcon = { Icon(Icons.Default.VisibilityOff, null) }
+                                leadingIcon = { Icon(Icons.Rounded.VisibilityOff, null) }
                             )
 
                             HorizontalDivider()
@@ -379,17 +379,17 @@ fun OmniboxBar(
                             DropdownMenuItem(
                                 text = { Text("Bookmarks") },
                                 onClick = { onOpenBookmarks(); menuExpanded = false },
-                                leadingIcon = { Icon(Icons.Default.Bookmark, null) }
+                                leadingIcon = { Icon(Icons.Rounded.Bookmark, null) }
                             )
                             DropdownMenuItem(
                                 text = { Text("History") },
                                 onClick = { onOpenHistory(); menuExpanded = false },
-                                leadingIcon = { Icon(Icons.Default.History, null) }
+                                leadingIcon = { Icon(Icons.Rounded.History, null) }
                             )
                             DropdownMenuItem(
                                 text = { Text("Downloads") },
                                 onClick = { onOpenDownloads(); menuExpanded = false },
-                                leadingIcon = { Icon(Icons.Default.Download, null) }
+                                leadingIcon = { Icon(Icons.Rounded.Download, null) }
                             )
 
                             HorizontalDivider()
@@ -397,22 +397,22 @@ fun OmniboxBar(
                             DropdownMenuItem(
                                 text = { Text("Find in Page") },
                                 onClick = { onFindInPage(); menuExpanded = false },
-                                leadingIcon = { Icon(Icons.Default.FindInPage, null) }
+                                leadingIcon = { Icon(Icons.Rounded.FindInPage, null) }
                             )
                             DropdownMenuItem(
                                 text = { Text("Desktop Site") },
                                 onClick = { tabViewModel.toggleDesktopMode(); menuExpanded = false },
-                                leadingIcon = { Icon(Icons.Default.Computer, null) },
+                                leadingIcon = { Icon(Icons.Rounded.Computer, null) },
                                 trailingIcon = {
                                     if (tab?.isDesktopMode == true) {
-                                        Icon(Icons.Default.Check, null, tint = MaterialTheme.colorScheme.primary)
+                                        Icon(Icons.Rounded.Check, null, tint = MaterialTheme.colorScheme.primary)
                                     }
                                 }
                             )
                             DropdownMenuItem(
                                 text = { Text("Save for Offline") },
                                 onClick = { onSaveOffline(); menuExpanded = false },
-                                leadingIcon = { Icon(Icons.Default.SaveAlt, null) }
+                                leadingIcon = { Icon(Icons.Rounded.SaveAlt, null) }
                             )
 
                             HorizontalDivider()
@@ -420,7 +420,7 @@ fun OmniboxBar(
                             DropdownMenuItem(
                                 text = { Text("Settings") },
                                 onClick = { onOpenSettings(); menuExpanded = false },
-                                leadingIcon = { Icon(Icons.Default.Settings, null) }
+                                leadingIcon = { Icon(Icons.Rounded.Settings, null) }
                             )
                         }
                     }
@@ -443,7 +443,7 @@ fun OmniboxBar(
             ) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Icon(
-                        if (isHttps) Icons.Default.Lock else Icons.Default.Warning,
+                        if (isHttps) Icons.Rounded.Lock else Icons.Rounded.Warning,
                         contentDescription = null,
                         tint = if (isHttps) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.error,
                         modifier = Modifier.size(32.dp)
