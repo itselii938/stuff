@@ -29,17 +29,16 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.ContentCut
-import androidx.compose.material.icons.filled.DeleteOutline
-import androidx.compose.material.icons.filled.Edit
-import androidx.compose.material.icons.filled.Mic
-import androidx.compose.material.icons.filled.MoreVert
-import androidx.compose.material.icons.filled.Pause
-import androidx.compose.material.icons.filled.PlayArrow
-import androidx.compose.material.icons.filled.Share
-import androidx.compose.material.icons.filled.Stop
+import androidx.compose.material.icons.rounded.ContentCut
+import androidx.compose.material.icons.rounded.DeleteOutline
+import androidx.compose.material.icons.rounded.Edit
+import androidx.compose.material.icons.rounded.Mic
+import androidx.compose.material.icons.rounded.MoreVert
+import androidx.compose.material.icons.rounded.Pause
+import androidx.compose.material.icons.rounded.PlayArrow
+import androidx.compose.material.icons.rounded.Share
+import androidx.compose.material.icons.rounded.Stop
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.DropdownMenu
@@ -75,7 +74,6 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
@@ -83,6 +81,7 @@ import androidx.compose.ui.unit.sp
 import androidx.core.content.FileProvider
 import com.yilai.stuff.core.StuffPermissionBroker
 import com.yilai.stuff.core.StuffThemeHelper
+import com.yilai.stuff.kit.StuffType
 import com.yilai.stuff.core.rememberStuffPermissionLauncher
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
@@ -135,6 +134,7 @@ fun RecorderAppRoot() {
     var renamingMemo by remember { mutableStateOf<VoiceMemo?>(null) }
     var renameDraft by remember { mutableStateOf("") }
     var trimmingMemo by remember { mutableStateOf<VoiceMemo?>(null) }
+    var deletingMemo by remember { mutableStateOf<VoiceMemo?>(null) }
     var trimDurationMs by remember { mutableLongStateOf(0L) }
     var trimRange by remember { mutableStateOf(0f..1f) }
     var isTrimming by remember { mutableStateOf(false) }
@@ -232,7 +232,7 @@ fun RecorderAppRoot() {
                                         modifier = Modifier
                                             .width(4.dp)
                                             .height((level * 44).dp.coerceAtLeast(4.dp))
-                                            .clip(RoundedCornerShape(2.dp))
+                                            .clip(com.yilai.stuff.core.StuffRadii.smallShape)
                                             .background(MaterialTheme.colorScheme.primary)
                                     )
                                 }
@@ -249,22 +249,22 @@ fun RecorderAppRoot() {
                                             RecorderForegroundService.pause(context)
                                         }
                                     },
-                                    modifier = Modifier.size(52.dp).clip(CircleShape).background(MaterialTheme.colorScheme.secondaryContainer)
+                                    modifier = Modifier.size(52.dp).clip(CircleShape).background(MaterialTheme.colorScheme.surfaceContainerHigh)
                                 ) {
-                                    Icon(if (isPaused) Icons.Default.PlayArrow else Icons.Default.Pause, contentDescription = "Pause/Resume")
+                                    Icon(if (isPaused) Icons.Rounded.PlayArrow else Icons.Rounded.Pause, contentDescription = "Pause/Resume")
                                 }
                                 IconButton(
                                     onClick = { stopRecording() },
-                                    modifier = Modifier.size(64.dp).clip(CircleShape).background(Color(0xFFDC2626))
+                                    modifier = Modifier.size(64.dp).clip(CircleShape).background(MaterialTheme.colorScheme.error)
                                 ) {
-                                    Icon(Icons.Default.Stop, contentDescription = "Stop", tint = Color.White, modifier = Modifier.size(30.dp))
+                                    Icon(Icons.Rounded.Stop, contentDescription = "Stop", tint = MaterialTheme.colorScheme.onError, modifier = Modifier.size(30.dp))
                                 }
                             } else {
                                 IconButton(
                                     onClick = { runCatching { startRecording() } },
-                                    modifier = Modifier.size(64.dp).clip(CircleShape).background(Color(0xFFDC2626))
+                                    modifier = Modifier.size(64.dp).clip(CircleShape).background(MaterialTheme.colorScheme.error)
                                 ) {
-                                    Icon(Icons.Default.Mic, contentDescription = "Record", tint = Color.White, modifier = Modifier.size(30.dp))
+                                    Icon(Icons.Rounded.Mic, contentDescription = "Record", tint = MaterialTheme.colorScheme.onError, modifier = Modifier.size(30.dp))
                                 }
                             }
                         }
@@ -275,7 +275,7 @@ fun RecorderAppRoot() {
                 item(key = "empty") {
                     com.yilai.stuff.kit.StuffStateView(
                         state = com.yilai.stuff.kit.StuffScreenState.Empty(
-                            glyph = Icons.Default.Mic,
+                            glyph = Icons.Rounded.Mic,
                             message = if (searchQuery.isBlank()) {
                                 "Nothing recorded yet"
                             } else {
@@ -306,7 +306,7 @@ fun RecorderAppRoot() {
                         selected = isPlayingThis,
                         leading = {
                             Icon(
-                                imageVector = if (isPlayingThis) Icons.Default.Pause else Icons.Default.PlayArrow,
+                                imageVector = if (isPlayingThis) Icons.Rounded.Pause else Icons.Rounded.PlayArrow,
                                 contentDescription = null,
                                 tint = MaterialTheme.colorScheme.primary
                             )
@@ -314,7 +314,7 @@ fun RecorderAppRoot() {
                         trailing = {
                             Box {
                                 com.yilai.stuff.core.StuffGlassIconButton(
-                                    icon = Icons.Default.MoreVert,
+                                    icon = Icons.Rounded.MoreVert,
                                     contentDescription = "Recording actions",
                                     onClick = { rowMenu = true }
                                 )
@@ -380,13 +380,7 @@ fun RecorderAppRoot() {
                                         text = { Text("Delete") },
                                         onClick = {
                                             rowMenu = false
-                                            if (isPlayingThis) stopPlayback()
-                                            scope.launch {
-                                                memos = withContext(Dispatchers.IO) {
-                                                    File(memo.path).delete()
-                                                    loadMemosSync()
-                                                }
-                                            }
+                                            deletingMemo = memo
                                         }
                                     )
                                 }
@@ -422,6 +416,29 @@ fun RecorderAppRoot() {
             }
         }
     )
+
+    deletingMemo?.let { memo ->
+        AlertDialog(
+            onDismissRequest = { deletingMemo = null },
+            title = { Text("Delete ${memo.name}?") },
+            text = { Text("The recording is removed from this device.") },
+            confirmButton = {
+                TextButton(onClick = {
+                    if (playingPath == memo.path) stopPlayback()
+                    deletingMemo = null
+                    scope.launch {
+                        memos = withContext(Dispatchers.IO) {
+                            File(memo.path).delete()
+                            loadMemosSync()
+                        }
+                    }
+                }) { Text("Delete", color = MaterialTheme.colorScheme.error) }
+            },
+            dismissButton = {
+                TextButton(onClick = { deletingMemo = null }) { Text("Cancel") }
+            }
+        )
+    }
 
     // Rename Recording Dialog
     renamingMemo?.let { target ->
@@ -516,7 +533,7 @@ fun RecorderAppRoot() {
                 Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                     Text(
                         text = "${RecorderLogic.formatElapsed(startMs)}  →  ${RecorderLogic.formatElapsed(endMs)}  (${RecorderLogic.formatElapsed((endMs - startMs).coerceAtLeast(0L))})",
-                        style = MaterialTheme.typography.titleSmall,
+                        style = StuffType.body,
                         fontWeight = FontWeight.SemiBold
                     )
                     RangeSlider(
@@ -559,7 +576,7 @@ fun RecorderAppRoot() {
                             }
                         ) {
                             Icon(
-                                imageVector = if (isPreviewPlaying) Icons.Default.Stop else Icons.Default.PlayArrow,
+                                imageVector = if (isPreviewPlaying) Icons.Rounded.Stop else Icons.Rounded.PlayArrow,
                                 contentDescription = null,
                                 modifier = Modifier.size(18.dp)
                             )
@@ -575,7 +592,7 @@ fun RecorderAppRoot() {
                     }
                     Text(
                         text = "Trims the recording in place. What is outside the selection is gone.",
-                        style = MaterialTheme.typography.bodySmall,
+                        style = StuffType.secondary,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
                 }
