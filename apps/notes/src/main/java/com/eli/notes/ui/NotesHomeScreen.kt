@@ -39,18 +39,18 @@ import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.ViewList
-import androidx.compose.material.icons.filled.Add
-import androidx.compose.material.icons.filled.CheckBox
-import androidx.compose.material.icons.filled.Close
-import androidx.compose.material.icons.filled.CreateNewFolder
-import androidx.compose.material.icons.filled.DeleteOutline
-import androidx.compose.material.icons.filled.Edit
-import androidx.compose.material.icons.filled.Folder
-import androidx.compose.material.icons.filled.FolderOpen
-import androidx.compose.material.icons.filled.GridView
-import androidx.compose.material.icons.filled.PushPin
-import androidx.compose.material.icons.filled.Search
+import androidx.compose.material.icons.automirrored.rounded.ViewList
+import androidx.compose.material.icons.rounded.Add
+import androidx.compose.material.icons.rounded.CheckBox
+import androidx.compose.material.icons.rounded.Close
+import androidx.compose.material.icons.rounded.CreateNewFolder
+import androidx.compose.material.icons.rounded.DeleteOutline
+import androidx.compose.material.icons.rounded.Edit
+import androidx.compose.material.icons.rounded.Folder
+import androidx.compose.material.icons.rounded.FolderOpen
+import androidx.compose.material.icons.rounded.GridView
+import androidx.compose.material.icons.rounded.PushPin
+import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material.icons.outlined.PushPin
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.AssistChip
@@ -182,9 +182,9 @@ fun NotesHomeScreen(
                         actions = {
                             com.yilai.stuff.core.StuffGlassIconButton(
                                 icon = if (uiState.viewMode == NotesViewMode.LIST) {
-                                    Icons.Default.GridView
+                                    Icons.Rounded.GridView
                                 } else {
-                                    Icons.AutoMirrored.Filled.ViewList
+                                    Icons.AutoMirrored.Rounded.ViewList
                                 },
                                 contentDescription = if (uiState.viewMode == NotesViewMode.LIST) {
                                     "Switch to grid view"
@@ -195,7 +195,7 @@ fun NotesHomeScreen(
                                 modifier = Modifier.testTag("notes_view_toggle")
                             )
                             com.yilai.stuff.core.StuffGlassIconButton(
-                                icon = Icons.Default.FolderOpen,
+                                icon = Icons.Rounded.FolderOpen,
                                 contentDescription = "Manage folders",
                                 onClick = { folderDialogState = FolderDialogState.Manage },
                                 modifier = Modifier.testTag("notes_manage_folders")
@@ -323,7 +323,7 @@ fun NotesHomeScreen(
                             }
                         }
                         com.yilai.stuff.core.StuffGlassIconButton(
-                            icon = Icons.Default.CreateNewFolder,
+                            icon = Icons.Rounded.CreateNewFolder,
                             contentDescription = "Add folder",
                             size = 40.dp,
                             iconSize = 18.dp,
@@ -338,7 +338,7 @@ fun NotesHomeScreen(
                 }
 
                 com.yilai.stuff.core.StuffGlassFab(
-                    icon = Icons.Default.Add,
+                    icon = Icons.Rounded.Add,
                     contentDescription = "New note",
                     onClick = onCreateNote,
                     modifier = Modifier
@@ -349,7 +349,16 @@ fun NotesHomeScreen(
                 )
             }
         ) { source ->
-            if (uiState.visibleNotes.isEmpty()) {
+            if (!uiState.isLoaded) {
+                Box(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .padding(top = contentTop)
+                        .padding(horizontal = 20.dp, vertical = 12.dp)
+                ) {
+                    com.yilai.stuff.kit.StuffSkeletonRows(count = 6)
+                }
+            } else if (uiState.visibleNotes.isEmpty()) {
                 EmptyNotesState(
                     hasQuery = uiState.searchQuery.trim().isNotEmpty(),
                     hasMatchesInOtherFolders = uiState.hasMatchesInOtherFolders,
@@ -441,7 +450,7 @@ fun NotesHomeScreen(
                                     modifier = Modifier.fillMaxWidth()
                                 ) {
                                     Icon(
-                                        imageVector = Icons.Default.Folder,
+                                        imageVector = Icons.Rounded.Folder,
                                         contentDescription = null,
                                         tint = MaterialTheme.colorScheme.primary
                                     )
@@ -461,7 +470,7 @@ fun NotesHomeScreen(
                                         },
                                         modifier = Modifier.testTag("folder_rename_${folder.id}")
                                     ) {
-                                        Icon(Icons.Default.Edit, contentDescription = "Rename folder")
+                                        Icon(Icons.Rounded.Edit, contentDescription = "Rename folder")
                                     }
                                     IconButton(
                                         onClick = {
@@ -469,7 +478,7 @@ fun NotesHomeScreen(
                                         },
                                         modifier = Modifier.testTag("folder_delete_${folder.id}")
                                     ) {
-                                        Icon(Icons.Default.DeleteOutline, contentDescription = "Delete folder")
+                                        Icon(Icons.Rounded.DeleteOutline, contentDescription = "Delete folder")
                                     }
                                 }
                             }
@@ -485,7 +494,7 @@ fun NotesHomeScreen(
                         },
                         modifier = Modifier.testTag("manage_folders_add")
                     ) {
-                        Text("New Folder")
+                        Text("New folder")
                     }
                 },
                 dismissButton = {
@@ -612,7 +621,7 @@ private fun NoteCard(
         shape = com.yilai.stuff.core.StuffRadii.largeShape,
         colors = CardDefaults.cardColors(
             containerColor = if (note.isPinned) {
-                MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.55f)
+                MaterialTheme.colorScheme.surfaceContainerHigh
             } else {
                 MaterialTheme.colorScheme.surfaceContainerLow
             }
@@ -647,7 +656,7 @@ private fun NoteCard(
                         .testTag("note_pin_${note.id}")
                 ) {
                     Icon(
-                        imageVector = if (note.isPinned) Icons.Default.PushPin else Icons.Outlined.PushPin,
+                        imageVector = if (note.isPinned) Icons.Rounded.PushPin else Icons.Outlined.PushPin,
                         contentDescription = if (note.isPinned) "Unpin note" else "Pin note",
                         tint = if (note.isPinned) {
                             MaterialTheme.colorScheme.primary
@@ -664,7 +673,7 @@ private fun NoteCard(
                         .testTag("note_delete_${note.id}")
                 ) {
                     Icon(
-                        imageVector = Icons.Default.DeleteOutline,
+                        imageVector = Icons.Rounded.DeleteOutline,
                         contentDescription = "Delete note",
                         tint = MaterialTheme.colorScheme.onSurfaceVariant,
                         modifier = Modifier.size(18.dp)
@@ -699,7 +708,7 @@ private fun NoteCard(
                 if (item.checklistSummary.hasChecklists) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Icon(
-                            imageVector = Icons.Default.CheckBox,
+                            imageVector = Icons.Rounded.CheckBox,
                             contentDescription = null,
                             tint = MaterialTheme.colorScheme.primary,
                             modifier = Modifier.size(13.dp)
@@ -736,35 +745,17 @@ private fun EmptyNotesState(
     onSearchAllNotes: () -> Unit,
     modifier: Modifier = Modifier
 ) {
-    Box(
-        modifier = modifier.padding(24.dp),
-        contentAlignment = Alignment.Center
-    ) {
-        Column(
-            horizontalAlignment = Alignment.CenterHorizontally,
-            verticalArrangement = Arrangement.spacedBy(10.dp)
-        ) {
-            Text(
-                text = if (hasQuery) "No matches" else "Nothing here",
-                style = MaterialTheme.typography.titleMedium
-            )
-            Text(
-                text = if (hasQuery) {
-                    "Try another word, or look in a different folder."
-                } else {
-                    "Notes you write will show up here."
-                },
-                style = MaterialTheme.typography.bodyMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant
-            )
-            if (hasMatchesInOtherFolders) {
-                OutlinedButton(
-                    onClick = onSearchAllNotes,
-                    modifier = Modifier.testTag("notes_search_all_folders")
-                ) {
-                    Text("Search in All Notes")
-                }
-            }
-        }
-    }
+    com.yilai.stuff.kit.StuffStateView(
+        state = com.yilai.stuff.kit.StuffScreenState.Empty(
+            glyph = if (hasQuery) Icons.Rounded.Search else Icons.Rounded.Edit,
+            message = if (hasQuery) {
+                "No matches. Try another word, or look in a different folder."
+            } else {
+                "Notes you write will show up here."
+            },
+            actionLabel = if (hasMatchesInOtherFolders) "Search all notes" else null,
+            onAction = if (hasMatchesInOtherFolders) onSearchAllNotes else null
+        ),
+        modifier = modifier.padding(24.dp)
+    )
 }

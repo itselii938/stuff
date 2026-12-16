@@ -31,27 +31,26 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.ArrowBack
-import androidx.compose.material.icons.automirrored.filled.FormatListBulleted
-import androidx.compose.material.icons.filled.ArrowDropDown
-import androidx.compose.material.icons.filled.Check
-import androidx.compose.material.icons.filled.CheckBox
-import androidx.compose.material.icons.filled.Close
-import androidx.compose.material.icons.filled.Code
-import androidx.compose.material.icons.filled.DeleteOutline
-import androidx.compose.material.icons.filled.Edit
-import androidx.compose.material.icons.filled.FolderOpen
-import androidx.compose.material.icons.filled.FormatBold
-import androidx.compose.material.icons.filled.FormatItalic
-import androidx.compose.material.icons.filled.FormatQuote
-import androidx.compose.material.icons.filled.KeyboardArrowDown
-import androidx.compose.material.icons.filled.KeyboardArrowUp
-import androidx.compose.material.icons.filled.Link
-import androidx.compose.material.icons.filled.MoreVert
-import androidx.compose.material.icons.filled.PushPin
-import androidx.compose.material.icons.filled.Search
-import androidx.compose.material.icons.filled.Share
-import androidx.compose.material.icons.filled.Visibility
+import androidx.compose.material.icons.automirrored.rounded.ArrowBack
+import androidx.compose.material.icons.automirrored.rounded.FormatListBulleted
+import androidx.compose.material.icons.rounded.Check
+import androidx.compose.material.icons.rounded.CheckBox
+import androidx.compose.material.icons.rounded.Close
+import androidx.compose.material.icons.rounded.Code
+import androidx.compose.material.icons.rounded.DeleteOutline
+import androidx.compose.material.icons.rounded.Edit
+import androidx.compose.material.icons.rounded.FolderOpen
+import androidx.compose.material.icons.rounded.FormatBold
+import androidx.compose.material.icons.rounded.FormatItalic
+import androidx.compose.material.icons.rounded.FormatQuote
+import androidx.compose.material.icons.rounded.KeyboardArrowDown
+import androidx.compose.material.icons.rounded.KeyboardArrowUp
+import androidx.compose.material.icons.rounded.Link
+import androidx.compose.material.icons.rounded.MoreVert
+import androidx.compose.material.icons.rounded.PushPin
+import androidx.compose.material.icons.rounded.Search
+import androidx.compose.material.icons.rounded.Share
+import androidx.compose.material.icons.rounded.Visibility
 import androidx.compose.material.icons.outlined.PushPin
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.ColorScheme
@@ -133,9 +132,9 @@ fun NoteEditorScreen(
     BackHandler { onBack() }
 
     val context = LocalContext.current
-    var showFolderMenu by remember { mutableStateOf(false) }
     var showFolderPickerDialog by remember { mutableStateOf(false) }
     var showMoreMenu by remember { mutableStateOf(false) }
+    var showDeleteDialog by remember { mutableStateOf(false) }
     var showFindReplace by remember { mutableStateOf(false) }
     var findQuery by remember { mutableStateOf("") }
     var replaceQuery by remember { mutableStateOf("") }
@@ -277,95 +276,37 @@ fun NoteEditorScreen(
                     modifier = Modifier
                         .align(Alignment.TopCenter)
                         .fillMaxWidth()
-                        .statusBarsPadding()
-                        .padding(horizontal = 16.dp, vertical = 8.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
-                    com.yilai.stuff.core.StuffGlassIconButton(
-                        icon = Icons.AutoMirrored.Filled.ArrowBack,
-                        contentDescription = "Back",
-                        onClick = onBack,
-                        modifier = Modifier.testTag("editor_back_button")
-                    )
-                    Box {
-                        com.yilai.stuff.core.StuffLiquidGlassSurface(
-                            modifier = Modifier.height(44.dp),
-                            shape = androidx.compose.foundation.shape.CircleShape
-                        ) {
-                            Row(
-                                verticalAlignment = Alignment.CenterVertically,
-                                modifier = Modifier
-                                    .clip(androidx.compose.foundation.shape.CircleShape)
-                                    .clickable { showFolderMenu = true }
-                                    .padding(start = 14.dp, end = 8.dp)
-                                    .height(44.dp)
-                                    .testTag("editor_folder_selector")
-                            ) {
-                                Text(
-                                    text = folderDisplayName,
-                                    style = MaterialTheme.typography.labelLarge,
-                                    fontWeight = FontWeight.SemiBold,
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis
+                    com.yilai.stuff.kit.StuffMiniAppHeader(
+                        title = "Note",
+                        subtitle = folderDisplayName,
+                        onBack = onBack,
+                        actions = {
+                            Box {
+                                com.yilai.stuff.core.StuffGlassIconButton(
+                                    icon = Icons.Rounded.MoreVert,
+                                    contentDescription = "More options",
+                                    onClick = { showMoreMenu = true },
+                                    modifier = Modifier.testTag("editor_more_menu")
                                 )
-                                Icon(
-                                    imageVector = Icons.Default.ArrowDropDown,
-                                    contentDescription = "Select folder"
-                                )
-                            }
-                        }
-                        DropdownMenu(
-                            expanded = showFolderMenu,
-                            onDismissRequest = { showFolderMenu = false }
-                        ) {
-                            DropdownMenuItem(
-                                text = { Text(FOLDER_UNFILED_NAME) },
-                                onClick = {
-                                    showFolderMenu = false
-                                    onFolderChange(null)
-                                },
-                                modifier = Modifier.testTag("editor_folder_option_unfiled")
-                            )
-                            folders.forEach { folder ->
-                                DropdownMenuItem(
-                                    text = { Text(folder.name) },
-                                    onClick = {
-                                        showFolderMenu = false
-                                        onFolderChange(folder.id)
-                                    },
-                                    modifier = Modifier.testTag("editor_folder_option_${folder.id}")
-                                )
-                            }
-                        }
-                    }
-                    Spacer(Modifier.weight(1f))
-                    com.yilai.stuff.core.StuffGlassIconButton(
-                        icon = if (editor.isPinned) {
-                            Icons.Default.PushPin
-                        } else {
-                            Icons.Outlined.PushPin
-                        },
-                        contentDescription = if (editor.isPinned) "Unpin note" else "Pin note",
-                        tint = if (editor.isPinned) {
-                            MaterialTheme.colorScheme.primary
-                        } else {
-                            MaterialTheme.colorScheme.onSurface
-                        },
-                        onClick = onTogglePin,
-                        modifier = Modifier.testTag("editor_pin_button")
-                    )
-                    Box {
-                        com.yilai.stuff.core.StuffGlassIconButton(
-                            icon = Icons.Default.MoreVert,
-                            contentDescription = "More options",
-                            onClick = { showMoreMenu = true },
-                            modifier = Modifier.testTag("editor_more_menu")
-                        )
                         DropdownMenu(
                             expanded = showMoreMenu,
                             onDismissRequest = { showMoreMenu = false }
                         ) {
+                            DropdownMenuItem(
+                                text = { Text(if (editor.isPinned) "Unpin note" else "Pin note") },
+                                leadingIcon = {
+                                    Icon(
+                                        imageVector = if (editor.isPinned) Icons.Rounded.PushPin else Icons.Outlined.PushPin,
+                                        contentDescription = null
+                                    )
+                                },
+                                onClick = {
+                                    showMoreMenu = false
+                                    onTogglePin()
+                                },
+                                modifier = Modifier.testTag("editor_pin_button")
+                            )
                             DropdownMenuItem(
                                 text = {
                                     Text(
@@ -376,9 +317,9 @@ fun NoteEditorScreen(
                                 leadingIcon = {
                                     Icon(
                                         imageVector = if (editor.editorMode == EditorMode.PREVIEW) {
-                                            Icons.Default.Edit
+                                            Icons.Rounded.Edit
                                         } else {
-                                            Icons.Default.Visibility
+                                            Icons.Rounded.Visibility
                                         },
                                         contentDescription = null
                                     )
@@ -395,7 +336,7 @@ fun NoteEditorScreen(
                             DropdownMenuItem(
                                 text = { Text("Move to folder") },
                                 leadingIcon = {
-                                    Icon(Icons.Default.FolderOpen, contentDescription = null)
+                                    Icon(Icons.Rounded.FolderOpen, contentDescription = null)
                                 },
                                 onClick = {
                                     showMoreMenu = false
@@ -406,7 +347,7 @@ fun NoteEditorScreen(
                             DropdownMenuItem(
                                 text = { Text("Find and replace") },
                                 leadingIcon = {
-                                    Icon(Icons.Default.Search, contentDescription = null)
+                                    Icon(Icons.Rounded.Search, contentDescription = null)
                                 },
                                 onClick = {
                                     showMoreMenu = false
@@ -420,7 +361,7 @@ fun NoteEditorScreen(
                             DropdownMenuItem(
                                 text = { Text("Share as text") },
                                 leadingIcon = {
-                                    Icon(Icons.Default.Share, contentDescription = null)
+                                    Icon(Icons.Rounded.Share, contentDescription = null)
                                 },
                                 onClick = {
                                     showMoreMenu = false
@@ -433,7 +374,7 @@ fun NoteEditorScreen(
                                 text = { Text("Export .md") },
                                 leadingIcon = {
                                     Icon(
-                                        Icons.AutoMirrored.Filled.FormatListBulleted,
+                                        Icons.AutoMirrored.Rounded.FormatListBulleted,
                                         contentDescription = null
                                     )
                                 },
@@ -455,16 +396,18 @@ fun NoteEditorScreen(
                             DropdownMenuItem(
                                 text = { Text("Delete note") },
                                 leadingIcon = {
-                                    Icon(Icons.Default.DeleteOutline, contentDescription = null)
+                                    Icon(Icons.Rounded.DeleteOutline, contentDescription = null)
                                 },
                                 onClick = {
                                     showMoreMenu = false
-                                    onDeleteNote()
+                                    showDeleteDialog = true
                                 },
                                 modifier = Modifier.testTag("editor_delete_button")
                             )
                         }
                     }
+                    }
+                    )
                 }
             }
         ) { sourceModifier ->
@@ -538,6 +481,27 @@ fun NoteEditorScreen(
         }
     }
 
+    if (showDeleteDialog) {
+        AlertDialog(
+            onDismissRequest = { showDeleteDialog = false },
+            title = { Text("Delete note?") },
+            text = { Text("This note will be removed from your notes.") },
+            confirmButton = {
+                TextButton(onClick = {
+                    showDeleteDialog = false
+                    onDeleteNote()
+                }) {
+                    Text("Delete")
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { showDeleteDialog = false }) {
+                    Text("Cancel")
+                }
+            }
+        )
+    }
+
     if (showFolderPickerDialog) {
         AlertDialog(
             onDismissRequest = { showFolderPickerDialog = false },
@@ -547,7 +511,7 @@ fun NoteEditorScreen(
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .clip(RoundedCornerShape(10.dp))
+                            .clip(com.yilai.stuff.core.StuffRadii.smallShape)
                             .clickable {
                                 onFolderChange(null)
                                 showFolderPickerDialog = false
@@ -563,7 +527,7 @@ fun NoteEditorScreen(
                         )
                         if (editor.folderId == null) {
                             Icon(
-                                imageVector = Icons.Default.Check,
+                                imageVector = Icons.Rounded.Check,
                                 contentDescription = "Selected",
                                 tint = MaterialTheme.colorScheme.primary
                             )
@@ -573,7 +537,7 @@ fun NoteEditorScreen(
                         Row(
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .clip(RoundedCornerShape(10.dp))
+                                .clip(com.yilai.stuff.core.StuffRadii.smallShape)
                                 .clickable {
                                     onFolderChange(folder.id)
                                     showFolderPickerDialog = false
@@ -589,7 +553,7 @@ fun NoteEditorScreen(
                             )
                             if (editor.folderId == folder.id) {
                                 Icon(
-                                    imageVector = Icons.Default.Check,
+                                    imageVector = Icons.Rounded.Check,
                                     contentDescription = "Selected",
                                     tint = MaterialTheme.colorScheme.primary
                                 )
@@ -644,13 +608,13 @@ private fun FindReplaceBar(
                     modifier = Modifier.padding(horizontal = 8.dp)
                 )
                 IconButton(onClick = onPrevious, enabled = matchCount > 0) {
-                    Icon(Icons.Default.KeyboardArrowUp, contentDescription = "Previous match")
+                    Icon(Icons.Rounded.KeyboardArrowUp, contentDescription = "Previous match")
                 }
                 IconButton(onClick = onNext, enabled = matchCount > 0) {
-                    Icon(Icons.Default.KeyboardArrowDown, contentDescription = "Next match")
+                    Icon(Icons.Rounded.KeyboardArrowDown, contentDescription = "Next match")
                 }
                 IconButton(onClick = onClose) {
-                    Icon(Icons.Default.Close, contentDescription = "Close find")
+                    Icon(Icons.Rounded.Close, contentDescription = "Close find")
                 }
             }
             Row(verticalAlignment = Alignment.CenterVertically) {
@@ -688,7 +652,7 @@ private fun FindField(
     }
     Box(
         modifier = modifier
-            .clip(RoundedCornerShape(10.dp))
+            .clip(com.yilai.stuff.core.StuffRadii.smallShape)
             .background(MaterialTheme.colorScheme.surfaceContainerHigh)
             .clickable { focusRequester.requestFocus() }
             .padding(horizontal = 10.dp, vertical = 8.dp)
@@ -1080,37 +1044,37 @@ private fun FormattingToolbar(
                     onClick = { onFormat(FormatAction.BOLD) },
                     modifier = Modifier.testTag("fmt_bold")
                 ) {
-                    Icon(Icons.Default.FormatBold, contentDescription = "Bold")
+                    Icon(Icons.Rounded.FormatBold, contentDescription = "Bold")
                 }
                 IconButton(
                     onClick = { onFormat(FormatAction.ITALIC) },
                     modifier = Modifier.testTag("fmt_italic")
                 ) {
-                    Icon(Icons.Default.FormatItalic, contentDescription = "Italic")
+                    Icon(Icons.Rounded.FormatItalic, contentDescription = "Italic")
                 }
                 IconButton(
                     onClick = { onFormat(FormatAction.CODE) },
                     modifier = Modifier.testTag("fmt_code")
                 ) {
-                    Icon(Icons.Default.Code, contentDescription = "Inline code")
+                    Icon(Icons.Rounded.Code, contentDescription = "Inline code")
                 }
                 IconButton(
                     onClick = { onFormat(FormatAction.CHECKLIST) },
                     modifier = Modifier.testTag("fmt_checklist")
                 ) {
-                    Icon(Icons.Default.CheckBox, contentDescription = "Checklist")
+                    Icon(Icons.Rounded.CheckBox, contentDescription = "Checklist")
                 }
                 IconButton(
                     onClick = { onFormat(FormatAction.LINK) },
                     modifier = Modifier.testTag("fmt_link")
                 ) {
-                    Icon(Icons.Default.Link, contentDescription = "Insert link")
+                    Icon(Icons.Rounded.Link, contentDescription = "Insert link")
                 }
                 IconButton(
                     onClick = { onFormat(FormatAction.QUOTE) },
                     modifier = Modifier.testTag("fmt_quote")
                 ) {
-                    Icon(Icons.Default.FormatQuote, contentDescription = "Quote")
+                    Icon(Icons.Rounded.FormatQuote, contentDescription = "Quote")
                 }
                 Spacer(modifier = Modifier.width(4.dp))
             }

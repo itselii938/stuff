@@ -147,7 +147,7 @@ private fun RenderMarkdownBlock(
         is MarkdownBlock.CodeBlock -> {
             Surface(
                 color = colorScheme.surfaceContainerHighest,
-                shape = RoundedCornerShape(8.dp),
+                shape = com.yilai.stuff.core.StuffRadii.smallShape,
                 modifier = Modifier.fillMaxWidth()
             ) {
                 Column(modifier = Modifier.padding(12.dp)) {
@@ -183,7 +183,7 @@ private fun RenderMarkdownBlock(
                         .fillMaxHeight()
                         .background(
                             color = colorScheme.primary.copy(alpha = 0.6f),
-                            shape = RoundedCornerShape(2.dp)
+                            shape = com.yilai.stuff.core.StuffRadii.smallShape
                         )
                 )
                 Spacer(modifier = Modifier.width(12.dp))
