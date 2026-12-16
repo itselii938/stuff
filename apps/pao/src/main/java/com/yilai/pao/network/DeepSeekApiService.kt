@@ -26,7 +26,7 @@ class DeepSeekApiService {
     ): Result<String> = withContext(Dispatchers.IO) {
         if (apiKey.isBlank()) {
             return@withContext Result.failure(
-                IllegalArgumentException("DeepSeek API key is missing. Please add your key in Settings.")
+                IllegalArgumentException("No DeepSeek API key. Add one in Settings.")
             )
         }
 
@@ -65,7 +65,7 @@ class DeepSeekApiService {
                     } catch (e: Exception) {
                         "HTTP ${response.code}: $bodyString"
                     }
-                    return@withContext Result.failure(Exception("DeepSeek API Error: $errorMsg"))
+                    return@withContext Result.failure(Exception("DeepSeek error: $errorMsg"))
                 }
 
                 val jsonResponse = JSONObject(bodyString)
@@ -75,7 +75,7 @@ class DeepSeekApiService {
                     val content = choice.getJSONObject("message").getString("content")
                     Result.success(content)
                 } else {
-                    Result.failure(Exception("No content returned from DeepSeek API"))
+                    Result.failure(Exception("DeepSeek returned nothing."))
                 }
             }
         } catch (e: Exception) {

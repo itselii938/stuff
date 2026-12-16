@@ -85,7 +85,7 @@ class InsightsRepository(
 
         val recentRuns = runRepository.getRecentRuns(20)
         if (recentRuns.isEmpty()) {
-            return Result.failure(Exception("No recent run history found. Complete a run first!"))
+            return Result.failure(Exception("No runs yet. Complete a run first."))
         }
 
         val historySummary = StringBuilder()

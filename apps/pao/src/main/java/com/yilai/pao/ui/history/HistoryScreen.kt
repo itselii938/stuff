@@ -1,30 +1,23 @@
 package com.yilai.pao.ui.history
 
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.windowInsetsPadding
-import androidx.compose.foundation.layout.statusBars
 import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.asPaddingValues
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.navigationBars
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBars
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Delete
-import androidx.compose.material.icons.filled.Warning
+import androidx.compose.material.icons.rounded.DirectionsRun
+import androidx.compose.material.icons.rounded.Warning
 import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.Button
-import androidx.compose.material3.ButtonDefaults
-import androidx.compose.material3.Card
-import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -37,13 +30,18 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.yilai.pao.data.db.RunEntity
 import com.yilai.pao.data.db.RunRepository
-import com.yilai.pao.ui.home.RunSummaryCard
+import com.yilai.pao.ui.home.RunSummaryRow
 import com.yilai.pao.util.WorkoutIntegrityAnalyzer
+import com.yilai.stuff.kit.StuffCard
+import com.yilai.stuff.kit.StuffScreenState
+import com.yilai.stuff.kit.StuffSectionLabel
+import com.yilai.stuff.kit.StuffSpace
+import com.yilai.stuff.kit.StuffStateView
+import com.yilai.stuff.kit.StuffType
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.launch
 import java.text.SimpleDateFormat
@@ -66,131 +64,95 @@ fun HistoryScreen(
         WorkoutIntegrityAnalyzer.getFlaggedRuns(runs)
     }
 
-    val dateFormatter = SimpleDateFormat("EEE, d MMM yyyy HH:mm", Locale.UK)
+    val topInset = WindowInsets.statusBars.asPaddingValues().calculateTopPadding()
+    val bottomInset = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
+    val dateFormatter = SimpleDateFormat("d MMM yyyy, HH:mm", Locale.UK)
 
-    Column(
-        modifier = Modifier
-            .fillMaxSize()
-            .windowInsetsPadding(WindowInsets.statusBars)
-            .padding(16.dp)
+    LazyColumn(
+        modifier = Modifier.fillMaxSize(),
+        contentPadding = PaddingValues(
+            start = StuffSpace.gutter,
+            end = StuffSpace.gutter,
+            top = topInset + StuffSpace.header + StuffSpace.gap,
+            bottom = bottomInset + 96.dp
+        ),
+        verticalArrangement = Arrangement.spacedBy(StuffSpace.gapTight)
     ) {
-        Text(
-            text = "Run History 📜",
-            style = MaterialTheme.typography.headlineMedium,
-            fontWeight = FontWeight.Bold
-        )
-
-        Spacer(modifier = Modifier.height(4.dp))
-
-        Text(
-            text = "${runs.size} recorded runs",
-            style = MaterialTheme.typography.bodyMedium,
-            color = Color.Gray
-        )
-
-        Spacer(modifier = Modifier.height(12.dp))
-
-        // Bulk Cleanup Banner for Suspected Invalid Runs
         if (flaggedRuns.isNotEmpty()) {
-            Card(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(bottom = 12.dp),
-                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.errorContainer)
-            ) {
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(12.dp),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
+            item(key = "flagged") {
+                StuffCard {
                     Row(
+                        modifier = Modifier.fillMaxWidth(),
                         verticalAlignment = Alignment.CenterVertically,
-                        modifier = Modifier.weight(1f)
+                        horizontalArrangement = Arrangement.spacedBy(StuffSpace.gap)
                     ) {
                         Icon(
-                            Icons.Default.Warning,
-                            contentDescription = "Warning",
-                            tint = MaterialTheme.colorScheme.error
+                            imageVector = Icons.Rounded.Warning,
+                            contentDescription = null,
+                            tint = MaterialTheme.colorScheme.error,
+                            modifier = Modifier.size(StuffSpace.leading)
                         )
-                        Spacer(modifier = Modifier.width(8.dp))
-                        Column {
+                        Column(modifier = Modifier.weight(1f)) {
                             Text(
-                                text = "Found ${flaggedRuns.size} Suspected Invalid Runs",
-                                style = MaterialTheme.typography.titleSmall,
-                                fontWeight = FontWeight.Bold,
-                                color = MaterialTheme.colorScheme.onErrorContainer
+                                text = "${flaggedRuns.size} flagged runs",
+                                style = StuffType.body,
+                                fontWeight = FontWeight.SemiBold,
+                                color = MaterialTheme.colorScheme.onSurface
                             )
                             Text(
-                                text = "Accidental taps or indoor static drift",
-                                style = MaterialTheme.typography.bodySmall,
-                                color = MaterialTheme.colorScheme.onErrorContainer
+                                text = "Accidental taps or indoor drift",
+                                style = StuffType.secondary,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
                             )
                         }
-                    }
-
-                    Button(
-                        onClick = { showBulkDeleteDialog = true },
-                        colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.error)
-                    ) {
-                        Text("Clean Up")
+                        TextButton(onClick = { showBulkDeleteDialog = true }) {
+                            Text("Review")
+                        }
                     }
                 }
             }
         }
 
         if (runs.isEmpty()) {
-            Box(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .padding(32.dp),
-                contentAlignment = Alignment.Center
-            ) {
-                Text(
-                    text = "No workouts.",
-                    style = MaterialTheme.typography.bodyLarge,
-                    color = Color.Gray
+            item(key = "empty") {
+                StuffStateView(
+                    state = StuffScreenState.Empty(
+                        glyph = Icons.Rounded.DirectionsRun,
+                        message = "No runs yet."
+                    ),
+                    modifier = Modifier.fillMaxWidth()
                 )
             }
         } else {
-            LazyColumn(
-                verticalArrangement = Arrangement.spacedBy(12.dp),
-                contentPadding = androidx.compose.foundation.layout.PaddingValues(bottom = 112.dp),
-                modifier = Modifier.fillMaxSize()
-            ) {
-                items(runs, key = { it.id }) { run ->
-                    val integrityResult = WorkoutIntegrityAnalyzer.analyze(run)
-                    RunSummaryCard(
-                        run = run,
-                        dateFormatted = dateFormatter.format(Date(run.startTimeMillis)),
-                        onClick = { onRunClick(run.id) },
-                        onDeleteClick = { runToDelete = run },
-                        integrityResult = integrityResult
-                    )
-                }
+            item(key = "count") {
+                StuffSectionLabel(text = if (runs.size == 1) "1 run" else "${runs.size} runs")
+            }
+            items(runs, key = { it.id }) { run ->
+                RunSummaryRow(
+                    run = run,
+                    dateFormatted = dateFormatter.format(Date(run.startTimeMillis)),
+                    onClick = { onRunClick(run.id) },
+                    onDeleteClick = { runToDelete = run },
+                    integrityResult = WorkoutIntegrityAnalyzer.analyze(run)
+                )
             }
         }
     }
 
-    // Single Run Delete Confirmation Dialog
     runToDelete?.let { run ->
         AlertDialog(
             onDismissRequest = { runToDelete = null },
-            title = { Text("Delete Workout?") },
-            text = { Text("Are you sure you want to delete this workout from ${dateFormatter.format(Date(run.startTimeMillis))}?") },
+            title = { Text("Delete run?") },
+            text = { Text("Deletes the run from ${dateFormatter.format(Date(run.startTimeMillis))}. This cannot be undone.") },
             confirmButton = {
-                Button(
+                TextButton(
                     onClick = {
                         val id = run.id
                         runToDelete = null
-                        scope.launch {
-                            runRepository.deleteRunById(id)
-                        }
-                    },
-                    colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.error)
+                        scope.launch { runRepository.deleteRunById(id) }
+                    }
                 ) {
-                    Text("Delete")
+                    Text("Delete", color = MaterialTheme.colorScheme.error)
                 }
             },
             dismissButton = {
@@ -201,25 +163,24 @@ fun HistoryScreen(
         )
     }
 
-    // Bulk Delete Confirmation Dialog
     if (showBulkDeleteDialog) {
         AlertDialog(
             onDismissRequest = { showBulkDeleteDialog = false },
-            title = { Text("Delete ${flaggedRuns.size} Erroneous Workouts?") },
+            title = { Text("Delete ${flaggedRuns.size} runs?") },
             text = {
-                Column {
-                    Text("The following workouts were detected as accidental or non-genuine:")
-                    Spacer(modifier = Modifier.height(8.dp))
+                Column(verticalArrangement = Arrangement.spacedBy(StuffSpace.gapTight)) {
+                    Text("Flagged as accidental or invalid:")
                     flaggedRuns.forEach { (run, res) ->
                         Text(
-                            text = "• ${dateFormatter.format(Date(run.startTimeMillis))}: ${res.primaryIssue?.title}",
-                            style = MaterialTheme.typography.bodySmall
+                            text = "${dateFormatter.format(Date(run.startTimeMillis))}: ${res.primaryIssue?.title}",
+                            style = StuffType.secondary
                         )
                     }
+                    Text("This cannot be undone.")
                 }
             },
             confirmButton = {
-                Button(
+                TextButton(
                     onClick = {
                         showBulkDeleteDialog = false
                         scope.launch {
@@ -227,10 +188,9 @@ fun HistoryScreen(
                                 runRepository.deleteRunById(run.id)
                             }
                         }
-                    },
-                    colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.error)
+                    }
                 ) {
-                    Text("Delete All (${flaggedRuns.size})")
+                    Text("Delete", color = MaterialTheme.colorScheme.error)
                 }
             },
             dismissButton = {

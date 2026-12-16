@@ -1,41 +1,36 @@
 package com.yilai.pao.ui.detail
 
-import androidx.compose.foundation.background
+import android.content.Context
+import android.net.ConnectivityManager
+import android.net.NetworkCapabilities
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.asPaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBars
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.verticalScroll
+import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.ArrowBack
-import androidx.compose.material.icons.filled.AutoAwesome
-import androidx.compose.material.icons.filled.ContentCut
-import androidx.compose.material.icons.filled.Delete
-import androidx.compose.material.icons.filled.Warning
+import androidx.compose.material.icons.rounded.ContentCut
+import androidx.compose.material.icons.rounded.Delete
+import androidx.compose.material.icons.rounded.Warning
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
-import androidx.compose.material3.Card
-import androidx.compose.material3.CardDefaults
-import androidx.compose.material3.CircularProgressIndicator
-import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
-import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
-import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
@@ -45,7 +40,7 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.yilai.pao.data.db.RunRepository
@@ -54,12 +49,20 @@ import com.yilai.pao.ui.components.MarkdownText
 import com.yilai.pao.ui.components.RouteMapCanvas
 import com.yilai.pao.util.RunDataTrimmer
 import com.yilai.pao.util.WorkoutIntegrityAnalyzer
+import com.yilai.stuff.core.StuffGlassHost
+import com.yilai.stuff.core.StuffGlassIconButton
+import com.yilai.stuff.core.StuffRadii
+import com.yilai.stuff.kit.StuffCard
+import com.yilai.stuff.kit.StuffMiniAppHeader
+import com.yilai.stuff.kit.StuffSectionLabel
+import com.yilai.stuff.kit.StuffSkeletonRows
+import com.yilai.stuff.kit.StuffSpace
+import com.yilai.stuff.kit.StuffType
 import kotlinx.coroutines.launch
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
 
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun RunDetailScreen(
     runId: Long,
@@ -71,41 +74,48 @@ fun RunDetailScreen(
     val pointsState by runRepository.getLocationPointsForRunFlow(runId).collectAsState(initial = emptyList())
 
     val scope = rememberCoroutineScope()
+    val context = LocalContext.current
     var isGeneratingInsights by remember { mutableStateOf(false) }
     var insightError by remember { mutableStateOf<String?>(null) }
     var showDeleteDialog by remember { mutableStateOf(false) }
     var trimNotice by remember { mutableStateOf<String?>(null) }
 
-    val dateFormatter = SimpleDateFormat("EEEE, d MMM yyyy HH:mm", Locale.UK)
+    val topInset = WindowInsets.statusBars.asPaddingValues().calculateTopPadding()
+    val bottomInset = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
+    val dateFormatter = SimpleDateFormat("EEEE d MMM yyyy, HH:mm", Locale.UK)
 
-    Scaffold(
-        topBar = {
-            TopAppBar(
-                title = { Text("Run Details") },
-                navigationIcon = {
-                    IconButton(onClick = onBackClick) {
-                        Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back")
-                    }
-                },
+    StuffGlassHost(
+        modifier = Modifier.fillMaxSize(),
+        overlay = {
+            StuffMiniAppHeader(
+                title = "Run details",
+                onBack = onBackClick,
+                modifier = Modifier.align(Alignment.TopCenter),
                 actions = {
-                    IconButton(onClick = { showDeleteDialog = true }) {
-                        Icon(Icons.Default.Delete, contentDescription = "Delete Run", tint = MaterialTheme.colorScheme.error)
-                    }
+                    StuffGlassIconButton(
+                        icon = Icons.Rounded.Delete,
+                        contentDescription = "Delete run",
+                        onClick = { showDeleteDialog = true },
+                        tint = MaterialTheme.colorScheme.error
+                    )
                 }
             )
         }
-    ) { innerPadding ->
+    ) { sourceModifier ->
         val run = runState
         if (run == null) {
-            Box(
-                modifier = Modifier
+            Column(
+                modifier = sourceModifier
                     .fillMaxSize()
-                    .padding(innerPadding),
-                contentAlignment = Alignment.Center
+                    .padding(
+                        start = StuffSpace.gutter,
+                        end = StuffSpace.gutter,
+                        top = topInset + StuffSpace.header + StuffSpace.gap
+                    )
             ) {
-                CircularProgressIndicator()
+                StuffSkeletonRows(count = 4)
             }
-            return@Scaffold
+            return@StuffGlassHost
         }
 
         val integrityResult = remember(run, pointsState) {
@@ -113,291 +123,254 @@ fun RunDetailScreen(
         }
 
         val durationSec = run.durationMillis / 1000L
-        val min = durationSec / 60
-        val sec = durationSec % 60
-        val durationStr = String.format("%02d:%02d", min, sec)
+        val durationStr = String.format(Locale.UK, "%02d:%02d", durationSec / 60, durationSec % 60)
 
-        Column(
-            modifier = Modifier
-                .fillMaxSize()
-                .padding(innerPadding)
-                .verticalScroll(rememberScrollState())
-                .padding(16.dp),
-            verticalArrangement = Arrangement.spacedBy(16.dp)
+        LazyColumn(
+            modifier = sourceModifier.fillMaxSize(),
+            contentPadding = PaddingValues(
+                start = StuffSpace.gutter,
+                end = StuffSpace.gutter,
+                top = topInset + StuffSpace.header + StuffSpace.gap,
+                bottom = bottomInset + 96.dp
+            ),
+            verticalArrangement = Arrangement.spacedBy(StuffSpace.gap)
         ) {
-            // Date Title
-            Text(
-                text = dateFormatter.format(Date(run.startTimeMillis)),
-                style = MaterialTheme.typography.titleMedium,
-                color = Color.Gray
-            )
+            item(key = "date") {
+                Text(
+                    text = dateFormatter.format(Date(run.startTimeMillis)),
+                    style = StuffType.secondary,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+            }
 
-            // Non-Genuine / Anomaly Warning Banner
             if (!integrityResult.isValid) {
-                Card(
-                    modifier = Modifier.fillMaxWidth(),
-                    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.errorContainer)
-                ) {
-                    Column(modifier = Modifier.padding(16.dp)) {
-                        Row(verticalAlignment = Alignment.CenterVertically) {
-                            Icon(
-                                Icons.Default.Warning,
-                                contentDescription = "Warning",
-                                tint = MaterialTheme.colorScheme.error
-                            )
-                            Spacer(modifier = Modifier.width(8.dp))
-                            Text(
-                                text = "Suspected Accidental / Erroneous Workout",
-                                style = MaterialTheme.typography.titleMedium,
-                                fontWeight = FontWeight.Bold,
-                                color = MaterialTheme.colorScheme.onErrorContainer
-                            )
-                        }
-                        Spacer(modifier = Modifier.height(4.dp))
-                        Text(
-                            text = "${integrityResult.primaryIssue?.title}: ${integrityResult.details}",
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onErrorContainer
-                        )
-                        Spacer(modifier = Modifier.height(12.dp))
-                        Button(
-                            onClick = {
-                                scope.launch {
-                                    runRepository.deleteRunById(runId)
-                                    onBackClick()
-                                }
-                            },
-                            colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.error),
-                            modifier = Modifier.align(Alignment.End)
-                        ) {
-                            Icon(Icons.Default.Delete, contentDescription = "Delete", modifier = Modifier.size(16.dp))
-                            Spacer(modifier = Modifier.width(4.dp))
-                            Text("Delete Erroneous Workout")
-                        }
-                    }
-                }
-            }
-
-            // Primary Metrics Card
-            Card(
-                modifier = Modifier.fillMaxWidth(),
-                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.primaryContainer)
-            ) {
-                Column(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(20.dp),
-                    horizontalAlignment = Alignment.CenterHorizontally
-                ) {
-                    Text(
-                        text = String.format("%.2f km", run.distanceMeters / 1000.0),
-                        style = MaterialTheme.typography.headlineLarge,
-                        fontWeight = FontWeight.ExtraBold,
-                        color = MaterialTheme.colorScheme.primary
-                    )
-                    Spacer(modifier = Modifier.height(12.dp))
-
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.SpaceBetween
-                    ) {
-                        DetailStatItem("Duration", durationStr)
-                        DetailStatItem("Avg Pace", formatPace(run.avgPaceSecPerKm))
-                        DetailStatItem("Calories", "${run.caloriesBurned} kcal")
-                    }
-
-                    Spacer(modifier = Modifier.height(12.dp))
-
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.SpaceBetween
-                    ) {
-                        DetailStatItem("Steps", "${run.totalSteps}")
-                        DetailStatItem("Avg Cadence", "${run.avgCadenceSpm} spm")
-                        DetailStatItem("Elevation Gain", String.format("%.0fm", run.elevationGainMeters))
-                    }
-                }
-            }
-
-            // Route Canvas Map
-            Text(
-                text = "GPS Route Map",
-                style = MaterialTheme.typography.titleLarge,
-                fontWeight = FontWeight.Bold
-            )
-            RouteMapCanvas(
-                points = pointsState,
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .height(240.dp)
-            )
-
-            // Manual Trim Stationary Buffer Action
-            Card(
-                modifier = Modifier.fillMaxWidth(),
-                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant)
-            ) {
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(16.dp),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Column(modifier = Modifier.weight(1f)) {
-                        Text(
-                            text = "Stationary Delay Cleanup",
-                            style = MaterialTheme.typography.titleSmall,
-                            fontWeight = FontWeight.Bold
-                        )
-                        Text(
-                            text = trimNotice ?: "Trim pocket-handling stationary buffers at start/end.",
-                            style = MaterialTheme.typography.bodySmall,
-                            color = Color.Gray
-                        )
-                    }
-                    OutlinedButton(
-                        onClick = {
-                            val trimmedResult = RunDataTrimmer.trimStationaryBuffers(run, pointsState)
-                            if (trimmedResult.startPointsTrimmedCount > 0 || trimmedResult.endPointsTrimmedCount > 0) {
-                                scope.launch {
-                                    runRepository.insertRun(trimmedResult.updatedRun)
-                                    trimNotice = "Trimmed ${trimmedResult.startPointsTrimmedCount} start & ${trimmedResult.endPointsTrimmedCount} end points."
-                                }
-                            } else {
-                                trimNotice = "No stationary buffer detected to trim."
-                            }
-                        }
-                    ) {
-                        Icon(Icons.Default.ContentCut, contentDescription = "Trim", modifier = Modifier.size(16.dp))
-                        Spacer(modifier = Modifier.width(4.dp))
-                        Text("Trim Buffers")
-                    }
-                }
-            }
-
-            // DeepSeek AI Insights Card with Native Compose Markdown Rendering
-            Card(
-                modifier = Modifier.fillMaxWidth(),
-                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant)
-            ) {
-                Column(modifier = Modifier.padding(16.dp)) {
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        modifier = Modifier.fillMaxWidth()
-                    ) {
-                        Row(verticalAlignment = Alignment.CenterVertically) {
-                            Icon(
-                                Icons.Default.AutoAwesome,
-                                contentDescription = "DeepSeek AI Insights",
-                                tint = MaterialTheme.colorScheme.primary
-                            )
-                            Spacer(modifier = Modifier.width(8.dp))
-                            Text(
-                                text = "DeepSeek AI Coach Insights",
-                                style = MaterialTheme.typography.titleMedium,
-                                fontWeight = FontWeight.Bold
-                            )
-                        }
-                    }
-
-                    Spacer(modifier = Modifier.height(12.dp))
-
-                    if (!run.aiInsightsText.isNullOrBlank()) {
-                        MarkdownText(
-                            markdown = run.aiInsightsText
-                        )
-                    } else if (isGeneratingInsights) {
+                item(key = "warning") {
+                    StuffCard {
                         Row(
                             verticalAlignment = Alignment.CenterVertically,
-                            modifier = Modifier.padding(vertical = 12.dp)
+                            horizontalArrangement = Arrangement.spacedBy(StuffSpace.gapTight)
                         ) {
-                            CircularProgressIndicator(modifier = Modifier.size(24.dp))
-                            Spacer(modifier = Modifier.width(12.dp))
-                            Text(text = "DeepSeek AI is analyzing your run metrics...")
+                            Icon(
+                                imageVector = Icons.Rounded.Warning,
+                                contentDescription = null,
+                                tint = MaterialTheme.colorScheme.error,
+                                modifier = Modifier.size(StuffSpace.leading)
+                            )
+                            Text(
+                                text = "Suspected accidental run",
+                                style = StuffType.body,
+                                fontWeight = FontWeight.SemiBold,
+                                color = MaterialTheme.colorScheme.onSurface
+                            )
                         }
-                    } else {
                         Text(
-                            text = "Generate deep AI insights about your pace, efficiency, effort breakdown, and personalized recovery advice.",
-                            style = MaterialTheme.typography.bodyMedium,
-                            color = Color.Gray
+                            text = "${integrityResult.primaryIssue?.title}: ${integrityResult.details}",
+                            style = StuffType.secondary,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.End
+                        ) {
+                            TextButton(onClick = { showDeleteDialog = true }) {
+                                Text("Delete run", color = MaterialTheme.colorScheme.error)
+                            }
+                        }
+                    }
+                }
+            }
+
+            item(key = "metrics") {
+                StuffCard {
+                    Text(
+                        text = String.format(Locale.UK, "%.2f km", run.distanceMeters / 1000.0),
+                        style = StuffType.title.copy(fontFeatureSettings = "tnum"),
+                        color = MaterialTheme.colorScheme.onSurface
+                    )
+                    Row(modifier = Modifier.fillMaxWidth()) {
+                        DetailStatItem("Duration", durationStr, Modifier.weight(1f))
+                        DetailStatItem("Avg pace", formatPace(run.avgPaceSecPerKm), Modifier.weight(1f))
+                        DetailStatItem("Calories", "${run.caloriesBurned} kcal", Modifier.weight(1f))
+                    }
+                    Row(modifier = Modifier.fillMaxWidth()) {
+                        DetailStatItem("Steps", "${run.totalSteps}", Modifier.weight(1f))
+                        DetailStatItem("Avg cadence", "${run.avgCadenceSpm} spm", Modifier.weight(1f))
+                        DetailStatItem(
+                            "Elevation gain",
+                            String.format(Locale.UK, "%.0f m", run.elevationGainMeters),
+                            Modifier.weight(1f)
                         )
                     }
+                }
+            }
 
+            item(key = "route") {
+                Column(verticalArrangement = Arrangement.spacedBy(StuffSpace.gapTight)) {
+                    StuffSectionLabel(text = "Route")
+                    RouteMapCanvas(
+                        points = pointsState,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(240.dp)
+                    )
+                }
+            }
+
+            item(key = "trim") {
+                StuffCard {
+                    Text(
+                        text = "Trim stationary buffer",
+                        style = StuffType.body,
+                        fontWeight = FontWeight.SemiBold,
+                        color = MaterialTheme.colorScheme.onSurface
+                    )
+                    Text(
+                        text = trimNotice ?: "Removes stationary time at the start and end of the route.",
+                        style = StuffType.secondary,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.End
+                    ) {
+                        OutlinedButton(
+                            onClick = {
+                                val trimmedResult = RunDataTrimmer.trimStationaryBuffers(run, pointsState)
+                                if (trimmedResult.startPointsTrimmedCount > 0 || trimmedResult.endPointsTrimmedCount > 0) {
+                                    scope.launch {
+                                        runRepository.insertRun(trimmedResult.updatedRun)
+                                        trimNotice = "Trimmed ${trimmedResult.startPointsTrimmedCount} start and ${trimmedResult.endPointsTrimmedCount} end points."
+                                    }
+                                } else {
+                                    trimNotice = "No stationary buffer to trim."
+                                }
+                            },
+                            shape = StuffRadii.pillShape
+                        ) {
+                            Icon(
+                                imageVector = Icons.Rounded.ContentCut,
+                                contentDescription = null,
+                                modifier = Modifier.size(16.dp)
+                            )
+                            Spacer(Modifier.width(6.dp))
+                            Text("Trim", style = StuffType.secondary)
+                        }
+                    }
+                }
+            }
+
+            item(key = "insights") {
+                StuffCard {
+                    Text(
+                        text = "Coach insights",
+                        style = StuffType.body,
+                        fontWeight = FontWeight.SemiBold,
+                        color = MaterialTheme.colorScheme.onSurface
+                    )
+                    if (!run.aiInsightsText.isNullOrBlank()) {
+                        MarkdownText(markdown = run.aiInsightsText)
+                    } else if (isGeneratingInsights) {
+                        StuffSkeletonRows(count = 3)
+                    } else {
+                        Text(
+                            text = "Uses your DeepSeek key from Settings.",
+                            style = StuffType.secondary,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
                     if (insightError != null) {
-                        Spacer(modifier = Modifier.height(8.dp))
                         Text(
                             text = insightError!!,
-                            style = MaterialTheme.typography.bodySmall,
+                            style = StuffType.secondary,
                             color = MaterialTheme.colorScheme.error
                         )
                     }
-
-                    Spacer(modifier = Modifier.height(16.dp))
-
-                    Button(
-                        onClick = {
-                            isGeneratingInsights = true
-                            insightError = null
-                            scope.launch {
-                                val result = insightsRepository.generateSingleRunInsight(runId)
-                                isGeneratingInsights = false
-                                result.onFailure { err ->
-                                    insightError = err.localizedMessage ?: "Failed to generate AI insights"
-                                }
-                            }
-                        },
-                        modifier = Modifier.align(Alignment.End)
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.End
                     ) {
-                        Text(if (run.aiInsightsText.isNullOrBlank()) "Generate AI Insights" else "Regenerate Insights")
+                        Button(
+                            onClick = {
+                                isGeneratingInsights = true
+                                insightError = null
+                                scope.launch {
+                                    val result = insightsRepository.generateSingleRunInsight(runId)
+                                    isGeneratingInsights = false
+                                    result.onFailure { err ->
+                                        insightError = if (!isOnline(context)) "You're offline. Insights need a connection." else err.localizedMessage ?: "Could not generate insights."
+                                    }
+                                }
+                            },
+                            shape = StuffRadii.pillShape,
+                            colors = ButtonDefaults.buttonColors(
+                                containerColor = MaterialTheme.colorScheme.primary,
+                                contentColor = MaterialTheme.colorScheme.onPrimary
+                            )
+                        ) {
+                            Text(
+                                text = if (run.aiInsightsText.isNullOrBlank()) "Generate" else "Regenerate",
+                                style = StuffType.secondary
+                            )
+                        }
                     }
                 }
             }
         }
+    }
 
-        // Delete Confirmation Dialog
-        if (showDeleteDialog) {
-            AlertDialog(
-                onDismissRequest = { showDeleteDialog = false },
-                title = { Text("Delete Workout?") },
-                text = { Text("Are you sure you want to delete this workout? This action cannot be undone.") },
-                confirmButton = {
-                    Button(
-                        onClick = {
-                            showDeleteDialog = false
-                            scope.launch {
-                                runRepository.deleteRunById(runId)
-                                onBackClick()
-                            }
-                        },
-                        colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.error)
-                    ) {
-                        Text("Delete")
+    if (showDeleteDialog) {
+        AlertDialog(
+            onDismissRequest = { showDeleteDialog = false },
+            title = { Text("Delete run?") },
+            text = { Text("This run is deleted from History. This cannot be undone.") },
+            confirmButton = {
+                TextButton(
+                    onClick = {
+                        showDeleteDialog = false
+                        scope.launch {
+                            runRepository.deleteRunById(runId)
+                            onBackClick()
+                        }
                     }
-                },
-                dismissButton = {
-                    TextButton(onClick = { showDeleteDialog = false }) {
-                        Text("Cancel")
-                    }
+                ) {
+                    Text("Delete", color = MaterialTheme.colorScheme.error)
                 }
-            )
-        }
+            },
+            dismissButton = {
+                TextButton(onClick = { showDeleteDialog = false }) {
+                    Text("Cancel")
+                }
+            }
+        )
     }
 }
 
 @Composable
-fun DetailStatItem(label: String, value: String) {
-    Column(horizontalAlignment = Alignment.CenterHorizontally) {
-        Text(text = label, style = MaterialTheme.typography.labelSmall, color = Color.Gray)
-        Spacer(modifier = Modifier.height(2.dp))
-        Text(text = value, style = MaterialTheme.typography.bodyLarge, fontWeight = FontWeight.Bold)
+fun DetailStatItem(label: String, value: String, modifier: Modifier = Modifier) {
+    Column(modifier = modifier) {
+        Text(
+            text = label,
+            style = StuffType.secondary,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            maxLines = 1
+        )
+        Text(
+            text = value,
+            style = StuffType.body.copy(fontFeatureSettings = "tnum"),
+            fontWeight = FontWeight.SemiBold,
+            color = MaterialTheme.colorScheme.onSurface,
+            maxLines = 1
+        )
     }
 }
 
+private fun isOnline(context: Context): Boolean = runCatching {
+    val cm = context.getSystemService(ConnectivityManager::class.java) ?: return@runCatching false
+    val caps = cm.getNetworkCapabilities(cm.activeNetwork) ?: return@runCatching false
+    caps.hasCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET)
+}.getOrDefault(false)
+
 private fun formatPace(paceSec: Int): String {
     if (paceSec <= 0) return "--:--"
-    val min = paceSec / 60
-    val sec = paceSec % 60
-    return String.format("%d:%02d /km", min, sec)
+    return String.format(Locale.UK, "%d:%02d /km", paceSec / 60, paceSec % 60)
 }

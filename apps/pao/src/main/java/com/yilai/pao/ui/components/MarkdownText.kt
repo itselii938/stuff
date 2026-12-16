@@ -9,7 +9,6 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -17,6 +16,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.buildAnnotatedString
@@ -25,6 +25,8 @@ import androidx.compose.ui.text.font.FontStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.dp
+import com.yilai.stuff.core.StuffRadii
+import com.yilai.stuff.kit.StuffType
 
 sealed class MarkdownBlock {
     data class Header(val level: Int, val text: String) : MarkdownBlock()
@@ -51,9 +53,8 @@ fun MarkdownText(
             when (block) {
                 is MarkdownBlock.Header -> {
                     val style = when (block.level) {
-                        1 -> MaterialTheme.typography.headlineSmall
-                        2 -> MaterialTheme.typography.titleLarge
-                        else -> MaterialTheme.typography.titleMedium
+                        1, 2 -> StuffType.title
+                        else -> StuffType.body.copy(fontWeight = FontWeight.SemiBold)
                     }
                     val color = if (block.level <= 2) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.secondary
                     val padding = if (block.level <= 2) 10.dp else 6.dp
@@ -76,14 +77,14 @@ fun MarkdownText(
                     ) {
                         Text(
                             text = "•",
-                            style = MaterialTheme.typography.bodyMedium,
+                            style = StuffType.body,
                             fontWeight = FontWeight.Bold,
                             color = MaterialTheme.colorScheme.primary
                         )
                         Spacer(modifier = Modifier.width(8.dp))
                         Text(
                             text = parseInlineMarkdown(block.text),
-                            style = MaterialTheme.typography.bodyMedium,
+                            style = StuffType.body,
                             color = textColor
                         )
                     }
@@ -98,14 +99,14 @@ fun MarkdownText(
                     ) {
                         Text(
                             text = block.number,
-                            style = MaterialTheme.typography.bodyMedium,
+                            style = StuffType.body,
                             fontWeight = FontWeight.Bold,
                             color = MaterialTheme.colorScheme.primary
                         )
                         Spacer(modifier = Modifier.width(8.dp))
                         Text(
                             text = parseInlineMarkdown(block.text),
-                            style = MaterialTheme.typography.bodyMedium,
+                            style = StuffType.body,
                             color = textColor
                         )
                     }
@@ -118,7 +119,7 @@ fun MarkdownText(
                             .padding(vertical = 6.dp)
                             .background(
                                 color = MaterialTheme.colorScheme.surfaceContainerHigh,
-                                shape = RoundedCornerShape(8.dp)
+                                shape = StuffRadii.smallShape
                             )
                             .padding(12.dp)
                     ) {
@@ -127,12 +128,12 @@ fun MarkdownText(
                                 modifier = Modifier
                                     .width(4.dp)
                                     .height(24.dp)
-                                    .background(MaterialTheme.colorScheme.primary, RoundedCornerShape(2.dp))
+                                    .background(MaterialTheme.colorScheme.primary, RectangleShape)
                             )
                             Spacer(modifier = Modifier.width(8.dp))
                             Text(
                                 text = parseInlineMarkdown(block.text),
-                                style = MaterialTheme.typography.bodyMedium,
+                                style = StuffType.body,
                                 color = textColor,
                                 fontStyle = FontStyle.Italic
                             )
@@ -143,7 +144,7 @@ fun MarkdownText(
                 is MarkdownBlock.Paragraph -> {
                     Text(
                         text = parseInlineMarkdown(block.text),
-                        style = MaterialTheme.typography.bodyMedium,
+                        style = StuffType.body,
                         color = textColor,
                         modifier = Modifier.padding(vertical = 2.dp)
                     )
