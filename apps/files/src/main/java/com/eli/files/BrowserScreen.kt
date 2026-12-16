@@ -24,6 +24,8 @@ import kotlinx.coroutines.withContext
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.rounded.CloudOff
+import androidx.compose.material.icons.rounded.Description
+import androidx.compose.material.icons.rounded.Folder
 
 data class RemoteFile(val name: String, val isDirectory: Boolean, val size: Long, val lastModified: Long)
 
@@ -74,7 +76,7 @@ fun RemoteScreen(viewModel: MainViewModel) {
             modifier = Modifier.fillMaxSize(),
             overlay = {
                 com.yilai.stuff.kit.StuffMiniAppHeader(
-                    title = if (currentPath.isEmpty()) "Remote Root" else currentPath,
+                    title = if (currentPath.isEmpty()) "Remote" else currentPath,
                     onBack = if (currentPath.isNotEmpty()) {
                         {
                             val lastSlash = currentPath.lastIndexOf('/')
@@ -101,33 +103,55 @@ fun RemoteScreen(viewModel: MainViewModel) {
                         )
                     }
                 } else {
-                    if (loading) {
-                        LinearProgressIndicator(
+                    val contentTop = topInset + com.yilai.stuff.kit.StuffSpace.header + com.yilai.stuff.kit.StuffSpace.gapTight
+                    if (loading && files.isEmpty()) {
+                        Box(
                             modifier = Modifier
-                                .align(Alignment.TopCenter)
-                                .fillMaxWidth()
-                                .padding(top = topInset + com.yilai.stuff.kit.StuffSpace.header + 4.dp)
-                        )
-                    }
+                                .fillMaxSize()
+                                .padding(top = contentTop + com.yilai.stuff.kit.StuffSpace.gapTight),
+                            contentAlignment = Alignment.TopCenter
+                        ) {
+                            com.yilai.stuff.kit.StuffSkeletonRows(count = 4)
+                        }
+                    } else if (files.isEmpty()) {
+                        Box(
+                            modifier = Modifier
+                                .fillMaxSize()
+                                .padding(top = contentTop),
+                            contentAlignment = Alignment.TopCenter
+                        ) {
+                            com.yilai.stuff.kit.StuffStateView(
+                                state = com.yilai.stuff.kit.StuffScreenState.Empty(
+                                    glyph = Icons.Rounded.CloudOff,
+                                    message = "This folder is empty."
+                                )
+                            )
+                        }
+                    } else {
                     LazyColumn(
                         modifier = Modifier.fillMaxSize(),
                         contentPadding = androidx.compose.foundation.layout.PaddingValues(
-                            top = topInset + com.yilai.stuff.kit.StuffSpace.header + com.yilai.stuff.kit.StuffSpace.gapTight,
-                            bottom = bottomInset + 104.dp
-                        )
+                            top = contentTop,
+                            bottom = bottomInset + 104.dp,
+                            start = com.yilai.stuff.kit.StuffSpace.gutter,
+                            end = com.yilai.stuff.kit.StuffSpace.gutter
+                        ),
+                        verticalArrangement = Arrangement.spacedBy(com.yilai.stuff.kit.StuffSpace.gapTight)
                     ) {
                         items(files) { file ->
-                            ListItem(
-                                headlineContent = { Text(file.name) },
-                                supportingContent = {
-                                    val sdf = remember { SimpleDateFormat("d MMM yyyy, HH:mm", Locale.UK) }
-                                    val lastModified = sdf.format(Date(file.lastModified))
-                                    Text(if (file.isDirectory) "Folder • $lastModified" else "${formatFileSize(file.size)} • $lastModified")
+                            val sdf = remember { SimpleDateFormat("d MMM yyyy, HH:mm", Locale.UK) }
+                            val lastModified = sdf.format(Date(file.lastModified))
+                            com.yilai.stuff.kit.StuffListRow(
+                                title = file.name,
+                                subtitle = if (file.isDirectory) "Folder · $lastModified" else "${formatFileSize(file.size)} · $lastModified",
+                                leading = {
+                                    Icon(
+                                        imageVector = if (file.isDirectory) Icons.Rounded.Folder else Icons.Rounded.Description,
+                                        contentDescription = null,
+                                        tint = MaterialTheme.colorScheme.onSurfaceVariant
+                                    )
                                 },
-                                leadingContent = {
-                                    Text(if (file.isDirectory) "📁" else "📄")
-                                },
-                                modifier = Modifier.clickable {
+                                onClick = {
                                     if (file.isDirectory) {
                                         currentPath = if (currentPath.isEmpty()) file.name else "$currentPath/${file.name}"
                                     } else {
@@ -161,6 +185,7 @@ fun RemoteScreen(viewModel: MainViewModel) {
                                 }
                             )
                         }
+                    }
                     }
                 }
             }

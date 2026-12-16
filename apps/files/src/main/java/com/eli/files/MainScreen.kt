@@ -10,7 +10,11 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.Send
+import com.yilai.stuff.core.StuffGlassHost
+import com.yilai.stuff.kit.StuffMiniAppHeader
+import com.yilai.stuff.kit.StuffSpace
+import com.yilai.stuff.kit.stuffHeaderHeight
+import androidx.compose.material.icons.automirrored.rounded.Send
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
@@ -86,24 +90,23 @@ fun MainScreen(viewModel: MainViewModel) {
             }
         }
 
+        val topInset = WindowInsets.statusBars.asPaddingValues().calculateTopPadding()
+        StuffGlassHost(
+            modifier = Modifier.fillMaxSize(),
+            overlay = {
+                StuffMiniAppHeader(title = "Files", modifier = Modifier.align(Alignment.TopCenter))
+            }
+        ) { sourceModifier ->
         Column(
-            modifier = Modifier
+            modifier = sourceModifier
                 .fillMaxSize()
                 .verticalScroll(rememberScrollState())
-                .windowInsetsPadding(WindowInsets.statusBars)
-                .padding(horizontal = 20.dp)
-                .padding(top = 8.dp, bottom = 100.dp),
+                .padding(horizontal = StuffSpace.gutter)
+                .padding(top = topInset + stuffHeaderHeight(false) + StuffSpace.gapTight, bottom = 100.dp),
             horizontalAlignment = Alignment.Start
         ) {
-            Text(
-                "Files",
-                style = MaterialTheme.typography.headlineMedium,
-                fontWeight = androidx.compose.ui.text.font.FontWeight.SemiBold
-            )
-            Spacer(modifier = Modifier.height(18.dp))
-
             Surface(
-                shape = RoundedCornerShape(24.dp),
+                shape = com.yilai.stuff.core.StuffRadii.largeShape,
                 color = MaterialTheme.colorScheme.surfaceContainer,
                 modifier = Modifier.fillMaxWidth()
             ) {
@@ -134,7 +137,7 @@ fun MainScreen(viewModel: MainViewModel) {
                     Spacer(modifier = Modifier.height(14.dp))
                     Button(
                         onClick = { fileLauncher.launch("*/*") },
-                        shape = RoundedCornerShape(16.dp),
+                        shape = com.yilai.stuff.core.StuffRadii.mediumShape,
                         modifier = Modifier.fillMaxWidth().height(52.dp)
                     ) {
                         Text("Send a file")
@@ -169,7 +172,7 @@ fun MainScreen(viewModel: MainViewModel) {
                 Spacer(modifier = Modifier.height(8.dp))
                 viewModel.peers.forEach { device ->
                     Surface(
-                        shape = RoundedCornerShape(18.dp),
+                        shape = com.yilai.stuff.core.StuffRadii.mediumShape,
                         color = MaterialTheme.colorScheme.surfaceContainerHigh,
                         modifier = Modifier
                             .fillMaxWidth()
@@ -181,7 +184,7 @@ fun MainScreen(viewModel: MainViewModel) {
                             verticalAlignment = Alignment.CenterVertically
                         ) {
                             Icon(
-                                Icons.AutoMirrored.Filled.Send,
+                                Icons.AutoMirrored.Rounded.Send,
                                 contentDescription = null,
                                 tint = MaterialTheme.colorScheme.primary,
                                 modifier = Modifier.size(20.dp)
@@ -194,6 +197,8 @@ fun MainScreen(viewModel: MainViewModel) {
             }
         }
     }
+
+        }
 }
 
 @Composable

@@ -45,22 +45,35 @@ fun LocalFileScreen() {
 
 
         if (!hasPermission) {
-            Box(modifier = Modifier.fillMaxSize().verticalScroll(androidx.compose.foundation.rememberScrollState()), contentAlignment = Alignment.Center) {
-                Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                    Text("Permission required to view local files")
-                    Spacer(modifier = Modifier.height(8.dp))
-                    Button(onClick = {
-                        try {
-                            val intent = Intent(Settings.ACTION_MANAGE_APP_ALL_FILES_ACCESS_PERMISSION)
-                            intent.data = Uri.parse("package:${context.packageName}")
-                            context.startActivity(intent)
-                        } catch (e: Exception) {
-                            val intent = Intent(Settings.ACTION_MANAGE_ALL_FILES_ACCESS_PERMISSION)
-                            context.startActivity(intent)
-                        }
-                    }) {
-                        Text("Grant Permission")
-                    }
+            val topInset = androidx.compose.foundation.layout.WindowInsets.statusBars
+                .asPaddingValues().calculateTopPadding()
+            fun requestAccess() {
+                try {
+                    val intent = Intent(Settings.ACTION_MANAGE_APP_ALL_FILES_ACCESS_PERMISSION)
+                    intent.data = Uri.parse("package:${context.packageName}")
+                    context.startActivity(intent)
+                } catch (e: Exception) {
+                    val intent = Intent(Settings.ACTION_MANAGE_ALL_FILES_ACCESS_PERMISSION)
+                    context.startActivity(intent)
+                }
+            }
+            Box(modifier = Modifier.fillMaxSize()) {
+                com.yilai.stuff.kit.StuffMiniAppHeader(
+                    title = "Local",
+                    modifier = Modifier.align(Alignment.TopCenter)
+                )
+                Box(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .padding(top = topInset + com.yilai.stuff.kit.StuffSpace.header),
+                    contentAlignment = Alignment.TopCenter
+                ) {
+                    com.yilai.stuff.kit.StuffStateView(
+                        state = com.yilai.stuff.kit.StuffScreenState.Denied(
+                            message = "Local file access is off. Grant access to browse internal storage.",
+                            onGrant = { requestAccess() }
+                        )
+                    )
                 }
             }
             
@@ -194,7 +207,7 @@ fun LocalFileScreen() {
                 }
 
                 com.yilai.stuff.kit.StuffMiniAppHeader(
-                    title = currentDir.absolutePath.replace(root.absolutePath, "Internal Storage"),
+                    title = currentDir.absolutePath.replace(root.absolutePath, "Internal storage"),
                     onBack = if (currentDir != root) { { goBack() } } else null,
                     modifier = Modifier.align(Alignment.TopCenter)
                 )

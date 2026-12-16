@@ -9,9 +9,9 @@ import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.compose.foundation.layout.*
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.List
-import androidx.compose.material.icons.filled.Home
-import androidx.compose.material.icons.filled.Place
+import androidx.compose.material.icons.automirrored.rounded.List
+import androidx.compose.material.icons.rounded.Home
+import androidx.compose.material.icons.rounded.Place
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -57,9 +57,9 @@ open class MainActivity : ComponentActivity() {
 
                         StuffFloatingNavBar(
                             tabs = listOf(
-                                StuffNavTab("home", "Share", Icons.Default.Home),
-                                StuffNavTab("remote", "Remote", Icons.AutoMirrored.Filled.List),
-                                StuffNavTab("local", "Local", Icons.Default.Place)
+                                StuffNavTab("home", "Share", Icons.Rounded.Home),
+                                StuffNavTab("remote", "Remote", Icons.AutoMirrored.Rounded.List),
+                                StuffNavTab("local", "Local", Icons.Rounded.Place)
                             ),
                             selectedId = currentRoute ?: "home",
                             onSelect = { id ->
@@ -73,7 +73,7 @@ open class MainActivity : ComponentActivity() {
                             modifier = Modifier
                                 .align(Alignment.BottomCenter)
                                 .navigationBarsPadding()
-                                .padding(horizontal = 24.dp, vertical = 14.dp)
+                                .padding(horizontal = 20.dp, vertical = 12.dp)
                         )
                     }
                 }
