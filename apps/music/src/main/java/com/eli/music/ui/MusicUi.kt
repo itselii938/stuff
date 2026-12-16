@@ -36,31 +36,30 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.QueueMusic
+import androidx.compose.material.icons.automirrored.rounded.QueueMusic
 import androidx.compose.material.icons.automirrored.filled.Sort
-import androidx.compose.material.icons.filled.Add
-import androidx.compose.material.icons.filled.AudioFile
-import androidx.compose.material.icons.filled.BarChart
-import androidx.compose.material.icons.filled.Close
-import androidx.compose.material.icons.filled.DeleteOutline
-import androidx.compose.material.icons.filled.Equalizer
-import androidx.compose.material.icons.filled.Favorite
-import androidx.compose.material.icons.filled.FavoriteBorder
-import androidx.compose.material.icons.filled.FolderOpen
-import androidx.compose.material.icons.filled.LibraryMusic
-import androidx.compose.material.icons.filled.MoreVert
-import androidx.compose.material.icons.filled.MusicNote
-import androidx.compose.material.icons.filled.Pause
-import androidx.compose.material.icons.filled.PlayArrow
-import androidx.compose.material.icons.filled.Repeat
-import androidx.compose.material.icons.filled.RepeatOne
-import androidx.compose.material.icons.filled.Search
-import androidx.compose.material.icons.filled.Shuffle
-import androidx.compose.material.icons.filled.SkipNext
-import androidx.compose.material.icons.filled.SkipPrevious
-import androidx.compose.material.icons.filled.Timer
+import androidx.compose.material.icons.rounded.Add
+import androidx.compose.material.icons.rounded.AudioFile
+import androidx.compose.material.icons.rounded.BarChart
+import androidx.compose.material.icons.rounded.Close
+import androidx.compose.material.icons.rounded.DeleteOutline
+import androidx.compose.material.icons.rounded.Equalizer
+import androidx.compose.material.icons.rounded.Favorite
+import androidx.compose.material.icons.rounded.FavoriteBorder
+import androidx.compose.material.icons.rounded.FolderOpen
+import androidx.compose.material.icons.rounded.LibraryMusic
+import androidx.compose.material.icons.rounded.MoreVert
+import androidx.compose.material.icons.rounded.MusicNote
+import androidx.compose.material.icons.rounded.Pause
+import androidx.compose.material.icons.rounded.PlayArrow
+import androidx.compose.material.icons.rounded.Repeat
+import androidx.compose.material.icons.rounded.RepeatOne
+import androidx.compose.material.icons.rounded.Search
+import androidx.compose.material.icons.rounded.Shuffle
+import androidx.compose.material.icons.rounded.SkipNext
+import androidx.compose.material.icons.rounded.SkipPrevious
+import androidx.compose.material.icons.rounded.Timer
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
@@ -76,7 +75,6 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.NavigationBar
 import androidx.compose.material3.NavigationBarItem
 import androidx.compose.material3.OutlinedButton
@@ -136,6 +134,15 @@ import com.yilai.stuff.kit.StuffMiniAppHeader
 import com.yilai.stuff.kit.StuffListRow
 import com.yilai.stuff.kit.StuffCollapseDistance
 import androidx.compose.ui.unit.lerp
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.foundation.layout.ColumnScope
+import com.yilai.stuff.core.StuffGlassVariant
+import com.yilai.stuff.core.StuffLiquidGlassSurface
+import com.yilai.stuff.core.StuffRadii
 import androidx.compose.runtime.derivedStateOf
 import kotlinx.coroutines.launch
 
@@ -204,6 +211,8 @@ fun MusicAppRoot(
     var showCreatePlaylistDialog by remember { mutableStateOf(false) }
     var trackForPlaylistDialog by remember { mutableStateOf<AudioTrack?>(null) }
     var selectedPlaylistId by remember { mutableStateOf<String?>(null) }
+    var playlistToDelete by remember { mutableStateOf<MusicPlaylist?>(null) }
+    var trackToRemove by remember { mutableStateOf<Pair<String, String>?>(null) }
     val selectedPlaylist = remember(uiState.playlists, selectedPlaylistId) {
         selectedPlaylistId?.let { id -> uiState.playlists.firstOrNull { it.id == id } }
     }
@@ -245,7 +254,7 @@ fun MusicAppRoot(
                     actions = {
                         Box {
                             StuffGlassIconButton(
-                                icon = Icons.Default.MoreVert,
+                                icon = Icons.Rounded.MoreVert,
                                 contentDescription = "More",
                                 onClick = { showMoreMenu = true }
                             )
@@ -293,8 +302,8 @@ fun MusicAppRoot(
 
                 if (selectedTab == 1 && selectedPlaylist == null) {
                     StuffGlassFab(
-                        icon = Icons.Default.Add,
-                        contentDescription = "New Playlist",
+                        icon = Icons.Rounded.Add,
+                        contentDescription = "New playlist",
                         onClick = { showCreatePlaylistDialog = true },
                         modifier = Modifier
                             .align(Alignment.BottomEnd)
@@ -322,8 +331,8 @@ fun MusicAppRoot(
                     }
                     StuffFloatingNavBar(
                         tabs = listOf(
-                            StuffNavTab("library", "Library", Icons.Default.LibraryMusic),
-                            StuffNavTab("playlists", "Playlists", Icons.AutoMirrored.Filled.QueueMusic)
+                            StuffNavTab("library", "Library", Icons.Rounded.LibraryMusic),
+                            StuffNavTab("playlists", "Playlists", Icons.AutoMirrored.Rounded.QueueMusic)
                         ),
                         selectedId = if (selectedTab == 0) "library" else "playlists",
                         onSelect = { id ->
@@ -371,10 +380,7 @@ fun MusicAppRoot(
                         selectedPlaylist = selectedPlaylist,
                         currentTrackUri = uiState.currentTrack?.uriString,
                         onSelectPlaylist = { selectedPlaylistId = it.id },
-                        onDeletePlaylist = { pl ->
-                            viewModel.deletePlaylist(pl.id)
-                            if (selectedPlaylistId == pl.id) selectedPlaylistId = null
-                        },
+                        onDeletePlaylist = { pl -> playlistToDelete = pl },
                         onPlayPlaylist = { pl, startTrack ->
                             val tracks = pl.trackUris.mapNotNull { uri ->
                                 uiState.allTracks.firstOrNull { it.uriString == uri }
@@ -383,9 +389,7 @@ fun MusicAppRoot(
                                 viewModel.playTrack(startTrack ?: tracks.first(), tracks)
                             }
                         },
-                        onRemoveTrack = { plId, uri ->
-                            viewModel.removeTrackFromPlaylist(plId, uri)
-                        }
+                        onRemoveTrack = { plId, uri -> trackToRemove = plId to uri }
                     )
                 }
             }
@@ -393,20 +397,13 @@ fun MusicAppRoot(
     }
 
     if (showStatsSheet) {
-        ModalBottomSheet(onDismissRequest = { showStatsSheet = false }) {
+        GlassSheet(onDismiss = { showStatsSheet = false }, heightFraction = 0.82f) {
             ListeningStatsSheetContent(stats = listeningStats)
         }
     }
 
     if (showNowPlayingSheet && uiState.currentTrack != null) {
-        val sheetArt = rememberTrackArtColor(uiState.currentTrack?.albumArtUri)
-        ModalBottomSheet(
-            onDismissRequest = { showNowPlayingSheet = false },
-            containerColor = if (sheetArt == null) MaterialTheme.colorScheme.surfaceContainerLow
-            else androidx.compose.ui.graphics.lerp(
-                MaterialTheme.colorScheme.surfaceContainerLow, sheetArt, 0.22f
-            )
-        ) {
+        GlassSheet(onDismiss = { showNowPlayingSheet = false }, heightFraction = 0.90f) {
             NowPlayingSheetContent(
                 uiState = uiState,
                 onTogglePlay = viewModel::togglePlayPause,
@@ -424,11 +421,46 @@ fun MusicAppRoot(
         }
     }
 
+    playlistToDelete?.let { pl ->
+        AlertDialog(
+            onDismissRequest = { playlistToDelete = null },
+            title = { Text("Delete ${pl.name}?") },
+            text = { Text("The playlist is removed. Your audio files stay on this device.") },
+            confirmButton = {
+                TextButton(onClick = {
+                    viewModel.deletePlaylist(pl.id)
+                    if (selectedPlaylistId == pl.id) selectedPlaylistId = null
+                    playlistToDelete = null
+                }) { Text("Delete", color = MaterialTheme.colorScheme.error) }
+            },
+            dismissButton = {
+                TextButton(onClick = { playlistToDelete = null }) { Text("Cancel") }
+            }
+        )
+    }
+
+    trackToRemove?.let { (plId, uri) ->
+        AlertDialog(
+            onDismissRequest = { trackToRemove = null },
+            title = { Text("Remove from playlist?") },
+            text = { Text("The song stays in your library.") },
+            confirmButton = {
+                TextButton(onClick = {
+                    viewModel.removeTrackFromPlaylist(plId, uri)
+                    trackToRemove = null
+                }) { Text("Remove", color = MaterialTheme.colorScheme.error) }
+            },
+            dismissButton = {
+                TextButton(onClick = { trackToRemove = null }) { Text("Cancel") }
+            }
+        )
+    }
+
     if (showCreatePlaylistDialog) {
         var name by remember { mutableStateOf("") }
         AlertDialog(
             onDismissRequest = { showCreatePlaylistDialog = false },
-            title = { Text("New Playlist") },
+            title = { Text("New playlist") },
             text = {
                 OutlinedTextField(
                     value = name,
@@ -455,7 +487,7 @@ fun MusicAppRoot(
     trackForPlaylistDialog?.let { track ->
         AlertDialog(
             onDismissRequest = { trackForPlaylistDialog = null },
-            title = { Text("Add to Playlist") },
+            title = { Text("Add to playlist") },
             text = {
                 if (uiState.playlists.isEmpty()) {
                     Text("No playlists.")
@@ -463,7 +495,7 @@ fun MusicAppRoot(
                     Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
                         uiState.playlists.forEach { pl ->
                             Surface(
-                                shape = RoundedCornerShape(10.dp),
+                                shape = StuffRadii.smallShape,
                                 tonalElevation = 2.dp,
                                 modifier = Modifier
                                     .fillMaxWidth()
@@ -570,7 +602,7 @@ private fun LibraryTab(
                 if (uiState.visibleTracks.isNotEmpty()) {
                     StuffGlassPillButton(
                         label = "Shuffle",
-                        leadingIcon = Icons.Default.Shuffle,
+                        leadingIcon = Icons.Rounded.Shuffle,
                         onClick = onShuffleAll
                     )
                 }
@@ -595,7 +627,7 @@ private fun LibraryTab(
                     item(key = "empty_groups") {
                         StuffStateView(
                             state = StuffScreenState.Empty(
-                                glyph = Icons.Default.AudioFile,
+                                glyph = Icons.Rounded.AudioFile,
                                 message = "No ${uiState.browseTab.label.lowercase()} yet.",
                                 actionLabel = "Import",
                                 onAction = onOpenFiles
@@ -627,7 +659,7 @@ private fun LibraryTab(
                 item(key = "empty") {
                     StuffStateView(
                         state = StuffScreenState.Empty(
-                            glyph = Icons.Default.AudioFile,
+                            glyph = Icons.Rounded.AudioFile,
                             message = when {
                                 uiState.searchQuery.isNotBlank() -> "Nothing matches."
                                 uiState.browseTab == LibraryBrowseTab.FAVOURITES -> "No favourites yet."
@@ -700,7 +732,7 @@ private fun TrackRow(
             Box {
                 IconButton(onClick = { menuOpen = true }) {
                     Icon(
-                        Icons.Default.MoreVert,
+                        Icons.Rounded.MoreVert,
                         contentDescription = "More",
                         tint = MaterialTheme.colorScheme.onSurfaceVariant
                     )
@@ -744,7 +776,7 @@ private fun TrackRow(
 @Composable
 private fun TrackArtwork(artUri: String?, sizeDp: Int) {
     Surface(
-        shape = RoundedCornerShape(10.dp),
+        shape = StuffRadii.smallShape,
         color = MaterialTheme.colorScheme.surfaceContainerHigh,
         modifier = Modifier.size(sizeDp.dp)
     ) {
@@ -752,7 +784,7 @@ private fun TrackArtwork(artUri: String?, sizeDp: Int) {
         // to a note glyph instead of an empty grey square.
         Box(contentAlignment = Alignment.Center, modifier = Modifier.fillMaxSize()) {
             Icon(
-                Icons.Default.MusicNote,
+                Icons.Rounded.MusicNote,
                 contentDescription = null,
                 tint = MaterialTheme.colorScheme.onSurfaceVariant
             )
@@ -779,7 +811,7 @@ private fun MiniPlayerBar(
     onClick: () -> Unit
 ) {
     val progress = if (durationMs > 0L) (positionMs.toFloat() / durationMs.toFloat()).coerceIn(0f, 1f) else 0f
-    val shape = RoundedCornerShape(24.dp)
+    val shape = StuffRadii.largeShape
     val hairline = MaterialTheme.colorScheme.onSurface
 
     // Floating glass capsule instead of the full width slab that used to sit on the nav bar.
@@ -798,7 +830,7 @@ private fun MiniPlayerBar(
                 .padding(start = 10.dp, end = 4.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
-            Box(modifier = Modifier.size(44.dp).clip(RoundedCornerShape(12.dp))) {
+            Box(modifier = Modifier.size(44.dp).clip(StuffRadii.mediumShape)) {
                 TrackArtwork(artUri = track.albumArtUri, sizeDp = 44)
             }
             Spacer(Modifier.width(12.dp))
@@ -820,14 +852,14 @@ private fun MiniPlayerBar(
             }
             IconButton(onClick = onTogglePlay, modifier = Modifier.size(42.dp)) {
                 Icon(
-                    if (isPlaying) Icons.Default.Pause else Icons.Default.PlayArrow,
+                    if (isPlaying) Icons.Rounded.Pause else Icons.Rounded.PlayArrow,
                     contentDescription = if (isPlaying) "Pause" else "Play",
                     modifier = Modifier.size(24.dp)
                 )
             }
             IconButton(onClick = onNext, modifier = Modifier.size(42.dp)) {
                 Icon(
-                    Icons.Default.SkipNext,
+                    Icons.Rounded.SkipNext,
                     contentDescription = "Next",
                     modifier = Modifier.size(22.dp)
                 )
@@ -873,7 +905,7 @@ private fun NowPlayingSheetContent(
     val isFavorite = track.uriString in uiState.favoriteUris
     val artColor = rememberTrackArtColor(track.albumArtUri)
     val accent = artColor ?: MaterialTheme.colorScheme.primary
-    val onAccent = if (accent.luminance() > 0.55f) Color(0xFF101215) else Color.White
+    val onAccent = if (accent.luminance() > 0.55f) Color.Black else Color.White
     var showEqMenu by remember { mutableStateOf(false) }
     var showSleepMenu by remember { mutableStateOf(false) }
     var showQueue by remember { mutableStateOf(false) }
@@ -899,7 +931,7 @@ private fun NowPlayingSheetContent(
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                Text("Up Next (${uiState.queue.size})", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+                Text("Up next (${uiState.queue.size})", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
                 TextButton(onClick = { showQueue = false }) { Text("Player") }
             }
             HorizontalDivider()
@@ -913,8 +945,8 @@ private fun NowPlayingSheetContent(
                 itemsIndexed(uiState.queue) { idx, qTrack ->
                     val current = idx == uiState.currentQueueIndex
                     Surface(
-                        shape = RoundedCornerShape(10.dp),
-                        color = if (current) MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.5f)
+                        shape = StuffRadii.smallShape,
+                        color = if (current) MaterialTheme.colorScheme.surfaceContainerHigh
                         else MaterialTheme.colorScheme.surfaceContainer,
                         modifier = Modifier
                             .fillMaxWidth()
@@ -949,7 +981,7 @@ private fun NowPlayingSheetContent(
             }
             IconButton(onClick = onToggleFavorite) {
                 Icon(
-                    imageVector = if (isFavorite) Icons.Default.Favorite else Icons.Default.FavoriteBorder,
+                    imageVector = if (isFavorite) Icons.Rounded.Favorite else Icons.Rounded.FavoriteBorder,
                     contentDescription = "Favourite",
                     tint = if (isFavorite) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant
                 )
@@ -979,13 +1011,13 @@ private fun NowPlayingSheetContent(
         ) {
             IconButton(onClick = onToggleShuffle) {
                 Icon(
-                    Icons.Default.Shuffle,
+                    Icons.Rounded.Shuffle,
                     contentDescription = "Shuffle",
                     tint = if (uiState.shuffleEnabled) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant
                 )
             }
             IconButton(onClick = onPrev) {
-                Icon(Icons.Default.SkipPrevious, contentDescription = "Previous", modifier = Modifier.size(34.dp))
+                Icon(Icons.Rounded.SkipPrevious, contentDescription = "Previous", modifier = Modifier.size(34.dp))
             }
             Box(
                 modifier = Modifier
@@ -996,18 +1028,18 @@ private fun NowPlayingSheetContent(
                 contentAlignment = Alignment.Center
             ) {
                 Icon(
-                    if (uiState.isPlaying) Icons.Default.Pause else Icons.Default.PlayArrow,
+                    if (uiState.isPlaying) Icons.Rounded.Pause else Icons.Rounded.PlayArrow,
                     contentDescription = if (uiState.isPlaying) "Pause" else "Play",
                     tint = onAccent,
                     modifier = Modifier.size(34.dp)
                 )
             }
             IconButton(onClick = onNext) {
-                Icon(Icons.Default.SkipNext, contentDescription = "Next", modifier = Modifier.size(34.dp))
+                Icon(Icons.Rounded.SkipNext, contentDescription = "Next", modifier = Modifier.size(34.dp))
             }
             IconButton(onClick = onCycleRepeat) {
                 Icon(
-                    if (uiState.repeatMode == RepeatMode.ONE) Icons.Default.RepeatOne else Icons.Default.Repeat,
+                    if (uiState.repeatMode == RepeatMode.ONE) Icons.Rounded.RepeatOne else Icons.Rounded.Repeat,
                     contentDescription = "Repeat",
                     tint = if (uiState.repeatMode != RepeatMode.OFF) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant
                 )
@@ -1025,7 +1057,7 @@ private fun NowPlayingSheetContent(
             }
             Box {
                 TextButton(onClick = { showEqMenu = true }) {
-                    Icon(Icons.Default.Equalizer, contentDescription = null, modifier = Modifier.size(16.dp))
+                    Icon(Icons.Rounded.Equalizer, contentDescription = null, modifier = Modifier.size(16.dp))
                     Spacer(Modifier.width(4.dp))
                     Text("EQ: ${uiState.eqPreset.label}")
                 }
@@ -1048,7 +1080,7 @@ private fun NowPlayingSheetContent(
                     "Sleep"
                 }
                 TextButton(onClick = { showSleepMenu = true }) {
-                    Icon(Icons.Default.Timer, contentDescription = null, modifier = Modifier.size(16.dp))
+                    Icon(Icons.Rounded.Timer, contentDescription = null, modifier = Modifier.size(16.dp))
                     Spacer(Modifier.width(4.dp))
                     Text(sleepLabel)
                 }
@@ -1065,7 +1097,7 @@ private fun NowPlayingSheetContent(
                 }
             }
             TextButton(onClick = { showQueue = true }) {
-                Icon(Icons.AutoMirrored.Filled.QueueMusic, contentDescription = null, modifier = Modifier.size(16.dp))
+                Icon(Icons.AutoMirrored.Rounded.QueueMusic, contentDescription = null, modifier = Modifier.size(16.dp))
                 Spacer(Modifier.width(4.dp))
                 Text("Queue (${uiState.queue.size})")
             }
@@ -1107,7 +1139,7 @@ private fun PlaylistsTab(
                 item(key = "play_all") {
                     StuffGlassPillButton(
                         label = "Play all",
-                        leadingIcon = Icons.Default.PlayArrow,
+                        leadingIcon = Icons.Rounded.PlayArrow,
                         onClick = { onPlayPlaylist(currentPl, null) }
                     )
                 }
@@ -1116,7 +1148,7 @@ private fun PlaylistsTab(
                 item(key = "empty") {
                     StuffStateView(
                         state = StuffScreenState.Empty(
-                            glyph = Icons.AutoMirrored.Filled.QueueMusic,
+                            glyph = Icons.AutoMirrored.Rounded.QueueMusic,
                             message = "Nothing in this playlist yet."
                         )
                     )
@@ -1132,7 +1164,7 @@ private fun PlaylistsTab(
                         trailing = {
                             IconButton(onClick = { onRemoveTrack(currentPl.id, track.uriString) }) {
                                 Icon(
-                                    Icons.Default.DeleteOutline,
+                                    Icons.Rounded.DeleteOutline,
                                     contentDescription = "Remove",
                                     tint = MaterialTheme.colorScheme.onSurfaceVariant
                                 )
@@ -1155,7 +1187,7 @@ private fun PlaylistsTab(
         ) {
             StuffStateView(
                 state = StuffScreenState.Empty(
-                    glyph = Icons.AutoMirrored.Filled.QueueMusic,
+                    glyph = Icons.AutoMirrored.Rounded.QueueMusic,
                     message = "Playlists you make show up here."
                 )
             )
@@ -1174,7 +1206,7 @@ private fun PlaylistsTab(
                     trailing = {
                         IconButton(onClick = { onDeletePlaylist(pl) }) {
                             Icon(
-                                Icons.Default.DeleteOutline,
+                                Icons.Rounded.DeleteOutline,
                                 contentDescription = "Delete playlist",
                                 tint = MaterialTheme.colorScheme.onSurfaceVariant
                             )
@@ -1197,7 +1229,7 @@ private fun ListeningStatsSheetContent(stats: ListeningStatsSummary) {
         verticalArrangement = Arrangement.spacedBy(14.dp)
     ) {
         Text(
-            text = "Listening Stats",
+            text = "Listening stats",
             style = MaterialTheme.typography.headlineSmall,
             fontWeight = FontWeight.Bold
         )
@@ -1228,7 +1260,7 @@ private fun ListeningStatsSheetContent(stats: ListeningStatsSummary) {
         if (stats.last7Days.isNotEmpty()) {
             val maxMin = (stats.last7Days.maxOfOrNull { it.minutes } ?: 1).coerceAtLeast(1)
             Card(
-                shape = RoundedCornerShape(18.dp),
+                shape = StuffRadii.largeShape,
                 colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerHigh),
                 modifier = Modifier.fillMaxWidth()
             ) {
@@ -1256,7 +1288,7 @@ private fun ListeningStatsSheetContent(stats: ListeningStatsSummary) {
                                     modifier = Modifier
                                         .width(20.dp)
                                         .height((50f * frac).dp)
-                                        .clip(RoundedCornerShape(6.dp))
+                                        .clip(StuffRadii.smallShape)
                                         .background(
                                             if (day.minutes > 0) MaterialTheme.colorScheme.primary
                                             else MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.4f)
@@ -1276,7 +1308,7 @@ private fun ListeningStatsSheetContent(stats: ListeningStatsSummary) {
         }
 
         if (stats.topTracks.isNotEmpty()) {
-            Text("Top Tracks", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
+            Text("Top tracks", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
             stats.topTracks.forEach { (title, count) ->
                 Row(
                     modifier = Modifier.fillMaxWidth(),
@@ -1289,7 +1321,7 @@ private fun ListeningStatsSheetContent(stats: ListeningStatsSummary) {
         }
 
         if (stats.topArtists.isNotEmpty()) {
-            Text("Top Artists", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
+            Text("Top artists", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
             stats.topArtists.forEach { (artist, count) ->
                 Row(
                     modifier = Modifier.fillMaxWidth(),
@@ -1313,7 +1345,7 @@ private fun StatMetricCard(
     modifier: Modifier = Modifier
 ) {
     Card(
-        shape = RoundedCornerShape(16.dp),
+        shape = StuffRadii.mediumShape,
         colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerHigh),
         modifier = modifier
     ) {
@@ -1321,6 +1353,47 @@ private fun StatMetricCard(
             Text(label, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
             Text(value, style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.primary)
             Text(sub, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        }
+    }
+}
+
+@Composable
+private fun GlassSheet(
+    onDismiss: () -> Unit,
+    heightFraction: Float = 0.86f,
+    content: @Composable ColumnScope.() -> Unit
+) {
+    androidx.activity.compose.BackHandler { onDismiss() }
+    Box(
+        modifier = Modifier
+            .fillMaxSize()
+            .background(MaterialTheme.colorScheme.scrim.copy(alpha = 0.56f))
+            .clickable(
+                interactionSource = remember { MutableInteractionSource() },
+                indication = null,
+                onClick = onDismiss
+            ),
+        contentAlignment = Alignment.BottomCenter
+    ) {
+        StuffLiquidGlassSurface(
+            modifier = Modifier
+                .fillMaxWidth()
+                .fillMaxHeight(heightFraction)
+                .clickable(
+                    interactionSource = remember { MutableInteractionSource() },
+                    indication = null,
+                    onClick = {}
+                ),
+            shape = StuffRadii.largeShape,
+            variant = StuffGlassVariant.SHEET
+        ) {
+            Column(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .verticalScroll(rememberScrollState())
+            ) {
+                content()
+            }
         }
     }
 }
