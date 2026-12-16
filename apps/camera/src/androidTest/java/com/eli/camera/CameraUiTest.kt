@@ -146,11 +146,11 @@ class CameraUiTest {
             }
         }
 
-        composeRule.onNodeWithText("Grant Camera Permission").assertIsDisplayed()
-        composeRule.onNodeWithTag("permission_primary_button").performClick()
+        composeRule.onNodeWithText("Grant").assertIsDisplayed()
+        composeRule.onNodeWithText("Grant").performClick()
         assertEquals(1, requestedCount)
 
-        // Transition to OS permanent denial -> Open Settings primary + Retry secondary
+        // Transition to OS permanent denial -> Grant opens settings + Retry asks again
         eval = CameraPolicy.evaluateCameraPermissionState(
             hasCameraAccess = false,
             isOsGranted = false,
@@ -159,8 +159,8 @@ class CameraUiTest {
             hasAttemptedOsRequest = true
         )
         composeRule.waitForIdle()
-        composeRule.onNodeWithText("Open Settings").assertIsDisplayed()
-        composeRule.onNodeWithTag("permission_primary_button").performClick()
+        composeRule.onNodeWithText("Retry Permission").assertIsDisplayed()
+        composeRule.onNodeWithText("Grant").performClick()
         composeRule.onNodeWithTag("permission_retry_button").performClick()
         assertEquals(1, settingsCount)
         assertEquals(2, requestedCount)

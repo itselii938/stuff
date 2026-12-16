@@ -1,5 +1,10 @@
 package com.eli.camera
 
+import com.yilai.stuff.core.StuffRadii
+import com.yilai.stuff.kit.StuffScreenState
+import com.yilai.stuff.kit.StuffSpace
+import com.yilai.stuff.kit.StuffStateView
+import com.yilai.stuff.kit.StuffType
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
@@ -24,15 +29,16 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Mic
-import androidx.compose.material.icons.filled.MicOff
-import androidx.compose.material.icons.filled.PhotoCamera
+import androidx.compose.material.icons.rounded.Mic
+import androidx.compose.material.icons.rounded.MicOff
+import androidx.compose.material.icons.rounded.PhotoCamera
 import androidx.compose.material3.Button
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -68,6 +74,7 @@ fun PermissionRationale(
     onOpenSettings: () -> Unit,
     modifier: Modifier = Modifier
 ) {
+    val needsSettings = evaluation.action == PermissionUiAction.OPEN_SETTINGS
     Surface(
         modifier = modifier.fillMaxSize(),
         color = MaterialTheme.colorScheme.background
@@ -76,65 +83,23 @@ fun PermissionRationale(
             modifier = Modifier
                 .fillMaxSize()
                 .systemBarsPadding()
-                .padding(24.dp),
+                .padding(horizontal = StuffSpace.gutter),
             contentAlignment = Alignment.Center
         ) {
-            Column(
-                horizontalAlignment = Alignment.CenterHorizontally,
-                verticalArrangement = Arrangement.spacedBy(16.dp),
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .clip(RoundedCornerShape(28.dp))
-                    .background(MaterialTheme.colorScheme.surfaceContainer.copy(alpha = 0.72f))
-                    .border(
-                        1.dp,
-                        MaterialTheme.colorScheme.outline.copy(alpha = 0.22f),
-                        RoundedCornerShape(28.dp)
-                    )
-                    .padding(horizontal = 24.dp, vertical = 28.dp)
-            ) {
-                Box(
-                    modifier = Modifier
-                        .size(88.dp)
-                        .clip(CircleShape)
-                        .background(MaterialTheme.colorScheme.primary.copy(alpha = 0.14f)),
-                    contentAlignment = Alignment.Center
-                ) {
-                    Icon(
-                        imageVector = Icons.Default.PhotoCamera,
-                        contentDescription = null,
-                        tint = MaterialTheme.colorScheme.primary,
-                        modifier = Modifier.size(42.dp)
-                    )
-                }
+            Column(horizontalAlignment = Alignment.CenterHorizontally) {
                 Text(
                     text = "Camera Access",
-                    style = MaterialTheme.typography.headlineSmall,
-                    fontWeight = FontWeight.SemiBold
+                    style = StuffType.title,
+                    color = MaterialTheme.colorScheme.onSurface
                 )
-                Text(
-                    text = evaluation.message,
-                    style = MaterialTheme.typography.bodyLarge,
-                    textAlign = TextAlign.Center,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                StuffStateView(
+                    state = StuffScreenState.Denied(
+                        message = evaluation.message,
+                        onGrant = { if (needsSettings) onOpenSettings() else onRequestPermission() }
+                    )
                 )
-                Spacer(modifier = Modifier.height(4.dp))
-                Button(
-                    onClick = {
-                        if (evaluation.action == PermissionUiAction.OPEN_SETTINGS) {
-                            onOpenSettings()
-                        } else {
-                            onRequestPermission()
-                        }
-                    },
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .testTag("permission_primary_button")
-                ) {
-                    Text(evaluation.primaryButtonLabel)
-                }
-                if (evaluation.action == PermissionUiAction.OPEN_SETTINGS) {
-                    OutlinedButton(
+                if (needsSettings) {
+                    TextButton(
                         onClick = onRequestPermission,
                         modifier = Modifier.testTag("permission_retry_button")
                     ) {
@@ -159,7 +124,7 @@ fun LensSwitcherPills(
 
     Row(
         modifier = modifier
-            .background(Color.Black.copy(alpha = 0.55f), RoundedCornerShape(24.dp))
+            .background(Color.Black.copy(alpha = 0.55f), StuffRadii.largeShape)
             .padding(horizontal = 6.dp, vertical = 4.dp)
             .testTag("lens_switcher_row"),
         horizontalArrangement = Arrangement.spacedBy(6.dp),
@@ -232,7 +197,7 @@ fun ExtensionSelectorBar(
     ) {
         Row(
             modifier = Modifier
-                .background(Color.Black.copy(alpha = 0.55f), RoundedCornerShape(20.dp))
+                .background(Color.Black.copy(alpha = 0.55f), StuffRadii.largeShape)
                 .padding(horizontal = 6.dp, vertical = 4.dp),
             horizontalArrangement = Arrangement.spacedBy(4.dp),
             verticalAlignment = Alignment.CenterVertically
@@ -259,7 +224,7 @@ fun ExtensionSelectorBar(
 
                 Box(
                     modifier = Modifier
-                        .clip(RoundedCornerShape(14.dp))
+                        .clip(StuffRadii.mediumShape)
                         .background(bgColor)
                         .clickable(enabled = enabled && !isVideo) { onSelectOption(option) }
                         .padding(horizontal = 10.dp, vertical = 5.dp)
@@ -288,14 +253,14 @@ fun ExtensionSelectorBar(
         Text(
             text = resolution.statusBadge,
             color = if (resolution.fallbackReason != ExtensionFallbackReason.NONE) {
-                Color(0xFFFFD54F)
+                MaterialTheme.colorScheme.primary
             } else {
                 Color.White.copy(alpha = 0.85f)
             },
             fontSize = 11.sp,
             fontWeight = FontWeight.Medium,
             modifier = Modifier
-                .background(Color.Black.copy(alpha = 0.45f), RoundedCornerShape(10.dp))
+                .background(Color.Black.copy(alpha = 0.45f), StuffRadii.smallShape)
                 .padding(horizontal = 10.dp, vertical = 2.dp)
                 .testTag("extension_status_badge")
         )
@@ -311,10 +276,10 @@ fun MicStatusPill(
 ) {
     Row(
         modifier = modifier
-            .clip(RoundedCornerShape(16.dp))
+            .clip(StuffRadii.mediumShape)
             .background(
                 if (hasMicAccess) Color.Black.copy(alpha = 0.5f)
-                else Color(0xFFB71C1C).copy(alpha = 0.75f)
+                else MaterialTheme.colorScheme.error.copy(alpha = 0.75f)
             )
             .clickable(enabled = enabled, onClick = onClick)
             .padding(horizontal = 10.dp, vertical = 5.dp)
@@ -323,7 +288,7 @@ fun MicStatusPill(
         horizontalArrangement = Arrangement.spacedBy(6.dp)
     ) {
         Icon(
-            imageVector = if (hasMicAccess) Icons.Default.Mic else Icons.Default.MicOff,
+            imageVector = if (hasMicAccess) Icons.Rounded.Mic else Icons.Rounded.MicOff,
             contentDescription = if (hasMicAccess) "Microphone enabled" else "Microphone muted",
             tint = Color.White,
             modifier = Modifier.size(14.dp)
@@ -408,7 +373,7 @@ fun HoldDragZoomControl(
             Column(
                 horizontalAlignment = Alignment.CenterHorizontally,
                 modifier = Modifier
-                    .background(Color.Black.copy(alpha = 0.72f), RoundedCornerShape(16.dp))
+                    .background(Color.Black.copy(alpha = 0.72f), StuffRadii.mediumShape)
                     .padding(horizontal = 14.dp, vertical = 8.dp)
             ) {
                 Text(
@@ -428,6 +393,7 @@ fun HoldDragZoomControl(
                         .height(18.dp),
                     contentAlignment = Alignment.CenterStart
                 ) {
+                    val accentRing = MaterialTheme.colorScheme.primary
                     Canvas(modifier = Modifier.fillMaxSize()) {
                         val cy = size.height / 2f
                         drawLine(
@@ -437,7 +403,7 @@ fun HoldDragZoomControl(
                             strokeWidth = 3.dp.toPx()
                         )
                         drawLine(
-                            color = Color(0xFFFFD54F),
+                            color = accentRing,
                             start = Offset(0f, cy),
                             end = Offset(size.width * progress, cy),
                             strokeWidth = 3.dp.toPx()
@@ -468,7 +434,7 @@ fun HoldDragZoomControl(
                     horizontalArrangement = Arrangement.SpaceBetween
                 ) {
                     Text(CameraPolicy.formatPresetLabel(minZoom), color = Color.White.copy(alpha = 0.7f), fontSize = 10.sp)
-                    Text("Drag for 0.6x–100x", color = Color.White.copy(alpha = 0.65f), fontSize = 10.sp)
+                    Text("Drag for 0.6x to 100x", color = Color.White.copy(alpha = 0.65f), fontSize = 10.sp)
                     Text("100x", color = Color.White.copy(alpha = 0.7f), fontSize = 10.sp)
                 }
             }
@@ -477,7 +443,7 @@ fun HoldDragZoomControl(
         if (isScrubbing || abs(displayZoom - 1f) > 0.001f) {
         Text(
             text = CameraPolicy.formatZoomLabel(displayZoom),
-            color = if (isScrubbing) Color(0xFFFFD54F) else Color.White,
+            color = if (isScrubbing) MaterialTheme.colorScheme.primary else Color.White,
             fontSize = 13.sp,
             fontWeight = FontWeight.Medium,
             modifier = Modifier
@@ -487,7 +453,7 @@ fun HoldDragZoomControl(
                     else Color.Black.copy(alpha = 0.5f)
                 )
                 .then(
-                    if (isScrubbing) Modifier.border(1.dp, Color(0xFFFFD54F), CircleShape)
+                    if (isScrubbing) Modifier.border(1.dp, MaterialTheme.colorScheme.primary, CircleShape)
                     else Modifier
                 )
                 .pointerInput(Unit) {

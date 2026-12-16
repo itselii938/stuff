@@ -79,7 +79,7 @@ class CameraActivityTest {
         ActivityScenario.launch(MainActivity::class.java).use {
             composeRule.waitForIdle()
             composeRule.onNodeWithText("Camera Access").assertIsDisplayed()
-            composeRule.onNodeWithTag("permission_primary_button").assertIsDisplayed()
+            composeRule.onNodeWithText("Grant").assertIsDisplayed()
         }
     }
 

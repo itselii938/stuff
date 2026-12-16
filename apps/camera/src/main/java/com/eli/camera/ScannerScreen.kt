@@ -52,17 +52,16 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
-import androidx.compose.material.icons.filled.AutoFixHigh
-import androidx.compose.material.icons.filled.Close
-import androidx.compose.material.icons.filled.ContentCopy
-import androidx.compose.material.icons.filled.Done
-import androidx.compose.material.icons.filled.FlashOff
-import androidx.compose.material.icons.filled.FlashOn
-import androidx.compose.material.icons.filled.OpenInNew
-import androidx.compose.material.icons.filled.PictureAsPdf
-import androidx.compose.material.icons.filled.Refresh
+import androidx.compose.material.icons.rounded.AutoFixHigh
+import androidx.compose.material.icons.rounded.Close
+import androidx.compose.material.icons.rounded.ContentCopy
+import androidx.compose.material.icons.rounded.Done
+import androidx.compose.material.icons.rounded.FlashOff
+import androidx.compose.material.icons.rounded.FlashOn
+import androidx.compose.material.icons.rounded.OpenInNew
+import androidx.compose.material.icons.rounded.PictureAsPdf
+import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material3.Button
-import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
@@ -105,6 +104,7 @@ import com.google.zxing.MultiFormatReader
 import com.google.zxing.PlanarYUVLuminanceSource
 import com.google.zxing.common.HybridBinarizer
 import com.yilai.stuff.core.StuffGlassHost
+import com.yilai.stuff.kit.StuffMiniAppHeader
 import com.yilai.stuff.core.StuffGlassIconButton
 import com.yilai.stuff.core.StuffGlassVariant
 import com.yilai.stuff.core.StuffLiquidGlassSurface
@@ -184,50 +184,24 @@ fun ScannerScreen(
             .fillMaxSize()
             .background(Color.Black),
         overlay = {
-            Row(
-                modifier = Modifier
-                    .align(Alignment.TopCenter)
-                    .fillMaxWidth()
-                    .statusBarsPadding()
-                    .padding(horizontal = 16.dp, vertical = 12.dp),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(10.dp)
-            ) {
-                StuffGlassIconButton(
-                    icon = Icons.AutoMirrored.Filled.ArrowBack,
-                    contentDescription = "Back",
-                    onClick = onClose,
-                    tint = Color.White,
-                    variant = StuffGlassVariant.CLEAR
-                )
-                StuffLiquidGlassSurface(
-                    shape = RoundedCornerShape(StuffRadii.pill),
-                    variant = StuffGlassVariant.CLEAR
-                ) {
-                    Text(
-                        text = when {
-                            scannedPages.isNotEmpty() -> "Scan (${scannedPages.size})"
-                            else -> "Scan"
+            StuffMiniAppHeader(
+                title = if (scannedPages.isNotEmpty()) "Scan (${scannedPages.size})" else "Scan",
+                onBack = onClose,
+                modifier = Modifier.align(Alignment.TopCenter),
+                actions = {
+                    StuffGlassIconButton(
+                        icon = if (torchOn) Icons.Rounded.FlashOn else Icons.Rounded.FlashOff,
+                        contentDescription = "Toggle flash",
+                        onClick = {
+                            val next = !torchOn
+                            boundCamera?.cameraControl?.enableTorch(next)
+                            torchOn = next
                         },
-                        style = MaterialTheme.typography.titleMedium,
-                        fontWeight = FontWeight.SemiBold,
-                        color = Color.White,
-                        modifier = Modifier.padding(horizontal = 16.dp, vertical = 10.dp)
+                        tint = if (torchOn) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface,
+                        variant = StuffGlassVariant.CLEAR
                     )
                 }
-                Spacer(Modifier.weight(1f))
-                StuffGlassIconButton(
-                    icon = if (torchOn) Icons.Default.FlashOn else Icons.Default.FlashOff,
-                    contentDescription = "Toggle flash",
-                    onClick = {
-                        val next = !torchOn
-                        boundCamera?.cameraControl?.enableTorch(next)
-                        torchOn = next
-                    },
-                    tint = if (torchOn) Color(0xFFFACC15) else Color.White,
-                    variant = StuffGlassVariant.CLEAR
-                )
-            }
+            )
 
             Column(
                 modifier = Modifier
@@ -287,7 +261,7 @@ fun ScannerScreen(
                                         },
                                         modifier = Modifier.weight(1f)
                                     ) {
-                                        Icon(Icons.Default.OpenInNew, contentDescription = null, modifier = Modifier.size(18.dp))
+                                        Icon(Icons.Rounded.OpenInNew, contentDescription = null, modifier = Modifier.size(18.dp))
                                         Spacer(Modifier.size(6.dp))
                                         Text("Open")
                                     }
@@ -300,12 +274,12 @@ fun ScannerScreen(
                                     },
                                     modifier = Modifier.weight(1f)
                                 ) {
-                                    Icon(Icons.Default.ContentCopy, contentDescription = null, modifier = Modifier.size(18.dp))
+                                    Icon(Icons.Rounded.ContentCopy, contentDescription = null, modifier = Modifier.size(18.dp))
                                     Spacer(Modifier.size(6.dp))
                                     Text("Copy")
                                 }
                                 StuffGlassIconButton(
-                                    icon = Icons.Default.Refresh,
+                                    icon = Icons.Rounded.Refresh,
                                     contentDescription = "Scan again",
                                     onClick = { scannedValue = null },
                                     tint = Color.White,
@@ -356,7 +330,7 @@ fun ScannerScreen(
                                     contentAlignment = Alignment.Center
                                 ) {
                                     Icon(
-                                        Icons.Default.Close,
+                                        Icons.Rounded.Close,
                                         contentDescription = "Remove page",
                                         tint = Color.White,
                                         modifier = Modifier.size(12.dp)
@@ -375,7 +349,7 @@ fun ScannerScreen(
                     horizontalArrangement = Arrangement.SpaceBetween
                 ) {
                     StuffGlassIconButton(
-                        icon = Icons.Default.AutoFixHigh,
+                        icon = Icons.Rounded.AutoFixHigh,
                         contentDescription = "Document enhancement",
                         onClick = { enhanceDoc = !enhanceDoc },
                         tint = if (enhanceDoc) MaterialTheme.colorScheme.primary else Color.White,
@@ -389,7 +363,7 @@ fun ScannerScreen(
                             .border(4.dp, Color.White, CircleShape)
                             .padding(6.dp)
                             .clip(CircleShape)
-                            .background(if (isCapturing) Color.Gray else Color.White)
+                            .background(if (isCapturing) MaterialTheme.colorScheme.onSurfaceVariant else Color.White)
                             .clickable(enabled = !isCapturing && !isSavingPdf) {
                                 val cap = imageCapture ?: return@clickable
                                 isCapturing = true
@@ -421,10 +395,14 @@ fun ScannerScreen(
                     )
 
                     if (isSavingPdf) {
-                        CircularProgressIndicator(modifier = Modifier.size(48.dp), color = Color.White, strokeWidth = 3.dp)
+                        Text(
+                            text = "Saving PDF...",
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = MaterialTheme.colorScheme.onSurface
+                        )
                     } else {
                         StuffGlassIconButton(
-                            icon = if (scannedPages.isEmpty()) Icons.Default.PictureAsPdf else Icons.Default.Done,
+                            icon = if (scannedPages.isEmpty()) Icons.Rounded.PictureAsPdf else Icons.Rounded.Done,
                             contentDescription = "Save PDF",
                             onClick = {
                                 if (scannedPages.isEmpty()) {
@@ -454,7 +432,7 @@ fun ScannerScreen(
                             },
                             size = 56.dp,
                             iconSize = 26.dp,
-                            tint = if (scannedPages.isNotEmpty()) Color(0xFF4ADE80) else Color.White.copy(alpha = 0.5f),
+                            tint = if (scannedPages.isNotEmpty()) MaterialTheme.colorScheme.primary else Color.White.copy(alpha = 0.5f),
                             variant = StuffGlassVariant.REGULAR
                         )
                     }
@@ -542,6 +520,7 @@ fun ScannerScreen(
 
                 // One frame that changes meaning: a code square while it is a code reader, a page
                 // frame once pages exist.
+                val codeFrameColor = MaterialTheme.colorScheme.primary
                 Canvas(
                     modifier = Modifier
                         .fillMaxSize()
@@ -560,7 +539,7 @@ fun ScannerScreen(
                             blendMode = BlendMode.Clear
                         )
                         drawRoundRect(
-                            color = if (scannedValue != null) Color(0xFF4ADE80) else Color.White.copy(alpha = 0.85f),
+                            color = if (scannedValue != null) codeFrameColor else Color.White.copy(alpha = 0.85f),
                             topLeft = Offset(left, top),
                             size = GeoSize(boxSize, boxSize),
                             cornerRadius = CornerRadius(48f, 48f),
