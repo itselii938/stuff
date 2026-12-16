@@ -420,7 +420,7 @@ class WorkerNotificationListenerService : NotificationListenerService() {
 
             val trackDesc = buildString {
                 if (!title.isNullOrBlank()) append(title) else append("Unknown track")
-                if (!artist.isNullOrBlank()) append(" — ").append(artist)
+                if (!artist.isNullOrBlank()) append(" · ").append(artist)
                 if (!album.isNullOrBlank()) append(" (").append(album).append(")")
             }
             return "[$appName · $stateStr] $trackDesc"

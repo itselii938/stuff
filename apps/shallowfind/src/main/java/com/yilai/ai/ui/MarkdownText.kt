@@ -1,5 +1,6 @@
 package com.yilai.ai.ui
 
+import com.yilai.stuff.core.StuffRadii
 import android.content.ClipData
 import kotlin.time.Duration.Companion.milliseconds
 import androidx.compose.foundation.background
@@ -21,8 +22,8 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Check
-import androidx.compose.material.icons.filled.ContentCopy
+import androidx.compose.material.icons.rounded.Check
+import androidx.compose.material.icons.rounded.ContentCopy
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -340,7 +341,7 @@ fun MarkdownText(
                         modifier = Modifier
                             .width(3.dp)
                             .fillMaxHeight()
-                            .clip(RoundedCornerShape(2.dp))
+                            .clip(StuffRadii.smallShape)
                             .background(
                                 if (isUserBubble) color.copy(alpha = 0.5f)
                                 else MaterialTheme.colorScheme.primary.copy(alpha = 0.7f),
@@ -439,8 +440,8 @@ private fun CodeBlockCard(
     Column(
         modifier = Modifier
             .fillMaxWidth()
-            .clip(RoundedCornerShape(12.dp))
-            .border(1.dp, borderColor, RoundedCornerShape(12.dp))
+            .clip(StuffRadii.mediumShape)
+            .border(1.dp, borderColor, StuffRadii.mediumShape)
             .background(containerBg),
     ) {
         // Header bar with language badge + copy button
@@ -461,7 +462,7 @@ private fun CodeBlockCard(
             )
             Row(
                 modifier = Modifier
-                    .clip(RoundedCornerShape(6.dp))
+                    .clip(StuffRadii.smallShape)
                     .clickable {
                         scope.launch {
                             clipboard.setClipEntry(ClipEntry(ClipData.newPlainText("Code", code)))
@@ -473,7 +474,7 @@ private fun CodeBlockCard(
                 horizontalArrangement = Arrangement.spacedBy(4.dp),
             ) {
                 Icon(
-                    imageVector = if (copied) Icons.Default.Check else Icons.Default.ContentCopy,
+                    imageVector = if (copied) Icons.Rounded.Check else Icons.Rounded.ContentCopy,
                     contentDescription = "Copy code",
                     tint = if (copied) MaterialTheme.colorScheme.tertiary else MaterialTheme.colorScheme.onSurfaceVariant,
                     modifier = Modifier.size(13.dp),

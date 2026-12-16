@@ -1,5 +1,6 @@
 package com.yilai.ai.ui.components
 
+import com.yilai.stuff.core.StuffRadii
 import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.RepeatMode
 import androidx.compose.animation.core.animateFloat
@@ -29,10 +30,6 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.unit.dp
 import com.yilai.ai.bluetooth.LMStudioBleClient
 import com.yilai.ai.data.local.LocalEngineState
-import com.yilai.ai.ui.theme.StatusConnectingAmber
-import com.yilai.ai.ui.theme.StatusDisconnectedGray
-import com.yilai.ai.ui.theme.StatusErrorRed
-import com.yilai.ai.ui.theme.StatusReadyGreen
 
 @Composable
 fun ConnectionStatusPill(
@@ -47,28 +44,28 @@ fun ConnectionStatusPill(
     val (dotColor, label, isConnecting) = if (isLocalMode) {
         when {
             crashedLocalModelId != null ->
-                Triple(StatusErrorRed, "Safe mode", false)
+                Triple(MaterialTheme.colorScheme.error, "Safe mode", false)
             localEngineState is LocalEngineState.Loaded ->
-                Triple(StatusReadyGreen, localEngineState.displayName.take(12), false)
+                Triple(MaterialTheme.colorScheme.primary, localEngineState.displayName.take(12), false)
             localEngineState is LocalEngineState.Loading ->
-                Triple(StatusConnectingAmber, "Loading…", true)
+                Triple(MaterialTheme.colorScheme.tertiary, "Loading…", true)
             localEngineState is LocalEngineState.Error ->
-                Triple(StatusErrorRed, "Model error", false)
+                Triple(MaterialTheme.colorScheme.error, "Model error", false)
             else ->
-                Triple(StatusDisconnectedGray, deviceName?.take(12) ?: "Local", false)
+                Triple(MaterialTheme.colorScheme.onSurfaceVariant, deviceName?.take(12) ?: "Local", false)
         }
     } else {
         val pair = when (state) {
             LMStudioBleClient.ConnectionStatus.READY ->
-                StatusReadyGreen to (deviceName?.take(12) ?: "Connected")
+                MaterialTheme.colorScheme.primary to (deviceName?.take(12) ?: "Connected")
             LMStudioBleClient.ConnectionStatus.SCANNING ->
-                StatusConnectingAmber to "Scanning…"
+                MaterialTheme.colorScheme.tertiary to "Scanning…"
             LMStudioBleClient.ConnectionStatus.CONNECTING ->
-                StatusConnectingAmber to "Linking…"
+                MaterialTheme.colorScheme.tertiary to "Linking…"
             LMStudioBleClient.ConnectionStatus.ERROR ->
-                StatusErrorRed to "Retry"
+                MaterialTheme.colorScheme.error to "Retry"
             LMStudioBleClient.ConnectionStatus.DISCONNECTED ->
-                StatusDisconnectedGray to "Connect"
+                MaterialTheme.colorScheme.onSurfaceVariant to "Connect"
         }
         val activeConnecting = (state == LMStudioBleClient.ConnectionStatus.SCANNING) ||
             (state == LMStudioBleClient.ConnectionStatus.CONNECTING)
@@ -123,23 +120,23 @@ fun ConnectionStatusBanner(
 ) {
     val (color, label, actionHint) = when (state) {
         LMStudioBleClient.ConnectionStatus.READY ->
-            Triple(StatusReadyGreen, friendlyHost(deviceName), "Disconnect")
+            Triple(MaterialTheme.colorScheme.primary, friendlyHost(deviceName), "Disconnect")
         LMStudioBleClient.ConnectionStatus.SCANNING ->
-            Triple(StatusConnectingAmber, "Looking for a host…", "Retry")
+            Triple(MaterialTheme.colorScheme.tertiary, "Looking for a host…", "Retry")
         LMStudioBleClient.ConnectionStatus.CONNECTING ->
-            Triple(StatusConnectingAmber, "Connecting…", "Retry")
+            Triple(MaterialTheme.colorScheme.tertiary, "Connecting…", "Retry")
         LMStudioBleClient.ConnectionStatus.ERROR ->
-            Triple(StatusErrorRed, "Can't reach the AI service", "Reconnect")
+            Triple(MaterialTheme.colorScheme.error, "Can't reach the AI service", "Reconnect")
         LMStudioBleClient.ConnectionStatus.DISCONNECTED ->
-            Triple(StatusDisconnectedGray, "Not connected", "Connect")
+            Triple(MaterialTheme.colorScheme.onSurfaceVariant, "Not connected", "Connect")
     }
 
     Surface(
-        shape = RoundedCornerShape(14.dp),
+        shape = StuffRadii.mediumShape,
         color = MaterialTheme.colorScheme.surfaceContainerLow,
         modifier = modifier
             .fillMaxWidth()
-            .clip(RoundedCornerShape(14.dp))
+            .clip(StuffRadii.mediumShape)
             .clickable { onToggle() },
     ) {
         Row(

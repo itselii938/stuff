@@ -1,5 +1,6 @@
 package com.yilai.ai.ui.chat
 
+import com.yilai.stuff.core.StuffRadii
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -11,7 +12,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.ErrorOutline
+import androidx.compose.material.icons.rounded.ErrorOutline
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
@@ -36,7 +37,7 @@ fun ErrorBubble(
 ) {
     var expanded by remember { mutableStateOf(true) }
     Surface(
-        shape = RoundedCornerShape(14.dp),
+        shape = StuffRadii.mediumShape,
         color = MaterialTheme.colorScheme.errorContainer,
         modifier = modifier.fillMaxWidth(),
     ) {
@@ -47,7 +48,7 @@ fun ErrorBubble(
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
             ) {
                 Icon(
-                    Icons.Default.ErrorOutline,
+                    Icons.Rounded.ErrorOutline,
                     contentDescription = null,
                     tint = MaterialTheme.colorScheme.onErrorContainer,
                     modifier = Modifier.size(18.dp),
@@ -65,7 +66,7 @@ fun ErrorBubble(
                         fontWeight = FontWeight.SemiBold,
                         color = MaterialTheme.colorScheme.onErrorContainer,
                         modifier = Modifier
-                            .clip(RoundedCornerShape(6.dp))
+                            .clip(StuffRadii.smallShape)
                             .clickable { onRetry() }
                             .padding(horizontal = 6.dp, vertical = 2.dp),
                     )

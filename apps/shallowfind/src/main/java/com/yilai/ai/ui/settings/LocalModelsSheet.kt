@@ -1,5 +1,6 @@
 package com.yilai.ai.ui.settings
 
+import com.yilai.stuff.core.StuffRadii
 import android.net.Uri
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
@@ -21,21 +22,20 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.CheckCircle
-import androidx.compose.material.icons.filled.CloudDownload
-import androidx.compose.material.icons.filled.DeleteOutline
-import androidx.compose.material.icons.filled.FolderOpen
-import androidx.compose.material.icons.filled.Memory
-import androidx.compose.material.icons.filled.Pause
-import androidx.compose.material.icons.filled.PlayArrow
-import androidx.compose.material.icons.filled.Refresh
-import androidx.compose.material.icons.filled.Visibility
-import androidx.compose.material.icons.filled.VisibilityOff
-import androidx.compose.material.icons.filled.WarningAmber
+import androidx.compose.material.icons.rounded.CheckCircle
+import androidx.compose.material.icons.rounded.CloudDownload
+import androidx.compose.material.icons.rounded.DeleteOutline
+import androidx.compose.material.icons.rounded.FolderOpen
+import androidx.compose.material.icons.rounded.Memory
+import androidx.compose.material.icons.rounded.Pause
+import androidx.compose.material.icons.rounded.PlayArrow
+import androidx.compose.material.icons.rounded.Refresh
+import androidx.compose.material.icons.rounded.Visibility
+import androidx.compose.material.icons.rounded.VisibilityOff
+import androidx.compose.material.icons.rounded.WarningAmber
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
-import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -142,7 +142,7 @@ fun LocalModelsDialog(
 
     AlertDialog(
         onDismissRequest = onDismiss,
-        shape = RoundedCornerShape(22.dp),
+        shape = StuffRadii.largeShape,
         containerColor = MaterialTheme.colorScheme.surface,
         title = {
             Row(
@@ -155,7 +155,7 @@ fun LocalModelsDialog(
                     horizontalArrangement = Arrangement.spacedBy(8.dp),
                 ) {
                     Icon(
-                        imageVector = Icons.Default.Memory,
+                        imageVector = Icons.Rounded.Memory,
                         contentDescription = null,
                         tint = MaterialTheme.colorScheme.primary,
                     )
@@ -208,7 +208,7 @@ fun LocalModelsDialog(
                         label = { Text("Model URL or Hugging Face repo") },
                         placeholder = { Text("https://.../model.gguf, hf://..., or org/repo") },
                         textStyle = MaterialTheme.typography.bodySmall,
-                        shape = RoundedCornerShape(12.dp),
+                        shape = StuffRadii.mediumShape,
                         modifier = Modifier.fillMaxWidth(),
                     )
                     FlowRow(
@@ -254,30 +254,30 @@ fun LocalModelsDialog(
                                 }
                             },
                             enabled = !isSearchingRepo && repoInput.isNotBlank(),
-                            shape = RoundedCornerShape(10.dp),
+                            shape = StuffRadii.smallShape,
                             modifier = Modifier.weight(1f),
                         ) {
                             if (isSearchingRepo) {
-                                CircularProgressIndicator(modifier = Modifier.size(14.dp), strokeWidth = 2.dp)
+                                Text("Fetching…", maxLines = 1, overflow = TextOverflow.Ellipsis)
                             } else {
-                                Icon(Icons.Default.Refresh, contentDescription = null, modifier = Modifier.size(16.dp))
+                                Icon(Icons.Rounded.Refresh, contentDescription = null, modifier = Modifier.size(16.dp))
+                                Spacer(Modifier.width(6.dp))
+                                Text("Fetch / Download", maxLines = 1, overflow = TextOverflow.Ellipsis)
                             }
-                            Spacer(Modifier.width(6.dp))
-                            Text("Fetch / Download", maxLines = 1, overflow = TextOverflow.Ellipsis)
                         }
                         OutlinedButton(
                             onClick = { importLauncher.launchFilePicker(context, arrayOf("*/*")) },
                             enabled = !isImportingFile,
-                            shape = RoundedCornerShape(10.dp),
+                            shape = StuffRadii.smallShape,
                             modifier = Modifier.weight(1f),
                         ) {
                             if (isImportingFile) {
-                                CircularProgressIndicator(modifier = Modifier.size(14.dp), strokeWidth = 2.dp)
+                                Text("Importing…", maxLines = 1, overflow = TextOverflow.Ellipsis)
                             } else {
-                                Icon(Icons.Default.FolderOpen, contentDescription = null, modifier = Modifier.size(16.dp))
+                                Icon(Icons.Rounded.FolderOpen, contentDescription = null, modifier = Modifier.size(16.dp))
+                                Spacer(Modifier.width(6.dp))
+                                Text("Import file", maxLines = 1, overflow = TextOverflow.Ellipsis)
                             }
-                            Spacer(Modifier.width(6.dp))
-                            Text("Import File", maxLines = 1, overflow = TextOverflow.Ellipsis)
                         }
                     }
                     repoStatusText?.let { status ->
@@ -331,7 +331,7 @@ fun LocalModelsDialog(
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .clip(RoundedCornerShape(10.dp))
+                        .clip(StuffRadii.smallShape)
                         .clickable { showAdvancedConfig = !showAdvancedConfig }
                         .padding(vertical = 4.dp),
                     horizontalArrangement = Arrangement.SpaceBetween,
@@ -389,7 +389,7 @@ fun LocalModelsDialog(
                         viewModel.enterLocalMode()
                         onDismiss()
                     },
-                    shape = RoundedCornerShape(10.dp),
+                    shape = StuffRadii.smallShape,
                 ) {
                     Text("Use Local Chat")
                 }
@@ -404,7 +404,7 @@ fun LocalModelsDialog(
     pendingDeleteEntry?.let { entry ->
         AlertDialog(
             onDismissRequest = { pendingDeleteEntry = null },
-            shape = RoundedCornerShape(18.dp),
+            shape = StuffRadii.largeShape,
             title = { Text("Delete ${entry.spec.displayName}?") },
             text = {
                 Text(
@@ -445,7 +445,7 @@ fun MeteredDownloadConfirmDialog(
     val sizeText = if (spec.expectedBytes > 0L) DownloadValidator.formatBytes(spec.expectedBytes) else "large model file"
     AlertDialog(
         onDismissRequest = onDismiss,
-        shape = RoundedCornerShape(20.dp),
+        shape = StuffRadii.largeShape,
         title = { Text("Metered connection detected") },
         text = {
             Text(
@@ -461,7 +461,7 @@ fun MeteredDownloadConfirmDialog(
         confirmButton = {
             Button(
                 onClick = { onConfirm(true) },
-                shape = RoundedCornerShape(10.dp),
+                shape = StuffRadii.smallShape,
             ) {
                 Text("Download Now")
             }
@@ -476,7 +476,7 @@ private fun CrashSentinelBanner(
     onDismiss: () -> Unit,
 ) {
     Surface(
-        shape = RoundedCornerShape(12.dp),
+        shape = StuffRadii.mediumShape,
         color = MaterialTheme.colorScheme.errorContainer,
         modifier = Modifier.fillMaxWidth(),
     ) {
@@ -489,7 +489,7 @@ private fun CrashSentinelBanner(
                 horizontalArrangement = Arrangement.spacedBy(6.dp),
             ) {
                 Icon(
-                    imageVector = Icons.Default.WarningAmber,
+                    imageVector = Icons.Rounded.WarningAmber,
                     contentDescription = null,
                     tint = MaterialTheme.colorScheme.onErrorContainer,
                     modifier = Modifier.size(18.dp),
@@ -508,7 +508,7 @@ private fun CrashSentinelBanner(
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 Button(
                     onClick = onSafeRetry,
-                    shape = RoundedCornerShape(8.dp),
+                    shape = StuffRadii.smallShape,
                 ) {
                     Text("Safe CPU Retry")
                 }
@@ -529,7 +529,7 @@ private fun DeviceTelemetryCard(
     engineState: LocalEngineState,
 ) {
     Surface(
-        shape = RoundedCornerShape(12.dp),
+        shape = StuffRadii.mediumShape,
         color = MaterialTheme.colorScheme.surfaceContainerLow,
         modifier = Modifier.fillMaxWidth(),
     ) {
@@ -592,9 +592,9 @@ private fun ModelEntryCard(
         workState == WorkInfo.State.BLOCKED
 
     Surface(
-        shape = RoundedCornerShape(12.dp),
+        shape = StuffRadii.mediumShape,
         color = if (isActiveLoaded || isSelected) {
-            MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.45f)
+            MaterialTheme.colorScheme.primary.copy(alpha = 0.16f).copy(alpha = 0.45f)
         } else {
             MaterialTheme.colorScheme.surfaceContainerLow
         },
@@ -623,7 +623,7 @@ private fun ModelEntryCard(
                         )
                         if (isActiveLoaded) {
                             Icon(
-                                imageVector = Icons.Default.CheckCircle,
+                                imageVector = Icons.Rounded.CheckCircle,
                                 contentDescription = "Active model",
                                 tint = MaterialTheme.colorScheme.primary,
                                 modifier = Modifier.size(16.dp),
@@ -710,9 +710,9 @@ private fun ModelEntryCard(
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         OutlinedButton(
                             onClick = onPauseDownload,
-                            shape = RoundedCornerShape(8.dp),
+                            shape = StuffRadii.smallShape,
                         ) {
-                            Icon(Icons.Default.Pause, contentDescription = null, modifier = Modifier.size(16.dp))
+                            Icon(Icons.Rounded.Pause, contentDescription = null, modifier = Modifier.size(16.dp))
                             Spacer(Modifier.width(4.dp))
                             Text("Pause")
                         }
@@ -743,15 +743,9 @@ private fun ModelEntryCard(
                             Button(
                                 onClick = onLoadModel,
                                 enabled = !isLoadingThis && !isActiveLoaded,
-                                shape = RoundedCornerShape(10.dp),
+                                shape = StuffRadii.smallShape,
                             ) {
                                 if (isLoadingThis) {
-                                    CircularProgressIndicator(
-                                        modifier = Modifier.size(14.dp),
-                                        strokeWidth = 2.dp,
-                                        color = MaterialTheme.colorScheme.onPrimary,
-                                    )
-                                    Spacer(Modifier.width(6.dp))
                                     Text("Loading…")
                                 } else if (isActiveLoaded) {
                                     Text("Active")
@@ -761,7 +755,7 @@ private fun ModelEntryCard(
                             }
                             IconButton(onClick = onRequestDelete) {
                                 Icon(
-                                    imageVector = Icons.Default.DeleteOutline,
+                                    imageVector = Icons.Rounded.DeleteOutline,
                                     contentDescription = "Delete model",
                                     tint = MaterialTheme.colorScheme.error,
                                 )
@@ -778,9 +772,9 @@ private fun ModelEntryCard(
                         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                             Button(
                                 onClick = onDownloadOrResume,
-                                shape = RoundedCornerShape(10.dp),
+                                shape = StuffRadii.smallShape,
                             ) {
-                                Icon(Icons.Default.PlayArrow, contentDescription = null, modifier = Modifier.size(16.dp))
+                                Icon(Icons.Rounded.PlayArrow, contentDescription = null, modifier = Modifier.size(16.dp))
                                 Spacer(Modifier.width(4.dp))
                                 Text("Resume")
                             }
@@ -799,9 +793,9 @@ private fun ModelEntryCard(
                             if (!entry.spec.isLocalImport) {
                                 OutlinedButton(
                                     onClick = onDownloadOrResume,
-                                    shape = RoundedCornerShape(10.dp),
+                                    shape = StuffRadii.smallShape,
                                 ) {
-                                    Icon(Icons.Default.CloudDownload, contentDescription = null, modifier = Modifier.size(16.dp))
+                                    Icon(Icons.Rounded.CloudDownload, contentDescription = null, modifier = Modifier.size(16.dp))
                                     Spacer(Modifier.width(6.dp))
                                     Text("Download")
                                 }
@@ -811,7 +805,7 @@ private fun ModelEntryCard(
                             if (!entry.spec.isStarterPreset) {
                                 IconButton(onClick = onRequestDelete) {
                                     Icon(
-                                        imageVector = Icons.Default.DeleteOutline,
+                                        imageVector = Icons.Rounded.DeleteOutline,
                                         contentDescription = "Remove model",
                                         tint = MaterialTheme.colorScheme.onSurfaceVariant,
                                     )
@@ -828,11 +822,11 @@ private fun ModelEntryCard(
 @Composable
 private fun RamFitBadge(ramFit: RamFit) {
     val (bg, fg) = when (ramFit) {
-        RamFit.RECOMMENDED -> MaterialTheme.colorScheme.secondaryContainer to MaterialTheme.colorScheme.onSecondaryContainer
-        RamFit.TIGHT -> MaterialTheme.colorScheme.tertiaryContainer to MaterialTheme.colorScheme.onTertiaryContainer
+        RamFit.RECOMMENDED -> MaterialTheme.colorScheme.surfaceContainerHigh to MaterialTheme.colorScheme.onSurface
+        RamFit.TIGHT -> MaterialTheme.colorScheme.surfaceContainerHigh to MaterialTheme.colorScheme.onSurface
         RamFit.TOO_LARGE -> MaterialTheme.colorScheme.errorContainer to MaterialTheme.colorScheme.onErrorContainer
     }
-    Surface(shape = RoundedCornerShape(8.dp), color = bg) {
+    Surface(shape = StuffRadii.smallShape, color = bg) {
         Text(
             text = ramFit.label,
             style = MaterialTheme.typography.labelSmall,
@@ -845,7 +839,7 @@ private fun RamFitBadge(ramFit: RamFit) {
 @Composable
 private fun MetaTag(text: String) {
     Surface(
-        shape = RoundedCornerShape(6.dp),
+        shape = StuffRadii.smallShape,
         color = MaterialTheme.colorScheme.surfaceContainerHigh,
     ) {
         Text(
@@ -864,10 +858,10 @@ private fun ChoiceChipPill(
     onClick: () -> Unit,
 ) {
     Surface(
-        shape = RoundedCornerShape(9.dp),
+        shape = StuffRadii.smallShape,
         color = if (selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.surfaceContainerHigh,
         modifier = Modifier
-            .clip(RoundedCornerShape(9.dp))
+            .clip(StuffRadii.smallShape)
             .clickable(onClick = onClick),
     ) {
         Text(
@@ -983,7 +977,7 @@ private fun LocalRuntimeSettingsSection(
                 singleLine = true,
                 placeholder = { Text(LocalModelCatalog.DEFAULT_HF_BASE_URL) },
                 textStyle = MaterialTheme.typography.bodySmall,
-                shape = RoundedCornerShape(10.dp),
+                shape = StuffRadii.smallShape,
                 modifier = Modifier.fillMaxWidth(),
             )
         }
@@ -1010,7 +1004,7 @@ private fun LocalRuntimeSettingsSection(
                 trailingIcon = {
                     IconButton(onClick = onToggleShowHfToken, modifier = Modifier.size(34.dp)) {
                         Icon(
-                            imageVector = if (showHfToken) Icons.Default.VisibilityOff else Icons.Default.Visibility,
+                            imageVector = if (showHfToken) Icons.Rounded.VisibilityOff else Icons.Rounded.Visibility,
                             contentDescription = if (showHfToken) "Hide token" else "Show token",
                             modifier = Modifier.size(18.dp),
                         )
@@ -1018,7 +1012,7 @@ private fun LocalRuntimeSettingsSection(
                 },
                 placeholder = { Text("hf_… (never forwarded to CDN hosts)") },
                 textStyle = MaterialTheme.typography.bodySmall,
-                shape = RoundedCornerShape(10.dp),
+                shape = StuffRadii.smallShape,
                 modifier = Modifier.fillMaxWidth(),
             )
         }

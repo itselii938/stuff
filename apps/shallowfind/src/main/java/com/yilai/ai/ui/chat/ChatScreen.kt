@@ -1,5 +1,6 @@
 package com.yilai.ai.ui.chat
 
+import com.yilai.stuff.core.StuffRadii
 import android.app.Activity
 import android.content.Intent
 import android.media.projection.MediaProjectionManager
@@ -32,18 +33,17 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.Chat
+import androidx.compose.material.icons.automirrored.rounded.Chat
 import androidx.compose.material.icons.automirrored.outlined.Chat
-import androidx.compose.material.icons.filled.Check
-import androidx.compose.material.icons.filled.CheckCircle
-import androidx.compose.material.icons.filled.Close
-import androidx.compose.material.icons.filled.EditNote
-import androidx.compose.material.icons.filled.KeyboardArrowDown
-import androidx.compose.material.icons.filled.Memory
-import androidx.compose.material.icons.filled.Menu
-import androidx.compose.material.icons.filled.SystemUpdate
-import androidx.compose.material.icons.filled.VisibilityOff
-import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material.icons.rounded.Check
+import androidx.compose.material.icons.rounded.CheckCircle
+import androidx.compose.material.icons.rounded.Close
+import androidx.compose.material.icons.rounded.EditNote
+import androidx.compose.material.icons.rounded.KeyboardArrowDown
+import androidx.compose.material.icons.rounded.Memory
+import androidx.compose.material.icons.rounded.Menu
+import androidx.compose.material.icons.rounded.SystemUpdate
+import androidx.compose.material.icons.rounded.VisibilityOff
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -86,6 +86,9 @@ import com.yilai.ai.ui.AttachmentItem
 import com.yilai.ai.ui.AuthState
 import com.yilai.ai.ui.ChatViewModel
 import com.yilai.ai.ui.components.BrandMark
+import com.yilai.stuff.kit.StuffMiniAppHeader
+import com.yilai.stuff.kit.StuffSkeletonRows
+import com.yilai.stuff.kit.StuffSpace
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
@@ -262,6 +265,21 @@ fun ChatScreen(
         }
     }
 
+    val chatSubtitle = when {
+        (isGenerating && aiOutputStarted) || isTypingNextBubble -> "Typing…"
+        isTempChat -> "Not saved"
+        isLocalMode -> when {
+            crashedLocalModelId != null -> "Safe mode"
+            localEngineState is LocalEngineState.Loaded ->
+                "Local · ${(localEngineState as LocalEngineState.Loaded).displayName}"
+            localEngineState is LocalEngineState.Loading -> "Loading model…"
+            localEngineState is LocalEngineState.Error -> "Load error"
+            else -> "Local offline ready"
+        }
+        connectionState == LMStudioBleClient.ConnectionStatus.READY -> "Online"
+        else -> "Offline"
+    }
+
     com.yilai.stuff.core.StuffGlassHost(
         modifier = modifier
             .fillMaxSize()
@@ -280,143 +298,34 @@ fun ChatScreen(
             Column(
                 modifier = Modifier
                     .align(Alignment.TopCenter)
-                    .fillMaxWidth()
-                    .statusBarsPadding()
-                    .padding(horizontal = 12.dp, vertical = 8.dp),
+                    .fillMaxWidth(),
                 verticalArrangement = Arrangement.spacedBy(6.dp),
             ) {
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                ) {
-                    com.yilai.stuff.core.StuffGlassIconButton(
-                        icon = Icons.Default.Menu,
-                        contentDescription = "Menu",
-                        onClick = onOpenDrawer,
-                    )
-
-                    com.yilai.stuff.core.StuffLiquidGlassSurface(
-                        modifier = Modifier
-                            .weight(1f)
-                            .height(44.dp),
-                        shape = CircleShape,
-                    ) {
-                        if (textingMode) {
-                            Row(
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(8.dp),
-                                modifier = Modifier
-                                    .align(Alignment.CenterStart)
-                                    .padding(horizontal = 8.dp),
-                            ) {
-                                BrandMark(
-                                    size = 30.dp,
-                                    circular = true,
-                                    isTempChat = isTempChat,
-                                )
-                                Column {
-                                    Text(
-                                        text = if (isTempChat) "ShallowFind · Temp" else "ShallowFind",
-                                        style = MaterialTheme.typography.titleSmall,
-                                        fontWeight = FontWeight.SemiBold,
-                                        maxLines = 1,
-                                        overflow = TextOverflow.Ellipsis,
-                                    )
-                                    Text(
-                                        text = when {
-                                            (isGenerating && aiOutputStarted) || isTypingNextBubble -> "typing…"
-                                            isTempChat -> "Not saved"
-                                            isLocalMode -> when {
-                                                crashedLocalModelId != null -> "Safe mode"
-                                                localEngineState is LocalEngineState.Loaded ->
-                                                    "Local · ${(localEngineState as LocalEngineState.Loaded).displayName}"
-                                                localEngineState is LocalEngineState.Loading -> "Loading model…"
-                                                localEngineState is LocalEngineState.Error -> "Load error"
-                                                else -> "Local offline ready"
-                                            }
-                                            connectionState == LMStudioBleClient.ConnectionStatus.READY -> "Online"
-                                            else -> "Offline"
-                                        },
-                                        style = MaterialTheme.typography.labelSmall,
-                                        color = if ((isGenerating && aiOutputStarted) || isTypingNextBubble) MaterialTheme.colorScheme.primary
-                                        else MaterialTheme.colorScheme.onSurfaceVariant,
-                                        maxLines = 1,
-                                        overflow = TextOverflow.Ellipsis,
-                                    )
-                                }
-                            }
-                        } else {
-                            Column(
-                                modifier = Modifier
-                                    .align(Alignment.CenterStart)
-                                    .padding(horizontal = 16.dp),
-                            ) {
-                                Text(
-                                    text = activeChatTitle,
-                                    style = MaterialTheme.typography.titleSmall,
-                                    fontWeight = FontWeight.SemiBold,
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis,
-                                )
-                                if (isTempChat) {
-                                    Text(
-                                        text = "Not saved",
-                                        style = MaterialTheme.typography.labelSmall,
-                                        color = MaterialTheme.colorScheme.tertiary,
-                                        maxLines = 1,
-                                        overflow = TextOverflow.Ellipsis,
-                                    )
-                                }
-                            }
-                        }
-                    }
-
-                    com.yilai.stuff.core.StuffGlassIconButton(
-                        icon = Icons.Default.VisibilityOff,
-                        contentDescription = "Temp Chat",
-                        size = 42.dp,
-                        iconSize = 18.dp,
-                        tint = if (isTempChat) MaterialTheme.colorScheme.primary
-                        else MaterialTheme.colorScheme.onSurfaceVariant,
-                        tintColor = if (isTempChat) MaterialTheme.colorScheme.primary.copy(alpha = 0.22f) else null,
-                        onClick = { viewModel.toggleTempChat() },
-                    )
-
-                    com.yilai.stuff.core.StuffGlassIconButton(
-                        icon = if (textingMode) Icons.AutoMirrored.Filled.Chat else Icons.AutoMirrored.Outlined.Chat,
-                        contentDescription = if (textingMode) "Switch to normal mode" else "Switch to texting mode",
-                        size = 42.dp,
-                        iconSize = 18.dp,
-                        tint = if (textingMode) MaterialTheme.colorScheme.primary
-                        else MaterialTheme.colorScheme.onSurfaceVariant,
-                        tintColor = if (textingMode) MaterialTheme.colorScheme.primary.copy(alpha = 0.22f) else null,
-                        onClick = { viewModel.toggleTextingMode() },
-                    )
-
-                    if ((currentChatId != null) || viewModel.messages.isNotEmpty()) {
+                StuffMiniAppHeader(
+                    title = activeChatTitle,
+                    subtitle = chatSubtitle,
+                    actions = {
                         com.yilai.stuff.core.StuffGlassIconButton(
-                            icon = Icons.Default.EditNote,
-                            contentDescription = "New chat",
-                            size = 42.dp,
-                            iconSize = 20.dp,
-                            onClick = { viewModel.startNewChat() },
+                            icon = Icons.Rounded.Menu,
+                            contentDescription = "Chats",
+                            onClick = onOpenDrawer,
                         )
                     }
-                }
+                )
 
                 banner?.let { text ->
                     Surface(
-                        shape = RoundedCornerShape(12.dp),
-                        color = MaterialTheme.colorScheme.tertiaryContainer,
+                        shape = StuffRadii.mediumShape,
+                        color = MaterialTheme.colorScheme.surfaceContainerHigh,
                         modifier = Modifier
                             .fillMaxWidth()
+                            .padding(horizontal = StuffSpace.gutter)
                             .clickable { viewModel.dismissBanner() },
                     ) {
                         Text(
                             text = text,
                             fontSize = 12.sp,
-                            color = MaterialTheme.colorScheme.onTertiaryContainer,
+                            color = MaterialTheme.colorScheme.onSurface,
                             modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
                         )
                     }
@@ -436,10 +345,10 @@ fun ChatScreen(
                             "Peer Device (Offline)"
                         else -> "ShallowFind (Cloud)"
                     }
-                    Box(modifier = Modifier.fillMaxWidth()) {
+                    Box(modifier = Modifier.fillMaxWidth().padding(horizontal = StuffSpace.gutter)) {
                         com.yilai.stuff.core.StuffGlassPillButton(
                             label = currentChipLabel,
-                            leadingIcon = Icons.Default.Memory,
+                            leadingIcon = Icons.Rounded.Memory,
                             selected = selectedRemoteRouteId.startsWith("peer:"),
                             onClick = {
                                 viewModel.refreshRemoteModelCatalog()
@@ -466,7 +375,7 @@ fun ChatScreen(
                                 },
                                 trailingIcon = {
                                     if (!selectedRemoteRouteId.startsWith("peer:")) {
-                                        Icon(Icons.Default.Check, contentDescription = null, modifier = Modifier.size(18.dp))
+                                        Icon(Icons.Rounded.Check, contentDescription = null, modifier = Modifier.size(18.dp))
                                     }
                                 },
                                 onClick = {
@@ -499,7 +408,7 @@ fun ChatScreen(
                                     },
                                     trailingIcon = {
                                         if (selected) {
-                                            Icon(Icons.Default.Check, contentDescription = null, modifier = Modifier.size(18.dp))
+                                            Icon(Icons.Rounded.Check, contentDescription = null, modifier = Modifier.size(18.dp))
                                         }
                                     },
                                     onClick = {
@@ -515,9 +424,9 @@ fun ChatScreen(
                 if (!isTempChat || selectedRemoteRouteId.startsWith("peer:")) {
                     upstreamIssue?.let { text ->
                         Surface(
-                            shape = RoundedCornerShape(12.dp),
-                            color = MaterialTheme.colorScheme.errorContainer,
-                            modifier = Modifier.fillMaxWidth(),
+                            shape = StuffRadii.mediumShape,
+                            color = MaterialTheme.colorScheme.surfaceContainerHigh,
+                            modifier = Modifier.fillMaxWidth().padding(horizontal = StuffSpace.gutter),
                         ) {
                             Row(
                                 modifier = Modifier
@@ -565,21 +474,19 @@ fun ChatScreen(
     ) { sourceModifier ->
         Box(modifier = sourceModifier.fillMaxSize()) {
             if (isLoadingChat) {
-                Box(
-                    modifier = Modifier.fillMaxSize(),
-                    contentAlignment = Alignment.Center,
+                Column(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .padding(top = topInset + StuffSpace.header + StuffSpace.gap)
+                        .padding(horizontal = StuffSpace.gutter),
+                    verticalArrangement = Arrangement.spacedBy(StuffSpace.gap),
                 ) {
-                    Column(
-                        horizontalAlignment = Alignment.CenterHorizontally,
-                        verticalArrangement = Arrangement.spacedBy(10.dp),
-                    ) {
-                        CircularProgressIndicator(modifier = Modifier.size(28.dp), strokeWidth = 2.5.dp)
-                        Text(
-                            text = "Loading conversation…",
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        )
-                    }
+                    Text(
+                        text = "Loading conversation…",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                    StuffSkeletonRows(count = 4)
                 }
             } else {
                 ChatList(
@@ -595,7 +502,7 @@ fun ChatScreen(
                     needsLocalModel = isLocalMode && localEngineState !is LocalEngineState.Loaded && crashedLocalModelId == null,
                     onOpenSettings = onOpenSettings,
                     onRegenerate = { viewModel.regenerateLastResponse() },
-                    topContentPadding = topInset + 68.dp,
+                    topContentPadding = topInset + StuffSpace.header + StuffSpace.gap,
                     bottomContentPadding = bottomInset + 84.dp,
                     modifier = Modifier.fillMaxSize(),
                 )

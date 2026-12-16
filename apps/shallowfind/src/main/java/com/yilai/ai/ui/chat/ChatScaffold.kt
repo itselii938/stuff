@@ -1,5 +1,6 @@
 package com.yilai.ai.ui.chat
 
+import com.yilai.stuff.core.StuffRadii
 import android.widget.Toast
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -20,14 +21,14 @@ import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.Chat
-import androidx.compose.material.icons.automirrored.filled.Login
-import androidx.compose.material.icons.automirrored.filled.Logout
-import androidx.compose.material.icons.filled.Add
-import androidx.compose.material.icons.filled.DeleteOutline
-import androidx.compose.material.icons.filled.Refresh
-import androidx.compose.material.icons.filled.Settings
-import androidx.compose.material.icons.filled.VisibilityOff
+import androidx.compose.material.icons.automirrored.rounded.Chat
+import androidx.compose.material.icons.automirrored.rounded.Login
+import androidx.compose.material.icons.automirrored.rounded.Logout
+import androidx.compose.material.icons.rounded.Add
+import androidx.compose.material.icons.rounded.DeleteOutline
+import androidx.compose.material.icons.rounded.Refresh
+import androidx.compose.material.icons.rounded.Settings
+import androidx.compose.material.icons.rounded.VisibilityOff
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
@@ -82,6 +83,7 @@ fun ChatScaffold(
     val isTempChat by viewModel.isTempChat.collectAsStateWithLifecycle()
     val username by viewModel.username.collectAsStateWithLifecycle()
     val guestTempMode by viewModel.guestTempMode.collectAsStateWithLifecycle()
+    val textingMode by viewModel.textingMode.collectAsStateWithLifecycle(initialValue = false)
     val isLocalMode by viewModel.isLocalMode.collectAsStateWithLifecycle()
     val authState by viewModel.authState.collectAsStateWithLifecycle()
     val connectionState by viewModel.connectionState.collectAsStateWithLifecycle()
@@ -145,7 +147,7 @@ fun ChatScaffold(
                         modifier = Modifier.size(32.dp),
                     ) {
                         Icon(
-                            imageVector = Icons.Default.Refresh,
+                            imageVector = Icons.Rounded.Refresh,
                             contentDescription = "Refresh chats",
                             tint = MaterialTheme.colorScheme.onSurfaceVariant,
                             modifier = Modifier.size(18.dp),
@@ -165,7 +167,7 @@ fun ChatScaffold(
                             viewModel.startNewChat()
                             scope.launch { drawerState.close() }
                         },
-                        shape = RoundedCornerShape(14.dp),
+                        shape = StuffRadii.mediumShape,
                         colors = ButtonDefaults.buttonColors(
                             containerColor = if (currentChatId == null && !isTempChat) MaterialTheme.colorScheme.primary
                             else MaterialTheme.colorScheme.surfaceContainerHigh,
@@ -175,7 +177,7 @@ fun ChatScaffold(
                         contentPadding = PaddingValues(horizontal = 14.dp, vertical = 12.dp),
                         modifier = Modifier.weight(1f),
                     ) {
-                        Icon(Icons.Default.Add, contentDescription = null, modifier = Modifier.size(18.dp))
+                        Icon(Icons.Rounded.Add, contentDescription = null, modifier = Modifier.size(18.dp))
                         Spacer(Modifier.width(6.dp))
                         Text("New chat", style = MaterialTheme.typography.labelLarge, maxLines = 1)
                     }
@@ -185,7 +187,7 @@ fun ChatScaffold(
                             viewModel.startTempChat()
                             scope.launch { drawerState.close() }
                         },
-                        shape = RoundedCornerShape(14.dp),
+                        shape = StuffRadii.mediumShape,
                         colors = ButtonDefaults.buttonColors(
                             containerColor = if (isTempChat) MaterialTheme.colorScheme.tertiary
                             else MaterialTheme.colorScheme.surfaceContainerHigh,
@@ -195,12 +197,22 @@ fun ChatScaffold(
                         contentPadding = PaddingValues(horizontal = 14.dp, vertical = 12.dp),
                         modifier = Modifier.weight(1f),
                     ) {
-                        Icon(Icons.Default.VisibilityOff, contentDescription = null, modifier = Modifier.size(17.dp))
+                        Icon(Icons.Rounded.VisibilityOff, contentDescription = null, modifier = Modifier.size(17.dp))
                         Spacer(Modifier.width(6.dp))
                         Text("Temp chat", style = MaterialTheme.typography.labelLarge, maxLines = 1)
                     }
                 }
 
+
+                TextButton(
+                    onClick = { viewModel.toggleTextingMode() },
+                    modifier = Modifier.padding(horizontal = 12.dp),
+                ) {
+                    Text(
+                        text = if (textingMode) "Switch to normal chat" else "Switch to texting mode",
+                        style = MaterialTheme.typography.labelLarge,
+                    )
+                }
 
                 HorizontalDivider(
                     modifier = Modifier.padding(vertical = 12.dp, horizontal = 16.dp),
@@ -247,15 +259,15 @@ fun ChatScaffold(
                         itemsIndexed(chats, key = { _, chat -> chat.id }) { _, chat ->
                             val isSelected = currentChatId == chat.id && !isTempChat
                             Surface(
-                                shape = RoundedCornerShape(12.dp),
+                                shape = StuffRadii.mediumShape,
                                 color = if (isSelected) {
-                                    MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.75f)
+                                    MaterialTheme.colorScheme.primary.copy(alpha = 0.16f).copy(alpha = 0.75f)
                                 } else {
                                     Color.Transparent
                                 },
                                 modifier = Modifier
                                     .fillMaxWidth()
-                                    .clip(RoundedCornerShape(12.dp))
+                                    .clip(StuffRadii.mediumShape)
                                     .clickable {
                                         viewModel.openChat(chat)
                                         scope.launch { drawerState.close() }
@@ -266,7 +278,7 @@ fun ChatScaffold(
                                     verticalAlignment = Alignment.CenterVertically,
                                 ) {
                                     Icon(
-                                        imageVector = Icons.AutoMirrored.Filled.Chat,
+                                        imageVector = Icons.AutoMirrored.Rounded.Chat,
                                         contentDescription = null,
                                         tint = if (isSelected) MaterialTheme.colorScheme.primary
                                         else MaterialTheme.colorScheme.onSurfaceVariant,
@@ -280,7 +292,7 @@ fun ChatScaffold(
                                             overflow = TextOverflow.Ellipsis,
                                             style = MaterialTheme.typography.bodyMedium,
                                             fontWeight = if (isSelected) FontWeight.SemiBold else FontWeight.Normal,
-                                            color = if (isSelected) MaterialTheme.colorScheme.onPrimaryContainer
+                                            color = if (isSelected) MaterialTheme.colorScheme.onSurface
                                             else MaterialTheme.colorScheme.onSurface,
                                         )
                                         val meta = buildChatMeta(chat)
@@ -297,7 +309,7 @@ fun ChatScaffold(
                                         modifier = Modifier.size(30.dp),
                                     ) {
                                         Icon(
-                                            imageVector = Icons.Default.DeleteOutline,
+                                            imageVector = Icons.Rounded.DeleteOutline,
                                             contentDescription = "Delete chat",
                                             tint = MaterialTheme.colorScheme.outline,
                                             modifier = Modifier.size(16.dp),
@@ -316,7 +328,7 @@ fun ChatScaffold(
 
                 // Footer Bar (handles both signed-in user and guest Temp Mode)
                 Surface(
-                    shape = RoundedCornerShape(14.dp),
+                    shape = StuffRadii.mediumShape,
                     color = MaterialTheme.colorScheme.surfaceContainerLow,
                     modifier = Modifier
                         .fillMaxWidth()
@@ -330,7 +342,7 @@ fun ChatScaffold(
                             modifier = Modifier
                                 .size(32.dp)
                                 .clip(CircleShape)
-                                .background(MaterialTheme.colorScheme.primaryContainer),
+                                .background(MaterialTheme.colorScheme.primary.copy(alpha = 0.16f)),
                             contentAlignment = Alignment.Center,
                         ) {
                             val badgeLetter = when {
@@ -343,7 +355,7 @@ fun ChatScaffold(
                                 text = badgeLetter,
                                 style = MaterialTheme.typography.labelLarge,
                                 fontWeight = FontWeight.Bold,
-                                color = MaterialTheme.colorScheme.onPrimaryContainer,
+                                color = MaterialTheme.colorScheme.onSurface,
                             )
                         }
                         Spacer(Modifier.width(10.dp))
@@ -379,7 +391,7 @@ fun ChatScaffold(
                             modifier = Modifier.size(34.dp),
                         ) {
                             Icon(
-                                imageVector = Icons.Default.Settings,
+                                imageVector = Icons.Rounded.Settings,
                                 contentDescription = "Settings",
                                 tint = MaterialTheme.colorScheme.onSurfaceVariant,
                                 modifier = Modifier.size(19.dp),
@@ -398,7 +410,7 @@ fun ChatScaffold(
                                 modifier = Modifier.size(34.dp),
                             ) {
                                 Icon(
-                                    imageVector = Icons.AutoMirrored.Filled.Login,
+                                    imageVector = Icons.AutoMirrored.Rounded.Login,
                                     contentDescription = "Sign in",
                                     tint = MaterialTheme.colorScheme.primary,
                                     modifier = Modifier.size(19.dp),
@@ -413,7 +425,7 @@ fun ChatScaffold(
                                 modifier = Modifier.size(34.dp),
                             ) {
                                 Icon(
-                                    imageVector = Icons.AutoMirrored.Filled.Logout,
+                                    imageVector = Icons.AutoMirrored.Rounded.Logout,
                                     contentDescription = "Log out",
                                     tint = MaterialTheme.colorScheme.error,
                                     modifier = Modifier.size(19.dp),

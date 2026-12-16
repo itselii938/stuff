@@ -34,6 +34,7 @@ android {
 
 dependencies {
     implementation(project(":core-hub"))
+    implementation(project(":miniapp-kit"))
     implementation(project(":app-whisper"))
     implementation(libs.androidx.core.ktx)
     implementation(libs.androidx.lifecycle.runtime.ktx)

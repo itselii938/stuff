@@ -18,7 +18,7 @@ import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.KeyboardArrowDown
+import androidx.compose.material.icons.rounded.KeyboardArrowDown
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.SmallFloatingActionButton
@@ -181,7 +181,7 @@ fun ChatList(
                     .padding(end = 16.dp, bottom = bottomContentPadding),
             ) {
                 com.yilai.stuff.core.StuffGlassIconButton(
-                    icon = Icons.Default.KeyboardArrowDown,
+                    icon = Icons.Rounded.KeyboardArrowDown,
                     contentDescription = "Scroll to bottom",
                     size = 42.dp,
                     onClick = {

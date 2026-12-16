@@ -1,5 +1,6 @@
 package com.yilai.ai.ui.auth
 
+import com.yilai.stuff.core.StuffRadii
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -22,14 +23,13 @@ import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.Login
-import androidx.compose.material.icons.filled.ErrorOutline
-import androidx.compose.material.icons.filled.Memory
-import androidx.compose.material.icons.filled.PersonAdd
-import androidx.compose.material.icons.filled.Visibility
-import androidx.compose.material.icons.filled.VisibilityOff
+import androidx.compose.material.icons.automirrored.rounded.Login
+import androidx.compose.material.icons.rounded.ErrorOutline
+import androidx.compose.material.icons.rounded.Memory
+import androidx.compose.material.icons.rounded.PersonAdd
+import androidx.compose.material.icons.rounded.Visibility
+import androidx.compose.material.icons.rounded.VisibilityOff
 import androidx.compose.material3.Button
-import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
@@ -110,7 +110,7 @@ fun LoginScreen(viewModel: ChatViewModel) {
                 },
                 label = { Text("Username") },
                 singleLine = true,
-                shape = RoundedCornerShape(14.dp),
+                shape = StuffRadii.mediumShape,
                 keyboardOptions = KeyboardOptions(imeAction = ImeAction.Next),
                 modifier = Modifier.fillMaxWidth(),
             )
@@ -123,12 +123,12 @@ fun LoginScreen(viewModel: ChatViewModel) {
                 },
                 label = { Text("Password") },
                 singleLine = true,
-                shape = RoundedCornerShape(14.dp),
+                shape = StuffRadii.mediumShape,
                 visualTransformation = if (showPassword) VisualTransformation.None else PasswordVisualTransformation(),
                 trailingIcon = {
                     IconButton(onClick = { showPassword = !showPassword }) {
                         Icon(
-                            imageVector = if (showPassword) Icons.Default.VisibilityOff else Icons.Default.Visibility,
+                            imageVector = if (showPassword) Icons.Rounded.VisibilityOff else Icons.Rounded.Visibility,
                             contentDescription = if (showPassword) "Hide password" else "Show password",
                             modifier = Modifier.size(20.dp),
                         )
@@ -149,7 +149,7 @@ fun LoginScreen(viewModel: ChatViewModel) {
             authError?.let { err ->
                 Surface(
                     color = MaterialTheme.colorScheme.errorContainer,
-                    shape = RoundedCornerShape(12.dp),
+                    shape = StuffRadii.mediumShape,
                     modifier = Modifier.fillMaxWidth(),
                 ) {
                     Row(
@@ -158,7 +158,7 @@ fun LoginScreen(viewModel: ChatViewModel) {
                         horizontalArrangement = Arrangement.spacedBy(8.dp),
                     ) {
                         Icon(
-                            Icons.Default.ErrorOutline,
+                            Icons.Rounded.ErrorOutline,
                             contentDescription = null,
                             tint = MaterialTheme.colorScheme.onErrorContainer,
                             modifier = Modifier.size(16.dp),
@@ -182,18 +182,14 @@ fun LoginScreen(viewModel: ChatViewModel) {
                         viewModel.authenticate(username, password, isRegister = false)
                     },
                     enabled = !busy,
-                    shape = RoundedCornerShape(14.dp),
+                    shape = StuffRadii.mediumShape,
                     contentPadding = PaddingValues(vertical = 13.dp),
                     modifier = Modifier.fillMaxWidth(),
                 ) {
                     if (busy) {
-                        CircularProgressIndicator(
-                            modifier = Modifier.size(18.dp),
-                            strokeWidth = 2.dp,
-                            color = MaterialTheme.colorScheme.onPrimary,
-                        )
+                        Text("Signing in…", style = MaterialTheme.typography.labelLarge)
                     } else {
-                        Icon(Icons.AutoMirrored.Filled.Login, contentDescription = null, modifier = Modifier.size(18.dp))
+                        Icon(Icons.AutoMirrored.Rounded.Login, contentDescription = null, modifier = Modifier.size(18.dp))
                         Spacer(Modifier.width(8.dp))
                         Text("Sign in", style = MaterialTheme.typography.labelLarge)
                     }
@@ -205,11 +201,11 @@ fun LoginScreen(viewModel: ChatViewModel) {
                         viewModel.authenticate(username, password, isRegister = true)
                     },
                     enabled = !busy,
-                    shape = RoundedCornerShape(14.dp),
+                    shape = StuffRadii.mediumShape,
                     contentPadding = PaddingValues(vertical = 13.dp),
                     modifier = Modifier.fillMaxWidth(),
                 ) {
-                    Icon(Icons.Default.PersonAdd, contentDescription = null, modifier = Modifier.size(18.dp))
+                    Icon(Icons.Rounded.PersonAdd, contentDescription = null, modifier = Modifier.size(18.dp))
                     Spacer(Modifier.width(8.dp))
                     Text("Create account", style = MaterialTheme.typography.labelLarge)
                 }
@@ -224,11 +220,11 @@ fun LoginScreen(viewModel: ChatViewModel) {
                         focusManager.clearFocus()
                         viewModel.enterGuestTempChat()
                     },
-                    shape = RoundedCornerShape(14.dp),
+                    shape = StuffRadii.mediumShape,
                     contentPadding = PaddingValues(vertical = 12.dp),
                     modifier = Modifier.fillMaxWidth(),
                 ) {
-                    Icon(Icons.Default.VisibilityOff, contentDescription = null, modifier = Modifier.size(18.dp))
+                    Icon(Icons.Rounded.VisibilityOff, contentDescription = null, modifier = Modifier.size(18.dp))
                     Spacer(Modifier.width(8.dp))
                     Text("Continue in Temp Chat", style = MaterialTheme.typography.labelLarge)
                 }
@@ -240,11 +236,11 @@ fun LoginScreen(viewModel: ChatViewModel) {
                         focusManager.clearFocus()
                         viewModel.enterLocalMode()
                     },
-                    shape = RoundedCornerShape(14.dp),
+                    shape = StuffRadii.mediumShape,
                     contentPadding = PaddingValues(vertical = 12.dp),
                     modifier = Modifier.fillMaxWidth(),
                 ) {
-                    Icon(Icons.Default.Memory, contentDescription = null, modifier = Modifier.size(18.dp))
+                    Icon(Icons.Rounded.Memory, contentDescription = null, modifier = Modifier.size(18.dp))
                     Spacer(Modifier.width(8.dp))
                     Text("Use Local Model (Offline)", style = MaterialTheme.typography.labelLarge)
                 }

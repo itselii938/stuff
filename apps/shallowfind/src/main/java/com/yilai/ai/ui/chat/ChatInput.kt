@@ -1,5 +1,6 @@
 package com.yilai.ai.ui.chat
 
+import com.yilai.stuff.core.StuffRadii
 import android.Manifest
 import android.content.Context
 import android.content.pm.PackageManager
@@ -44,14 +45,14 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.Send
-import androidx.compose.material.icons.filled.Add
-import androidx.compose.material.icons.filled.Close
-import androidx.compose.material.icons.filled.Description
-import androidx.compose.material.icons.filled.Image
-import androidx.compose.material.icons.filled.Mic
-import androidx.compose.material.icons.filled.PhotoCamera
-import androidx.compose.material.icons.filled.Stop
+import androidx.compose.material.icons.automirrored.rounded.Send
+import androidx.compose.material.icons.rounded.Add
+import androidx.compose.material.icons.rounded.Close
+import androidx.compose.material.icons.rounded.Description
+import androidx.compose.material.icons.rounded.Image
+import androidx.compose.material.icons.rounded.Mic
+import androidx.compose.material.icons.rounded.PhotoCamera
+import androidx.compose.material.icons.rounded.Stop
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -87,7 +88,6 @@ import androidx.core.content.FileProvider
 import com.yilai.ai.data.ImageTransport
 import com.yilai.ai.data.VoiceInput
 import com.yilai.ai.ui.AttachmentItem
-import com.yilai.ai.ui.theme.StatusErrorRed
 import com.yilai.stuff.core.launchFilePicker
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
@@ -299,7 +299,7 @@ fun ChatInput(
         AnimatedVisibility(visible = stagedAttachment != null) {
             stagedAttachment?.let { attachment ->
                 Surface(
-                    shape = RoundedCornerShape(16.dp),
+                    shape = StuffRadii.mediumShape,
                     color = MaterialTheme.colorScheme.surfaceContainerHigh,
                     modifier = Modifier
                         .fillMaxWidth()
@@ -316,20 +316,20 @@ fun ChatInput(
                                 contentDescription = "Attached preview",
                                 modifier = Modifier
                                     .size(40.dp)
-                                    .clip(RoundedCornerShape(8.dp)),
+                                    .clip(StuffRadii.smallShape),
                                 contentScale = ContentScale.Crop,
                             )
                         } else {
                             Surface(
-                                shape = RoundedCornerShape(8.dp),
-                                color = MaterialTheme.colorScheme.primaryContainer,
+                                shape = StuffRadii.smallShape,
+                                color = MaterialTheme.colorScheme.primary.copy(alpha = 0.16f),
                                 modifier = Modifier.size(40.dp),
                             ) {
                                 Box(contentAlignment = Alignment.Center) {
                                     Icon(
-                                        imageVector = Icons.Default.Description,
+                                        imageVector = Icons.Rounded.Description,
                                         contentDescription = null,
-                                        tint = MaterialTheme.colorScheme.onPrimaryContainer,
+                                        tint = MaterialTheme.colorScheme.onSurface,
                                         modifier = Modifier.size(22.dp),
                                     )
                                 }
@@ -356,7 +356,7 @@ fun ChatInput(
                             modifier = Modifier.size(28.dp),
                         ) {
                             Icon(
-                                imageVector = Icons.Default.Close,
+                                imageVector = Icons.Rounded.Close,
                                 contentDescription = "Remove attachment",
                                 tint = MaterialTheme.colorScheme.onSurfaceVariant,
                                 modifier = Modifier.size(18.dp),
@@ -392,7 +392,7 @@ fun ChatInput(
             ) {
                 // Left attachment bubble: floating Liquid Glass circle
                 com.yilai.stuff.core.StuffGlassIconButton(
-                    icon = Icons.Default.Add,
+                    icon = Icons.Rounded.Add,
                     contentDescription = "Attach",
                     onClick = { showAttachSheet = true },
                     size = buttonSize,
@@ -448,7 +448,7 @@ fun ChatInput(
                 ) { currentAction ->
                     when (currentAction) {
                         ComposerAction.Mic -> com.yilai.stuff.core.StuffGlassIconButton(
-                            icon = Icons.Default.Mic,
+                            icon = Icons.Rounded.Mic,
                             contentDescription = "Dictate",
                             size = buttonSize,
                             iconSize = 22.dp,
@@ -475,7 +475,7 @@ fun ChatInput(
                         )
 
                         ComposerAction.Send -> com.yilai.stuff.core.StuffGlassIconButton(
-                            icon = Icons.AutoMirrored.Filled.Send,
+                            icon = Icons.AutoMirrored.Rounded.Send,
                             contentDescription = "Send",
                             size = buttonSize,
                             iconSize = 20.dp,
@@ -486,12 +486,12 @@ fun ChatInput(
                         )
 
                         ComposerAction.Stop -> com.yilai.stuff.core.StuffGlassIconButton(
-                            icon = Icons.Default.Stop,
+                            icon = Icons.Rounded.Stop,
                             contentDescription = "Stop",
                             size = buttonSize,
                             iconSize = 22.dp,
-                            tint = StatusErrorRed,
-                            tintColor = StatusErrorRed.copy(alpha = 0.24f),
+                            tint = MaterialTheme.colorScheme.error,
+                            tintColor = MaterialTheme.colorScheme.error.copy(alpha = 0.24f),
                             onClick = onCancel,
                         )
                     }
@@ -524,7 +524,7 @@ fun ChatInput(
 
                 // 1. Take a photo
                 AttachmentOptionRow(
-                    icon = Icons.Default.PhotoCamera,
+                    icon = Icons.Rounded.PhotoCamera,
                     title = "Take a photo",
                     subtitle = if (supportsImageAttachment) {
                         "Use camera to take and send a picture"
@@ -544,7 +544,7 @@ fun ChatInput(
 
                 // 2. Photos / Gallery
                 AttachmentOptionRow(
-                    icon = Icons.Default.Image,
+                    icon = Icons.Rounded.Image,
                     title = "Photos",
                     subtitle = if (supportsImageAttachment) {
                         "Select an existing photo from gallery"
@@ -562,7 +562,7 @@ fun ChatInput(
 
                 // 3. Files
                 AttachmentOptionRow(
-                    icon = Icons.Default.Description,
+                    icon = Icons.Rounded.Description,
                     title = "Files",
                     subtitle = "Upload code, text, or documents",
                     onClick = {
@@ -588,7 +588,7 @@ private fun AttachmentOptionRow(
     Surface(
         onClick = onClick,
         enabled = enabled,
-        shape = RoundedCornerShape(14.dp),
+        shape = StuffRadii.mediumShape,
         color = MaterialTheme.colorScheme.surfaceContainerHigh.copy(alpha = if (enabled) 1f else 0.45f),
         modifier = Modifier.fillMaxWidth(),
     ) {
@@ -599,14 +599,14 @@ private fun AttachmentOptionRow(
         ) {
             Surface(
                 shape = CircleShape,
-                color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = if (enabled) 1f else 0.45f),
+                color = MaterialTheme.colorScheme.primary.copy(alpha = 0.16f).copy(alpha = if (enabled) 1f else 0.45f),
                 modifier = Modifier.size(42.dp),
             ) {
                 Box(contentAlignment = Alignment.Center) {
                     Icon(
                         imageVector = icon,
                         contentDescription = null,
-                        tint = MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = if (enabled) 1f else 0.5f),
+                        tint = MaterialTheme.colorScheme.onSurface.copy(alpha = if (enabled) 1f else 0.5f),
                         modifier = Modifier.size(22.dp),
                     )
                 }

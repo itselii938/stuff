@@ -37,7 +37,7 @@ warn() { yellow "WARN   $*"; warnings=$((warnings + 1)); }
 files_in() {
     local dir="$1"
     shift
-    find "$dir" -path "*/src/main/*" -name "*.kt" "$@" 2>/dev/null
+    find "$dir" -path "*/src/main/*" -name "*.kt" -not -path "${dir%/}/third_party/*" "$@" 2>/dev/null
 }
 
 # Greps a list of files and prints "file:line" hits.

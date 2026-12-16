@@ -1,5 +1,10 @@
 package com.yilai.ai.ui.chat
 
+import androidx.compose.foundation.layout.fillMaxWidth
+import com.yilai.stuff.kit.StuffScreenState
+import com.yilai.stuff.kit.StuffStateView
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.Memory
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Spacer
@@ -51,17 +56,15 @@ fun EmptyChatHero(
         )
 
         if (needsLocalModel) {
-            Spacer(Modifier.height(6.dp))
-            Text(
-                text = "Add a model in Settings to chat on this device. Audio dictation is already installed.",
-                style = MaterialTheme.typography.bodyMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                textAlign = TextAlign.Center,
+            StuffStateView(
+                state = StuffScreenState.Empty(
+                    glyph = Icons.Rounded.Memory,
+                    message = "Add a model in Settings to chat on this device. Audio dictation is already installed.",
+                    actionLabel = "Open model settings",
+                    onAction = onOpenSettings,
+                ),
+                modifier = Modifier.fillMaxWidth(),
             )
-            Spacer(Modifier.height(14.dp))
-            OutlinedButton(onClick = onOpenSettings) {
-                Text("Open model settings")
-            }
         }
 
         Spacer(Modifier.height(6.dp))

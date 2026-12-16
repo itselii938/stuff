@@ -1,5 +1,6 @@
 package com.yilai.ai.ui.settings
 
+import com.yilai.stuff.core.StuffRadii
 import android.content.Intent
 import android.net.Uri
 import android.provider.Settings
@@ -26,22 +27,21 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.CheckCircle
-import androidx.compose.material.icons.filled.Close
-import androidx.compose.material.icons.filled.CloudDownload
-import androidx.compose.material.icons.filled.DeleteOutline
-import androidx.compose.material.icons.filled.Edit
-import androidx.compose.material.icons.filled.Memory
-import androidx.compose.material.icons.filled.Pause
-import androidx.compose.material.icons.filled.RecordVoiceOver
-import androidx.compose.material.icons.filled.PlayArrow
-import androidx.compose.material.icons.filled.Tune
-import androidx.compose.material.icons.filled.Visibility
-import androidx.compose.material.icons.filled.VisibilityOff
+import androidx.compose.material.icons.rounded.CheckCircle
+import androidx.compose.material.icons.rounded.Close
+import androidx.compose.material.icons.rounded.CloudDownload
+import androidx.compose.material.icons.rounded.DeleteOutline
+import androidx.compose.material.icons.rounded.Edit
+import androidx.compose.material.icons.rounded.Memory
+import androidx.compose.material.icons.rounded.Pause
+import androidx.compose.material.icons.rounded.RecordVoiceOver
+import androidx.compose.material.icons.rounded.PlayArrow
+import androidx.compose.material.icons.rounded.Tune
+import androidx.compose.material.icons.rounded.Visibility
+import androidx.compose.material.icons.rounded.VisibilityOff
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
-import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -155,7 +155,7 @@ fun SettingsDialog(
         modifier = Modifier
             .fillMaxWidth(0.94f)
             .widthIn(max = 520.dp),
-        shape = RoundedCornerShape(22.dp),
+        shape = StuffRadii.largeShape,
         containerColor = MaterialTheme.colorScheme.surface,
         title = {
             Row(
@@ -166,12 +166,12 @@ fun SettingsDialog(
                 Text("Settings", style = MaterialTheme.typography.titleLarge)
                 Surface(
                     shape = CircleShape,
-                    color = MaterialTheme.colorScheme.secondaryContainer,
+                    color = MaterialTheme.colorScheme.surfaceContainerHigh,
                 ) {
                     Text(
                         text = username ?: if (isLocalMode) "Local" else "Guest",
                         style = MaterialTheme.typography.labelMedium,
-                        color = MaterialTheme.colorScheme.onSecondaryContainer,
+                        color = MaterialTheme.colorScheme.onSurface,
                         modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp),
                     )
                 }
@@ -196,11 +196,11 @@ fun SettingsDialog(
                         listOf("http" to "Internet", "local" to "Local (On-Device)").forEach { (value, label) ->
                             val selected = transportPref == value
                             Surface(
-                                shape = RoundedCornerShape(10.dp),
+                                shape = StuffRadii.smallShape,
                                 color = if (selected) MaterialTheme.colorScheme.primary
                                 else MaterialTheme.colorScheme.surfaceContainerHigh,
                                 modifier = Modifier
-                                    .clip(RoundedCornerShape(10.dp))
+                                    .clip(StuffRadii.smallShape)
                                     .clickable {
                                         if (transportPref != value) {
                                             viewModel.setTransportPreference(value)
@@ -219,7 +219,7 @@ fun SettingsDialog(
                     }
 
                     Surface(
-                        shape = RoundedCornerShape(12.dp),
+                        shape = StuffRadii.mediumShape,
                         color = MaterialTheme.colorScheme.surfaceContainerHigh,
                         modifier = Modifier.fillMaxWidth(),
                     ) {
@@ -227,7 +227,7 @@ fun SettingsDialog(
                             modifier = Modifier.padding(12.dp),
                             verticalAlignment = Alignment.CenterVertically,
                         ) {
-                            StuffSettingsIconTile(icon = Icons.Default.RecordVoiceOver)
+                            StuffSettingsIconTile(icon = Icons.Rounded.RecordVoiceOver)
                             Spacer(Modifier.width(10.dp))
                             Column(modifier = Modifier.weight(1f)) {
                                 Text(
@@ -276,7 +276,7 @@ fun SettingsDialog(
                     }
 
                     Surface(
-                        shape = RoundedCornerShape(12.dp),
+                        shape = StuffRadii.mediumShape,
                         color = MaterialTheme.colorScheme.surfaceContainerHigh,
                         modifier = Modifier.fillMaxWidth(),
                     ) {
@@ -293,7 +293,7 @@ fun SettingsDialog(
                                     verticalAlignment = Alignment.CenterVertically,
                                     modifier = Modifier.weight(1f),
                                 ) {
-                                    StuffSettingsIconTile(icon = Icons.Default.Memory)
+                                    StuffSettingsIconTile(icon = Icons.Rounded.Memory)
                                     Spacer(Modifier.width(10.dp))
                                     Column {
                                         Text(
@@ -329,14 +329,14 @@ fun SettingsDialog(
                                     if (modelUrlInput.isNotEmpty()) {
                                         IconButton(onClick = { modelUrlInput = "" }) {
                                             Icon(
-                                                imageVector = Icons.Default.Close,
+                                                imageVector = Icons.Rounded.Close,
                                                 contentDescription = "Clear URL",
                                                 modifier = Modifier.size(16.dp),
                                             )
                                         }
                                     }
                                 },
-                                shape = RoundedCornerShape(10.dp),
+                                shape = StuffRadii.smallShape,
                                 modifier = Modifier.fillMaxWidth(),
                             )
 
@@ -369,20 +369,14 @@ fun SettingsDialog(
                                         }
                                     },
                                     enabled = !isSubmittingUrl && modelUrlInput.isNotBlank(),
-                                    shape = RoundedCornerShape(10.dp),
+                                    shape = StuffRadii.smallShape,
                                     modifier = Modifier.weight(1f),
                                 ) {
                                     if (isSubmittingUrl) {
-                                        CircularProgressIndicator(
-                                            modifier = Modifier.size(14.dp),
-                                            strokeWidth = 2.dp,
-                                            color = MaterialTheme.colorScheme.onPrimary,
-                                        )
-                                        Spacer(Modifier.width(6.dp))
                                         Text("Checking…")
                                     } else {
                                         Icon(
-                                            imageVector = Icons.Default.CloudDownload,
+                                            imageVector = Icons.Rounded.CloudDownload,
                                             contentDescription = null,
                                             modifier = Modifier.size(16.dp),
                                         )
@@ -439,14 +433,14 @@ fun SettingsDialog(
                                     onDismiss()
                                     viewModel.openLocalModelsSheet()
                                 },
-                                shape = RoundedCornerShape(10.dp),
+                                shape = StuffRadii.smallShape,
                                 contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp),
                                 modifier = Modifier
                                     .fillMaxWidth()
                                     .defaultMinSize(minHeight = 36.dp),
                             ) {
                                 Icon(
-                                    imageVector = Icons.Default.Tune,
+                                    imageVector = Icons.Rounded.Tune,
                                     contentDescription = null,
                                     modifier = Modifier.size(16.dp),
                                 )
@@ -493,7 +487,7 @@ fun SettingsDialog(
                                 modifier = Modifier.size(36.dp),
                             ) {
                                 Icon(
-                                    imageVector = if (showKey) Icons.Default.VisibilityOff else Icons.Default.Visibility,
+                                    imageVector = if (showKey) Icons.Rounded.VisibilityOff else Icons.Rounded.Visibility,
                                     contentDescription = if (showKey) "Hide API key" else "Show API key",
                                     modifier = Modifier.size(18.dp),
                                 )
@@ -501,7 +495,7 @@ fun SettingsDialog(
                         },
                         placeholder = { Text("sk-… (blank uses server default)") },
                         textStyle = MaterialTheme.typography.bodySmall,
-                        shape = RoundedCornerShape(12.dp),
+                        shape = StuffRadii.mediumShape,
                         modifier = Modifier.fillMaxWidth(),
                     )
                 }
@@ -533,7 +527,7 @@ fun SettingsDialog(
                         singleLine = true,
                         placeholder = { Text(HttpAiClient.DEFAULT_BASE_URL) },
                         textStyle = MaterialTheme.typography.bodySmall,
-                        shape = RoundedCornerShape(12.dp),
+                        shape = StuffRadii.mediumShape,
                         modifier = Modifier.fillMaxWidth(),
                     )
                 }
@@ -571,15 +565,15 @@ fun SettingsDialog(
 
                             val cloudSelected = !selectedRemoteRouteId.startsWith("peer:")
                             Surface(
-                                shape = RoundedCornerShape(10.dp),
+                                shape = StuffRadii.smallShape,
                                 color = if (cloudSelected) {
-                                    MaterialTheme.colorScheme.primaryContainer
+                                    MaterialTheme.colorScheme.primary.copy(alpha = 0.16f)
                                 } else {
                                     MaterialTheme.colorScheme.surfaceContainerHighest
                                 },
                                 modifier = Modifier
                                     .fillMaxWidth()
-                                    .clip(RoundedCornerShape(10.dp))
+                                    .clip(StuffRadii.smallShape)
                                     .clickable { viewModel.setRemoteModelRoute("") },
                             ) {
                                 Column(modifier = Modifier.padding(horizontal = 12.dp, vertical = 9.dp)) {
@@ -608,15 +602,15 @@ fun SettingsDialog(
                                 peerOptions.forEach { opt ->
                                     val chosen = selectedRemoteRouteId == opt.routeId
                                     Surface(
-                                        shape = RoundedCornerShape(10.dp),
+                                        shape = StuffRadii.smallShape,
                                         color = if (chosen) {
-                                            MaterialTheme.colorScheme.primaryContainer
+                                            MaterialTheme.colorScheme.primary.copy(alpha = 0.16f)
                                         } else {
                                             MaterialTheme.colorScheme.surfaceContainerHighest
                                         },
                                         modifier = Modifier
                                             .fillMaxWidth()
-                                            .clip(RoundedCornerShape(10.dp))
+                                            .clip(StuffRadii.smallShape)
                                             .clickable(enabled = workerLinked) {
                                                 viewModel.setRemoteModelRoute(opt.routeId)
                                             },
@@ -720,7 +714,7 @@ fun SettingsDialog(
                             val isMacHost = dev.platform.equals("macos", ignoreCase = true)
                             val title = dev.alias.ifBlank { dev.name.ifBlank { dev.systemName.ifBlank { dev.id } } }
                             Surface(
-                                shape = RoundedCornerShape(12.dp),
+                                shape = StuffRadii.mediumShape,
                                 color = MaterialTheme.colorScheme.surfaceContainerHigh,
                                 modifier = Modifier.fillMaxWidth(),
                             ) {
@@ -740,7 +734,7 @@ fun SettingsDialog(
                                                 .size(7.dp)
                                                 .clip(CircleShape)
                                                 .background(
-                                                    if (dev.online || isThisDevice) Color(0xFF4ADE80)
+                                                    if (dev.online || isThisDevice) MaterialTheme.colorScheme.primary
                                                     else MaterialTheme.colorScheme.outline,
                                                 ),
                                         )
@@ -755,26 +749,26 @@ fun SettingsDialog(
                                         )
                                         if (isThisDevice) {
                                             Surface(
-                                                shape = RoundedCornerShape(6.dp),
-                                                color = MaterialTheme.colorScheme.primaryContainer,
+                                                shape = StuffRadii.smallShape,
+                                                color = MaterialTheme.colorScheme.primary.copy(alpha = 0.16f),
                                             ) {
                                                 Text(
                                                     text = "This device",
                                                     style = MaterialTheme.typography.labelSmall,
-                                                    color = MaterialTheme.colorScheme.onPrimaryContainer,
+                                                    color = MaterialTheme.colorScheme.onSurface,
                                                     maxLines = 1,
                                                     modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp),
                                                 )
                                             }
                                         } else if (isMacHost) {
                                             Surface(
-                                                shape = RoundedCornerShape(6.dp),
-                                                color = MaterialTheme.colorScheme.secondaryContainer,
+                                                shape = StuffRadii.smallShape,
+                                                color = MaterialTheme.colorScheme.surfaceContainerHigh,
                                             ) {
                                                 Text(
                                                     text = "Mac Bridge",
                                                     style = MaterialTheme.typography.labelSmall,
-                                                    color = MaterialTheme.colorScheme.onSecondaryContainer,
+                                                    color = MaterialTheme.colorScheme.onSurface,
                                                     maxLines = 1,
                                                     modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp),
                                                 )
@@ -789,7 +783,7 @@ fun SettingsDialog(
                                             modifier = Modifier.size(28.dp),
                                         ) {
                                             Icon(
-                                                Icons.Default.Edit,
+                                                Icons.Rounded.Edit,
                                                 contentDescription = "Rename device",
                                                 modifier = Modifier.size(16.dp),
                                                 tint = MaterialTheme.colorScheme.onSurfaceVariant,
@@ -882,7 +876,7 @@ fun SettingsDialog(
                             }
                             runCatching { permContext.startActivity(appSettings) }
                         },
-                        shape = RoundedCornerShape(10.dp),
+                        shape = StuffRadii.smallShape,
                         contentPadding = PaddingValues(horizontal = 14.dp, vertical = 6.dp),
                         modifier = Modifier.defaultMinSize(minWidth = 1.dp, minHeight = 34.dp),
                     ) {
@@ -913,7 +907,7 @@ fun SettingsDialog(
                     }
                     OutlinedButton(
                         onClick = { showWorkerDashboard = true },
-                        shape = RoundedCornerShape(10.dp),
+                        shape = StuffRadii.smallShape,
                         contentPadding = PaddingValues(horizontal = 14.dp, vertical = 6.dp),
                         modifier = Modifier.defaultMinSize(minWidth = 1.dp, minHeight = 34.dp),
                     ) {
@@ -968,7 +962,7 @@ fun SettingsDialog(
                             )
                             IconButton(onClick = { viewModel.deleteMemory(entry.id) }) {
                                 Icon(
-                                    Icons.Default.DeleteOutline,
+                                    Icons.Rounded.DeleteOutline,
                                     contentDescription = "Delete memory",
                                     tint = MaterialTheme.colorScheme.onSurfaceVariant,
                                 )
@@ -1016,7 +1010,7 @@ fun SettingsDialog(
                     }
                     onDismiss()
                 },
-                shape = RoundedCornerShape(12.dp),
+                shape = StuffRadii.mediumShape,
             ) {
                 Text("Done")
             }
@@ -1026,7 +1020,7 @@ fun SettingsDialog(
     pendingDeleteEntry?.let { entry ->
         AlertDialog(
             onDismissRequest = { pendingDeleteEntry = null },
-            shape = RoundedCornerShape(18.dp),
+            shape = StuffRadii.largeShape,
             title = { Text("Delete ${entry.spec.displayName}?") },
             text = {
                 val removedSize = entry.downloadedBytes.takeIf { it > 0L }
@@ -1078,9 +1072,9 @@ private fun SettingsLocalModelRow(
         workState == WorkInfo.State.BLOCKED
 
     Surface(
-        shape = RoundedCornerShape(10.dp),
+        shape = StuffRadii.smallShape,
         color = if (isActiveLoaded || isSelected) {
-            MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.45f)
+            MaterialTheme.colorScheme.primary.copy(alpha = 0.16f).copy(alpha = 0.45f)
         } else {
             MaterialTheme.colorScheme.surfaceContainerLow
         },
@@ -1109,19 +1103,19 @@ private fun SettingsLocalModelRow(
                             modifier = Modifier.weight(1f, fill = false),
                         )
                         Surface(
-                            shape = RoundedCornerShape(6.dp),
-                            color = MaterialTheme.colorScheme.secondaryContainer,
+                            shape = StuffRadii.smallShape,
+                            color = MaterialTheme.colorScheme.surfaceContainerHigh,
                         ) {
                             Text(
                                 text = entry.spec.modelFormat().label,
                                 style = MaterialTheme.typography.labelSmall,
-                                color = MaterialTheme.colorScheme.onSecondaryContainer,
+                                color = MaterialTheme.colorScheme.onSurface,
                                 modifier = Modifier.padding(horizontal = 5.dp, vertical = 1.dp),
                             )
                         }
                         if (isActiveLoaded) {
                             Icon(
-                                imageVector = Icons.Default.CheckCircle,
+                                imageVector = Icons.Rounded.CheckCircle,
                                 contentDescription = "Active",
                                 tint = MaterialTheme.colorScheme.primary,
                                 modifier = Modifier.size(14.dp),
@@ -1180,13 +1174,13 @@ private fun SettingsLocalModelRow(
                     )
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         TextButton(onClick = onPause) {
-                            Icon(Icons.Default.Pause, contentDescription = null, modifier = Modifier.size(14.dp))
+                            Icon(Icons.Rounded.Pause, contentDescription = null, modifier = Modifier.size(14.dp))
                             Spacer(Modifier.width(3.dp))
                             Text("Pause")
                         }
                         IconButton(onClick = onRequestDelete, modifier = Modifier.size(32.dp)) {
                             Icon(
-                                imageVector = Icons.Default.DeleteOutline,
+                                imageVector = Icons.Rounded.DeleteOutline,
                                 contentDescription = "Cancel & delete",
                                 tint = MaterialTheme.colorScheme.error,
                                 modifier = Modifier.size(18.dp),
@@ -1218,17 +1212,11 @@ private fun SettingsLocalModelRow(
                             Button(
                                 onClick = onUse,
                                 enabled = !isLoadingThis && !isActiveLoaded,
-                                shape = RoundedCornerShape(8.dp),
+                                shape = StuffRadii.smallShape,
                                 contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp),
                                 modifier = Modifier.defaultMinSize(minWidth = 1.dp, minHeight = 32.dp),
                             ) {
                                 if (isLoadingThis) {
-                                    CircularProgressIndicator(
-                                        modifier = Modifier.size(13.dp),
-                                        strokeWidth = 2.dp,
-                                        color = MaterialTheme.colorScheme.onPrimary,
-                                    )
-                                    Spacer(Modifier.width(5.dp))
                                     Text("Loading…")
                                 } else if (isActiveLoaded) {
                                     Text("In Use")
@@ -1240,7 +1228,7 @@ private fun SettingsLocalModelRow(
                             }
                             IconButton(onClick = onRequestDelete, modifier = Modifier.size(34.dp)) {
                                 Icon(
-                                    imageVector = Icons.Default.DeleteOutline,
+                                    imageVector = Icons.Rounded.DeleteOutline,
                                     contentDescription = "Delete model",
                                     tint = MaterialTheme.colorScheme.error,
                                     modifier = Modifier.size(18.dp),
@@ -1251,17 +1239,17 @@ private fun SettingsLocalModelRow(
                         ModelInstallStatus.PARTIAL -> {
                             OutlinedButton(
                                 onClick = onDownloadOrResume,
-                                shape = RoundedCornerShape(8.dp),
+                                shape = StuffRadii.smallShape,
                                 contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp),
                                 modifier = Modifier.defaultMinSize(minWidth = 1.dp, minHeight = 32.dp),
                             ) {
-                                Icon(Icons.Default.PlayArrow, contentDescription = null, modifier = Modifier.size(15.dp))
+                                Icon(Icons.Rounded.PlayArrow, contentDescription = null, modifier = Modifier.size(15.dp))
                                 Spacer(Modifier.width(4.dp))
                                 Text("Resume (${DownloadValidator.formatBytes(entry.downloadedBytes)})")
                             }
                             IconButton(onClick = onRequestDelete, modifier = Modifier.size(34.dp)) {
                                 Icon(
-                                    imageVector = Icons.Default.DeleteOutline,
+                                    imageVector = Icons.Rounded.DeleteOutline,
                                     contentDescription = "Delete partial download",
                                     tint = MaterialTheme.colorScheme.error,
                                     modifier = Modifier.size(18.dp),
@@ -1273,11 +1261,11 @@ private fun SettingsLocalModelRow(
                             if (!entry.spec.isLocalImport) {
                                 OutlinedButton(
                                     onClick = onDownloadOrResume,
-                                    shape = RoundedCornerShape(8.dp),
+                                    shape = StuffRadii.smallShape,
                                     contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp),
                                     modifier = Modifier.defaultMinSize(minWidth = 1.dp, minHeight = 32.dp),
                                 ) {
-                                    Icon(Icons.Default.CloudDownload, contentDescription = null, modifier = Modifier.size(15.dp))
+                                    Icon(Icons.Rounded.CloudDownload, contentDescription = null, modifier = Modifier.size(15.dp))
                                     Spacer(Modifier.width(4.dp))
                                     Text("Download")
                                 }
@@ -1287,7 +1275,7 @@ private fun SettingsLocalModelRow(
                             if (!entry.spec.isStarterPreset) {
                                 IconButton(onClick = onRequestDelete, modifier = Modifier.size(34.dp)) {
                                     Icon(
-                                        imageVector = Icons.Default.DeleteOutline,
+                                        imageVector = Icons.Rounded.DeleteOutline,
                                         contentDescription = "Remove",
                                         tint = MaterialTheme.colorScheme.onSurfaceVariant,
                                         modifier = Modifier.size(18.dp),
