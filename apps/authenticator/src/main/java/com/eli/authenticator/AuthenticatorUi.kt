@@ -109,6 +109,7 @@ internal fun AuthenticatorScreen(repo: TotpVaultRepository) {
     var backupMode by remember { mutableStateOf<String?>(null) }
     var backupUri by remember { mutableStateOf<android.net.Uri?>(null) }
     var menuAccount by remember { mutableStateOf<TotpAccount?>(null) }
+    var deleteAccount by remember { mutableStateOf<TotpAccount?>(null) }
     var searchFocused by remember { mutableStateOf(false) }
     val listState = rememberLazyListState()
     val collapse by remember {
@@ -386,7 +387,7 @@ internal fun AuthenticatorScreen(repo: TotpVaultRepository) {
                                                 leadingIcon = { Icon(Icons.Rounded.Delete, null) },
                                                 onClick = {
                                                     menuAccount = null
-                                                    accounts = repo.delete(account.id)
+                                                    deleteAccount = account
                                                 }
                                             )
                                         }
@@ -431,6 +432,23 @@ internal fun AuthenticatorScreen(repo: TotpVaultRepository) {
                 ) { Text("Add") }
             },
             dismissButton = { TextButton(onClick = { showManualDialog = false }) { Text("Cancel") } }
+        )
+    }
+
+    deleteAccount?.let { acc ->
+        AlertDialog(
+            onDismissRequest = { deleteAccount = null },
+            title = { Text("Delete ${acc.issuer}?") },
+            text = { Text("The account and its secret are removed from this device.") },
+            confirmButton = {
+                TextButton(onClick = {
+                    accounts = repo.delete(acc.id)
+                    deleteAccount = null
+                }) { Text("Delete", color = MaterialTheme.colorScheme.error) }
+            },
+            dismissButton = {
+                TextButton(onClick = { deleteAccount = null }) { Text("Cancel") }
+            }
         )
     }
 

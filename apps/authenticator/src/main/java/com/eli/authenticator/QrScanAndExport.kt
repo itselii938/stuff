@@ -17,7 +17,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.shape.RoundedCornerShape
+import com.yilai.stuff.core.StuffRadii
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material3.AlertDialog
@@ -76,7 +76,7 @@ fun TotpQrExportDialog(
                     contentDescription = "TOTP QR Code",
                     modifier = Modifier
                         .size(220.dp)
-                        .clip(RoundedCornerShape(16.dp))
+                        .clip(StuffRadii.mediumShape)
                 )
                 Spacer(Modifier.height(10.dp))
                 Text(
