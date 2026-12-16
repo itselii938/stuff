@@ -36,7 +36,6 @@ import androidx.compose.material.icons.rounded.StarBorder
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
-import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -82,7 +81,6 @@ import com.yilai.stuff.kit.StuffStateView
 import com.yilai.stuff.kit.rememberStuffChromeFraction
 import com.yilai.stuff.kit.stuffHeaderHeight
 import com.yilai.stuff.core.StuffFloatingPillRow
-import com.yilai.stuff.core.StuffFloatingSearchBar
 import com.yilai.stuff.core.StuffFloatingTopBar
 import com.yilai.stuff.core.StuffGlassFab
 import com.yilai.stuff.core.StuffGlassHost
@@ -119,6 +117,7 @@ internal fun EmailAppScreen(dao: EmailDao) {
     var syncing by remember { mutableStateOf(false) }
     var errorDialogMessage by remember { mutableStateOf<String?>(null) }
     var selectedMessage by remember { mutableStateOf<EmailMessageEntity?>(null) }
+    var confirmDeleteMessage by remember { mutableStateOf<EmailMessageEntity?>(null) }
     var showAccountDialog by remember { mutableStateOf(false) }
     var showCompose by remember { mutableStateOf(false) }
 
@@ -191,8 +190,7 @@ internal fun EmailAppScreen(dao: EmailDao) {
                                         text = { Text("Delete") },
                                         onClick = {
                                             messageMenu = false
-                                            scope.launch { dao.deleteMessage(msg.key) }
-                                            selectedMessage = null
+                                            confirmDeleteMessage = msg
                                         }
                                     )
                                 }
@@ -236,7 +234,12 @@ internal fun EmailAppScreen(dao: EmailDao) {
                         onFocusChange = { searchFocused = it },
                         actions = {
                             if (syncing) {
-                                CircularProgressIndicator(modifier = Modifier.size(18.dp), strokeWidth = 2.dp)
+                                Text(
+                                    "Syncing",
+                                    style = com.yilai.stuff.kit.StuffType.secondary,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    modifier = Modifier.padding(horizontal = 6.dp)
+                                )
                             }
                             Box {
                                 StuffGlassIconButton(
@@ -313,7 +316,7 @@ internal fun EmailAppScreen(dao: EmailDao) {
                         } else {
                             StuffScreenState.Empty(
                                 glyph = Icons.Rounded.Inbox,
-                                message = if (folder == "STARRED") "No starred mail." else "Nothing in $folder.",
+                                message = if (folder == "STARRED") "No starred mail." else "Nothing in ${folder.lowercase().replaceFirstChar { it.uppercase() }}.",
                                 actionLabel = if (folder == "STARRED") null else "Sync",
                                 onAction = if (folder == "STARRED") null else ({ syncNow() })
                             )
@@ -371,6 +374,24 @@ internal fun EmailAppScreen(dao: EmailDao) {
         }
     }
 
+    confirmDeleteMessage?.let { msg ->
+        AlertDialog(
+            onDismissRequest = { confirmDeleteMessage = null },
+            title = { Text("Delete this message?") },
+            text = { Text("${msg.subject.ifBlank { "No subject" }} from ${msg.fromAddr} is removed.") },
+            confirmButton = {
+                TextButton(onClick = {
+                    scope.launch { dao.deleteMessage(msg.key) }
+                    confirmDeleteMessage = null
+                    selectedMessage = null
+                }) { Text("Delete", color = MaterialTheme.colorScheme.error) }
+            },
+            dismissButton = {
+                TextButton(onClick = { confirmDeleteMessage = null }) { Text("Cancel") }
+            }
+        )
+    }
+
     if (showAccountDialog) {
         AddEmailAccountDialog(
             accounts = accounts,
@@ -395,7 +416,7 @@ internal fun EmailAppScreen(dao: EmailDao) {
         var sending by remember { mutableStateOf(false) }
         AlertDialog(
             onDismissRequest = { if (!sending) showCompose = false },
-            title = { Text("New Email") },
+            title = { Text("New email") },
             text = {
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     OutlinedTextField(value = to, onValueChange = { to = it }, label = { Text("To") }, singleLine = true)
@@ -432,7 +453,7 @@ internal fun EmailAppScreen(dao: EmailDao) {
     errorDialogMessage?.let { msg ->
         AlertDialog(
             onDismissRequest = { errorDialogMessage = null },
-            title = { Text("Email Error") },
+            title = { Text("Email error") },
             text = {
                 Text(
                     text = msg,
@@ -463,6 +484,7 @@ private fun AddEmailAccountDialog(
     var smtpHost by remember { mutableStateOf(preset.smtpHost) }
     var smtpPort by remember { mutableStateOf(preset.smtpPort.toString()) }
     var startTls by remember { mutableStateOf(preset.smtpStartTls) }
+    var pendingDelete by remember { mutableStateOf<EmailAccountEntity?>(null) }
 
     AlertDialog(
         onDismissRequest = onDismiss,
@@ -481,7 +503,7 @@ private fun AddEmailAccountDialog(
                                 style = MaterialTheme.typography.bodyMedium,
                                 fontWeight = FontWeight.Medium
                             )
-                            IconButton(onClick = { onDelete(acc) }) { Icon(Icons.Rounded.Delete, null) }
+                            IconButton(onClick = { pendingDelete = acc }) { Icon(Icons.Rounded.Delete, contentDescription = "Delete ${acc.email}") }
                         }
                     }
                 }
@@ -544,8 +566,25 @@ private fun AddEmailAccountDialog(
                         )
                     )
                 }
-            ) { Text("Save Account") }
+            ) { Text("Save account") }
         },
         dismissButton = { TextButton(onClick = onDismiss) { Text("Close") } }
     )
+
+    pendingDelete?.let { acc ->
+        AlertDialog(
+            onDismissRequest = { pendingDelete = null },
+            title = { Text("Delete ${acc.email}?") },
+            text = { Text("The account and its saved mail on this device are removed.") },
+            confirmButton = {
+                TextButton(onClick = {
+                    onDelete(acc)
+                    pendingDelete = null
+                }) { Text("Delete", color = MaterialTheme.colorScheme.error) }
+            },
+            dismissButton = {
+                TextButton(onClick = { pendingDelete = null }) { Text("Cancel") }
+            }
+        )
+    }
 }
