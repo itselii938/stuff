@@ -23,19 +23,18 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.CameraAlt
-import androidx.compose.material.icons.filled.Delete
-import androidx.compose.material.icons.filled.DirectionsCar
-import androidx.compose.material.icons.filled.LocationOn
-import androidx.compose.material.icons.filled.Map
-import androidx.compose.material.icons.filled.MyLocation
-import androidx.compose.material.icons.filled.Notifications
-import androidx.compose.material.icons.filled.Timer
+import androidx.compose.material.icons.rounded.CameraAlt
+import androidx.compose.material.icons.rounded.Delete
+import androidx.compose.material.icons.rounded.DirectionsCar
+import androidx.compose.material.icons.rounded.LocationOn
+import androidx.compose.material.icons.rounded.Map
+import androidx.compose.material.icons.rounded.MyLocation
+import androidx.compose.material.icons.rounded.Notifications
+import androidx.compose.material.icons.rounded.Timer
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
-import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.ui.graphics.Color
@@ -64,6 +63,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import coil.compose.AsyncImage
+import com.yilai.stuff.core.StuffRadii
 import com.eli.che1.CarSuiteUiState
 import com.eli.che1.permissions.Che1GroupPermissionStatus
 import com.eli.che1.permissions.Che1Permissions
@@ -119,7 +119,7 @@ fun ParkingTab(
                     modifier = Modifier
                         .fillMaxWidth()
                         .height(320.dp)
-                        .clip(RoundedCornerShape(12.dp)),
+                        .clip(StuffRadii.mediumShape),
                     contentScale = ContentScale.Fit
                 )
             },
@@ -135,17 +135,10 @@ fun ParkingTab(
         modifier = modifier
             .fillMaxSize()
             .verticalScroll(rememberScrollState())
-            .statusBarsPadding()
-            .navigationBarsPadding()
-            .padding(start = 16.dp, end = 16.dp, top = 16.dp, bottom = 104.dp),
-        verticalArrangement = Arrangement.spacedBy(12.dp)
+                        .navigationBarsPadding()
+            .padding(start = 20.dp, end = 20.dp, top = 12.dp, bottom = 104.dp),
+        verticalArrangement = Arrangement.spacedBy(16.dp)
     ) {
-        Text(
-            text = "Parking Spot",
-            style = MaterialTheme.typography.headlineSmall,
-            fontWeight = FontWeight.SemiBold
-        )
-
         // Active Spot Card
         if (spot != null) {
             Card(
@@ -153,7 +146,7 @@ fun ParkingTab(
                     .fillMaxWidth()
                     .testTag(Che1TestTags.PARKING_ACTIVE_CARD),
                 colors = CardDefaults.cardColors(
-                    containerColor = MaterialTheme.colorScheme.primaryContainer
+                    containerColor = MaterialTheme.colorScheme.surfaceContainerLow
                 )
             ) {
                 Column(
@@ -169,7 +162,7 @@ fun ParkingTab(
                             verticalAlignment = Alignment.CenterVertically,
                             horizontalArrangement = Arrangement.spacedBy(8.dp)
                         ) {
-                            Icon(Icons.Default.DirectionsCar, contentDescription = null)
+                            Icon(Icons.Rounded.DirectionsCar, contentDescription = null)
                             Text(
                                 text = spot.floorOrZone.ifBlank { "Active Parking Spot" },
                                 style = MaterialTheme.typography.titleMedium,
@@ -177,7 +170,7 @@ fun ParkingTab(
                             )
                         }
                         Surface(
-                            shape = RoundedCornerShape(12.dp),
+                            shape = StuffRadii.mediumShape,
                             color = MaterialTheme.colorScheme.primary
                         ) {
                             Row(
@@ -186,7 +179,7 @@ fun ParkingTab(
                                 horizontalArrangement = Arrangement.spacedBy(4.dp)
                             ) {
                                 Icon(
-                                    Icons.Default.Timer,
+                                    Icons.Rounded.Timer,
                                     contentDescription = null,
                                     tint = MaterialTheme.colorScheme.onPrimary,
                                     modifier = Modifier.size(16.dp)
@@ -229,7 +222,7 @@ fun ParkingTab(
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .height(160.dp)
-                                .clip(RoundedCornerShape(12.dp))
+                                .clip(StuffRadii.mediumShape)
                                 .clickable { showFullPhoto = true },
                             contentScale = ContentScale.Crop
                         )
@@ -254,7 +247,7 @@ fun ParkingTab(
                                     .weight(1f)
                                     .testTag(Che1TestTags.PARKING_OPEN_MAPS_BTN)
                             ) {
-                                Icon(Icons.Default.Map, contentDescription = null, modifier = Modifier.size(18.dp))
+                                Icon(Icons.Rounded.Map, contentDescription = null, modifier = Modifier.size(18.dp))
                                 Spacer(Modifier.width(6.dp))
                                 Text("Maps")
                             }
@@ -271,7 +264,7 @@ fun ParkingTab(
                             onClick = onClearSpot,
                             modifier = Modifier.testTag(Che1TestTags.PARKING_CLEAR_BTN)
                         ) {
-                            Icon(Icons.Default.Delete, contentDescription = null, modifier = Modifier.size(18.dp))
+                            Icon(Icons.Rounded.Delete, contentDescription = null, modifier = Modifier.size(18.dp))
                             Spacer(Modifier.width(4.dp))
                             Text("Clear")
                         }
@@ -363,7 +356,7 @@ fun ParkingTab(
                     label = { Text("Floor / Zone / Bay") },
                     placeholder = { Text("B2 · Pillar 14") },
                     singleLine = true,
-                    shape = RoundedCornerShape(20.dp),
+                    shape = StuffRadii.largeShape,
                     colors = fieldColors,
                     modifier = Modifier
                         .fillMaxWidth()
@@ -376,7 +369,7 @@ fun ParkingTab(
                     label = { Text("Notes") },
                     placeholder = { Text("Near north elevator") },
                     maxLines = 2,
-                    shape = RoundedCornerShape(20.dp),
+                    shape = StuffRadii.largeShape,
                     colors = fieldColors,
                     modifier = Modifier
                         .fillMaxWidth()
@@ -394,13 +387,8 @@ fun ParkingTab(
                             .weight(1f)
                             .testTag(Che1TestTags.PARKING_SAVE_GPS_BTN)
                     ) {
-                        if (uiState.isFetchingLocation) {
-                            CircularProgressIndicator(
-                                modifier = Modifier.size(18.dp),
-                                strokeWidth = 2.dp
-                            )
-                        } else {
-                            Icon(Icons.Default.MyLocation, contentDescription = null, modifier = Modifier.size(18.dp))
+                        if (!uiState.isFetchingLocation) {
+                            Icon(Icons.Rounded.MyLocation, contentDescription = null, modifier = Modifier.size(18.dp))
                         }
                         Spacer(Modifier.width(6.dp))
                         Text(if (uiState.isFetchingLocation) "Locating..." else "Save GPS Spot")
@@ -422,7 +410,7 @@ fun ParkingTab(
                         },
                         modifier = Modifier.testTag(Che1TestTags.PARKING_TAKE_PHOTO_BTN)
                     ) {
-                        Icon(Icons.Default.CameraAlt, contentDescription = null, modifier = Modifier.size(18.dp))
+                        Icon(Icons.Rounded.CameraAlt, contentDescription = null, modifier = Modifier.size(18.dp))
                         Spacer(Modifier.width(6.dp))
                         Text("Photo")
                     }
@@ -437,14 +425,14 @@ fun ParkingTab(
                         onClick = { showManualEntry = !showManualEntry },
                         modifier = Modifier.testTag(Che1TestTags.PARKING_MANUAL_TOGGLE)
                     ) {
-                        Icon(Icons.Default.LocationOn, contentDescription = null, modifier = Modifier.size(16.dp))
+                        Icon(Icons.Rounded.LocationOn, contentDescription = null, modifier = Modifier.size(16.dp))
                         Spacer(Modifier.width(4.dp))
                         Text(if (showManualEntry) "Hide Manual Entry" else "Manual / Underground Save")
                     }
 
                     if (!permissionsState.notificationsGranted) {
                         TextButton(onClick = onRequestNotificationPermission) {
-                            Icon(Icons.Default.Notifications, contentDescription = null, modifier = Modifier.size(16.dp))
+                            Icon(Icons.Rounded.Notifications, contentDescription = null, modifier = Modifier.size(16.dp))
                             Spacer(Modifier.width(4.dp))
                             Text("Alerts")
                         }
@@ -499,7 +487,7 @@ internal fun PermissionActionCard(
 ) {
     Card(
         modifier = Modifier.fillMaxWidth(),
-        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.secondaryContainer)
+        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerHigh)
     ) {
         Row(
             modifier = Modifier

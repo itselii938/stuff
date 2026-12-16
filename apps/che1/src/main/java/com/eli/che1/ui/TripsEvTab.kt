@@ -17,14 +17,16 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Add
-import androidx.compose.material.icons.filled.CheckCircle
-import androidx.compose.material.icons.filled.Delete
-import androidx.compose.material.icons.filled.Edit
-import androidx.compose.material.icons.filled.EvStation
-import androidx.compose.material.icons.filled.LocalGasStation
-import androidx.compose.material.icons.filled.RadioButtonUnchecked
-import androidx.compose.material.icons.filled.Refresh
+import androidx.compose.material.icons.rounded.Add
+import androidx.compose.material.icons.rounded.Build
+import androidx.compose.material.icons.rounded.DirectionsCar
+import androidx.compose.material.icons.rounded.CheckCircle
+import androidx.compose.material.icons.rounded.Delete
+import androidx.compose.material.icons.rounded.Edit
+import androidx.compose.material.icons.rounded.EvStation
+import androidx.compose.material.icons.rounded.LocalGasStation
+import androidx.compose.material.icons.rounded.RadioButtonUnchecked
+import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
@@ -57,6 +59,9 @@ import com.eli.che1.shared.EnergyEntryType
 import com.eli.che1.shared.EnergyLogEntry
 import com.eli.che1.shared.MaintenanceReminder
 import com.eli.che1.shared.TripRecord
+import com.yilai.stuff.core.StuffRadii
+import com.yilai.stuff.kit.StuffScreenState
+import com.yilai.stuff.kit.StuffStateView
 import com.yilai.stuff.core.StuffFloatingPillRow
 import com.yilai.stuff.core.StuffGlassSegmentTab
 import java.time.Instant
@@ -176,22 +181,14 @@ fun TripsEvTab(
         modifier = Modifier
             .fillMaxSize()
             .verticalScroll(rememberScrollState())
-            .statusBarsPadding()
-            .navigationBarsPadding()
+                        .navigationBarsPadding()
             .padding(start = 16.dp, end = 16.dp, top = 16.dp, bottom = 148.dp),
-        verticalArrangement = Arrangement.spacedBy(12.dp)
+        verticalArrangement = Arrangement.spacedBy(16.dp)
     ) {
         Column(
             modifier = Modifier.fillMaxWidth(),
             verticalArrangement = Arrangement.spacedBy(10.dp)
         ) {
-            Text(
-                text = "Trips, EV & Maintenance",
-                style = MaterialTheme.typography.headlineSmall,
-                fontWeight = FontWeight.SemiBold,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis
-            )
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.End
@@ -215,7 +212,7 @@ fun TripsEvTab(
                 },
                 modifier = Modifier.testTag(Che1TestTags.TRIPS_ADD_BTN)
             ) {
-                Icon(Icons.Default.Add, contentDescription = null)
+                Icon(Icons.Rounded.Add, contentDescription = null)
                 Spacer(Modifier.width(4.dp))
                 Text(
                     text = when (activeSubTab) {
@@ -234,7 +231,7 @@ fun TripsEvTab(
             modifier = Modifier
                 .fillMaxWidth()
                 .testTag(Che1TestTags.TRIPS_SUMMARY_CARD),
-            colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.primaryContainer)
+            colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow)
         ) {
             Column(
                 modifier = Modifier.padding(14.dp),
@@ -277,7 +274,7 @@ fun TripsEvTab(
         when (activeSubTab) {
             TripsEvSubTab.TRIPS -> {
                 if (state.trips.isEmpty()) {
-                    EmptySectionCard("No trips", "Add Trip to log one.")
+                    EmptySectionCard(Icons.Rounded.DirectionsCar, "No trips yet.")
                 } else {
                     state.trips.forEach { trip ->
                         Card(modifier = Modifier.fillMaxWidth()) {
@@ -314,10 +311,10 @@ fun TripsEvTab(
                                     editingTrip = trip
                                     showTripDialog = true
                                 }) {
-                                    Icon(Icons.Default.Edit, contentDescription = "Edit trip")
+                                    Icon(Icons.Rounded.Edit, contentDescription = "Edit trip")
                                 }
                                 IconButton(onClick = { onDeleteTrip(trip.id) }) {
-                                    Icon(Icons.Default.Delete, contentDescription = "Delete trip")
+                                    Icon(Icons.Rounded.Delete, contentDescription = "Delete trip")
                                 }
                             }
                         }
@@ -327,10 +324,7 @@ fun TripsEvTab(
 
             TripsEvSubTab.ENERGY -> {
                 if (state.energyLogs.isEmpty()) {
-                    EmptySectionCard(
-                        "No charging or fuel logs",
-                        "Tap 'Add Log' to track kWh, liters, and energy cost."
-                    )
+                    EmptySectionCard(Icons.Rounded.EvStation, "No charging or fuel logs yet.")
                 } else {
                     state.energyLogs.forEach { entry ->
                         Card(modifier = Modifier.fillMaxWidth()) {
@@ -343,9 +337,9 @@ fun TripsEvTab(
                             ) {
                                 Icon(
                                     imageVector = if (entry.type == EnergyEntryType.EV_CHARGE) {
-                                        Icons.Default.EvStation
+                                        Icons.Rounded.EvStation
                                     } else {
-                                        Icons.Default.LocalGasStation
+                                        Icons.Rounded.LocalGasStation
                                     },
                                     contentDescription = null,
                                     tint = MaterialTheme.colorScheme.primary
@@ -376,10 +370,10 @@ fun TripsEvTab(
                                     editingEnergy = entry
                                     showEnergyDialog = true
                                 }) {
-                                    Icon(Icons.Default.Edit, contentDescription = "Edit energy log")
+                                    Icon(Icons.Rounded.Edit, contentDescription = "Edit energy log")
                                 }
                                 IconButton(onClick = { onDeleteEnergyLog(entry.id) }) {
-                                    Icon(Icons.Default.Delete, contentDescription = "Delete energy log")
+                                    Icon(Icons.Rounded.Delete, contentDescription = "Delete energy log")
                                 }
                             }
                         }
@@ -389,10 +383,7 @@ fun TripsEvTab(
 
             TripsEvSubTab.MAINTENANCE -> {
                 if (state.maintenanceReminders.isEmpty()) {
-                    EmptySectionCard(
-                        "No maintenance reminders",
-                        "Tap 'Add Task' to schedule tire rotation, cabin filter, or battery check."
-                    )
+                    EmptySectionCard(Icons.Rounded.Build, "No maintenance reminders yet.")
                 } else {
                     val now = System.currentTimeMillis()
                     state.maintenanceReminders.forEach { reminder ->
@@ -409,9 +400,9 @@ fun TripsEvTab(
                                     IconButton(onClick = { onToggleReminder(reminder.id) }) {
                                         Icon(
                                             imageVector = if (reminder.completed) {
-                                                Icons.Default.CheckCircle
+                                                Icons.Rounded.CheckCircle
                                             } else {
-                                                Icons.Default.RadioButtonUnchecked
+                                                Icons.Rounded.RadioButtonUnchecked
                                             },
                                             contentDescription = "Toggle completed",
                                             tint = if (reminder.completed) {
@@ -437,9 +428,9 @@ fun TripsEvTab(
                                                 else -> "Scheduled"
                                             }
                                             Surface(
-                                                shape = RoundedCornerShape(6.dp),
+                                                shape = StuffRadii.smallShape,
                                                 color = when {
-                                                    reminder.completed -> MaterialTheme.colorScheme.secondaryContainer
+                                                    reminder.completed -> MaterialTheme.colorScheme.surfaceContainerHigh
                                                     isOverdue -> MaterialTheme.colorScheme.errorContainer
                                                     else -> MaterialTheme.colorScheme.surfaceVariant
                                                 }
@@ -468,17 +459,17 @@ fun TripsEvTab(
                                     }
                                     if (reminder.intervalKm != null || reminder.intervalDays != null) {
                                         IconButton(onClick = { onNextMaintenanceCycle(reminder.id) }) {
-                                            Icon(Icons.Default.Refresh, contentDescription = "Next cycle")
+                                            Icon(Icons.Rounded.Refresh, contentDescription = "Next cycle")
                                         }
                                     }
                                     IconButton(onClick = {
                                         editingReminder = reminder
                                         showReminderDialog = true
                                     }) {
-                                        Icon(Icons.Default.Edit, contentDescription = "Edit reminder")
+                                        Icon(Icons.Rounded.Edit, contentDescription = "Edit reminder")
                                     }
                                     IconButton(onClick = { onDeleteReminder(reminder.id) }) {
-                                        Icon(Icons.Default.Delete, contentDescription = "Delete reminder")
+                                        Icon(Icons.Rounded.Delete, contentDescription = "Delete reminder")
                                     }
                                 }
                             }
@@ -513,17 +504,11 @@ fun TripsEvTab(
 }
 
 @Composable
-private fun EmptySectionCard(title: String, subtitle: String) {
-    Card(
-        modifier = Modifier.fillMaxWidth(),
-        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant)
-    ) {
-        Column(modifier = Modifier.padding(16.dp)) {
-            Text(title, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Medium)
-            Spacer(Modifier.height(4.dp))
-            Text(subtitle, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-        }
-    }
+private fun EmptySectionCard(glyph: androidx.compose.ui.graphics.vector.ImageVector, message: String) {
+    StuffStateView(
+        state = StuffScreenState.Empty(glyph = glyph, message = message),
+        modifier = Modifier.fillMaxWidth()
+    )
 }
 
 @Composable

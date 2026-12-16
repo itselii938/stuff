@@ -25,6 +25,7 @@ android {
 
 dependencies {
     implementation(project(":core-hub"))
+    implementation(project(":miniapp-kit"))
     implementation(project(":app-che1-shared"))
     implementation(libs.androidx.core.ktx)
     implementation(libs.androidx.lifecycle.runtime.ktx)

@@ -16,19 +16,18 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Bluetooth
-import androidx.compose.material.icons.filled.BluetoothSearching
-import androidx.compose.material.icons.filled.Build
-import androidx.compose.material.icons.filled.Close
-import androidx.compose.material.icons.filled.DeleteSweep
-import androidx.compose.material.icons.filled.PlayArrow
-import androidx.compose.material.icons.filled.Speed
-import androidx.compose.material.icons.filled.Warning
+import androidx.compose.material.icons.rounded.Bluetooth
+import androidx.compose.material.icons.rounded.BluetoothSearching
+import androidx.compose.material.icons.rounded.Build
+import androidx.compose.material.icons.rounded.Close
+import androidx.compose.material.icons.rounded.DeleteSweep
+import androidx.compose.material.icons.rounded.PlayArrow
+import androidx.compose.material.icons.rounded.Speed
+import androidx.compose.material.icons.rounded.Warning
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
-import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
@@ -42,6 +41,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import com.yilai.stuff.core.StuffRadii
 import com.eli.che1.CarSuiteUiState
 import com.eli.che1.ObdConnectionUiState
 import com.eli.che1.obd.ObdDeviceCandidate
@@ -75,7 +75,7 @@ fun ObdTab(
     if (uiState.showClearDtcConfirm) {
         AlertDialog(
             onDismissRequest = onDismissClearDtcs,
-            icon = { Icon(Icons.Default.Warning, contentDescription = null) },
+            icon = { Icon(Icons.Rounded.Warning, contentDescription = null) },
             title = { Text("Clear Diagnostic Trouble Codes?") },
             text = {
                 Text(
@@ -103,17 +103,10 @@ fun ObdTab(
         modifier = modifier
             .fillMaxSize()
             .verticalScroll(rememberScrollState())
-            .statusBarsPadding()
-            .navigationBarsPadding()
-            .padding(start = 16.dp, end = 16.dp, top = 16.dp, bottom = 104.dp),
-        verticalArrangement = Arrangement.spacedBy(12.dp)
+                        .navigationBarsPadding()
+            .padding(start = 20.dp, end = 20.dp, top = 12.dp, bottom = 104.dp),
+        verticalArrangement = Arrangement.spacedBy(16.dp)
     ) {
-        Text(
-            text = "OBD-II ELM327 Diagnostics",
-            style = MaterialTheme.typography.headlineSmall,
-            fontWeight = FontWeight.SemiBold
-        )
-
         // Connection Status Card
         Card(
             modifier = Modifier
@@ -122,9 +115,9 @@ fun ObdTab(
             colors = CardDefaults.cardColors(
                 containerColor = when (conn) {
                     is ObdConnectionUiState.Connected -> if (conn.isSimulated) {
-                        MaterialTheme.colorScheme.tertiaryContainer
+                        MaterialTheme.colorScheme.surfaceContainerHigh
                     } else {
-                        MaterialTheme.colorScheme.primaryContainer
+                        MaterialTheme.colorScheme.surfaceContainerLow
                     }
                     is ObdConnectionUiState.Error -> MaterialTheme.colorScheme.errorContainer
                     else -> MaterialTheme.colorScheme.surfaceVariant
@@ -145,7 +138,7 @@ fun ObdTab(
                         horizontalArrangement = Arrangement.spacedBy(8.dp),
                         modifier = Modifier.weight(1f)
                     ) {
-                        Icon(Icons.Default.Bluetooth, contentDescription = null)
+                        Icon(Icons.Rounded.Bluetooth, contentDescription = null)
                         Text(
                             text = when (conn) {
                                 ObdConnectionUiState.Disconnected -> "Disconnected"
@@ -164,7 +157,7 @@ fun ObdTab(
 
                     if (conn is ObdConnectionUiState.Connected && conn.isSimulated) {
                         Surface(
-                            shape = RoundedCornerShape(8.dp),
+                            shape = StuffRadii.smallShape,
                             color = MaterialTheme.colorScheme.tertiary,
                             modifier = Modifier.testTag(Che1TestTags.OBD_DEMO_BADGE)
                         ) {
@@ -266,8 +259,6 @@ fun ObdTab(
                                     .weight(1f)
                                     .testTag(Che1TestTags.OBD_SCAN_BTN)
                             ) {
-                                CircularProgressIndicator(modifier = Modifier.size(16.dp), strokeWidth = 2.dp)
-                                Spacer(Modifier.width(6.dp))
                                 Text("Stop Scan")
                             }
                         }
@@ -278,7 +269,7 @@ fun ObdTab(
                                     .weight(1f)
                                     .testTag(Che1TestTags.OBD_DISCONNECT_BTN)
                             ) {
-                                Icon(Icons.Default.Close, contentDescription = null, modifier = Modifier.size(18.dp))
+                                Icon(Icons.Rounded.Close, contentDescription = null, modifier = Modifier.size(18.dp))
                                 Spacer(Modifier.width(6.dp))
                                 Text("Disconnect")
                             }
@@ -291,7 +282,7 @@ fun ObdTab(
                                     .weight(1f)
                                     .testTag(Che1TestTags.OBD_SCAN_BTN)
                             ) {
-                                Icon(Icons.Default.BluetoothSearching, contentDescription = null, modifier = Modifier.size(18.dp))
+                                Icon(Icons.Rounded.BluetoothSearching, contentDescription = null, modifier = Modifier.size(18.dp))
                                 Spacer(Modifier.width(6.dp))
                                 Text("Scan Bluetooth")
                             }
@@ -303,7 +294,7 @@ fun ObdTab(
                             onClick = onStartDemoMode,
                             modifier = Modifier.testTag(Che1TestTags.OBD_DEMO_BTN)
                         ) {
-                            Icon(Icons.Default.PlayArrow, contentDescription = null, modifier = Modifier.size(18.dp))
+                            Icon(Icons.Rounded.PlayArrow, contentDescription = null, modifier = Modifier.size(18.dp))
                             Spacer(Modifier.width(4.dp))
                             Text("Demo Mode")
                         }
@@ -423,7 +414,7 @@ fun ObdTab(
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
-                    Icon(Icons.Default.Build, contentDescription = null)
+                    Icon(Icons.Rounded.Build, contentDescription = null)
                     Text(
                         text = "Diagnostic Trouble Codes (DTC)",
                         style = MaterialTheme.typography.titleMedium,
@@ -451,7 +442,7 @@ fun ObdTab(
                             .weight(1f)
                             .testTag(Che1TestTags.OBD_CLEAR_DTCS_BTN)
                     ) {
-                        Icon(Icons.Default.DeleteSweep, contentDescription = null, modifier = Modifier.size(18.dp))
+                        Icon(Icons.Rounded.DeleteSweep, contentDescription = null, modifier = Modifier.size(18.dp))
                         Spacer(Modifier.width(4.dp))
                         Text("Clear DTCs")
                     }
@@ -468,7 +459,7 @@ fun ObdTab(
                 } else {
                     dtcs.forEach { dtc ->
                         Surface(
-                            shape = RoundedCornerShape(10.dp),
+                            shape = StuffRadii.smallShape,
                             color = MaterialTheme.colorScheme.surfaceVariant,
                             modifier = Modifier.fillMaxWidth()
                         ) {
@@ -512,7 +503,7 @@ private fun GaugeTile(
                 horizontalArrangement = Arrangement.spacedBy(6.dp)
             ) {
                 Icon(
-                    Icons.Default.Speed,
+                    Icons.Rounded.Speed,
                     contentDescription = null,
                     modifier = Modifier.size(16.dp),
                     tint = MaterialTheme.colorScheme.primary
