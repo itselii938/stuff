@@ -65,7 +65,7 @@ object CalendarLogic {
     ): String {
         val s = Instant.ofEpochMilli(startMillis).atZone(zone).toLocalTime()
         val e = Instant.ofEpochMilli(endMillis).atZone(zone).toLocalTime()
-        return "${s.format(timeFmt)} – ${e.format(timeFmt)}"
+        return "${s.format(timeFmt)} to ${e.format(timeFmt)}"
     }
 
     fun combineDateAndTime(

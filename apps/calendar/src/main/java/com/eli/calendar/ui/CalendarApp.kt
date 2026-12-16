@@ -7,10 +7,10 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Add
-import androidx.compose.material.icons.filled.Event
-import androidx.compose.material.icons.filled.SearchOff
-import androidx.compose.material.icons.filled.Today
+import androidx.compose.material.icons.rounded.Add
+import androidx.compose.material.icons.rounded.Event
+import androidx.compose.material.icons.rounded.SearchOff
+import androidx.compose.material.icons.rounded.Today
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -159,7 +159,7 @@ fun CalendarApp() {
         ),
         actions = {
             StuffGlassIconButton(
-                icon = Icons.Default.Today,
+                icon = Icons.Rounded.Today,
                 contentDescription = "Today",
                 onClick = {
                     month = YearMonth.now()
@@ -169,7 +169,7 @@ fun CalendarApp() {
         },
         fab = {
             StuffGlassFab(
-                icon = Icons.Default.Add,
+                icon = Icons.Rounded.Add,
                 contentDescription = "New event",
                 onClick = { showSheet = true }
             )
@@ -197,7 +197,7 @@ fun CalendarApp() {
                 item(key = "search_empty") {
                     StuffStateView(
                         state = StuffScreenState.Empty(
-                            glyph = Icons.Default.SearchOff,
+                            glyph = Icons.Rounded.SearchOff,
                             message = "Nothing matches \"$query\".",
                             actionLabel = "Clear",
                             onAction = { query = "" }
@@ -244,7 +244,7 @@ fun CalendarApp() {
                 item(key = "day_empty") {
                     StuffStateView(
                         state = StuffScreenState.Empty(
-                            glyph = Icons.Default.Event,
+                            glyph = Icons.Rounded.Event,
                             message = "Nothing on this day yet.",
                             actionLabel = "Add event",
                             onAction = { showSheet = true }

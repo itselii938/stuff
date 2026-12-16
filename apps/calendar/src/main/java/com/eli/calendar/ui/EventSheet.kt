@@ -8,17 +8,22 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import androidx.activity.compose.BackHandler
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
-import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
-import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
@@ -28,6 +33,8 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.style.TextAlign
+import com.yilai.stuff.core.StuffGlassVariant
+import com.yilai.stuff.core.StuffLiquidGlassSurface
 import androidx.compose.ui.unit.dp
 import com.eli.calendar.domain.CalendarEventItem
 import com.eli.calendar.domain.CalendarLogic
@@ -43,31 +50,48 @@ import java.util.UUID
 private val dayLabelFormat = DateTimeFormatter.ofPattern("EEEE d MMMM", Locale.UK)
 private val hourFormat = DateTimeFormatter.ofPattern("HH:mm", Locale.UK)
 
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun NewEventSheet(
     date: LocalDate,
     onDismiss: () -> Unit,
     onCreate: (CalendarEventItem) -> Unit
 ) {
-    val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
     var title by remember { mutableStateOf("") }
     var notes by remember { mutableStateOf("") }
     var startHour by remember { mutableIntStateOf(9) }
     var durationHours by remember { mutableIntStateOf(1) }
 
-    ModalBottomSheet(
-        onDismissRequest = onDismiss,
-        sheetState = sheetState,
-        containerColor = MaterialTheme.colorScheme.surfaceContainerLow,
-        shape = RoundedCornerShape(topStart = StuffRadii.large, topEnd = StuffRadii.large)
+    BackHandler { onDismiss() }
+    Box(
+        modifier = Modifier
+            .fillMaxSize()
+            .background(MaterialTheme.colorScheme.scrim.copy(alpha = 0.56f))
+            .clickable(
+                interactionSource = remember { MutableInteractionSource() },
+                indication = null,
+                onClick = onDismiss
+            ),
+        contentAlignment = Alignment.BottomCenter
     ) {
-        Column(
+        StuffLiquidGlassSurface(
             modifier = Modifier
                 .fillMaxWidth()
+                .fillMaxHeight(0.86f)
+                .clickable(
+                    interactionSource = remember { MutableInteractionSource() },
+                    indication = null,
+                    onClick = {}
+                ),
+            shape = StuffRadii.largeShape,
+            variant = StuffGlassVariant.SHEET
+        ) {
+        Column(
+            modifier = Modifier
+                .fillMaxSize()
+                .verticalScroll(rememberScrollState())
                 .imePadding()
                 .padding(horizontal = StuffSpace.gutter)
-                .padding(bottom = 28.dp),
+                .padding(top = StuffSpace.gutter, bottom = 28.dp),
             verticalArrangement = Arrangement.spacedBy(StuffSpace.gap)
         ) {
             Text(
@@ -142,6 +166,7 @@ fun NewEventSheet(
             ) {
                 Text("Save event", style = StuffType.body)
             }
+        }
         }
     }
 }
