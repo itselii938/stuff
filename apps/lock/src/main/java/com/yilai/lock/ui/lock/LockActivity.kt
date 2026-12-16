@@ -239,7 +239,7 @@ private fun LockScreenContent(
 ) {
     Surface(
         modifier = Modifier.fillMaxSize(),
-        color = Color(0xFF0B0D12)
+        color = Color.Black
     ) {
         Column(
             modifier = Modifier
@@ -265,14 +265,14 @@ private fun LockScreenContent(
                             modifier = Modifier
                                 .size(84.dp)
                                 .clip(CircleShape)
-                                .background(MaterialTheme.colorScheme.primaryContainer),
+                                .background(MaterialTheme.colorScheme.primary.copy(alpha = 0.22f)),
                             contentAlignment = Alignment.Center
                         ) {
                             Icon(
                                 imageVector = Icons.Rounded.Lock,
                                 contentDescription = null,
                                 modifier = Modifier.size(40.dp),
-                                tint = MaterialTheme.colorScheme.onPrimaryContainer
+                                tint = Color.White
                             )
                         }
                     }
@@ -308,7 +308,7 @@ private fun LockScreenContent(
                 Text(
                     text = statusMessage,
                     style = MaterialTheme.typography.bodyMedium,
-                    color = Color(0xFFB6BAC5),
+                    color = Color.White.copy(alpha = 0.72f),
                     textAlign = TextAlign.Center
                 )
             }

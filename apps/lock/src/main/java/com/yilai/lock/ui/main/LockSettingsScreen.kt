@@ -31,7 +31,6 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.BatteryChargingFull
 import androidx.compose.material.icons.rounded.CheckCircle
@@ -53,7 +52,6 @@ import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
-import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.HorizontalDivider
@@ -64,12 +62,10 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.RadioButton
-import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
-import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
@@ -97,6 +93,10 @@ import com.yilai.lock.data.LockPreferences
 import com.yilai.lock.data.RelockMode
 import com.yilai.lock.service.AppLockAccessibilityService
 import com.yilai.lock.ui.components.AppIconImage
+import com.yilai.stuff.core.StuffRadii
+import com.yilai.stuff.kit.StuffListRow
+import com.yilai.stuff.kit.StuffSkeletonRows
+import com.yilai.stuff.kit.StuffType
 import androidx.compose.material.icons.rounded.MoreVert
 import androidx.compose.material.icons.rounded.SearchOff
 import androidx.compose.material3.DropdownMenu
@@ -265,8 +265,8 @@ fun LockSettingsScreen(
                 .fillMaxSize()
                 .then(glassSource),
             contentPadding = PaddingValues(
-                start = 16.dp,
-                end = 16.dp,
+                start = com.yilai.stuff.kit.StuffSpace.gutter,
+                end = com.yilai.stuff.kit.StuffSpace.gutter,
                 top = topInset + androidx.compose.ui.unit.lerp(
                     com.yilai.stuff.kit.stuffHeaderHeight(true),
                     com.yilai.stuff.kit.StuffSpace.header,
@@ -274,7 +274,7 @@ fun LockSettingsScreen(
                 ) + com.yilai.stuff.kit.StuffSpace.gap,
                 bottom = bottomInset + 24.dp
             ),
-            verticalArrangement = Arrangement.spacedBy(12.dp)
+            verticalArrangement = Arrangement.spacedBy(com.yilai.stuff.kit.StuffSpace.gapTight)
         ) {
                 item(key = "master_toggle") {
                     MasterStatusCard(
@@ -343,7 +343,7 @@ fun LockSettingsScreen(
                         FilterChip(
                             selected = showSystemApps,
                             onClick = { showSystemApps = !showSystemApps },
-                            label = { Text("System Apps") },
+                            label = { Text("System apps") },
                             leadingIcon = {
                                 Icon(
                                     imageVector = Icons.Rounded.Settings,
@@ -357,10 +357,7 @@ fun LockSettingsScreen(
 
             if (isLoadingApps) {
                 item(key = "loading") {
-                    com.yilai.stuff.kit.StuffStateView(
-                        state = com.yilai.stuff.kit.StuffScreenState.Loading,
-                        compact = true
-                    )
+                    StuffSkeletonRows(count = 4)
                 }
             } else if (filteredApps.isEmpty()) {
                 item(key = "empty") {
@@ -419,15 +416,12 @@ private fun MasterStatusCard(
     allCoreReady: Boolean,
     onToggle: (Boolean) -> Unit
 ) {
-    val containerColor = when {
-        !isLockerEnabled -> MaterialTheme.colorScheme.surfaceVariant
-        !allCoreReady -> MaterialTheme.colorScheme.errorContainer.copy(alpha = 0.62f)
-        else -> MaterialTheme.colorScheme.primaryContainer
-    }
-    val contentColor = when {
+    val containerColor = MaterialTheme.colorScheme.surfaceContainerHigh
+    val contentColor = MaterialTheme.colorScheme.onSurface
+    val iconTint = when {
         !isLockerEnabled -> MaterialTheme.colorScheme.onSurfaceVariant
-        !allCoreReady -> MaterialTheme.colorScheme.onErrorContainer
-        else -> MaterialTheme.colorScheme.onPrimaryContainer
+        !allCoreReady -> MaterialTheme.colorScheme.error
+        else -> MaterialTheme.colorScheme.primary
     }
 
     Card(
@@ -435,7 +429,7 @@ private fun MasterStatusCard(
             containerColor = containerColor,
             contentColor = contentColor
         ),
-        shape = RoundedCornerShape(20.dp)
+        shape = StuffRadii.largeShape
     ) {
         Row(
             modifier = Modifier
@@ -446,13 +440,14 @@ private fun MasterStatusCard(
             Icon(
                 imageVector = if (isLockerEnabled) Icons.Rounded.Shield else Icons.Rounded.LockOpen,
                 contentDescription = null,
+                tint = iconTint,
                 modifier = Modifier.size(32.dp)
             )
             Spacer(modifier = Modifier.width(14.dp))
             Column(modifier = Modifier.weight(1f)) {
                 Text(
-                    text = if (isLockerEnabled) "App Locker Active" else "App Locker Paused",
-                    style = MaterialTheme.typography.titleMedium,
+                    text = if (isLockerEnabled) "App locker active" else "App locker paused",
+                    style = StuffType.title,
                     fontWeight = FontWeight.SemiBold
                 )
                 Text(
@@ -462,7 +457,7 @@ private fun MasterStatusCard(
                         lockedCount == 0 -> "Select apps below to lock them"
                         else -> "Guarding $lockedCount ${if (lockedCount == 1) "app" else "apps"}"
                     },
-                    style = MaterialTheme.typography.bodySmall
+                    style = StuffType.secondary
                 )
             }
             Switch(
@@ -493,7 +488,7 @@ private fun SetupChecklistCard(
     ).count { it }
 
     Card(
-        shape = RoundedCornerShape(20.dp),
+        shape = StuffRadii.largeShape,
         colors = CardDefaults.cardColors(
             containerColor = MaterialTheme.colorScheme.surfaceContainerLow
         )
@@ -518,13 +513,13 @@ private fun SetupChecklistCard(
                 Spacer(modifier = Modifier.width(12.dp))
                 Column(modifier = Modifier.weight(1f)) {
                     Text(
-                        text = "Setup & Permissions",
-                        style = MaterialTheme.typography.titleSmall,
+                        text = "Setup and permissions",
+                        style = StuffType.title,
                         fontWeight = FontWeight.SemiBold
                     )
                     Text(
                         text = "$readyCount of 4 configured",
-                        style = MaterialTheme.typography.bodySmall,
+                        style = StuffType.secondary,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
                 }
@@ -559,7 +554,7 @@ private fun SetupChecklistCard(
                     if (!accessibilityReady) {
                         Surface(
                             color = MaterialTheme.colorScheme.surfaceContainerHigh,
-                            shape = RoundedCornerShape(12.dp)
+                            shape = StuffRadii.mediumShape
                         ) {
                             Column(
                                 modifier = Modifier
@@ -569,14 +564,14 @@ private fun SetupChecklistCard(
                             ) {
                                 Text(
                                     text = "If it keeps turning off, open App Info and turn off Advanced Protection. If the toggle is grayed out, use the three-dot menu there and pick Allow restricted settings.",
-                                    style = MaterialTheme.typography.bodySmall,
+                                    style = StuffType.secondary,
                                     color = MaterialTheme.colorScheme.onSurfaceVariant
                                 )
                                 TextButton(
                                     onClick = onOpenAppInfo,
                                     contentPadding = PaddingValues(horizontal = 4.dp, vertical = 0.dp)
                                 ) {
-                                    Text("Open App Info")
+                                    Text("Open app info")
                                 }
                             }
                         }
@@ -610,14 +605,14 @@ private fun SetupChecklistCard(
 
                     PermissionRow(
                         icon = Icons.Rounded.Fingerprint,
-                        title = "Biometrics / Screen Lock",
+                        title = "Biometrics or screen lock",
                         subtitle = if (status.isBiometricReady) {
                             "Biometrics or device credential ready"
                         } else {
                             "Enroll a PIN, pattern, password, or biometric"
                         },
                         isGranted = status.isBiometricReady,
-                        actionLabel = if (status.isBiometricReady) "Ready" else "Set Up",
+                        actionLabel = if (status.isBiometricReady) "Ready" else "Set up",
                         onActionClick = onOpenSecurity
                     )
                 }
@@ -649,12 +644,12 @@ private fun PermissionRow(
         Column(modifier = Modifier.weight(1f)) {
             Text(
                 text = title,
-                style = MaterialTheme.typography.bodyMedium,
+                style = StuffType.body,
                 fontWeight = FontWeight.Medium
             )
             Text(
                 text = subtitle,
-                style = MaterialTheme.typography.bodySmall,
+                style = StuffType.secondary,
                 color = MaterialTheme.colorScheme.onSurfaceVariant
             )
         }
@@ -683,52 +678,25 @@ private fun AppLockRow(
     isLocked: Boolean,
     onToggle: () -> Unit
 ) {
-    Surface(
-        shape = com.yilai.stuff.core.StuffRadii.largeShape,
-        color = if (isLocked) {
-            MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.35f)
-        } else {
-            MaterialTheme.colorScheme.surfaceContainerLowest
-        },
-        modifier = Modifier
-            .fillMaxWidth()
-            .clickable(onClick = onToggle)
-    ) {
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = 14.dp, vertical = 10.dp),
-            verticalAlignment = Alignment.CenterVertically
-        ) {
+    StuffListRow(
+        title = app.label,
+        subtitle = app.packageName,
+        leading = {
             AppIconImage(
                 packageName = app.packageName,
                 contentDescription = app.label,
                 modifier = Modifier.size(44.dp)
             )
-            Spacer(modifier = Modifier.width(14.dp))
-            Column(modifier = Modifier.weight(1f)) {
-                Text(
-                    text = app.label,
-                    style = MaterialTheme.typography.bodyLarge,
-                    fontWeight = FontWeight.Medium,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis
-                )
-                Text(
-                    text = app.packageName,
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis
-                )
-            }
-            Spacer(modifier = Modifier.width(8.dp))
+        },
+        trailing = {
             Switch(
                 checked = isLocked,
                 onCheckedChange = { onToggle() }
             )
-        }
-    }
+        },
+        selected = isLocked,
+        onClick = onToggle
+    )
 }
 
 @Composable
@@ -743,15 +711,15 @@ private fun BehaviorSettingsDialog(
 ) {
     AlertDialog(
         onDismissRequest = onDismiss,
-        title = { Text("Lock Behaviour") },
+        title = { Text("Lock behaviour") },
         text = {
             Column(
                 modifier = Modifier.verticalScroll(rememberScrollState()),
-                verticalArrangement = Arrangement.spacedBy(12.dp)
+                verticalArrangement = Arrangement.spacedBy(com.yilai.stuff.kit.StuffSpace.gapTight)
             ) {
                 Text(
                     text = "Re-lock timing",
-                    style = MaterialTheme.typography.labelLarge,
+                    style = StuffType.label,
                     color = MaterialTheme.colorScheme.primary
                 )
                 RelockMode.entries.forEach { mode ->
@@ -770,12 +738,12 @@ private fun BehaviorSettingsDialog(
                         Column {
                             Text(
                                 text = mode.label,
-                                style = MaterialTheme.typography.bodyMedium,
+                                style = StuffType.body,
                                 fontWeight = FontWeight.Medium
                             )
                             Text(
                                 text = mode.description,
-                                style = MaterialTheme.typography.bodySmall,
+                                style = StuffType.secondary,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant
                             )
                         }
@@ -791,12 +759,12 @@ private fun BehaviorSettingsDialog(
                     Column(modifier = Modifier.weight(1f)) {
                         Text(
                             text = "Anti-flash shield",
-                            style = MaterialTheme.typography.bodyMedium,
+                            style = StuffType.body,
                             fontWeight = FontWeight.Medium
                         )
                         Text(
                             text = "Brief black window while the lock opens. It never blocks touches.",
-                            style = MaterialTheme.typography.bodySmall,
+                            style = StuffType.secondary,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
                     }
@@ -814,12 +782,12 @@ private fun BehaviorSettingsDialog(
                     Column(modifier = Modifier.weight(1f)) {
                         Text(
                             text = "Protect Lock settings",
-                            style = MaterialTheme.typography.bodyMedium,
+                            style = StuffType.body,
                             fontWeight = FontWeight.Medium
                         )
                         Text(
                             text = "Require biometrics to open this screen once apps are locked",
-                            style = MaterialTheme.typography.bodySmall,
+                            style = StuffType.secondary,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
                     }
@@ -846,12 +814,12 @@ private fun LaunchIntentInfoDialog(
 ) {
     AlertDialog(
         onDismissRequest = onDismiss,
-        title = { Text("Launcher-less Access") },
+        title = { Text("Launcher-less access") },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 Text(
                     text = "Lock has no icon in the app drawer. Open it from Modes & Routines, Good Lock, Tasker or Activity Launcher, or start this component:",
-                    style = MaterialTheme.typography.bodySmall,
+                    style = StuffType.secondary,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
 
@@ -861,12 +829,12 @@ private fun LaunchIntentInfoDialog(
                     onCopy = onCopy
                 )
                 IntentCopyRow(
-                    label = "Intent Action",
+                    label = "Intent action",
                     value = "com.yilai.lock.action.OPEN",
                     onCopy = onCopy
                 )
                 IntentCopyRow(
-                    label = "Deep Link URI",
+                    label = "Deep link URI",
                     value = "lock://open",
                     onCopy = onCopy
                 )
@@ -888,7 +856,7 @@ private fun IntentCopyRow(
 ) {
     Surface(
         color = MaterialTheme.colorScheme.surfaceContainerHigh,
-        shape = RoundedCornerShape(10.dp),
+        shape = StuffRadii.smallShape,
         modifier = Modifier.fillMaxWidth()
     ) {
         Row(
@@ -900,12 +868,12 @@ private fun IntentCopyRow(
             Column(modifier = Modifier.weight(1f)) {
                 Text(
                     text = label,
-                    style = MaterialTheme.typography.labelSmall,
+                    style = StuffType.label,
                     color = MaterialTheme.colorScheme.primary
                 )
                 Text(
                     text = value,
-                    style = MaterialTheme.typography.bodySmall,
+                    style = StuffType.secondary,
                     fontFamily = FontFamily.Monospace
                 )
             }

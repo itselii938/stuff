@@ -4,7 +4,6 @@ import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Android
 import androidx.compose.material3.Icon
@@ -21,6 +20,7 @@ import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import androidx.core.graphics.drawable.toBitmap
+import com.yilai.stuff.core.StuffRadii
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 
@@ -47,13 +47,13 @@ fun AppIconImage(
             bitmap = loadedBitmap,
             contentDescription = contentDescription,
             contentScale = ContentScale.Fit,
-            modifier = modifier.clip(RoundedCornerShape(12.dp))
+            modifier = modifier.clip(StuffRadii.mediumShape)
         )
     } else {
         Box(
             contentAlignment = Alignment.Center,
             modifier = modifier
-                .clip(RoundedCornerShape(12.dp))
+                .clip(StuffRadii.mediumShape)
                 .background(MaterialTheme.colorScheme.surfaceVariant)
                 .padding(6.dp)
         ) {
