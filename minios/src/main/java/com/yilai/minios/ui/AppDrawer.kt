@@ -495,7 +495,6 @@ fun AppDrawer(
                                             settingsMatches.forEach { sMatch ->
                                                 ListItem(
                                                     headlineContent = { Text(sMatch.title, color = MaterialTheme.colorScheme.onSurface) },
-                                                    supportingContent = { Text(sMatch.subtitle, color = MaterialTheme.colorScheme.onSurfaceVariant) },
                                                     leadingContent = {
                                                         Icon(
                                                             Icons.Rounded.Settings,

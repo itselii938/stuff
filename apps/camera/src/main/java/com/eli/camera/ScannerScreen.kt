@@ -320,7 +320,7 @@ fun ScannerScreen(
                         variant = StuffGlassVariant.CLEAR
                     ) {
                         Text(
-                            text = "Point at a code, or press the shutter for a page",
+                            text = "Scan a QR or document",
                             style = MaterialTheme.typography.bodyMedium,
                             color = Color.White,
                             modifier = Modifier.padding(horizontal = 20.dp, vertical = 10.dp)

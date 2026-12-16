@@ -89,14 +89,14 @@ fun UpdateSettingsPanel(
                                         Spacer(Modifier.width(12.dp))
                                         Column {
                                             Text("Software update", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
-                                            Text("Installed v$versionName", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                            Text("Installed Stuff $versionName", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                                         }
                                     }
 
                                     val statusText = when {
                                         preparingOta -> "Preparing update…"
                                         otaStatus != null -> otaStatus
-                                        availableRelease != null -> "A new version is ready."
+                                        availableRelease != null -> "An update is Available."
                                         else -> null
                                     }
                                     if (statusText != null) {
@@ -255,7 +255,7 @@ fun UpdateSettingsPanel(
                                         verticalAlignment = Alignment.CenterVertically
                                     ) {
                                         Text(
-                                            "Checks send your package name, version, and IP.",
+                                            "Sends the version and IP address.",
                                             style = MaterialTheme.typography.bodySmall,
                                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                                             modifier = Modifier.weight(1f)
@@ -277,11 +277,6 @@ fun UpdateSettingsPanel(
                             ) {
                                 Column(Modifier.padding(20.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                                     Text("Auto updates", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
-                                    Text(
-                                        "Checks daily at 11:59 PM local time",
-                                        style = MaterialTheme.typography.bodySmall,
-                                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                                    )
                                     SingleChoiceSegmentedButtonRow(modifier = Modifier.fillMaxWidth()) {
                                         StuffAutoUpdateMode.entries.forEachIndexed { idx, mode ->
                                             SegmentedButton(

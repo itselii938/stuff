@@ -69,7 +69,7 @@ class StuffRecoveryEnvActivity : Activity() {
         }
         root.requestApplyInsets()
 
-        column.addView(skin.heading("Fix Stuff"))
+        column.addView(skin.heading("Stuff RecoveryEnv"))
         column.addView(
             skin.margin(
                 skin.body("Stuff " + StuffCrashLog.version(this)),
@@ -85,22 +85,9 @@ class StuffRecoveryEnvActivity : Activity() {
 
     private fun reinstall(column: LinearLayout) {
         column.addView(skin.margin(skin.rule(), top = 26))
-        column.addView(skin.margin(skin.label("Reinstall"), top = 20))
-        column.addView(
-            skin.margin(
-                skin.caption("Downloads the newest build from " + StuffChannels.current.sourceLabel + "."),
-                top = 6
-            )
-        )
 
         val reinstaller = StuffChannels.current.reinstaller
         if (reinstaller == null) {
-            column.addView(
-                skin.margin(
-                    skin.body("Updates come from " + StuffChannels.current.sourceLabel + "."),
-                    top = 12
-                )
-            )
             column.addView(
                 skin.margin(
                     skin.secondaryButton("Open store page") { openStore() },
@@ -120,19 +107,9 @@ class StuffRecoveryEnvActivity : Activity() {
     }
 
     private fun settings(column: LinearLayout) {
-        column.addView(skin.margin(skin.rule(), top = 26))
-        column.addView(skin.margin(skin.label("Settings only"), top = 20))
         column.addView(
             skin.margin(
-                skin.caption(
-                    "Resets settings and opens Stuff. Files stay; you'll sign in again."
-                ),
-                top = 6
-            )
-        )
-        column.addView(
-            skin.margin(
-                skin.secondaryButton("Clear settings and open Stuff") {
+                skin.secondaryButton("Reset settings and reopen") {
                     StuffBootGate.clearSettings(this)
                     openShell()
                 },
@@ -142,16 +119,6 @@ class StuffRecoveryEnvActivity : Activity() {
     }
 
     private fun wipe(column: LinearLayout) {
-        column.addView(skin.margin(skin.rule(), top = 26))
-        column.addView(skin.margin(skin.label("Start over"), top = 20))
-        column.addView(
-            skin.margin(
-                skin.caption(
-                    "Deletes all Stuff data on this phone. Can't be undone."
-                ),
-                top = 6
-            )
-        )
         column.addView(
             skin.margin(
                 skin.secondaryButton("Delete everything") { confirmWipe() },
@@ -161,7 +128,6 @@ class StuffRecoveryEnvActivity : Activity() {
     }
 
     private fun footer(column: LinearLayout) {
-        column.addView(skin.margin(skin.rule(), top = 26))
         column.addView(
             skin.margin(
                 skin.row(

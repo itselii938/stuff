@@ -424,7 +424,7 @@ fun StuffOnboardingScreen(onComplete: () -> Unit) {
 private enum class SettingsSection(val title: String) {
     MAIN("Settings"),
     ACCOUNT("Stuff account"),
-    APPEARANCE("Appearance & wallpaper"),
+    APPEARANCE("Appearance"),
     HOME_DOCK("Home & search"),
     SEARCH_SETTINGS("Search settings"),
     AI_FEATURES("AI features"),
@@ -442,7 +442,6 @@ private enum class SettingsSection(val title: String) {
 internal data class StuffSettingsSearchEntry(
     val sectionName: String,
     val title: String,
-    val subtitle: String,
     val keywords: String
 )
 
@@ -450,73 +449,61 @@ private val searchableSettingsCatalog = listOf(
     StuffSettingsSearchEntry(
         sectionName = SettingsSection.ACCOUNT.name,
         title = "Stuff account",
-        subtitle = "Sign in, name, contact card, password & AI features",
         keywords = "account sign in profile name contact card password biometrics ai features"
     ),
     StuffSettingsSearchEntry(
         sectionName = SettingsSection.APPEARANCE.name,
         title = "Appearance & wallpaper",
-        subtitle = "Theme, dark mode, wallpaper, icon shape, Liquid Glass",
         keywords = "appearance theme mode system light dark material you dynamic colour wallpaper accent palette icon shape liquid glass blur"
     ),
     StuffSettingsSearchEntry(
         sectionName = SettingsSection.CONNECTIONS.name,
         title = "Connections",
-        subtitle = "Hotspot, Wi-Fi, Bluetooth and proxy sharing",
         keywords = "connections hotspot wifi wi-fi bluetooth proxy sharing internet androidshare"
     ),
     StuffSettingsSearchEntry(
         sectionName = SettingsSection.SUPERHUB.name,
         title = "SuperHub",
-        subtitle = "Edge tray toggle and left/right handle side",
         keywords = "superhub edge tray staging handle left right side floating"
     ),
     StuffSettingsSearchEntry(
         sectionName = SettingsSection.HOME_DOCK.name,
         title = "Home & search",
-        subtitle = "Dock, home grid, widgets, search settings",
         keywords = "home dock search widgets grid columns rows icon size"
     ),
     StuffSettingsSearchEntry(
         sectionName = SettingsSection.SEARCH_SETTINGS.name,
         title = "Search settings",
-        subtitle = "Rearrange app drawer search section order",
         keywords = "search settings order arrange reorder apps files superhub"
     ),
     StuffSettingsSearchEntry(
         sectionName = SettingsSection.AI_FEATURES.name,
         title = "AI features",
-        subtitle = "Usage limits, top quota apps & per-app toggles",
         keywords = "ai features shallowfind quota usage hourly weekly limit miniapp"
     ),
     StuffSettingsSearchEntry(
         sectionName = SettingsSection.UPDATES.name,
         title = "Software update",
-        subtitle = "Check for OTA updates, auto updates & changelog",
         keywords = "software updates beta ota auto update download version changelog"
     ),
     StuffSettingsSearchEntry(
         sectionName = SettingsSection.PERMISSIONS.name,
         title = "Stuff permissions",
-        subtitle = "Broker, accessibility, keyboard, alerts",
         keywords = "stuff permissions broker accessibility keyboard notifications"
     ),
     StuffSettingsSearchEntry(
         sectionName = SettingsSection.CLEANUP.name,
         title = "Storage",
-        subtitle = "App size, miniapp permissions, backup",
         keywords = "storage mini apps size cache permissions enable disable backup restore export import json file"
     ),
     StuffSettingsSearchEntry(
         sectionName = SettingsSection.PRIVACY.name,
         title = "Privacy policy",
-        subtitle = "What stays on your device and what leaves it",
         keywords = "privacy policy data local telemetry"
     ),
     StuffSettingsSearchEntry(
         sectionName = SettingsSection.ABOUT.name,
         title = "About Stuff",
-        subtitle = "Version, build & developer unlock",
         keywords = "about version build github"
     )
 )
@@ -526,7 +513,6 @@ internal fun searchStuffSettings(query: String): List<StuffSettingsSearchEntry> 
     if (q.isBlank()) return emptyList()
     return searchableSettingsCatalog.filter { entry ->
         entry.title.contains(q, ignoreCase = true) ||
-            entry.subtitle.contains(q, ignoreCase = true) ||
             entry.keywords.contains(q, ignoreCase = true)
     }.sortedWith(
         compareBy<StuffSettingsSearchEntry> { !it.title.startsWith(q, ignoreCase = true) }
@@ -2548,7 +2534,7 @@ fun StuffHubSettingsScreen(
                                             )
                                         }
                                         HorizontalDivider()
-                                        AboutRow("Bundled Mini-Apps", "${allMiniApps.size}")
+                                        AboutRow("Miniapps", "${allMiniApps.size}")
                                         HorizontalDivider()
                                         AboutRow("Source Repo", "github.com/itselii938/stuff")
                                     }
@@ -2570,7 +2556,7 @@ fun StuffHubSettingsScreen(
                                     colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow)
                                 ) {
                                     Text(
-                                        "Advanced. Leave alone unless something's broken.",
+                                        "Leave these alone unless you know what you're doing.",
                                         style = MaterialTheme.typography.bodySmall,
                                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                                         modifier = Modifier.padding(16.dp)
@@ -2620,39 +2606,11 @@ fun StuffHubSettingsScreen(
                                                 }
                                             }
                                         }
-                                        Text(
-                                            "Scales hub and mini-app animations.",
-                                            style = MaterialTheme.typography.bodySmall,
-                                            color = MaterialTheme.colorScheme.onSurfaceVariant
-                                        )
-                                        HorizontalDivider()
-                                        Row(verticalAlignment = Alignment.CenterVertically) {
-                                            Column(Modifier.weight(1f)) {
-                                                Text("Open links in browser", style = MaterialTheme.typography.titleSmall)
-                                                Text(
-                                                    "Instead of the default app",
-                                                    style = MaterialTheme.typography.bodySmall,
-                                                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                                                )
-                                            }
-                                            Switch(
-                                                checked = hubState.openLinksInBrowser,
-                                                onCheckedChange = {
-                                                    StuffHubPrefs.setOpenLinksInBrowser(context, it)
-                                                    Toast.makeText(context, "Still in development", Toast.LENGTH_SHORT).show()
-                                                }
-                                            )
-                                        }
                                     if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
                                         HorizontalDivider()
                                         Row(verticalAlignment = Alignment.CenterVertically) {
                                             Column(Modifier.weight(1f)) {
-                                                Text("Path-traced UI", style = MaterialTheme.typography.titleSmall)
-                                                Text(
-                                                    "Real ray tracing behind the UI. Slow on purpose.",
-                                                    style = MaterialTheme.typography.bodySmall,
-                                                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                                                )
+                                                Text("Path-traced UI (beta)", style = MaterialTheme.typography.titleSmall)
                                             }
                                             Switch(
                                                 checked = hubState.pathTracedUi,
@@ -2753,8 +2711,8 @@ fun StuffHubSettingsScreen(
                                 SettingsEntryCard(
                                     entry = SettingsCategoryEntry(
                                         section = SettingsSection.APPS_ISOLATION,
-                                        title = "Apps & process isolation",
-                                        subtitle = "${hubState.isolatedAppIds.size} isolated • ${MiniAppRegistry.userFacingApps().size} mini-apps",
+                                        title = "Miniapp isolation",
+                                        subtitle = "${hubState.isolatedAppIds.size} isolated out of ${MiniAppRegistry.userFacingApps().size} total",
                                         icon = Icons.Rounded.Apps,
                                         badgeColor = Color(0xFF5E35B1),
                                         keywords = ""
@@ -4138,11 +4096,6 @@ private fun StuffStorageCard() {
                     StorageStat("Data", current.dataBytes)
                     StorageStat("Cache", current.cacheBytes)
                 }
-                Text(
-                    "Everything Stuff keeps on this device, including mini-app data.",
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                )
             }
         }
     }
@@ -4166,11 +4119,6 @@ private fun LiquidGlassSettingsCard(
     ) {
         Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
             Text("Liquid Glass", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
-            Text(
-                "Applies to bars, fields and pills in mini apps.",
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant
-            )
 
             Row(
                 modifier = Modifier.fillMaxWidth(),
@@ -4243,12 +4191,12 @@ private fun LegacyStandaloneCleanupCard() {
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                Text("Old Standalone Apps", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
+                Text("Old individual apps", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
                 TextButton(onClick = { refreshTick++ }) { Text("Refresh") }
             }
             if (installedLegacy.isEmpty()) {
                 Text(
-                    "No duplicate standalone apps found on this device.",
+                    "None found.",
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )

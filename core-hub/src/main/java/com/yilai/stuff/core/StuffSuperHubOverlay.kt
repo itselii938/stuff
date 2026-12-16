@@ -504,7 +504,7 @@ fun StuffSuperHubDrawer(
                             modifier = Modifier.size(16.dp)
                         )
                         Text(
-                            text = "Stage Clipboard",
+                            text = "Add Clipboard",
                             style = MaterialTheme.typography.labelMedium,
                             fontWeight = FontWeight.SemiBold,
                             color = Color.White
@@ -529,7 +529,7 @@ fun StuffSuperHubDrawer(
                         Box(modifier = Modifier.weight(1f)) {
                             if (hubQuery.isEmpty()) {
                                 Text(
-                                    text = "Open an app",
+                                    text = "Open app",
                                     style = MaterialTheme.typography.labelMedium,
                                     color = Color.White.copy(alpha = 0.5f)
                                 )

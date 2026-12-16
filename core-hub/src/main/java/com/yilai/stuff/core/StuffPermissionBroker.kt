@@ -286,12 +286,6 @@ fun rememberStuffMultiplePermissionsLauncher(
                         text = groupDescription,
                         style = MaterialTheme.typography.bodyMedium
                     )
-                    Spacer(Modifier.height(8.dp))
-                    Text(
-                        text = "Managed by Stuff • You can change this anytime in Stuff settings.",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
                 }
             },
             confirmButton = {
@@ -383,7 +377,6 @@ fun requestStuffPermissionsDialog(
     val desc = primaryGroup?.description ?: "Allow $appName to use requested permissions?"
     android.app.AlertDialog.Builder(activity)
         .setTitle("Allow $appName to use $groupLabel?")
-        .setMessage("$desc\n\nManaged by Stuff.")
         .setPositiveButton("Allow") { _, _ ->
             groups.forEach {
                 StuffHubPrefs.setPermissionDecision(activity, miniAppId, it, InternalPermissionDecision.ALLOW)

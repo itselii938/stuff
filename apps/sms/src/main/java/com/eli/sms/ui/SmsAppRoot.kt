@@ -47,7 +47,6 @@ import com.eli.sms.SmsRoute
 import com.eli.sms.SmsViewModel
 import com.google.accompanist.permissions.ExperimentalPermissionsApi
 import com.google.accompanist.permissions.rememberMultiplePermissionsState
-import com.yilai.stuff.core.StuffChannels
 import com.yilai.stuff.core.StuffPermissionBroker
 import com.yilai.stuff.core.rememberStuffMultiplePermissionsLauncher
 import com.yilai.stuff.core.launchFilePicker
@@ -338,7 +337,6 @@ fun SmsPermissionRationaleScreen(
     onRequestPermissions: () -> Unit,
     onOpenSettings: () -> Unit
 ) {
-    var showSteps by remember { mutableStateOf(false) }
     Box(
         contentAlignment = Alignment.Center,
         modifier = Modifier
@@ -385,9 +383,8 @@ fun SmsPermissionRationaleScreen(
                         )
                         Text(
                             text = "Android will likely say “This app was denied access to SMS”. " +
-                                "${StuffChannels.current.appLabel} came from an APK, not Play, so " +
-                                "Android blocks SMS until you " +
-                                "allow restricted settings once. Nothing is broken.",
+                                "Press 'allow restricted settings' in the top right " +
+                                "of Stuff info to fix it.",
 style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
@@ -427,31 +424,6 @@ style = MaterialTheme.typography.bodySmall,
                         )
                     }
                 }
-            } else if (showSteps) {
-                Surface(
-                    shape = RoundedCornerShape(14.dp),
-                    color = MaterialTheme.colorScheme.surfaceContainerHigh,
-                    modifier = Modifier.fillMaxWidth()
-                ) {
-                    Column(
-                        modifier = Modifier.padding(14.dp),
-                        verticalArrangement = Arrangement.spacedBy(6.dp)
-                    ) {
-                        Text(
-                            text = "If Android blocks it",
-                            style = MaterialTheme.typography.titleSmall,
-                            fontWeight = FontWeight.SemiBold
-                        )
-                        Text(
-                            text = "1. Open App info for ${StuffChannels.current.appLabel}.\n" +
-                                "2. Tap the three-dot menu in the top right.\n" +
-                                "3. Tap Allow restricted settings.\n" +
-                                "4. Return here and grant SMS again.",
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
-                        )
-                    }
-                }
             }
 
             if (showSettingsFallback) {
@@ -465,8 +437,8 @@ style = MaterialTheme.typography.bodySmall,
                 Button(onClick = onRequestPermissions, modifier = Modifier.fillMaxWidth()) {
                     Text(if (attempted) "Grant SMS Permissions Again" else "Grant SMS Permissions")
                 }
-                TextButton(onClick = { showSteps = !showSteps }) {
-                    Text(if (showSteps) "Hide the steps" else "Show me the steps if it gets blocked")
+                TextButton(onClick = onOpenSettings) {
+                    Text("Open app info")
                 }
             }
         }

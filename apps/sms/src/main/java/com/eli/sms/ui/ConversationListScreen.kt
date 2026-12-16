@@ -236,7 +236,7 @@ fun ConversationListScreen(
                 StuffSearchSpec(
                     query = state.searchQuery,
                     onQueryChange = onSearchQueryChange,
-                    placeholder = "Search messages or contacts"
+                    placeholder = "Search messages"
                 )
             },
             actions = {

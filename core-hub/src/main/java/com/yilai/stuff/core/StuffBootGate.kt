@@ -161,12 +161,12 @@ object StuffBootGate {
 
     /** Short name for a tier, used by the recovery screen and by developer options. */
     fun tierLabel(tier: Int): String = when (tier) {
-        0 -> "nothing switched off"
-        1 -> "island back to its default size"
-        2 -> "island and the heavy effects off"
-        3 -> "settings rebuilt, extras skipped"
-        4 -> "all settings cleared"
-        else -> "recovery screen only"
+        0 -> "Recovery tier 0"
+        1 -> "Recovery tier 1"
+        2 -> "Recovery tier 2"
+        3 -> "Recovery tier 3"
+        4 -> "Recovery tier 4"
+        else -> "recovery screen"
     }
 
     // --- the earliest code Stuff runs ------------------------------------------------------------

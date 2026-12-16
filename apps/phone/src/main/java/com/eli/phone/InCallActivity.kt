@@ -307,8 +307,6 @@ class InCallActivity : ComponentActivity() {
                                         horizontalArrangement = Arrangement.Center
                                     ) {
                                         Icon(Icons.Default.CallEnd, contentDescription = "End call", tint = Color.White, modifier = Modifier.size(28.dp))
-                                        Spacer(Modifier.width(10.dp))
-                                        Text("End call", color = Color.White, fontWeight = FontWeight.SemiBold, fontSize = 16.sp)
                                     }
                                 }
                             }

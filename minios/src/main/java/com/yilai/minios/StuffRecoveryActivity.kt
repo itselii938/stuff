@@ -84,9 +84,9 @@ class StuffRecoveryActivity : Activity() {
             skin.margin(
                 skin.body(
                     if (crashes.isEmpty()) {
-                        "Stuff closed before the home screen opened. Last exit: $exitReason."
+                        "Last exit: $exitReason."
                     } else {
-                        "Stuff crashed while starting."
+                        "That's all we know."
                     }
                 ),
                 top = 12
@@ -94,15 +94,15 @@ class StuffRecoveryActivity : Activity() {
         )
 
         // The ladder, so it is never a guess whether the recovery climbed or jumped.
-        column.addView(skin.margin(skin.label("What it tried"), top = 28))
+        column.addView(skin.spacer(20))
         ladder(steps, tier).forEach { column.addView(it) }
 
         column.addView(
             skin.margin(
-                skin.primaryButton("Try again with everything off") {
+                skin.primaryButton("Reset settings and try again") {
                     // The old main process was evicted when this screen opened; arm the tier as
                     // pending so the fresh process applies it before MainActivity reads the gate.
-                    StuffBootGate.retryWithEverythingOff(this)
+                    StuffBootGate.resetSettingsAndRetry(this)
                     attempt()
                 },
                 top = 28
@@ -111,26 +111,11 @@ class StuffRecoveryActivity : Activity() {
 
         column.addView(
             skin.margin(
-                skin.secondaryButton("Clear all settings") {
-                    StuffBootGate.resetSettingsAndRetry(this)
-                    attempt()
-                },
+                skin.secondaryButton("Open RecoveryEnv") { openRecoveryEnvironment() },
                 top = 12
             )
         )
-        column.addView(
-            skin.margin(
-                skin.caption("Keeps your notes, messages and photos. Signs you out."),
-                top = 6
-            )
-        )
 
-        column.addView(
-            skin.margin(
-                skin.secondaryButton("Recovery environment") { openRecoveryEnvironment() },
-                top = 16
-            )
-        )
 
         // One line, either "Sending report" or the outcome. It stays blank when this build does not
         // report at all, because a line explaining that reporting exists and is off is worse than
@@ -153,7 +138,7 @@ class StuffRecoveryActivity : Activity() {
                         }
                         Unit
                     },
-                    skin.textButton("Copy details") {
+                    skin.textButton("Copy") {
                         val clipboard = getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
                         clipboard.setPrimaryClip(ClipData.newPlainText("Stuff recovery", report))
                         Toast.makeText(this, "Copied", Toast.LENGTH_SHORT).show()

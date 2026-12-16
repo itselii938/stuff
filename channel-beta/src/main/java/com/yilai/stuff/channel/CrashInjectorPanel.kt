@@ -41,13 +41,7 @@ fun CrashInjectorPanel() {
 
     Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
         HorizontalDivider()
-        Text("Crash on purpose", style = MaterialTheme.typography.titleSmall)
-        Text(
-            "A real exception at the chosen point. Nothing catches it, nothing is exempt. " +
-                "Every launch at process start leaves Stuff unable to open until the armed file is removed with adb.",
-            style = MaterialTheme.typography.bodySmall,
-            color = MaterialTheme.colorScheme.onSurfaceVariant
-        )
+        Text("Deliberate crash", style = MaterialTheme.typography.titleSmall)
 
         // What the chosen point actually costs, so nobody arms a crash expecting a recoverable one.
         Text(
