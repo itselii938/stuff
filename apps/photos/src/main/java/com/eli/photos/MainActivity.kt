@@ -17,17 +17,10 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.lifecycle.viewmodel.compose.viewModel
-import androidx.navigation.NavType
-import androidx.navigation.compose.NavHost
-import androidx.navigation.compose.composable
 import androidx.navigation.compose.rememberNavController
-import androidx.navigation.navArgument
 import com.eli.photos.data.MediaRepository
-import com.eli.photos.ui.BinScreen
 import com.eli.photos.ui.MediaViewModel
-import com.eli.photos.ui.detail.DetailScreen
-import com.eli.photos.ui.edit.EditScreen
-import com.eli.photos.ui.gallery.GalleryScreen
+import com.eli.photos.ui.PhotosRoot
 import com.eli.photos.ui.theme.PhotosTheme
 
 open class MainActivity : ComponentActivity() {
@@ -90,48 +83,7 @@ open class MainActivity : ComponentActivity() {
                     permissionLauncher.launch(permissions)
                 }
 
-                NavHost(navController = navController, startDestination = "gallery") {
-                    composable("gallery") {
-                        GalleryScreen(
-                            viewModel = viewModel,
-                            onMediaClick = { index ->
-                                navController.navigate("detail/$index")
-                            },
-                            onOpenBin = { navController.navigate("bin") }
-                        )
-                    }
-                    composable("bin") {
-                        BinScreen(
-                            viewModel = viewModel,
-                            onBack = { navController.popBackStack() }
-                        )
-                    }
-                    composable(
-                        route = "detail/{index}",
-                        arguments = listOf(navArgument("index") { type = NavType.IntType })
-                    ) { backStackEntry ->
-                        val index = backStackEntry.arguments?.getInt("index") ?: 0
-                        DetailScreen(
-                            viewModel = viewModel,
-                            initialIndex = index,
-                            onBack = { navController.popBackStack() },
-                            onEdit = { editIndex ->
-                                navController.navigate("edit/$editIndex")
-                            }
-                        )
-                    }
-                    composable(
-                        route = "edit/{index}",
-                        arguments = listOf(navArgument("index") { type = NavType.IntType })
-                    ) { backStackEntry ->
-                        val index = backStackEntry.arguments?.getInt("index") ?: 0
-                        EditScreen(
-                            viewModel = viewModel,
-                            index = index,
-                            onBack = { navController.popBackStack() }
-                        )
-                    }
-                }
+                PhotosRoot(viewModel = viewModel, navController = navController)
 
                 LaunchedEffect(incomingIntent, mediaItems) {
                     val target = incomingIntent ?: return@LaunchedEffect

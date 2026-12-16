@@ -1,6 +1,7 @@
 package com.eli.che1.ui
 
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -35,8 +36,6 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
-import androidx.compose.material3.Tab
-import androidx.compose.material3.TabRow
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -58,6 +57,8 @@ import com.eli.che1.shared.EnergyEntryType
 import com.eli.che1.shared.EnergyLogEntry
 import com.eli.che1.shared.MaintenanceReminder
 import com.eli.che1.shared.TripRecord
+import com.yilai.stuff.core.StuffFloatingPillRow
+import com.yilai.stuff.core.StuffGlassSegmentTab
 import java.time.Instant
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
@@ -170,13 +171,14 @@ fun TripsEvTab(
         )
     }
 
+    Box(modifier = modifier.fillMaxSize()) {
     Column(
-        modifier = modifier
+        modifier = Modifier
             .fillMaxSize()
             .verticalScroll(rememberScrollState())
             .statusBarsPadding()
             .navigationBarsPadding()
-            .padding(start = 16.dp, end = 16.dp, top = 16.dp, bottom = 104.dp),
+            .padding(start = 16.dp, end = 16.dp, top = 16.dp, bottom = 148.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {
         Column(
@@ -268,23 +270,6 @@ fun TripsEvTab(
                 Text(
                     text = efficiencyLine,
                     style = MaterialTheme.typography.bodySmall
-                )
-            }
-        }
-
-        // Sub-Tabs
-        TabRow(selectedTabIndex = activeSubTab.ordinal) {
-            TripsEvSubTab.entries.forEach { tab ->
-                val tag = when (tab) {
-                    TripsEvSubTab.TRIPS -> Che1TestTags.TRIPS_SUBTAB_TRIPS
-                    TripsEvSubTab.ENERGY -> Che1TestTags.TRIPS_SUBTAB_ENERGY
-                    TripsEvSubTab.MAINTENANCE -> Che1TestTags.TRIPS_SUBTAB_MAINTENANCE
-                }
-                Tab(
-                    selected = activeSubTab == tab,
-                    onClick = { activeSubTab = tab },
-                    text = { Text(tab.label) },
-                    modifier = Modifier.testTag(tag)
                 )
             }
         }
@@ -502,6 +487,28 @@ fun TripsEvTab(
                 }
             }
         }
+    }
+
+    StuffFloatingPillRow(
+        modifier = Modifier
+            .align(Alignment.BottomCenter)
+            .navigationBarsPadding()
+            .padding(bottom = 76.dp)
+    ) {
+        TripsEvSubTab.entries.forEach { tab ->
+            val tag = when (tab) {
+                TripsEvSubTab.TRIPS -> Che1TestTags.TRIPS_SUBTAB_TRIPS
+                TripsEvSubTab.ENERGY -> Che1TestTags.TRIPS_SUBTAB_ENERGY
+                TripsEvSubTab.MAINTENANCE -> Che1TestTags.TRIPS_SUBTAB_MAINTENANCE
+            }
+            StuffGlassSegmentTab(
+                label = tab.label,
+                selected = activeSubTab == tab,
+                onClick = { activeSubTab = tab },
+                modifier = Modifier.testTag(tag)
+            )
+        }
+    }
     }
 }
 

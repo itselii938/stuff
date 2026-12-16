@@ -1,87 +1,112 @@
 package com.eli.photos.ui
 
-import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.asPaddingValues
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.navigationBars
+import androidx.compose.foundation.layout.statusBars
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.ArrowBack
-import androidx.compose.material3.*
-import androidx.compose.runtime.*
+import androidx.compose.material.icons.rounded.Delete
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import androidx.lifecycle.viewmodel.compose.viewModel
+import com.eli.photos.data.MediaItem
+import com.yilai.stuff.core.StuffGlassHost
+import com.yilai.stuff.kit.StuffCard
+import com.yilai.stuff.kit.StuffMiniAppHeader
+import com.yilai.stuff.kit.StuffScreenState
+import com.yilai.stuff.kit.StuffSpace
+import com.yilai.stuff.kit.StuffStateView
+import com.yilai.stuff.kit.StuffType
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
 
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun BinScreen(
     viewModel: MediaViewModel,
     onBack: () -> Unit
 ) {
     val trashed by viewModel.trashedItems.collectAsState()
-    var confirmDelete by remember { mutableStateOf<com.eli.photos.data.MediaItem?>(null) }
+    var confirmDelete by remember { mutableStateOf<MediaItem?>(null) }
 
     LaunchedEffect(Unit) {
         viewModel.loadTrashed()
     }
 
-    Scaffold(
-        topBar = {
-            TopAppBar(
-                title = {
-                    Column {
-                        Text("Bin", fontWeight = FontWeight.SemiBold)
-                        Text(
-                            "Items delete after 30 days",
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
-                        )
-                    }
-                },
-                navigationIcon = {
-                    IconButton(onClick = onBack) {
-                        Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back")
-                    }
-                }
+    val topInset = WindowInsets.statusBars.asPaddingValues().calculateTopPadding()
+    val bottomInset = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
+    val nowMillis = remember(trashed) { System.currentTimeMillis() }
+
+    StuffGlassHost(
+        modifier = Modifier.fillMaxSize(),
+        overlay = {
+            StuffMiniAppHeader(
+                title = "Recently deleted",
+                onBack = onBack,
+                modifier = Modifier.align(Alignment.TopCenter)
             )
         }
-    ) { padding ->
+    ) { sourceModifier ->
         if (trashed.isEmpty()) {
-            Box(
-                modifier = Modifier.fillMaxSize().padding(padding),
-                contentAlignment = Alignment.Center
-            ) {
-                Text("The bin is empty.", color = MaterialTheme.colorScheme.onSurfaceVariant)
+            Box(modifier = sourceModifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                StuffStateView(
+                    state = StuffScreenState.Empty(Icons.Rounded.Delete, "Nothing deleted."),
+                    modifier = Modifier.fillMaxWidth()
+                )
             }
         } else {
             LazyColumn(
-                modifier = Modifier.fillMaxSize().padding(padding),
-                contentPadding = PaddingValues(horizontal = 16.dp, vertical = 8.dp),
-                verticalArrangement = Arrangement.spacedBy(8.dp)
+                modifier = sourceModifier.fillMaxSize(),
+                contentPadding = PaddingValues(
+                    start = StuffSpace.gutter,
+                    end = StuffSpace.gutter,
+                    top = topInset + StuffSpace.header + StuffSpace.gap,
+                    bottom = bottomInset + 24.dp
+                ),
+                verticalArrangement = Arrangement.spacedBy(StuffSpace.gapTight)
             ) {
                 items(trashed, key = { it.id }) { item ->
-                    Card(modifier = Modifier.fillMaxWidth()) {
+                    StuffCard {
                         Row(
-                            modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 10.dp),
+                            modifier = Modifier.fillMaxWidth(),
                             verticalAlignment = Alignment.CenterVertically
                         ) {
                             Column(modifier = Modifier.weight(1f)) {
                                 Text(
-                                    item.displayName,
-                                    style = MaterialTheme.typography.bodyMedium,
-                                    maxLines = 1
+                                    text = item.displayName,
+                                    style = StuffType.body,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
                                 )
+                                val date = remember(item.dateAdded) {
+                                    SimpleDateFormat("d MMM yyyy", Locale.getDefault())
+                                        .format(Date(item.dateAdded * 1000L))
+                                }
+                                val left = daysLeftLabel(item.dateExpiresMillis, nowMillis)
                                 Text(
-                                    remember(item.dateAdded) {
-                                        SimpleDateFormat("d MMM yyyy", Locale.getDefault())
-                                            .format(Date(item.dateAdded * 1000L))
-                                    },
-                                    style = MaterialTheme.typography.bodySmall,
+                                    text = if (left != null) "$date · $left" else date,
+                                    style = StuffType.secondary,
                                     color = MaterialTheme.colorScheme.onSurfaceVariant
                                 )
                             }
@@ -102,7 +127,7 @@ fun BinScreen(
         AlertDialog(
             onDismissRequest = { confirmDelete = null },
             title = { Text("Delete forever?") },
-            text = { Text("\"${item.displayName}\" is gone for good. This cannot be undone.") },
+            text = { Text("This cannot be undone.") },
             confirmButton = {
                 TextButton(onClick = {
                     confirmDelete = null

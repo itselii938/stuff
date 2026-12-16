@@ -86,6 +86,7 @@ import com.yilai.stuff.core.StuffGlassHost
 import com.yilai.stuff.core.StuffGlassIconButton
 import com.yilai.stuff.core.StuffGlassVariant
 import com.yilai.stuff.core.StuffLiquidGlassSurface
+import com.yilai.stuff.core.StuffRadii
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -259,7 +260,7 @@ fun EditScreen(
                     .fillMaxWidth()
                     .navigationBarsPadding()
                     .padding(horizontal = 12.dp, vertical = 10.dp),
-                shape = RoundedCornerShape(26.dp),
+                shape = StuffRadii.largeShape,
                 variant = StuffGlassVariant.REGULAR
             ) {
                 Column(
@@ -546,7 +547,7 @@ private fun EditorTabItem(
     Column(
         horizontalAlignment = Alignment.CenterHorizontally,
         modifier = Modifier
-            .clip(RoundedCornerShape(12.dp))
+            .clip(StuffRadii.smallShape)
             .clickable(onClick = onClick)
             .padding(horizontal = 10.dp, vertical = 4.dp)
     ) {

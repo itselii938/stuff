@@ -15,7 +15,6 @@ import android.net.Uri
 import android.os.Build
 import android.util.Size
 import android.view.View
-import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.gestures.awaitEachGesture
@@ -26,15 +25,12 @@ import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.itemsIndexed
 import androidx.compose.foundation.lazy.grid.rememberLazyGridState
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Favorite
 import androidx.compose.material.icons.filled.PlayArrow
-import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.derivedStateOf
@@ -58,7 +54,6 @@ import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.lerp
 import androidx.compose.ui.unit.sp
 import coil.ImageLoader
 import coil.compose.AsyncImage
@@ -70,129 +65,81 @@ import coil.fetch.Fetcher
 import coil.request.Options
 import com.eli.photos.data.MediaItem
 import com.eli.photos.ui.MediaViewModel
+import com.eli.photos.ui.photoDateLabel
+import com.yilai.stuff.core.StuffLiquidGlassSurface
+import com.yilai.stuff.core.StuffRadii
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import kotlin.math.min
 
 @Composable
-fun GalleryScreen(
+fun PhotosTabScreen(
     viewModel: MediaViewModel,
-    onMediaClick: (Int) -> Unit,
-    onOpenBin: () -> Unit = {}
+    onMediaClick: (Int) -> Unit
 ) {
     val context = LocalContext.current
     val mediaItems by viewModel.mediaItems.collectAsState()
-    var showFavoritesOnly by remember { mutableStateOf(false) }
-    val favCount = remember(mediaItems) { mediaItems.count { it.isFavorite } }
-    val displayedItems = remember(mediaItems, showFavoritesOnly) {
-        if (showFavoritesOnly) mediaItems.filter { it.isFavorite } else mediaItems
-    }
     val gridState = rememberLazyGridState()
     val imageLoader = remember(context) { createVideoAwareImageLoader(context) }
+    val topInset = WindowInsets.statusBars.asPaddingValues().calculateTopPadding()
+    val bottomInset = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
 
-    val scrollProgress by remember {
-        derivedStateOf {
-            val offset = if (gridState.firstVisibleItemIndex > 0) 400f
-            else gridState.firstVisibleItemScrollOffset.toFloat()
-            min(1f, offset / 200f)
-        }
-    }
-
-    // The grid runs edge to edge so photos scroll up behind the status bar, where the window
-    // level edge fade softens them. A fixed header used to stop the grid short of that fade.
     Box(
         modifier = Modifier
             .fillMaxSize()
             .background(MaterialTheme.colorScheme.background)
     ) {
-        if (displayedItems.isEmpty()) {
+        if (mediaItems.isEmpty()) {
             Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
                 Text(
-                    text = if (showFavoritesOnly) "No favourited photos yet." else "Photos and videos will appear here.",
+                    text = "Photos and videos will appear here.",
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     fontSize = 15.sp
                 )
             }
         } else {
-            val topInset = WindowInsets.statusBars.asPaddingValues().calculateTopPadding()
-            val bottomInset = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
             LazyVerticalGrid(
                 columns = GridCells.Fixed(4),
                 state = gridState,
                 modifier = Modifier.fillMaxSize(),
                 contentPadding = PaddingValues(
-                    start = 16.dp,
-                    end = 16.dp,
-                    top = topInset + 116.dp,
-                    bottom = bottomInset + 24.dp
+                    start = 2.dp,
+                    end = 2.dp,
+                    top = topInset + 4.dp,
+                    bottom = bottomInset + 92.dp
                 ),
-                horizontalArrangement = Arrangement.spacedBy(4.dp),
-                verticalArrangement = Arrangement.spacedBy(4.dp)
+                horizontalArrangement = Arrangement.spacedBy(2.dp),
+                verticalArrangement = Arrangement.spacedBy(2.dp)
             ) {
-                itemsIndexed(displayedItems, key = { _, item -> item.id }) { _, item ->
+                itemsIndexed(mediaItems, key = { _, item -> item.id }) { index, item ->
                     MediaGridItem(
                         item = item,
                         imageLoader = imageLoader,
-                        onClick = {
-                            val realIndex = mediaItems.indexOfFirst { it.id == item.id }.coerceAtLeast(0)
-                            onMediaClick(realIndex)
-                        }
+                        onClick = { onMediaClick(index) }
                     )
                 }
             }
-        }
 
-        Column(
-            modifier = Modifier
-                .align(Alignment.TopStart)
-                .fillMaxWidth()
-                .windowInsetsPadding(WindowInsets.statusBars)
-                .padding(horizontal = 20.dp)
-                .padding(top = lerp(10.dp, 2.dp, scrollProgress), bottom = 8.dp)
-        ) {
-            Text(
-                "Photos",
-                fontSize = lerp(34.sp, 20.sp, scrollProgress),
-                fontWeight = FontWeight.SemiBold,
-                maxLines = 1
-            )
-            if (scrollProgress < 0.6f) {
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(8.dp)
-                ) {
-                    Text(
-                        when {
-                            displayedItems.isEmpty() -> if (showFavoritesOnly) "No favourites" else "No photos yet"
-                            displayedItems.size == 1 -> "1 item"
-                            else -> "${displayedItems.size} items"
-                        },
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        maxLines = 1
-                    )
-                    FilterChip(
-                        selected = !showFavoritesOnly,
-                        onClick = { showFavoritesOnly = false },
-                        label = { Text("All") }
-                    )
-                    FilterChip(
-                        selected = showFavoritesOnly,
-                        onClick = { showFavoritesOnly = true },
-                        leadingIcon = {
-                            Icon(
-                                imageVector = Icons.Default.Favorite,
-                                contentDescription = null,
-                                tint = Color(0xFFFF5A6E),
-                                modifier = Modifier.size(14.dp)
-                            )
-                        },
-                        label = { Text(if (favCount > 0) "Favourites ($favCount)" else "Favourites") }
-                    )
-                    TextButton(onClick = onOpenBin) {
-                        Text("Bin", style = MaterialTheme.typography.labelLarge)
-                    }
+            val label by remember(mediaItems) {
+                derivedStateOf {
+                    val index = gridState.firstVisibleItemIndex.coerceIn(0, mediaItems.lastIndex)
+                    photoDateLabel(mediaItems[index].dateTakenMillis, System.currentTimeMillis())
                 }
+            }
+            StuffLiquidGlassSurface(
+                modifier = Modifier
+                    .align(Alignment.TopCenter)
+                    .statusBarsPadding()
+                    .padding(top = 6.dp),
+                shape = CircleShape,
+                elevation = 6.dp
+            ) {
+                Text(
+                    text = label,
+                    style = MaterialTheme.typography.labelLarge,
+                    fontWeight = FontWeight.SemiBold,
+                    modifier = Modifier.padding(horizontal = 16.dp, vertical = 7.dp)
+                )
             }
         }
     }
@@ -276,10 +223,10 @@ fun MediaGridItem(
         modifier = Modifier
             .aspectRatio(1f)
             .scale(if (isHolding) 0.94f else 1f)
-            .clip(RoundedCornerShape(10.dp))
+            .clip(StuffRadii.smallShape)
             .then(
                 if (isHolding) {
-                    Modifier.border(2.dp, MaterialTheme.colorScheme.primary, RoundedCornerShape(10.dp))
+                    Modifier.border(2.dp, MaterialTheme.colorScheme.primary, StuffRadii.smallShape)
                 } else {
                     Modifier
                 }
@@ -416,7 +363,7 @@ fun MediaGridItem(
     }
 }
 
-private fun createVideoAwareImageLoader(context: Context): ImageLoader {
+internal fun createVideoAwareImageLoader(context: Context): ImageLoader {
     val appContext = context.applicationContext
     val videoThumbFetcherFactory = Fetcher.Factory<Uri> { data, options, _ ->
         val uriStr = data.toString()

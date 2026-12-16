@@ -23,6 +23,7 @@ android {
 
 dependencies {
     implementation(project(":core-hub"))
+    implementation(project(":miniapp-kit"))
     implementation(libs.androidx.core.ktx)
     implementation(libs.androidx.lifecycle.runtime.ktx)
     implementation(platform(libs.androidx.compose.bom))
@@ -38,4 +39,5 @@ dependencies {
     implementation(libs.androidx.navigation.compose)
     implementation(libs.androidx.exifinterface)
     implementation(libs.androidx.compose.material.icons.extended)
+    testImplementation(libs.junit)
 }

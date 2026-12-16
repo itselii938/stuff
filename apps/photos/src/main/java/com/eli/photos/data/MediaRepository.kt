@@ -34,7 +34,9 @@ class MediaRepository(private val contentResolver: ContentResolver) {
             MediaStore.Files.FileColumns.DATE_MODIFIED,
             MediaStore.Files.FileColumns.DATE_TAKEN,
             MediaStore.Video.VideoColumns.DURATION,
-            MediaStore.Files.FileColumns.IS_FAVORITE
+            MediaStore.Files.FileColumns.IS_FAVORITE,
+            MediaStore.Images.ImageColumns.BUCKET_DISPLAY_NAME,
+            MediaStore.MediaColumns.DATE_EXPIRES
         )
 
         // Query both images and videos using MEDIA_TYPE
@@ -66,6 +68,8 @@ class MediaRepository(private val contentResolver: ContentResolver) {
             val dateTakenColumn = cursor.getColumnIndex(MediaStore.Files.FileColumns.DATE_TAKEN)
             val durationColumn = cursor.getColumnIndex(MediaStore.Video.VideoColumns.DURATION)
             val favoriteColumn = cursor.getColumnIndexOrThrow(MediaStore.Files.FileColumns.IS_FAVORITE)
+            val bucketColumn = cursor.getColumnIndex(MediaStore.Images.ImageColumns.BUCKET_DISPLAY_NAME)
+            val expiresColumn = cursor.getColumnIndex(MediaStore.MediaColumns.DATE_EXPIRES)
 
             while (cursor.moveToNext()) {
                 val id = cursor.getLong(idColumn)
@@ -88,6 +92,8 @@ class MediaRepository(private val contentResolver: ContentResolver) {
                 }
                 val isFavorite = cursor.getInt(favoriteColumn) == 1
                 val mediaType = cursor.getInt(mediaTypeColumn)
+                val bucketName = if (bucketColumn >= 0 && !cursor.isNull(bucketColumn)) cursor.getString(bucketColumn) else ""
+                val dateExpires = if (expiresColumn >= 0 && !cursor.isNull(expiresColumn)) cursor.getLong(expiresColumn) else 0L
 
                 // Build the URI from the record's real media type, not the mime prefix. A file whose
                 // mime does not start with "image" but is a MEDIA_TYPE_IMAGE record used to get a
@@ -110,7 +116,9 @@ class MediaRepository(private val contentResolver: ContentResolver) {
                         dateAdded = dateAddedSec,
                         dateTakenMillis = effectiveDateTakenMs,
                         durationMs = durationMs,
-                        isFavorite = isFavorite
+                        isFavorite = isFavorite,
+                        bucketName = bucketName.orEmpty(),
+                        dateExpiresMillis = dateExpires
                     )
                 )
             }
@@ -151,7 +159,9 @@ class MediaRepository(private val contentResolver: ContentResolver) {
             MediaStore.Files.FileColumns.DATE_MODIFIED,
             MediaStore.Files.FileColumns.DATE_TAKEN,
             MediaStore.Video.VideoColumns.DURATION,
-            MediaStore.Files.FileColumns.IS_FAVORITE
+            MediaStore.Files.FileColumns.IS_FAVORITE,
+            MediaStore.Images.ImageColumns.BUCKET_DISPLAY_NAME,
+            MediaStore.MediaColumns.DATE_EXPIRES
         )
         val args = android.os.Bundle().apply {
             putString(
@@ -184,6 +194,8 @@ class MediaRepository(private val contentResolver: ContentResolver) {
                 val dateModifiedColumn = cursor.getColumnIndex(MediaStore.Files.FileColumns.DATE_MODIFIED)
                 val dateTakenColumn = cursor.getColumnIndex(MediaStore.Files.FileColumns.DATE_TAKEN)
                 val favoriteColumn = cursor.getColumnIndexOrThrow(MediaStore.Files.FileColumns.IS_FAVORITE)
+                val bucketColumn = cursor.getColumnIndex(MediaStore.Images.ImageColumns.BUCKET_DISPLAY_NAME)
+                val expiresColumn = cursor.getColumnIndex(MediaStore.MediaColumns.DATE_EXPIRES)
                 while (cursor.moveToNext()) {
                     val id = cursor.getLong(idColumn)
                     val mediaType = cursor.getInt(mediaTypeColumn)
@@ -210,7 +222,9 @@ class MediaRepository(private val contentResolver: ContentResolver) {
                                 dateModifiedSec > 0L -> dateModifiedSec * 1000L
                                 else -> dateAddedSec * 1000L
                             },
-                            isFavorite = cursor.getInt(favoriteColumn) == 1
+                            isFavorite = cursor.getInt(favoriteColumn) == 1,
+                            bucketName = if (bucketColumn >= 0 && !cursor.isNull(bucketColumn)) cursor.getString(bucketColumn).orEmpty() else "",
+                            dateExpiresMillis = if (expiresColumn >= 0 && !cursor.isNull(expiresColumn)) cursor.getLong(expiresColumn) else 0L
                         )
                     )
                 }

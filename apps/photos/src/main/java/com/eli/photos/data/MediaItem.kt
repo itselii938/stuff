@@ -10,5 +10,7 @@ data class MediaItem(
     val dateAdded: Long,
     val dateTakenMillis: Long = dateAdded * 1000L,
     val durationMs: Long = 0L,
-    val isFavorite: Boolean = false
+    val isFavorite: Boolean = false,
+    val bucketName: String = "",
+    val dateExpiresMillis: Long = 0L
 )
