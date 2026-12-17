@@ -292,7 +292,8 @@ fun SmsAppRoot(viewModel: SmsViewModel) {
                     onScheduleMessage = { raw -> viewModel.scheduleMessage(activeRoute.threadId, activeRoute.recipients, raw) },
                     onCancelScheduled = { id -> viewModel.cancelScheduledMessage(id) },
                     onSendScheduledNow = { id -> viewModel.sendScheduledNow(id) },
-                    onAddVoiceRecording = { file -> viewModel.addVoiceRecordingFile(file) }
+                    onAddVoiceRecording = { file -> viewModel.addVoiceRecordingFile(file) },
+                    threadId = activeRoute.threadId
                 )
             }
 

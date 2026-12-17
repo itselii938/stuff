@@ -1,12 +1,14 @@
 package com.eli.sms.ui
 
 import android.content.Context
+import android.content.Intent
 import android.media.MediaPlayer
 import android.media.MediaRecorder
 import android.net.Uri
 import android.os.Build
 import android.os.VibrationEffect
 import android.os.VibratorManager
+import android.provider.Settings
 import androidx.biometric.BiometricManager
 import androidx.biometric.BiometricPrompt
 import androidx.compose.animation.AnimatedVisibility
@@ -83,6 +85,10 @@ import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import androidx.core.content.ContextCompat
 import androidx.fragment.app.FragmentActivity
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.LocalLifecycleOwner
+import androidx.lifecycle.repeatOnLifecycle
+import androidx.compose.material3.TextButton
 import coil.compose.AsyncImage
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
@@ -622,13 +628,32 @@ fun SmsChatLockGate(
 ) {
     val context = LocalContext.current
     val activity = context as? FragmentActivity
+    val lifecycleOwner = LocalLifecycleOwner.current
     var statusError by remember { mutableStateOf<String?>(null) }
+    var needsSetup by remember { mutableStateOf(false) }
+    var autoPrompted by remember { mutableStateOf(false) }
+    val authenticators = BiometricManager.Authenticators.BIOMETRIC_WEAK or
+        BiometricManager.Authenticators.DEVICE_CREDENTIAL
 
     fun triggerPrompt() {
         if (activity == null) {
-            onUnlocked()
+            statusError = "Can't verify identity in this window."
             return
         }
+        when (BiometricManager.from(context).canAuthenticate(authenticators)) {
+            BiometricManager.BIOMETRIC_SUCCESS -> Unit
+            BiometricManager.BIOMETRIC_ERROR_NONE_ENROLLED -> {
+                needsSetup = true
+                statusError = "No screen lock set up. Add a PIN or fingerprint first."
+                return
+            }
+            else -> {
+                statusError = "Screen lock is unavailable right now. Try again."
+                return
+            }
+        }
+        needsSetup = false
+        statusError = null
         val executor = ContextCompat.getMainExecutor(context)
         val prompt = BiometricPrompt(
             activity,
@@ -639,30 +664,40 @@ fun SmsChatLockGate(
                 }
 
                 override fun onAuthenticationError(errorCode: Int, errString: CharSequence) {
-                    if (errorCode == BiometricPrompt.ERROR_NO_BIOMETRICS ||
-                        errorCode == BiometricPrompt.ERROR_HW_UNAVAILABLE ||
-                        errorCode == BiometricPrompt.ERROR_HW_NOT_PRESENT
-                    ) {
-                        statusError = "No biometrics configured on this device."
-                    } else {
-                        statusError = errString.toString()
+                    when (errorCode) {
+                        BiometricPrompt.ERROR_CANCELED,
+                        BiometricPrompt.ERROR_USER_CANCELED,
+                        BiometricPrompt.ERROR_NEGATIVE_BUTTON -> statusError = null
+                        BiometricPrompt.ERROR_NO_BIOMETRICS,
+                        BiometricPrompt.ERROR_NO_DEVICE_CREDENTIAL -> {
+                            needsSetup = true
+                            statusError = "No screen lock set up. Add a PIN or fingerprint first."
+                        }
+                        BiometricPrompt.ERROR_HW_UNAVAILABLE,
+                        BiometricPrompt.ERROR_HW_NOT_PRESENT ->
+                            statusError = "Screen lock is unavailable right now. Try again."
+                        else -> statusError = errString.toString().ifBlank { "Couldn't verify. Try again." }
                     }
                 }
             }
         )
-        val authenticators = BiometricManager.Authenticators.BIOMETRIC_STRONG or
-            BiometricManager.Authenticators.BIOMETRIC_WEAK or
-            BiometricManager.Authenticators.DEVICE_CREDENTIAL
         val info = BiometricPrompt.PromptInfo.Builder()
             .setTitle("Unlock chat")
             .setSubtitle(contactTitle)
             .setAllowedAuthenticators(authenticators)
             .build()
-        runCatching { prompt.authenticate(info) }.onFailure { onUnlocked() }
+        runCatching { prompt.authenticate(info) }.onFailure {
+            statusError = "Couldn't open the identity check. Try again."
+        }
     }
 
     LaunchedEffect(Unit) {
-        triggerPrompt()
+        lifecycleOwner.lifecycle.repeatOnLifecycle(Lifecycle.State.RESUMED) {
+            if (!autoPrompted) {
+                autoPrompted = true
+                triggerPrompt()
+            }
+        }
     }
 
     Box(
@@ -715,8 +750,24 @@ fun SmsChatLockGate(
                 Text(err, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error)
             }
             Spacer(Modifier.height(4.dp))
-            Button(onClick = { triggerPrompt() }) {
-                Text("Unlock")
+            if (needsSetup) {
+                Button(onClick = {
+                    val intent = Intent(Settings.ACTION_BIOMETRIC_ENROLL).apply {
+                        putExtra(Settings.EXTRA_BIOMETRIC_AUTHENTICATORS_ALLOWED, authenticators)
+                    }
+                    runCatching { context.startActivity(intent) }.onFailure {
+                        runCatching { context.startActivity(Intent(Settings.ACTION_SECURITY_SETTINGS)) }
+                    }
+                }) {
+                    Text("Set up screen lock")
+                }
+                TextButton(onClick = { triggerPrompt() }) {
+                    Text("Unlock")
+                }
+            } else {
+                Button(onClick = { triggerPrompt() }) {
+                    Text("Unlock")
+                }
             }
         }
     }

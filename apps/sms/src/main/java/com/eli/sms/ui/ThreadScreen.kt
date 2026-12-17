@@ -233,7 +233,8 @@ fun ThreadScreen(
     onScheduleMessage: (String) -> Unit = {},
     onCancelScheduled: (String) -> Unit = {},
     onSendScheduledNow: (String) -> Unit = {},
-    onAddVoiceRecording: (File) -> Unit = {}
+    onAddVoiceRecording: (File) -> Unit = {},
+    threadId: Long? = null
 ) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
@@ -242,7 +243,7 @@ fun ThreadScreen(
     val glassUi = settings.glassUiEnabled
     val vibrations = settings.vibrationsEnabled
 
-    var chatUnlocked by remember(isThreadLocked, title) { mutableStateOf(!isThreadLocked) }
+    var chatUnlocked by remember(threadId, isThreadLocked) { mutableStateOf(!isThreadLocked) }
     if (isThreadLocked && !chatUnlocked) {
         SmsChatLockGate(
             contactTitle = title.ifBlank { subtitle },
