@@ -66,37 +66,37 @@ import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.ArrowBack
-import androidx.compose.material.icons.automirrored.filled.Forward
-import androidx.compose.material.icons.automirrored.filled.Send
-import androidx.compose.material.icons.automirrored.filled.VolumeOff
-import androidx.compose.material.icons.filled.AddCircleOutline
-import androidx.compose.material.icons.filled.AddReaction
-import androidx.compose.material.icons.filled.Archive
-import androidx.compose.material.icons.filled.AttachFile
-import androidx.compose.material.icons.filled.Call
-import androidx.compose.material.icons.filled.Close
-import androidx.compose.material.icons.filled.ContentCopy
-import androidx.compose.material.icons.filled.Delete
-import androidx.compose.material.icons.filled.Download
-import androidx.compose.material.icons.filled.DoneAll
-import androidx.compose.material.icons.filled.ErrorOutline
-import androidx.compose.material.icons.filled.Image
-import androidx.compose.material.icons.filled.KeyboardArrowDown
-import androidx.compose.material.icons.filled.KeyboardArrowUp
-import androidx.compose.material.icons.filled.Lock
-import androidx.compose.material.icons.filled.LockOpen
-import androidx.compose.material.icons.filled.Mic
-import androidx.compose.material.icons.filled.MoreVert
-import androidx.compose.material.icons.filled.NotificationsActive
-import androidx.compose.material.icons.filled.PlayCircleOutline
-import androidx.compose.material.icons.filled.PushPin
-import androidx.compose.material.icons.filled.Refresh
-import androidx.compose.material.icons.filled.Schedule
-import androidx.compose.material.icons.filled.Search
-import androidx.compose.material.icons.filled.Share
-import androidx.compose.material.icons.filled.SimCard
-import androidx.compose.material.icons.filled.Visibility
+import androidx.compose.material.icons.automirrored.rounded.ArrowBack
+import androidx.compose.material.icons.automirrored.rounded.Forward
+import androidx.compose.material.icons.automirrored.rounded.Send
+import androidx.compose.material.icons.automirrored.rounded.VolumeOff
+import androidx.compose.material.icons.rounded.AddCircleOutline
+import androidx.compose.material.icons.rounded.AddReaction
+import androidx.compose.material.icons.rounded.Archive
+import androidx.compose.material.icons.rounded.AttachFile
+import androidx.compose.material.icons.rounded.Call
+import androidx.compose.material.icons.rounded.Close
+import androidx.compose.material.icons.rounded.ContentCopy
+import androidx.compose.material.icons.rounded.Delete
+import androidx.compose.material.icons.rounded.Download
+import androidx.compose.material.icons.rounded.DoneAll
+import androidx.compose.material.icons.rounded.ErrorOutline
+import androidx.compose.material.icons.rounded.Image
+import androidx.compose.material.icons.rounded.KeyboardArrowDown
+import androidx.compose.material.icons.rounded.KeyboardArrowUp
+import androidx.compose.material.icons.rounded.Lock
+import androidx.compose.material.icons.rounded.LockOpen
+import androidx.compose.material.icons.rounded.Mic
+import androidx.compose.material.icons.rounded.MoreVert
+import androidx.compose.material.icons.rounded.NotificationsActive
+import androidx.compose.material.icons.rounded.PlayCircleOutline
+import androidx.compose.material.icons.rounded.PushPin
+import androidx.compose.material.icons.rounded.Refresh
+import androidx.compose.material.icons.rounded.Schedule
+import androidx.compose.material.icons.rounded.Search
+import androidx.compose.material.icons.rounded.Share
+import androidx.compose.material.icons.rounded.SimCard
+import androidx.compose.material.icons.rounded.Visibility
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.AssistChip
 import androidx.compose.material3.ButtonDefaults
@@ -156,7 +156,7 @@ import com.eli.sms.ConversationSummary
 import com.eli.sms.DraftAttachment
 import com.eli.sms.MessageDeliveryStatus
 import com.eli.sms.MmsAttachmentPart
-import androidx.compose.material.icons.filled.Person
+import androidx.compose.material.icons.rounded.Person
 import com.yilai.stuff.kit.StuffCard
 import com.yilai.stuff.kit.StuffListRow
 import com.yilai.stuff.kit.StuffMiniAppHeader
@@ -541,14 +541,14 @@ fun ThreadScreen(
                     actions = {
                         if (inSelectionMode) {
                             StuffGlassIconButton(
-                                icon = Icons.Default.Close,
+                                icon = Icons.Rounded.Close,
                                 contentDescription = "Cancel selection",
                                 onClick = { selectedMessageIds = emptySet() }
                             )
                         } else {
                             Box {
                                 StuffGlassIconButton(
-                                    icon = Icons.Default.MoreVert,
+                                    icon = Icons.Rounded.MoreVert,
                                     contentDescription = "More",
                                     onClick = { overflowExpanded = true }
                                 )
@@ -558,7 +558,7 @@ fun ThreadScreen(
                                 ) {
                                     DropdownMenuItem(
                                         text = { Text("Contact info") },
-                                        leadingIcon = { Icon(Icons.Default.Person, contentDescription = null) },
+                                        leadingIcon = { Icon(Icons.Rounded.Person, contentDescription = null) },
                                         onClick = {
                                             overflowExpanded = false
                                             showContactCard = true
@@ -567,7 +567,7 @@ fun ThreadScreen(
                                     if (primaryDial.isNotBlank()) {
                                         DropdownMenuItem(
                                             text = { Text("Call ${title.ifBlank { primaryDial }}") },
-                                            leadingIcon = { Icon(Icons.Default.Call, contentDescription = null) },
+                                            leadingIcon = { Icon(Icons.Rounded.Call, contentDescription = null) },
                                             onClick = {
                                                 overflowExpanded = false
                                                 onDial(primaryDial)
@@ -576,7 +576,7 @@ fun ThreadScreen(
                                     }
                                     DropdownMenuItem(
                                         text = { Text(if (isThreadPinned) "Unpin from top" else "Pin to top") },
-                                        leadingIcon = { Icon(Icons.Default.PushPin, contentDescription = null) },
+                                        leadingIcon = { Icon(Icons.Rounded.PushPin, contentDescription = null) },
                                         onClick = {
                                             overflowExpanded = false
                                             onTogglePin()
@@ -586,7 +586,7 @@ fun ThreadScreen(
                                         text = { Text(if (isThreadMuted) "Unmute notifications" else "Mute notifications") },
                                         leadingIcon = {
                                             Icon(
-                                                if (isThreadMuted) Icons.Default.NotificationsActive else Icons.AutoMirrored.Filled.VolumeOff,
+                                                if (isThreadMuted) Icons.Rounded.NotificationsActive else Icons.AutoMirrored.Rounded.VolumeOff,
                                                 contentDescription = null
                                             )
                                         },
@@ -599,7 +599,7 @@ fun ThreadScreen(
                                         text = { Text(if (isThreadLocked) "Unlock chat" else "Lock chat") },
                                         leadingIcon = {
                                             Icon(
-                                                if (isThreadLocked) Icons.Default.LockOpen else Icons.Default.Lock,
+                                                if (isThreadLocked) Icons.Rounded.LockOpen else Icons.Rounded.Lock,
                                                 contentDescription = null
                                             )
                                         },
@@ -610,7 +610,7 @@ fun ThreadScreen(
                                     )
                                     DropdownMenuItem(
                                         text = { Text("Export chat (.txt)") },
-                                        leadingIcon = { Icon(Icons.Default.Share, contentDescription = null) },
+                                        leadingIcon = { Icon(Icons.Rounded.Share, contentDescription = null) },
                                         onClick = {
                                             overflowExpanded = false
                                             val transcript = buildString {
@@ -631,7 +631,7 @@ fun ThreadScreen(
                                     )
                                     DropdownMenuItem(
                                         text = { Text("Archive") },
-                                        leadingIcon = { Icon(Icons.Default.Archive, contentDescription = null) },
+                                        leadingIcon = { Icon(Icons.Rounded.Archive, contentDescription = null) },
                                         onClick = {
                                             overflowExpanded = false
                                             onToggleArchive()
@@ -639,7 +639,7 @@ fun ThreadScreen(
                                     )
                                     DropdownMenuItem(
                                         text = { Text("Delete conversation") },
-                                        leadingIcon = { Icon(Icons.Default.Delete, contentDescription = null) },
+                                        leadingIcon = { Icon(Icons.Rounded.Delete, contentDescription = null) },
                                         onClick = {
                                             overflowExpanded = false
                                             deleteThreadConfirm = true
@@ -662,7 +662,7 @@ fun ThreadScreen(
                     StuffFloatingPillRow {
                         if (selectedItems.size == 1) {
                             StuffGlassIconButton(
-                                icon = Icons.Default.AddReaction,
+                                icon = Icons.Rounded.AddReaction,
                                 contentDescription = "React",
                                 size = 40.dp,
                                 iconSize = 18.dp,
@@ -670,7 +670,7 @@ fun ThreadScreen(
                             )
                         }
                         StuffGlassIconButton(
-                            icon = Icons.Default.Visibility,
+                            icon = Icons.Rounded.Visibility,
                             contentDescription = "Preview",
                             size = 40.dp,
                             iconSize = 18.dp,
@@ -679,7 +679,7 @@ fun ThreadScreen(
                             }
                         )
                         StuffGlassIconButton(
-                            icon = Icons.Default.ContentCopy,
+                            icon = Icons.Rounded.ContentCopy,
                             contentDescription = "Copy",
                             size = 40.dp,
                             iconSize = 18.dp,
@@ -693,7 +693,7 @@ fun ThreadScreen(
                             }
                         )
                         StuffGlassIconButton(
-                            icon = Icons.Default.Download,
+                            icon = Icons.Rounded.Download,
                             contentDescription = "Save",
                             size = 40.dp,
                             iconSize = 18.dp,
@@ -705,7 +705,7 @@ fun ThreadScreen(
                         )
                         if (conversations.isNotEmpty()) {
                             StuffGlassIconButton(
-                                icon = Icons.AutoMirrored.Filled.Forward,
+                                icon = Icons.AutoMirrored.Rounded.Forward,
                                 contentDescription = "Forward",
                                 size = 40.dp,
                                 iconSize = 18.dp,
@@ -713,7 +713,7 @@ fun ThreadScreen(
                             )
                         }
                         StuffGlassIconButton(
-                            icon = Icons.Default.Delete,
+                            icon = Icons.Rounded.Delete,
                             contentDescription = "Delete selected",
                             size = 40.dp,
                             iconSize = 18.dp,
@@ -746,7 +746,7 @@ fun ThreadScreen(
                                 if (matchedIndices.isNotEmpty()) {
                                     val cur = searchMatchCursor.coerceIn(0, matchedIndices.lastIndex)
                                     StuffGlassIconButton(
-                                        icon = Icons.Default.KeyboardArrowUp,
+                                        icon = Icons.Rounded.KeyboardArrowUp,
                                         contentDescription = "Previous match",
                                         size = 36.dp,
                                         iconSize = 18.dp,
@@ -763,7 +763,7 @@ fun ThreadScreen(
                                         modifier = Modifier.padding(horizontal = 4.dp)
                                     )
                                     StuffGlassIconButton(
-                                        icon = Icons.Default.KeyboardArrowDown,
+                                        icon = Icons.Rounded.KeyboardArrowDown,
                                         contentDescription = "Next match",
                                         size = 36.dp,
                                         iconSize = 18.dp,
@@ -791,7 +791,7 @@ fun ThreadScreen(
                             .padding(end = 16.dp, bottom = 8.dp)
                     ) {
                         StuffGlassIconButton(
-                            icon = Icons.Default.KeyboardArrowDown,
+                            icon = Icons.Rounded.KeyboardArrowDown,
                             contentDescription = "Scroll to latest",
                             onClick = {
                                 scope.launch {
@@ -922,7 +922,7 @@ fun ThreadScreen(
                         if (!isDefaultSmsApp) {
                             item(key = "thread_banner_default") {
                                 Surface(
-                                    shape = RoundedCornerShape(16.dp),
+                                    shape = com.yilai.stuff.core.StuffRadii.mediumShape,
                                     color = MaterialTheme.colorScheme.surfaceContainerHigh,
                                     modifier = Modifier
                                         .fillMaxWidth()
@@ -950,7 +950,7 @@ fun ThreadScreen(
                             StuffCard(modifier = Modifier.padding(bottom = StuffSpace.gapTight)) {
                                 Row(verticalAlignment = Alignment.CenterVertically) {
                                     Icon(
-                                        Icons.Default.Schedule,
+                                        Icons.Rounded.Schedule,
                                         contentDescription = null,
                                         tint = MaterialTheme.colorScheme.primary,
                                         modifier = Modifier.size(18.dp)
@@ -979,7 +979,7 @@ fun ThreadScreen(
                                         modifier = Modifier.size(28.dp)
                                     ) {
                                         Icon(
-                                            Icons.Default.Close,
+                                            Icons.Rounded.Close,
                                             contentDescription = "Cancel scheduled",
                                             tint = MaterialTheme.colorScheme.onSurfaceVariant,
                                             modifier = Modifier.size(16.dp)
@@ -1357,32 +1357,32 @@ private fun MessageBubbleItem(
     val bubbleBg = when {
         message.status == MessageDeliveryStatus.FAILED -> MaterialTheme.colorScheme.errorContainer
         message.isOutgoing -> if (glassUi) MaterialTheme.colorScheme.primary.copy(alpha = 0.52f)
-        else MaterialTheme.colorScheme.primaryContainer
+        else MaterialTheme.colorScheme.surfaceContainerHigh
         else -> if (glassUi) MaterialTheme.colorScheme.surfaceContainerHigh.copy(alpha = 0.72f)
         else MaterialTheme.colorScheme.surfaceContainerHigh
     }
     val bubbleFg = when {
         message.status == MessageDeliveryStatus.FAILED -> MaterialTheme.colorScheme.onErrorContainer
-        message.isOutgoing -> if (glassUi) Color.White else MaterialTheme.colorScheme.onPrimaryContainer
+        message.isOutgoing -> if (glassUi) Color.White else MaterialTheme.colorScheme.onSurface
         else -> MaterialTheme.colorScheme.onSurface
     }
-    val linkColor = if (message.isOutgoing && glassUi) Color(0xFFBAE6FD) else MaterialTheme.colorScheme.primary
+    val linkColor = if (message.isOutgoing && glassUi) MaterialTheme.colorScheme.onPrimary.copy(alpha = 0.95f) else MaterialTheme.colorScheme.primary
 
-    val tight = 8.dp
-    val wide = if (glassUi) 26.dp else 20.dp
+    val tight = com.yilai.stuff.core.StuffRadii.small
+    val wide = if (glassUi) com.yilai.stuff.core.StuffRadii.large else com.yilai.stuff.core.StuffRadii.large
     val bubbleShape = if (message.isOutgoing) {
         RoundedCornerShape(
             topStart = wide,
             bottomStart = wide,
             topEnd = if (connectedToPrev) tight else wide,
-            bottomEnd = if (connectedToNext) tight else 8.dp
+            bottomEnd = if (connectedToNext) tight else com.yilai.stuff.core.StuffRadii.small
         )
     } else {
         RoundedCornerShape(
             topEnd = wide,
             bottomEnd = wide,
             topStart = if (connectedToPrev) tight else wide,
-            bottomStart = if (connectedToNext) tight else 8.dp
+            bottomStart = if (connectedToNext) tight else com.yilai.stuff.core.StuffRadii.small
         )
     }
 
@@ -1392,7 +1392,7 @@ private fun MessageBubbleItem(
 
     val borderStroke = when {
         isSelected -> BorderStroke(2.5.dp, selectionRingColor)
-        isSearchMatch -> BorderStroke(2.dp, Color(0xFFFACC15))
+        isSearchMatch -> BorderStroke(2.dp, MaterialTheme.colorScheme.tertiary)
         glassUi -> BorderStroke(1.dp, Color.White.copy(alpha = 0.24f))
         else -> null
     }
@@ -1448,14 +1448,14 @@ private fun MessageBubbleItem(
                                 modifier = Modifier
                                     .fillMaxWidth()
                                     .height(190.dp)
-                                    .clip(RoundedCornerShape(16.dp))
+                                    .clip(com.yilai.stuff.core.StuffRadii.mediumShape)
                                     .clickable { onImageClick(att.contentUri) }
                             )
                             Spacer(Modifier.height(6.dp))
                         }
                         att.isVideo -> {
                             Surface(
-                                shape = RoundedCornerShape(12.dp),
+                                shape = com.yilai.stuff.core.StuffRadii.mediumShape,
                                 color = MaterialTheme.colorScheme.surface.copy(alpha = 0.72f),
                                 modifier = Modifier
                                     .fillMaxWidth()
@@ -1465,7 +1465,7 @@ private fun MessageBubbleItem(
                                     verticalAlignment = Alignment.CenterVertically,
                                     modifier = Modifier.padding(10.dp)
                                 ) {
-                                    Icon(Icons.Default.PlayCircleOutline, contentDescription = null)
+                                    Icon(Icons.Rounded.PlayCircleOutline, contentDescription = null)
                                     Spacer(Modifier.width(8.dp))
                                     Text(
                                         text = att.fileName ?: "Video attachment",
@@ -1487,7 +1487,7 @@ private fun MessageBubbleItem(
                         }
                         else -> {
                             Surface(
-                                shape = RoundedCornerShape(12.dp),
+                                shape = com.yilai.stuff.core.StuffRadii.mediumShape,
                                 color = MaterialTheme.colorScheme.surface.copy(alpha = 0.72f),
                                 modifier = Modifier
                                     .fillMaxWidth()
@@ -1497,7 +1497,7 @@ private fun MessageBubbleItem(
                                     verticalAlignment = Alignment.CenterVertically,
                                     modifier = Modifier.padding(10.dp)
                                 ) {
-                                    Icon(Icons.Default.AttachFile, contentDescription = null, modifier = Modifier.size(18.dp))
+                                    Icon(Icons.Rounded.AttachFile, contentDescription = null, modifier = Modifier.size(18.dp))
                                     Spacer(Modifier.width(6.dp))
                                     Column {
                                         Text(
@@ -1569,14 +1569,14 @@ private fun MessageBubbleItem(
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
                         MessageDeliveryStatus.DELIVERED -> Icon(
-                            imageVector = Icons.Default.DoneAll,
+                            imageVector = Icons.Rounded.DoneAll,
                             contentDescription = "Delivered",
                             tint = MaterialTheme.colorScheme.primary,
                             modifier = Modifier.size(14.dp)
                         )
                         MessageDeliveryStatus.FAILED -> {
                             Icon(
-                                imageVector = Icons.Default.ErrorOutline,
+                                imageVector = Icons.Rounded.ErrorOutline,
                                 contentDescription = "Failed",
                                 tint = MaterialTheme.colorScheme.error,
                                 modifier = Modifier.size(14.dp)
@@ -1595,7 +1595,7 @@ private fun MessageBubbleItem(
                                 modifier = Modifier.size(18.dp)
                             ) {
                                 Icon(
-                                    imageVector = Icons.Default.Refresh,
+                                    imageVector = Icons.Rounded.Refresh,
                                     contentDescription = "Retry",
                                     tint = MaterialTheme.colorScheme.error,
                                     modifier = Modifier.size(14.dp)
@@ -1691,7 +1691,7 @@ fun MessageComposerBar(
                                     .size(18.dp)
                                     .testTag(SmsTestTags.removeAttachmentButton(att.uriString))
                             ) {
-                                Icon(Icons.Default.Close, contentDescription = "Remove attachment", modifier = Modifier.size(14.dp))
+                                Icon(Icons.Rounded.Close, contentDescription = "Remove attachment", modifier = Modifier.size(14.dp))
                             }
                         }
                     )
@@ -1724,7 +1724,7 @@ fun MessageComposerBar(
                             .size(48.dp)
                             .testTag(SmsTestTags.BTN_ATTACH)
                     ) {
-                        Icon(Icons.Default.AddCircleOutline, contentDescription = "Attach or pick SIM")
+                        Icon(Icons.Rounded.AddCircleOutline, contentDescription = "Attach or pick SIM")
                     }
                 }
                 DropdownMenu(
@@ -1734,7 +1734,7 @@ fun MessageComposerBar(
                     if (activeSubscriptions.size > 1 && activeSim != null) {
                         DropdownMenuItem(
                             text = { Text("Send from ${activeSim.label}") },
-                            leadingIcon = { Icon(Icons.Default.SimCard, contentDescription = null) },
+                            leadingIcon = { Icon(Icons.Rounded.SimCard, contentDescription = null) },
                             onClick = {
                                 attachMenuExpanded = false
                                 onCycleSim()
@@ -1743,17 +1743,17 @@ fun MessageComposerBar(
                     }
                     DropdownMenuItem(
                         text = { Text("Photo / Video") },
-                        leadingIcon = { Icon(Icons.Default.Image, contentDescription = null) },
+                        leadingIcon = { Icon(Icons.Rounded.Image, contentDescription = null) },
                         onClick = { attachMenuExpanded = false; onPickPhotoVideo() }
                     )
                     DropdownMenuItem(
                         text = { Text(if (isDictating) "Stop dictation" else "Dictate speech") },
-                        leadingIcon = { Icon(Icons.Default.Mic, contentDescription = null) },
+                        leadingIcon = { Icon(Icons.Rounded.Mic, contentDescription = null) },
                         onClick = { attachMenuExpanded = false; onDictate() }
                     )
                     DropdownMenuItem(
                         text = { Text("File") },
-                        leadingIcon = { Icon(Icons.Default.AttachFile, contentDescription = null) },
+                        leadingIcon = { Icon(Icons.Rounded.AttachFile, contentDescription = null) },
                         onClick = { attachMenuExpanded = false; onPickFile() }
                     )
                 }
@@ -1761,7 +1761,7 @@ fun MessageComposerBar(
 
             StuffLiquidGlassSurface(
                 modifier = Modifier.weight(1f),
-                shape = RoundedCornerShape(26.dp)
+                shape = com.yilai.stuff.core.StuffRadii.largeShape
             ) {
                 Box(
                     modifier = Modifier
@@ -1817,7 +1817,7 @@ fun MessageComposerBar(
                     contentAlignment = Alignment.Center
                 ) {
                     Icon(
-                        imageVector = if (sendEnabled) Icons.AutoMirrored.Filled.Send else Icons.Default.Mic,
+                        imageVector = if (sendEnabled) Icons.AutoMirrored.Rounded.Send else Icons.Rounded.Mic,
                         contentDescription = if (sendEnabled) "Send, hold to schedule" else "Voice note",
                         modifier = Modifier.size(22.dp)
                     )

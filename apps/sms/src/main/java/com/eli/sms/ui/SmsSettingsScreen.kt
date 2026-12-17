@@ -22,13 +22,13 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.ArrowBack
-import androidx.compose.material.icons.filled.Archive
-import androidx.compose.material.icons.filled.Block
-import androidx.compose.material.icons.filled.DeleteSweep
-import androidx.compose.material.icons.filled.Notifications
-import androidx.compose.material.icons.filled.Palette
-import androidx.compose.material.icons.filled.Sms
+import androidx.compose.material.icons.automirrored.rounded.ArrowBack
+import androidx.compose.material.icons.rounded.Archive
+import androidx.compose.material.icons.rounded.Block
+import androidx.compose.material.icons.rounded.DeleteSweep
+import androidx.compose.material.icons.rounded.Notifications
+import androidx.compose.material.icons.rounded.Palette
+import androidx.compose.material.icons.rounded.Sms
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
@@ -36,6 +36,7 @@ import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
@@ -48,6 +49,10 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -77,6 +82,8 @@ fun SmsSettingsScreen(
     onRequestDefaultSms: () -> Unit,
     onOpenNotificationSettings: () -> Unit
 ) {
+    var confirmEmptyBin by remember { mutableStateOf(false) }
+
     val topInset = androidx.compose.foundation.layout.WindowInsets.statusBars
         .asPaddingValues().calculateTopPadding()
     val bottomInset = androidx.compose.foundation.layout.WindowInsets.navigationBars
@@ -104,7 +111,7 @@ fun SmsSettingsScreen(
             item { Spacer(Modifier.height(4.dp)) }
 
             item {
-                SettingsSectionHeader(icon = Icons.Default.Palette, title = "Display & Haptics")
+                SettingsSectionHeader(icon = Icons.Rounded.Palette, title = "Display & Haptics")
                 StuffCard {
                     Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
                         SettingsSwitchRow(
@@ -139,7 +146,7 @@ fun SmsSettingsScreen(
             }
 
             item {
-                SettingsSectionHeader(icon = Icons.Default.Sms, title = "Messaging")
+                SettingsSectionHeader(icon = Icons.Rounded.Sms, title = "Messaging")
                 StuffCard {
                     Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
                         SettingsSwitchRow(
@@ -182,7 +189,7 @@ fun SmsSettingsScreen(
             }
 
             item {
-                SettingsSectionHeader(icon = Icons.Default.Archive, title = "Archived & Bin")
+                SettingsSectionHeader(icon = Icons.Rounded.Archive, title = "Archived & Bin")
                 StuffCard {
                     Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
                         Row(
@@ -203,18 +210,18 @@ fun SmsSettingsScreen(
                             }
                         }
                         SettingsSwitchRow(
-                            title = "Auto-empty Bin (30d)",
+                            title = "Auto-empty bin (30 days)",
                             subtitle = "Purge old Bin chats",
                             checked = settings.autoEmptyBin30Days,
                             onCheckedChange = { v -> onUpdateSettings { it.copy(autoEmptyBin30Days = v) } }
                         )
                         if (binnedCount > 0) {
                             OutlinedButton(
-                                onClick = onEmptyBin,
+                                onClick = { confirmEmptyBin = true },
                                 modifier = Modifier.fillMaxWidth()
                             ) {
-                                Icon(Icons.Default.DeleteSweep, contentDescription = null)
-                                Text("  Empty Bin ($binnedCount)")
+                                Icon(Icons.Rounded.DeleteSweep, contentDescription = null)
+                                Text("  Empty bin ($binnedCount)")
                             }
                         }
                     }
@@ -222,7 +229,7 @@ fun SmsSettingsScreen(
             }
 
             item {
-                SettingsSectionHeader(icon = Icons.Default.Notifications, title = "Notifications & Default App")
+                SettingsSectionHeader(icon = Icons.Rounded.Notifications, title = "Notifications & Default App")
                 StuffCard {
                     Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
                         SettingsSwitchRow(
@@ -262,7 +269,7 @@ fun SmsSettingsScreen(
             }
 
             item {
-                SettingsSectionHeader(icon = Icons.Default.Block, title = "Blocked Contacts (${blockedAddresses.size})")
+                SettingsSectionHeader(icon = Icons.Rounded.Block, title = "Blocked Contacts (${blockedAddresses.size})")
                 StuffCard {
                     Column(
                         modifier = Modifier.padding(16.dp),
@@ -294,6 +301,27 @@ fun SmsSettingsScreen(
 
             item { Spacer(Modifier.height(24.dp)) }
         }
+    }
+
+    if (confirmEmptyBin) {
+        AlertDialog(
+            onDismissRequest = { confirmEmptyBin = false },
+            title = { Text("Empty bin?") },
+            text = { Text("$binnedCount conversations in the bin will be permanently deleted.") },
+            confirmButton = {
+                TextButton(onClick = {
+                    confirmEmptyBin = false
+                    onEmptyBin()
+                }) {
+                    Text("Empty bin", color = MaterialTheme.colorScheme.error)
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { confirmEmptyBin = false }) {
+                    Text("Cancel")
+                }
+            }
+        )
     }
 }
 

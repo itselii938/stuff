@@ -33,25 +33,25 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.VolumeOff
-import androidx.compose.material.icons.filled.Add
-import androidx.compose.material.icons.filled.Archive
-import androidx.compose.material.icons.filled.Close
-import androidx.compose.material.icons.filled.Delete
-import androidx.compose.material.icons.filled.DeleteSweep
-import androidx.compose.material.icons.filled.Lock
-import androidx.compose.material.icons.filled.LockOpen
-import androidx.compose.material.icons.filled.MarkChatRead
-import androidx.compose.material.icons.filled.MarkChatUnread
-import androidx.compose.material.icons.filled.MoreVert
-import androidx.compose.material.icons.filled.NotificationsActive
-import androidx.compose.material.icons.filled.PushPin
-import androidx.compose.material.icons.filled.RestoreFromTrash
-import androidx.compose.material.icons.filled.Search
-import androidx.compose.material.icons.filled.Settings
-import androidx.compose.material.icons.filled.SimCard
-import androidx.compose.material.icons.filled.Unarchive
-import androidx.compose.material.icons.filled.WarningAmber
+import androidx.compose.material.icons.automirrored.rounded.VolumeOff
+import androidx.compose.material.icons.rounded.Add
+import androidx.compose.material.icons.rounded.Archive
+import androidx.compose.material.icons.rounded.Close
+import androidx.compose.material.icons.rounded.Delete
+import androidx.compose.material.icons.rounded.DeleteSweep
+import androidx.compose.material.icons.rounded.Lock
+import androidx.compose.material.icons.rounded.LockOpen
+import androidx.compose.material.icons.rounded.MarkChatRead
+import androidx.compose.material.icons.rounded.MarkChatUnread
+import androidx.compose.material.icons.rounded.MoreVert
+import androidx.compose.material.icons.rounded.NotificationsActive
+import androidx.compose.material.icons.rounded.PushPin
+import androidx.compose.material.icons.rounded.RestoreFromTrash
+import androidx.compose.material.icons.rounded.Search
+import androidx.compose.material.icons.rounded.Settings
+import androidx.compose.material.icons.rounded.SimCard
+import androidx.compose.material.icons.rounded.Unarchive
+import androidx.compose.material.icons.rounded.WarningAmber
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
@@ -211,9 +211,9 @@ fun ConversationListScreen(
         state.isLoading && state.conversations.isEmpty() -> StuffScreenState.Loading
         state.visibleConversations.isEmpty() -> StuffScreenState.Empty(
             glyph = when (state.activeFilter) {
-                ConversationFilter.BIN -> Icons.Default.DeleteSweep
-                ConversationFilter.ARCHIVED -> Icons.Default.Archive
-                else -> Icons.Default.MarkChatUnread
+                ConversationFilter.BIN -> Icons.Rounded.DeleteSweep
+                ConversationFilter.ARCHIVED -> Icons.Rounded.Archive
+                else -> Icons.Rounded.MarkChatUnread
             },
             message = emptyMessage,
             actionLabel = if (composeAction != null) "New message" else null,
@@ -242,13 +242,13 @@ fun ConversationListScreen(
             actions = {
                 if (inSelectionMode) {
                     StuffGlassIconButton(
-                        icon = Icons.Default.Close,
+                        icon = Icons.Rounded.Close,
                         contentDescription = "Cancel selection",
                         onClick = { selectedThreadIds = emptySet() }
                     )
                 } else {
                     StuffGlassIconButton(
-                        icon = Icons.Default.Settings,
+                        icon = Icons.Rounded.Settings,
                         contentDescription = "Messages settings",
                         onClick = {
                             performSmsHaptic(context, vibrations)
@@ -263,7 +263,7 @@ fun ConversationListScreen(
                 {
                     Box(modifier = Modifier.testTag(SmsTestTags.FAB_NEW_MESSAGE)) {
                         StuffGlassFab(
-                            icon = Icons.Default.Add,
+                            icon = Icons.Rounded.Add,
                             contentDescription = "New message",
                             onClick = {
                                 performSmsHaptic(context, vibrations)
@@ -282,7 +282,7 @@ fun ConversationListScreen(
                             .navigationBarsPadding()
                     ) {
                         StuffLiquidGlassSurface(
-                            shape = RoundedCornerShape(26.dp),
+                            shape = com.yilai.stuff.core.StuffRadii.largeShape,
                             elevation = 6.dp
                         ) {
                             Row(
@@ -292,7 +292,7 @@ fun ConversationListScreen(
                                 verticalAlignment = Alignment.CenterVertically
                             ) {
                                 SelectionAction(
-                                    icon = Icons.Default.PushPin,
+                                    icon = Icons.Rounded.PushPin,
                                     label = if (state.activeFilter == ConversationFilter.BIN) "Pin" else "Pin",
                                     onClick = {
                                         performSmsHaptic(context, vibrations)
@@ -303,9 +303,9 @@ fun ConversationListScreen(
                                 if (state.activeFilter != ConversationFilter.BIN) {
                                     SelectionAction(
                                         icon = if (state.activeFilter == ConversationFilter.ARCHIVED) {
-                                            Icons.Default.Unarchive
+                                            Icons.Rounded.Unarchive
                                         } else {
-                                            Icons.Default.Archive
+                                            Icons.Rounded.Archive
                                         },
                                         label = if (state.activeFilter == ConversationFilter.ARCHIVED) "Unarchive" else "Archive",
                                         onClick = {
@@ -317,7 +317,7 @@ fun ConversationListScreen(
                                     )
                                 }
                                 SelectionAction(
-                                    icon = Icons.Default.MarkChatRead,
+                                    icon = Icons.Rounded.MarkChatRead,
                                     label = "Read",
                                     onClick = {
                                         performSmsHaptic(context, vibrations)
@@ -326,7 +326,7 @@ fun ConversationListScreen(
                                     }
                                 )
                                 SelectionAction(
-                                    icon = Icons.Default.Delete,
+                                    icon = Icons.Rounded.Delete,
                                     label = "Delete",
                                     tint = MaterialTheme.colorScheme.error,
                                     onClick = {
@@ -454,8 +454,8 @@ fun ConversationListScreen(
                     backgroundContent = {
                         val dir = dismissState.dismissDirection
                         val bgTint = when (dir) {
-                            SwipeToDismissBoxValue.StartToEnd -> Color(0xFF1E88E5)
-                            SwipeToDismissBoxValue.EndToStart -> Color(0xFFDC2626)
+                            SwipeToDismissBoxValue.StartToEnd -> MaterialTheme.colorScheme.primary
+                            SwipeToDismissBoxValue.EndToStart -> MaterialTheme.colorScheme.error
                             else -> Color.Transparent
                         }
                         val align = when (dir) {
@@ -465,8 +465,8 @@ fun ConversationListScreen(
                         }
                         val icon = when (dir) {
                             SwipeToDismissBoxValue.StartToEnd ->
-                                if (convo.isArchived) Icons.Default.Unarchive else Icons.Default.Archive
-                            SwipeToDismissBoxValue.EndToStart -> Icons.Default.Delete
+                                if (convo.isArchived) Icons.Rounded.Unarchive else Icons.Rounded.Archive
+                            SwipeToDismissBoxValue.EndToStart -> Icons.Rounded.Delete
                             else -> null
                         }
                         Box(
@@ -581,7 +581,7 @@ private fun NonDefaultSmsBanner(
     Card(
         colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerHigh),
         border = BorderStroke(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.35f)),
-        shape = RoundedCornerShape(22.dp),
+        shape = com.yilai.stuff.core.StuffRadii.largeShape,
         modifier = Modifier
             .fillMaxWidth()
             .padding(horizontal = 16.dp, vertical = 6.dp)
@@ -590,7 +590,7 @@ private fun NonDefaultSmsBanner(
         Column(modifier = Modifier.padding(14.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Icon(
-                    Icons.Default.WarningAmber,
+                    Icons.Rounded.WarningAmber,
                     contentDescription = null,
                     tint = MaterialTheme.colorScheme.primary
                 )
@@ -642,7 +642,7 @@ private fun OptionalPermissionsBanner(
 ) {
     Card(
         colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainer),
-        shape = RoundedCornerShape(18.dp),
+        shape = com.yilai.stuff.core.StuffRadii.largeShape,
         modifier = Modifier
             .fillMaxWidth()
             .padding(horizontal = 16.dp, vertical = 4.dp)
@@ -757,7 +757,7 @@ private fun ConversationRowItem(
                 if (convo.isLocked && !inBin) {
                     Spacer(Modifier.width(4.dp))
                     Icon(
-                        imageVector = Icons.Default.Lock,
+                        imageVector = Icons.Rounded.Lock,
                         contentDescription = "Locked",
                         tint = MaterialTheme.colorScheme.primary,
                         modifier = Modifier.size(12.dp)
@@ -766,7 +766,7 @@ private fun ConversationRowItem(
                 if (convo.isMuted && !inBin) {
                     Spacer(Modifier.width(4.dp))
                     Icon(
-                        imageVector = Icons.AutoMirrored.Filled.VolumeOff,
+                        imageVector = Icons.AutoMirrored.Rounded.VolumeOff,
                         contentDescription = "Muted",
                         tint = MaterialTheme.colorScheme.onSurfaceVariant,
                         modifier = Modifier.size(12.dp)
@@ -775,7 +775,7 @@ private fun ConversationRowItem(
                 if (convo.isPinned && !inBin) {
                     Spacer(Modifier.width(4.dp))
                     Icon(
-                        imageVector = Icons.Default.PushPin,
+                        imageVector = Icons.Rounded.PushPin,
                         contentDescription = "Pinned",
                         tint = MaterialTheme.colorScheme.primary,
                         modifier = Modifier.size(12.dp)
@@ -847,7 +847,7 @@ private fun ConversationRowItem(
                     .testTag(SmsTestTags.conversationMenu(convo.threadId))
             ) {
                 Icon(
-                    imageVector = Icons.Default.MoreVert,
+                    imageVector = Icons.Rounded.MoreVert,
                     contentDescription = "Conversation actions",
                     tint = MaterialTheme.colorScheme.onSurfaceVariant,
                     modifier = Modifier.size(18.dp)
@@ -860,7 +860,7 @@ private fun ConversationRowItem(
                 if (inBin) {
                     DropdownMenuItem(
                         text = { Text("Restore") },
-                        leadingIcon = { Icon(Icons.Default.RestoreFromTrash, contentDescription = null) },
+                        leadingIcon = { Icon(Icons.Rounded.RestoreFromTrash, contentDescription = null) },
                         onClick = {
                             menuExpanded = false
                             onRestore()
@@ -868,7 +868,7 @@ private fun ConversationRowItem(
                     )
                     DropdownMenuItem(
                         text = { Text("Delete Forever") },
-                        leadingIcon = { Icon(Icons.Default.Delete, contentDescription = null) },
+                        leadingIcon = { Icon(Icons.Rounded.Delete, contentDescription = null) },
                         onClick = {
                             menuExpanded = false
                             onDeleteRequest()
@@ -877,7 +877,7 @@ private fun ConversationRowItem(
                 } else {
                     DropdownMenuItem(
                         text = { Text(if (convo.isPinned) "Unpin" else "Pin") },
-                        leadingIcon = { Icon(Icons.Default.PushPin, contentDescription = null) },
+                        leadingIcon = { Icon(Icons.Rounded.PushPin, contentDescription = null) },
                         onClick = {
                             menuExpanded = false
                             onTogglePin()
@@ -887,7 +887,7 @@ private fun ConversationRowItem(
                         text = { Text(if (convo.isMuted) "Unmute notifications" else "Mute notifications") },
                         leadingIcon = {
                             Icon(
-                                if (convo.isMuted) Icons.Default.NotificationsActive else Icons.AutoMirrored.Filled.VolumeOff,
+                                if (convo.isMuted) Icons.Rounded.NotificationsActive else Icons.AutoMirrored.Rounded.VolumeOff,
                                 contentDescription = null
                             )
                         },
@@ -900,7 +900,7 @@ private fun ConversationRowItem(
                         text = { Text(if (convo.isLocked) "Unlock chat" else "Lock chat") },
                         leadingIcon = {
                             Icon(
-                                if (convo.isLocked) Icons.Default.LockOpen else Icons.Default.Lock,
+                                if (convo.isLocked) Icons.Rounded.LockOpen else Icons.Rounded.Lock,
                                 contentDescription = null
                             )
                         },
@@ -913,7 +913,7 @@ private fun ConversationRowItem(
                         text = { Text(if (convo.isArchived) "Unarchive" else "Archive") },
                         leadingIcon = {
                             Icon(
-                                if (convo.isArchived) Icons.Default.Unarchive else Icons.Default.Archive,
+                                if (convo.isArchived) Icons.Rounded.Unarchive else Icons.Rounded.Archive,
                                 contentDescription = null
                             )
                         },
@@ -926,7 +926,7 @@ private fun ConversationRowItem(
                         text = { Text(if (isUnread) "Mark read" else "Mark unread") },
                         leadingIcon = {
                             Icon(
-                                if (isUnread) Icons.Default.MarkChatRead else Icons.Default.MarkChatUnread,
+                                if (isUnread) Icons.Rounded.MarkChatRead else Icons.Rounded.MarkChatUnread,
                                 contentDescription = null
                             )
                         },
@@ -937,7 +937,7 @@ private fun ConversationRowItem(
                     )
                     DropdownMenuItem(
                         text = { Text("Delete") },
-                        leadingIcon = { Icon(Icons.Default.Delete, contentDescription = null) },
+                        leadingIcon = { Icon(Icons.Rounded.Delete, contentDescription = null) },
                         onClick = {
                             menuExpanded = false
                             onDeleteRequest()
@@ -959,7 +959,7 @@ private fun RowScope.SelectionAction(
     Column(
         modifier = Modifier
             .weight(1f)
-            .clip(RoundedCornerShape(20.dp))
+            .clip(com.yilai.stuff.core.StuffRadii.largeShape)
             .clickable(onClick = onClick)
             .padding(vertical = 9.dp),
         horizontalAlignment = Alignment.CenterHorizontally

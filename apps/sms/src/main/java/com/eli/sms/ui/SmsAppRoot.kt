@@ -21,7 +21,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.Message
+import androidx.compose.material.icons.automirrored.rounded.Message
 import androidx.compose.material3.Button
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -348,7 +348,7 @@ fun SmsPermissionRationaleScreen(
             verticalArrangement = Arrangement.spacedBy(12.dp)
         ) {
             Icon(
-                imageVector = Icons.AutoMirrored.Filled.Message,
+                imageVector = Icons.AutoMirrored.Rounded.Message,
                 contentDescription = null,
                 modifier = Modifier.size(56.dp),
                 tint = MaterialTheme.colorScheme.primary
@@ -368,7 +368,7 @@ fun SmsPermissionRationaleScreen(
 
             if (!attempted) {
                 Surface(
-                    shape = RoundedCornerShape(14.dp),
+                    shape = com.yilai.stuff.core.StuffRadii.mediumShape,
                     color = MaterialTheme.colorScheme.surfaceContainerHigh,
                     modifier = Modifier.fillMaxWidth()
                 ) {
@@ -394,7 +394,7 @@ style = MaterialTheme.typography.bodySmall,
 
             if (showSettingsFallback) {
                 Surface(
-                    shape = RoundedCornerShape(14.dp),
+                    shape = com.yilai.stuff.core.StuffRadii.mediumShape,
                     color = MaterialTheme.colorScheme.surfaceContainerHigh,
                     modifier = Modifier.fillMaxWidth()
                 ) {

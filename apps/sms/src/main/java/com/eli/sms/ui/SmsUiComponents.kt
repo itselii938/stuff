@@ -23,8 +23,8 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.ContentCopy
-import androidx.compose.material.icons.filled.Person
+import androidx.compose.material.icons.rounded.ContentCopy
+import androidx.compose.material.icons.rounded.Person
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
@@ -55,28 +55,6 @@ private data class SmsAvatarPalette(
     val content: Color
 )
 
-private val LightSmsPalettes = listOf(
-    SmsAvatarPalette(Color(0xFFD7E3FF), Color(0xFF1B3B73)),
-    SmsAvatarPalette(Color(0xFFD8F3DC), Color(0xFF1B4332)),
-    SmsAvatarPalette(Color(0xFFFFE5D9), Color(0xFF7F2A0C)),
-    SmsAvatarPalette(Color(0xFFEAD7FF), Color(0xFF4A1D7A)),
-    SmsAvatarPalette(Color(0xFFFFF1C9), Color(0xFF664700)),
-    SmsAvatarPalette(Color(0xFFD0F0F7), Color(0xFF0A4958)),
-    SmsAvatarPalette(Color(0xFFFFD8E4), Color(0xFF630B31)),
-    SmsAvatarPalette(Color(0xFFE2E8F0), Color(0xFF334155))
-)
-
-private val DarkSmsPalettes = listOf(
-    SmsAvatarPalette(Color(0xFF28467B), Color(0xFFD7E3FF)),
-    SmsAvatarPalette(Color(0xFF215239), Color(0xFFD8F3DC)),
-    SmsAvatarPalette(Color(0xFF7B3B20), Color(0xFFFFE5D9)),
-    SmsAvatarPalette(Color(0xFF532A7E), Color(0xFFEAD7FF)),
-    SmsAvatarPalette(Color(0xFF684F14), Color(0xFFFFF1C9)),
-    SmsAvatarPalette(Color(0xFF195666), Color(0xFFD0F0F7)),
-    SmsAvatarPalette(Color(0xFF6B223E), Color(0xFFFFD8E4)),
-    SmsAvatarPalette(Color(0xFF3B4757), Color(0xFFE2E8F0))
-)
-
 fun smsInitials(displayName: String): String {
     val parts = displayName.trim().split(Regex("\\s+")).filter { it.isNotEmpty() }
     if (parts.isEmpty()) return "#"
@@ -95,9 +73,10 @@ fun SmsContactAvatar(
     isSelected: Boolean = false,
     modifier: Modifier = Modifier
 ) {
-    val palettes = if (isSystemInDarkTheme()) DarkSmsPalettes else LightSmsPalettes
-    val key = displayName.trim().ifEmpty { "#" }
-    val palette = palettes[abs(key.hashCode()) % palettes.size]
+    val palette = SmsAvatarPalette(
+        container = MaterialTheme.colorScheme.surfaceContainerHigh,
+        content = MaterialTheme.colorScheme.onSurfaceVariant
+    )
     val initials = remember(displayName) { smsInitials(displayName) }
 
     Box(modifier = modifier.size(size)) {
@@ -127,7 +106,7 @@ fun SmsContactAvatar(
                 }
                 initials == "#" -> {
                     Icon(
-                        imageVector = Icons.Default.Person,
+                        imageVector = Icons.Rounded.Person,
                         contentDescription = null,
                         tint = palette.content,
                         modifier = Modifier.size(size * 0.52f)
@@ -187,9 +166,9 @@ fun OtpCopyChip(
 ) {
     Surface(
         onClick = onCopy,
-        shape = RoundedCornerShape(14.dp),
-        color = MaterialTheme.colorScheme.tertiaryContainer,
-        contentColor = MaterialTheme.colorScheme.onTertiaryContainer,
+        shape = com.yilai.stuff.core.StuffRadii.mediumShape,
+        color = MaterialTheme.colorScheme.surfaceContainerHigh,
+        contentColor = MaterialTheme.colorScheme.onSurfaceVariant,
         modifier = Modifier.padding(top = 4.dp)
     ) {
         Row(
@@ -197,7 +176,7 @@ fun OtpCopyChip(
             modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp)
         ) {
             Icon(
-                imageVector = Icons.Default.ContentCopy,
+                imageVector = Icons.Rounded.ContentCopy,
                 contentDescription = "Copy code",
                 modifier = Modifier.size(14.dp)
             )

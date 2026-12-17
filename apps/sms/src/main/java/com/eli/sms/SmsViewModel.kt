@@ -587,7 +587,7 @@ class SmsViewModel(
         val rawBody = state.composerText
         val sig = state.settings.signatureText.trim()
         val body = if (state.settings.signatureEnabled && sig.isNotEmpty() && rawBody.isNotBlank()) {
-            "$rawBody\n— $sig"
+            "$rawBody\n -  $sig"
         } else {
             rawBody
         }

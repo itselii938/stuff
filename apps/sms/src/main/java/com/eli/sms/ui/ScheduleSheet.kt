@@ -1,6 +1,9 @@
 package com.eli.sms.ui
 
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
@@ -9,16 +12,15 @@ import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
-import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
@@ -41,23 +43,37 @@ fun ScheduleSheet(
     onDismiss: () -> Unit,
     onSchedule: (String) -> Unit
 ) {
-    val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
     var customTime by remember { mutableStateOf("") }
     val trimmedBody = body.trim()
     val customValid = Regex("^([01]?\\d|2[0-3]):[0-5]\\d$").matches(customTime.trim())
 
-    ModalBottomSheet(
+    androidx.compose.ui.window.Dialog(
         onDismissRequest = onDismiss,
-        sheetState = sheetState,
-        containerColor = MaterialTheme.colorScheme.surfaceContainer
+        properties = androidx.compose.ui.window.DialogProperties(
+            usePlatformDefaultWidth = false,
+            decorFitsSystemWindows = false
+        )
     ) {
-        Column(
+        androidx.compose.foundation.layout.Box(
             modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = StuffSpace.gutter)
-                .padding(bottom = StuffSpace.gutter + 8.dp),
-            verticalArrangement = Arrangement.spacedBy(StuffSpace.gapTight)
+                .fillMaxSize()
+                .background(Color.Black.copy(alpha = 0.35f))
+                .clickable { onDismiss() },
+            contentAlignment = androidx.compose.ui.Alignment.BottomCenter
         ) {
+            androidx.activity.compose.BackHandler(onBack = onDismiss)
+            com.yilai.stuff.core.StuffLiquidGlassSurface(
+                modifier = Modifier.fillMaxWidth(),
+                shape = StuffRadii.largeShape,
+                variant = com.yilai.stuff.core.StuffGlassVariant.SHEET
+            ) {
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = StuffSpace.gutter)
+                        .padding(top = 20.dp, bottom = StuffSpace.gutter + 8.dp),
+                    verticalArrangement = Arrangement.spacedBy(StuffSpace.gapTight)
+                ) {
             Text(
                 text = "Send later",
                 style = StuffType.title,
@@ -114,6 +130,8 @@ fun ScheduleSheet(
                 modifier = Modifier.fillMaxWidth()
             ) {
                 Text("Schedule", style = StuffType.secondary)
+            }
+                }
             }
         }
     }

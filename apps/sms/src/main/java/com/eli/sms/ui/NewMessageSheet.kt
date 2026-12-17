@@ -27,9 +27,9 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.ArrowBack
-import androidx.compose.material.icons.filled.Close
-import androidx.compose.material.icons.filled.Person
+import androidx.compose.material.icons.automirrored.rounded.ArrowBack
+import androidx.compose.material.icons.rounded.Close
+import androidx.compose.material.icons.rounded.Person
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
@@ -232,7 +232,7 @@ fun NewMessageSheet(
                                             modifier = Modifier.size(18.dp)
                                         ) {
                                             Icon(
-                                                Icons.Default.Close,
+                                                Icons.Rounded.Close,
                                                 contentDescription = "Remove $addr",
                                                 modifier = Modifier.size(14.dp)
                                             )
@@ -256,7 +256,7 @@ fun NewMessageSheet(
                 item {
                     Surface(
                         color = MaterialTheme.colorScheme.surfaceVariant,
-                        shape = androidx.compose.foundation.shape.RoundedCornerShape(16.dp),
+                        shape = com.yilai.stuff.core.StuffRadii.mediumShape,
                         modifier = Modifier
                             .fillMaxWidth()
                             .padding(horizontal = 16.dp, vertical = 8.dp)

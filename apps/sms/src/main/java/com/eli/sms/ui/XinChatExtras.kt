@@ -38,12 +38,12 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.ArrowBack
-import androidx.compose.material.icons.automirrored.filled.Send
-import androidx.compose.material.icons.filled.Close
-import androidx.compose.material.icons.filled.Lock
-import androidx.compose.material.icons.filled.Pause
-import androidx.compose.material.icons.filled.PlayArrow
+import androidx.compose.material.icons.automirrored.rounded.ArrowBack
+import androidx.compose.material.icons.automirrored.rounded.Send
+import androidx.compose.material.icons.rounded.Close
+import androidx.compose.material.icons.rounded.Lock
+import androidx.compose.material.icons.rounded.Pause
+import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material3.Button
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
@@ -217,7 +217,7 @@ fun SmsCommandSuggestionsBar(
     }
     AnimatedVisibility(visible = matches.isNotEmpty() && !trimmed.contains(' ')) {
         Surface(
-            shape = RoundedCornerShape(20.dp),
+            shape = com.yilai.stuff.core.StuffRadii.largeShape,
             color = MaterialTheme.colorScheme.surfaceContainerHigh,
             tonalElevation = 4.dp,
             border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.4f)),
@@ -351,7 +351,7 @@ fun SmsVoiceRecordingBar(
 
     Surface(
         tonalElevation = 3.dp,
-        shape = RoundedCornerShape(28.dp),
+        shape = com.yilai.stuff.core.StuffRadii.largeShape,
         color = MaterialTheme.colorScheme.surfaceContainerHigh,
         modifier = Modifier
             .fillMaxWidth()
@@ -362,7 +362,7 @@ fun SmsVoiceRecordingBar(
             modifier = Modifier.padding(horizontal = 8.dp, vertical = 6.dp)
         ) {
             IconButton(onClick = onCancel) {
-                Icon(Icons.Default.Close, contentDescription = "Cancel recording")
+                Icon(Icons.Rounded.Close, contentDescription = "Cancel recording")
             }
             Text(
                 text = formatVoiceMillis(elapsedMs),
@@ -401,7 +401,7 @@ fun SmsVoiceRecordingBar(
                 modifier = Modifier.size(40.dp)
             ) {
                 Box(contentAlignment = Alignment.Center) {
-                    Icon(Icons.AutoMirrored.Filled.Send, contentDescription = "Send voice message", modifier = Modifier.size(18.dp))
+                    Icon(Icons.AutoMirrored.Rounded.Send, contentDescription = "Send voice message", modifier = Modifier.size(18.dp))
                 }
             }
         }
@@ -498,7 +498,7 @@ fun SmsAudioBubble(
         ) {
             Box(contentAlignment = Alignment.Center) {
                 Icon(
-                    imageVector = if (isPlaying) Icons.Default.Pause else Icons.Default.PlayArrow,
+                    imageVector = if (isPlaying) Icons.Rounded.Pause else Icons.Rounded.PlayArrow,
                     contentDescription = if (isPlaying) "Pause voice clip" else "Play voice clip",
                     tint = tint
                 )
@@ -608,7 +608,7 @@ fun SmsImageViewer(imageUri: String, onDismiss: () -> Unit) {
                     .padding(16.dp)
                     .background(Color.Black.copy(alpha = 0.55f), CircleShape)
             ) {
-                Icon(Icons.Default.Close, contentDescription = "Close", tint = Color.White)
+                Icon(Icons.Rounded.Close, contentDescription = "Close", tint = Color.White)
             }
         }
     }
@@ -677,7 +677,7 @@ fun SmsChatLockGate(
                 .align(Alignment.TopStart)
                 .padding(8.dp)
         ) {
-            Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back")
+            Icon(Icons.AutoMirrored.Rounded.ArrowBack, contentDescription = "Back")
         }
         Column(
             horizontalAlignment = Alignment.CenterHorizontally,
@@ -688,12 +688,12 @@ fun SmsChatLockGate(
         ) {
             Surface(
                 shape = CircleShape,
-                color = MaterialTheme.colorScheme.primaryContainer,
+                color = MaterialTheme.colorScheme.surfaceContainerHigh,
                 modifier = Modifier.size(72.dp)
             ) {
                 Box(contentAlignment = Alignment.Center) {
                     Icon(
-                        Icons.Default.Lock,
+                        Icons.Rounded.Lock,
                         contentDescription = null,
                         tint = MaterialTheme.colorScheme.primary,
                         modifier = Modifier.size(34.dp)
