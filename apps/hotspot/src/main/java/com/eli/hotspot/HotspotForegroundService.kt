@@ -5,7 +5,6 @@ import android.bluetooth.BluetoothDevice
 import android.content.Intent
 import android.content.pm.ServiceInfo
 import android.os.Binder
-import android.os.Build
 import android.os.IBinder
 import androidx.core.app.NotificationCompat
 import java.util.concurrent.ConcurrentHashMap
@@ -167,7 +166,7 @@ class HotspotForegroundService : Service() {
                 socksProxyServer.stop()
                 httpProxyServer.stop()
                 bleManager.stopAdvertising()
-                updateNotification()
+                runCatching { stopForeground(STOP_FOREGROUND_REMOVE) }
                 listener?.onHotspotStatusChanged(false, null)
             }
 
@@ -188,6 +187,7 @@ class HotspotForegroundService : Service() {
         isServiceRunning = false
         hotspotInfo = null
         publishHotspotState(false)
+        runCatching { stopForeground(STOP_FOREGROUND_REMOVE) }
         listener?.onHotspotStatusChanged(false, null)
     }
 
@@ -212,7 +212,7 @@ class HotspotForegroundService : Service() {
                     appId = "hotspot",
                     priority = 30,
                     title = "Hotspot",
-                    subtitle = "$clients connected",
+                    subtitle = clientSummary(clients),
                     badgeText = "ON",
                     iconKey = "hotspot",
                     accentArgb = 0xFF2DD4BF,
@@ -235,11 +235,17 @@ class HotspotForegroundService : Service() {
     private fun createNotificationChannel() {
         val channel = NotificationChannel(
             CHANNEL_ID,
-            "Hotspot Service Channel",
+            "Hotspot",
             NotificationManager.IMPORTANCE_LOW
         )
         val manager = getSystemService(NotificationManager::class.java)
         manager.createNotificationChannel(channel)
+    }
+
+    private fun clientSummary(count: Int): String = when {
+        count <= 0 -> "No phones connected"
+        count == 1 -> "1 phone connected"
+        else -> "$count phones connected"
     }
 
     private fun updateNotification() {
@@ -257,18 +263,19 @@ class HotspotForegroundService : Service() {
         }
         val stopPending = PendingIntent.getService(this, 2, stopIntent, PendingIntent.FLAG_IMMUTABLE)
 
+        val count = getActiveClientCount()
         val text = content ?: if (hotspotInfo != null) {
-            "Hotspot: ${hotspotInfo?.ssid} | Clients: ${getActiveClientCount()}"
+            "${hotspotInfo?.ssid}, ${clientSummary(count).replaceFirstChar { it.lowercase() }}"
         } else {
             "Hotspot is active"
         }
 
         return NotificationCompat.Builder(this, CHANNEL_ID)
-            .setContentTitle("Hotspot & Proxy Active")
+            .setContentTitle("Hotspot active")
             .setContentText(text)
             .setSmallIcon(android.R.drawable.stat_notify_sync)
             .setContentIntent(pendingIntent)
-            .addAction(android.R.drawable.ic_menu_close_clear_cancel, "Stop Hotspot", stopPending)
+            .addAction(android.R.drawable.ic_menu_close_clear_cancel, "Stop hotspot", stopPending)
             .setOngoing(true)
             .setCategory(NotificationCompat.CATEGORY_SERVICE)
             .build()

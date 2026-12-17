@@ -19,10 +19,13 @@
 
     <application>
 
-        <activity android:name=".MainActivity" android:exported="true" android:label="@string/hotspot_app_name" android:theme="@style/Theme.Hotspot" android:taskAffinity="com.yilai.stuff.task.hotspot">
+        <!-- The service and both activity entry points (MainActivity and the shell's
+             HotspotIsolatedActivity wrapper) live in this one process so the service binder
+             the activity casts to LocalBinder is a local binder. -->
+        <activity android:name=".MainActivity" android:exported="true" android:label="@string/hotspot_app_name" android:theme="@style/Theme.Hotspot" android:taskAffinity="com.yilai.stuff.task.hotspot" android:process=":iso_hotspot">
             </activity>
 
-        <service android:name=".HotspotForegroundService" android:enabled="true" android:exported="false" android:foregroundServiceType="dataSync" />
+        <service android:name=".HotspotForegroundService" android:enabled="true" android:exported="false" android:foregroundServiceType="dataSync" android:process=":iso_hotspot" />
 
     </application>
 

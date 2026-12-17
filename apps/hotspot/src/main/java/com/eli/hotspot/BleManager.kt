@@ -84,15 +84,16 @@ class BleManager(private val context: Context) {
         }
     }
 
-    fun startDiscovery() {
+    /** Returns true when a scan actually started. */
+    fun startDiscovery(): Boolean {
         try {
-            val adapter = adapter ?: return
-            if (!adapter.isEnabled) return
+            val adapter = adapter ?: return false
+            if (!adapter.isEnabled) return false
 
             scanner = adapter.bluetoothLeScanner
             if (scanner == null) {
                 Log.e("BleManager", "BLE Scanning not supported on this device")
-                return
+                return false
             }
             val filter = ScanFilter.Builder()
                 .setServiceUuid(ParcelUuid(serviceUuid))
@@ -101,8 +102,10 @@ class BleManager(private val context: Context) {
                 .setScanMode(ScanSettings.SCAN_MODE_LOW_LATENCY)
                 .build()
             scanner?.startScan(listOf(filter), settings, scanCallback)
+            return true
         } catch (e: SecurityException) {
             Log.e("BleManager", "SecurityException starting discovery", e)
+            return false
         }
     }
 

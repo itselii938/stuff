@@ -1,31 +1,31 @@
 package com.eli.hotspot
 
 import android.os.Bundle
+import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
-import androidx.appcompat.app.AppCompatActivity
-import androidx.compose.material3.MaterialTheme
-import com.eli.hotspot.HotspotScreen
+import com.yilai.stuff.core.StuffThemeRoot
 
-open class MainActivity : AppCompatActivity() {
+open class MainActivity : ComponentActivity() {
 
     private lateinit var controller: HotspotController
 
     override fun onCreate(savedInstanceState: Bundle?) {
-        setTheme(R.style.Theme_Hotspot)
         super.onCreate(com.yilai.stuff.core.StuffResume.inject(this, savedInstanceState))
         enableEdgeToEdge()
         controller = HotspotController(this)
         setContent {
-            val scheme = com.yilai.stuff.core.rememberStuffColorScheme(this)
-            MaterialTheme(colorScheme = scheme) {
+            StuffThemeRoot {
                 HotspotScreen(
                     ui = controller.state,
                     identityName = controller.identityName,
                     identityPass = controller.identityPass,
                     onSaveIdentity = controller::saveIdentity,
                     onToggle = controller::setToggle,
-                    onJoinNearby = controller::joinNearby
+                    onRetry = controller::retry,
+                    onJoinNearby = controller::joinNearby,
+                    onRetryJoin = controller::submitJoinPassword,
+                    onDismissJoinRetry = controller::dismissJoinRetry
                 )
             }
         }
@@ -44,5 +44,14 @@ open class MainActivity : AppCompatActivity() {
     override fun onDestroy() {
         controller.onDestroy()
         super.onDestroy()
+    }
+
+    override fun onRequestPermissionsResult(
+        requestCode: Int,
+        permissions: Array<String>,
+        grantResults: IntArray
+    ) {
+        super.onRequestPermissionsResult(requestCode, permissions, grantResults)
+        controller.onRequestPermissionsResult(requestCode, grantResults)
     }
 }

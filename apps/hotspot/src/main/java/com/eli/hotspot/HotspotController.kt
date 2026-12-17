@@ -4,7 +4,7 @@ import android.Manifest
 import android.bluetooth.BluetoothDevice
 import android.content.Context
 import android.content.Intent
-import android.content.SharedPreferences
+import android.content.pm.PackageManager
 import android.graphics.Bitmap
 import android.graphics.Canvas
 import android.graphics.Color
@@ -17,9 +17,7 @@ import android.net.Uri
 import android.net.wifi.WifiNetworkSpecifier
 import android.provider.Settings
 import android.util.Log
-import android.widget.EditText
 import android.widget.Toast
-import androidx.appcompat.app.AlertDialog
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
@@ -37,15 +35,25 @@ import kotlin.time.Duration.Companion.milliseconds
 
 /** Everything the hotspot screen draws, in one snapshot. */
 data class HotspotUiState(
+    val loading: Boolean = true,
     val running: Boolean = false,
+    val starting: Boolean = false,
     val ssid: String = "",
     val passphrase: String = "",
     val ip: String = "",
     val clients: Int = 0,
     val nearbyName: String? = null,
+    val scanning: Boolean = false,
+    val joining: Boolean = false,
     val qr: Bitmap? = null,
-    val instructions: String = ""
+    val instructions: String = "",
+    val error: String? = null,
+    val permissionsMissing: Boolean = false,
+    val joinRetry: JoinRetry? = null
 )
+
+/** A nearby host whose auto-join failed and is waiting for its password to be typed in again. */
+data class JoinRetry(val displayName: String)
 
 /**
  * All of the hotspot's behaviour, pulled out of the activity so the screen can be Compose and the
@@ -62,13 +70,20 @@ class HotspotController(private val activity: MainActivity) {
 
     private var hotspotService: HotspotForegroundService? = null
     private var isBound = false
-    private var prefs: SharedPreferences =
-        activity.getSharedPreferences("hotspot_prefs", Context.MODE_PRIVATE)
     private val bleManager = BleManager(activity)
     private val clientCountFlow = MutableStateFlow(0)
     private var nearbyDevice: BluetoothDevice? = null
     private var activeWifiCallback: ConnectivityManager.NetworkCallback? = null
     private var proxyApplied = false
+    private var pendingJoin: PendingJoin? = null
+
+    private class PendingJoin(
+        val ssid: String,
+        val realPass: String,
+        val hostIp: String,
+        val displayName: String,
+        val friendlyPass: String
+    )
 
     private val serviceListener = object : HotspotForegroundService.ServiceListener {
         override fun onHotspotStatusChanged(running: Boolean, info: HotspotManager.HotspotInfo?) {
@@ -81,26 +96,30 @@ class HotspotController(private val activity: MainActivity) {
 
         override fun onError(error: Int) {
             activity.runOnUiThread {
-                Toast.makeText(activity, "Hotspot error: $error", Toast.LENGTH_LONG).show()
-                state = state.copy(running = false)
+                state = state.copy(running = false, starting = false, error = "Hotspot could not start.")
             }
         }
     }
 
     private val connection = object : android.content.ServiceConnection {
         override fun onServiceConnected(name: android.content.ComponentName?, service: android.os.IBinder?) {
-            val binder = service as HotspotForegroundService.LocalBinder
+            if (!isBound) return
+            val binder = service as? HotspotForegroundService.LocalBinder
+            if (binder == null) {
+                state = state.copy(loading = false, error = "Could not reach the hotspot service.")
+                return
+            }
             val s = binder.getService()
             hotspotService = s
-            isBound = true
             s.listener = serviceListener
             render(s.isServiceRunning, s.hotspotInfo)
             state = state.copy(clients = s.getActiveClientCount())
+            refreshPermissions()
         }
 
         override fun onServiceDisconnected(name: android.content.ComponentName?) {
-            isBound = false
             hotspotService = null
+            state = state.copy(running = false, starting = false)
         }
     }
 
@@ -114,21 +133,52 @@ class HotspotController(private val activity: MainActivity) {
     }
 
     fun onStart() {
-        val intent = Intent(activity, HotspotForegroundService::class.java)
-        activity.bindService(intent, connection, Context.BIND_AUTO_CREATE)
+        refreshPermissions()
+        bindService()
     }
 
     fun onStop() {
         bleManager.stopDiscovery()
+        if (state.scanning) state = state.copy(scanning = false)
         if (isBound) {
             hotspotService?.listener = null
             runCatching { activity.unbindService(connection) }
             isBound = false
+            hotspotService = null
         }
     }
 
     fun onDestroy() {
+        if (isBound) {
+            hotspotService?.listener = null
+            runCatching { activity.unbindService(connection) }
+            isBound = false
+            hotspotService = null
+        }
         clearHotspotProxy()
+    }
+
+    private fun bindService() {
+        if (isBound) return
+        val intent = Intent(activity, HotspotForegroundService::class.java)
+        val ok = runCatching {
+            activity.bindService(intent, connection, Context.BIND_AUTO_CREATE)
+        }.getOrDefault(false)
+        if (ok) {
+            isBound = true
+        } else {
+            state = state.copy(loading = false, error = "Could not reach the hotspot service.")
+        }
+    }
+
+    fun retry() {
+        if (!isBound) {
+            state = state.copy(error = null, loading = true)
+            bindService()
+            return
+        }
+        state = state.copy(error = null)
+        setToggle(true)
     }
 
     fun saveIdentity(name: String, pass: String) {
@@ -140,48 +190,37 @@ class HotspotController(private val activity: MainActivity) {
 
     fun setToggle(on: Boolean) {
         if (on) {
+            if (state.running || state.starting) return
             if (hotspotService?.isServiceRunning == true) return
+            state = state.copy(error = null)
             checkPermissionsAndStart()
         } else {
-            if (hotspotService?.isServiceRunning == false) return
+            if (!state.running) return
             toggleHotspot(false)
-            state = state.copy(running = false)
         }
     }
 
-    fun joinNearby(password: String) {
-        val device = nearbyDevice ?: return
-        Toast.makeText(activity, "Requesting Stuff hotspot credentials…", Toast.LENGTH_SHORT).show()
-        bleManager.requestConnection(device, password) { result ->
-            activity.runOnUiThread {
-                if (result == null) {
-                    Toast.makeText(activity, "Wrong password or host unavailable", Toast.LENGTH_SHORT).show()
-                    return@runOnUiThread
-                }
-                val parts = result.split("|")
-                if (parts.size >= 2) {
-                    val ssid = parts[0].trim()
-                    val realPass = parts[1].trim()
-                    val hostIp = parts.getOrNull(2)?.trim().orEmpty()
-                    val friendlyName = parts.getOrNull(3)?.trim().orEmpty().ifBlank { ssid }
-                    val friendlyPass = parts.getOrNull(4)?.trim().orEmpty()
-                    joinStuffHotspotWifi(ssid, realPass, hostIp, friendlyName, friendlyPass)
-                }
-            }
+    private fun requiredPermissions(): List<String> = listOf(
+        Manifest.permission.ACCESS_FINE_LOCATION,
+        Manifest.permission.ACCESS_COARSE_LOCATION,
+        Manifest.permission.BLUETOOTH_SCAN,
+        Manifest.permission.BLUETOOTH_ADVERTISE,
+        Manifest.permission.BLUETOOTH_CONNECT,
+        Manifest.permission.NEARBY_WIFI_DEVICES,
+        Manifest.permission.POST_NOTIFICATIONS
+    )
+
+    private fun refreshPermissions() {
+        val missing = requiredPermissions().any {
+            !com.yilai.stuff.core.StuffPermissionBroker.hasEffectivePermission(activity, "hotspot", it)
+        }
+        if (state.permissionsMissing != missing) {
+            state = state.copy(permissionsMissing = missing)
         }
     }
 
     private fun checkPermissionsAndStart() {
-        val permissions = mutableListOf(
-            Manifest.permission.ACCESS_FINE_LOCATION,
-            Manifest.permission.ACCESS_COARSE_LOCATION,
-            Manifest.permission.BLUETOOTH_SCAN,
-            Manifest.permission.BLUETOOTH_ADVERTISE,
-            Manifest.permission.BLUETOOTH_CONNECT,
-            Manifest.permission.NEARBY_WIFI_DEVICES,
-            Manifest.permission.POST_NOTIFICATIONS
-        )
-        val missing = permissions.filter {
+        val missing = requiredPermissions().filter {
             !com.yilai.stuff.core.StuffPermissionBroker.hasEffectivePermission(activity, "hotspot", it)
         }
         if (missing.isEmpty()) {
@@ -191,38 +230,111 @@ class HotspotController(private val activity: MainActivity) {
                 activity = activity,
                 miniAppId = "hotspot",
                 permissions = missing.toTypedArray(),
-                requestCode = 9002,
+                requestCode = REQUEST_CODE_PERMISSIONS,
                 onGranted = { toggleHotspot(true) },
-                onDenied = { state = state.copy(running = false) }
+                onDenied = {
+                    state = state.copy(running = false, starting = false)
+                    refreshPermissions()
+                }
             )
         }
+    }
+
+    /** Result of the OS permission dialog that the Stuff permission dialog hands off to. */
+    fun onRequestPermissionsResult(requestCode: Int, grantResults: IntArray) {
+        if (requestCode != REQUEST_CODE_PERMISSIONS) return
+        if (grantResults.isNotEmpty() && grantResults.all { it == PackageManager.PERMISSION_GRANTED }) {
+            toggleHotspot(true)
+        } else {
+            state = state.copy(running = false, starting = false)
+        }
+        refreshPermissions()
     }
 
     private fun toggleHotspot(start: Boolean) {
         val intent = Intent(activity, HotspotForegroundService::class.java)
         if (start) {
             intent.action = HotspotForegroundService.ACTION_START
-            activity.startForegroundService(intent)
-            activity.bindService(intent, connection, Context.BIND_AUTO_CREATE)
+            state = state.copy(starting = true, error = null)
+            runCatching { activity.startForegroundService(intent) }.onFailure {
+                state = state.copy(starting = false, error = "Hotspot could not start.")
+            }
         } else {
             intent.action = HotspotForegroundService.ACTION_STOP
-            activity.startService(intent)
+            state = state.copy(running = false, starting = false)
+            runCatching { activity.startService(intent) }
         }
+    }
+
+    fun joinNearby(password: String) {
+        val device = nearbyDevice ?: return
+        if (state.joining) return
+        state = state.copy(joining = true, joinRetry = null)
+        val requested = runCatching {
+            bleManager.requestConnection(device, password) { result ->
+                activity.runOnUiThread {
+                    if (result == null) {
+                        state = state.copy(joining = false)
+                        Toast.makeText(activity, "Wrong password or host unavailable", Toast.LENGTH_SHORT).show()
+                        return@runOnUiThread
+                    }
+                    val parts = result.split("|")
+                    if (parts.size >= 2) {
+                        val ssid = parts[0].trim()
+                        val realPass = parts[1].trim()
+                        val hostIp = parts.getOrNull(2)?.trim().orEmpty()
+                        val friendlyName = parts.getOrNull(3)?.trim().orEmpty().ifBlank { ssid }
+                        val friendlyPass = parts.getOrNull(4)?.trim().orEmpty()
+                        joinStuffHotspotWifi(ssid, realPass, hostIp, friendlyName, friendlyPass)
+                    } else {
+                        state = state.copy(joining = false)
+                    }
+                }
+            }
+        }.isSuccess
+        if (!requested) {
+            state = state.copy(joining = false)
+            Toast.makeText(activity, "Wrong password or host unavailable", Toast.LENGTH_SHORT).show()
+        }
+    }
+
+    /** The password typed into the manual join dialog after an auto-join attempt failed. */
+    fun submitJoinPassword(entered: String) {
+        val join = pendingJoin ?: return
+        val password = entered.trim()
+        val actual = if (join.friendlyPass.isNotBlank() && password == join.friendlyPass) join.realPass else password
+        pendingJoin = null
+        state = state.copy(joinRetry = null, joining = true)
+        joinStuffHotspotWifi(join.ssid, actual, join.hostIp, join.displayName, join.friendlyPass, allowRetry = false)
+    }
+
+    fun dismissJoinRetry() {
+        pendingJoin = null
+        state = state.copy(joinRetry = null)
     }
 
     private fun render(running: Boolean, info: HotspotManager.HotspotInfo?) {
         if (running && info != null) {
+            bleManager.stopDiscovery()
             state = state.copy(
+                loading = false,
                 running = true,
+                starting = false,
+                scanning = false,
+                error = null,
                 ssid = info.ssid,
                 passphrase = info.passphrase,
                 ip = info.ipAddress,
                 instructions = instructionsFor(info.ssid, info.ipAddress)
             )
             generateQRCode(info.ssid, info.passphrase)
+        } else if (running) {
+            state = state.copy(loading = false, running = false, starting = true, error = null)
         } else {
             state = state.copy(
+                loading = false,
                 running = false,
+                starting = false,
                 ssid = "",
                 passphrase = "",
                 ip = "",
@@ -248,7 +360,10 @@ class HotspotController(private val activity: MainActivity) {
                 }
             }
         }
-        runCatching { bleManager.startDiscovery() }
+        val started = runCatching { bleManager.startDiscovery() }.getOrDefault(false)
+        if (started && !state.scanning) {
+            state = state.copy(scanning = true)
+        }
     }
 
     private fun hasBluetoothPermissions(): Boolean =
@@ -269,7 +384,7 @@ class HotspotController(private val activity: MainActivity) {
             )
 
     private fun instructionsFor(ssid: String, ip: String): String {
-        val displayIp = if (ip == "0.0.0.0") "WAITING FOR IP..." else ip
+        val displayIp = if (ip == "0.0.0.0") "waiting for an IP address" else ip
         return """
             Android / iOS:
             1. Connect to Wi-Fi '$ssid'
@@ -281,7 +396,7 @@ class HotspotController(private val activity: MainActivity) {
             2. Protocol SOCKS5
             3. Server $displayIp, port 1080
 
-            If the internet does not work, check mobile data is on.
+            If the internet does not work, check that mobile data is on.
         """.trimIndent()
     }
 
@@ -293,7 +408,11 @@ class HotspotController(private val activity: MainActivity) {
         friendlyPass: String = "",
         allowRetry: Boolean = true
     ) {
-        val cm = activity.getSystemService(Context.CONNECTIVITY_SERVICE) as? ConnectivityManager ?: return
+        val cm = activity.getSystemService(Context.CONNECTIVITY_SERVICE) as? ConnectivityManager
+        if (cm == null) {
+            state = state.copy(joining = false)
+            return
+        }
         val specifier = WifiNetworkSpecifier.Builder()
             .setSsid(ssid)
             .setWpa2Passphrase(passphrase)
@@ -308,7 +427,8 @@ class HotspotController(private val activity: MainActivity) {
                 cm.bindProcessToNetwork(network)
                 applyHotspotProxy(network, hostIp)
                 activity.runOnUiThread {
-                    Toast.makeText(activity, "Connected to $displayName!", Toast.LENGTH_LONG).show()
+                    state = state.copy(joining = false)
+                    Toast.makeText(activity, "Connected to $displayName.", Toast.LENGTH_LONG).show()
                 }
             }
 
@@ -319,13 +439,15 @@ class HotspotController(private val activity: MainActivity) {
 
             override fun onUnavailable() {
                 activity.runOnUiThread {
+                    state = state.copy(joining = false)
                     if (allowRetry) {
-                        showManualJoinDialog(ssid, passphrase, hostIp, displayName, friendlyPass)
+                        pendingJoin = PendingJoin(ssid, passphrase, hostIp, displayName, friendlyPass)
+                        state = state.copy(joinRetry = JoinRetry(displayName))
                     } else {
                         ClipboardGuard.copyPassword(activity, "Hotspot Password", passphrase)
                         Toast.makeText(
                             activity,
-                            "Could not auto-join $displayName (password copied)",
+                            "Could not auto-join $displayName. Password copied.",
                             Toast.LENGTH_LONG
                         ).show()
                     }
@@ -335,36 +457,10 @@ class HotspotController(private val activity: MainActivity) {
         activeWifiCallback = cb
         runCatching {
             cm.requestNetwork(request, cb)
-            Toast.makeText(activity, "Connecting to $displayName…", Toast.LENGTH_SHORT).show()
         }.onFailure {
-            Toast.makeText(activity, "Received credentials for $displayName", Toast.LENGTH_LONG).show()
+            state = state.copy(joining = false)
+            Toast.makeText(activity, "Could not connect to $displayName.", Toast.LENGTH_LONG).show()
         }
-    }
-
-    private fun showManualJoinDialog(
-        ssid: String,
-        realPass: String,
-        hostIp: String,
-        displayName: String,
-        friendlyPass: String
-    ) {
-        val input = EditText(activity).apply {
-            hint = "Password"
-            inputType = android.text.InputType.TYPE_CLASS_TEXT or
-                android.text.InputType.TYPE_TEXT_VARIATION_VISIBLE_PASSWORD
-            setSingleLine()
-        }
-        AlertDialog.Builder(activity)
-            .setTitle("Join $displayName")
-            .setMessage("Auto-join failed. Enter the hotspot password to try again.")
-            .setView(input)
-            .setPositiveButton("Join") { _, _ ->
-                val entered = input.text.toString().trim()
-                val actual = if (friendlyPass.isNotBlank() && entered == friendlyPass) realPass else entered
-                joinStuffHotspotWifi(ssid, actual, hostIp, displayName, friendlyPass, allowRetry = false)
-            }
-            .setNegativeButton("Cancel", null)
-            .show()
     }
 
     /**
@@ -389,7 +485,7 @@ class HotspotController(private val activity: MainActivity) {
             }
             Toast.makeText(
                 activity,
-                "Allow \u201cmodify system settings\u201d to auto-set the proxy",
+                "Allow modifying system settings to set the proxy",
                 Toast.LENGTH_LONG
             ).show()
             return
@@ -471,5 +567,9 @@ class HotspotController(private val activity: MainActivity) {
                 Log.w("HotspotController", "QR generation failed", e)
             }
         }
+    }
+
+    companion object {
+        const val REQUEST_CODE_PERMISSIONS = 9002
     }
 }
