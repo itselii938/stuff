@@ -13,6 +13,10 @@ import com.eli.sms.ui.SmsAppRoot
 import com.eli.sms.ui.theme.SmsTheme
 
 open class MainActivity : FragmentActivity() {
+    override fun attachBaseContext(newBase: android.content.Context) {
+        super.attachBaseContext(com.yilai.stuff.core.profiles.StuffProfileContext.wrap(newBase, "sms"))
+    }
+
 
     private lateinit var smsViewModel: SmsViewModel
 

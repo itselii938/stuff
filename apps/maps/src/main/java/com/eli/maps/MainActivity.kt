@@ -11,6 +11,10 @@ import com.yilai.stuff.core.StuffThemeRoot
 import org.osmdroid.config.Configuration
 
 open class MainActivity : ComponentActivity() {
+    override fun attachBaseContext(newBase: android.content.Context) {
+        super.attachBaseContext(com.yilai.stuff.core.profiles.StuffProfileContext.wrap(newBase, "maps"))
+    }
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(StuffResume.inject(this, savedInstanceState))
         enableEdgeToEdge()

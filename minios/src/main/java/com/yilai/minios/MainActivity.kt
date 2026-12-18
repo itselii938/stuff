@@ -25,8 +25,19 @@ import com.yilai.minios.ui.StuffOnboardingScreen
 import com.yilai.minios.ui.theme.LauncherTheme
 import com.yilai.stuff.core.StuffHubPrefs
 import com.yilai.stuff.core.StuffThemeHelper
+import com.yilai.stuff.core.profiles.StuffInactivityAction
+import com.yilai.stuff.core.profiles.StuffInactivityPolicy
+import com.yilai.stuff.core.profiles.StuffInactivityScope
+import com.yilai.stuff.core.profiles.StuffProfileRegistry
+import com.yilai.stuff.core.profiles.StuffSessionKeyService
+import com.yilai.stuff.core.profiles.StuffSessionStore
+import com.yilai.stuff.core.profiles.StuffSessionSupervisor
 
 open class MainActivity : FragmentActivity() {
+    override fun attachBaseContext(newBase: android.content.Context) {
+        super.attachBaseContext(com.yilai.stuff.core.profiles.StuffProfileContext.wrap(newBase, null))
+    }
+
 
     private val viewModel: LauncherViewModel by viewModels {
         object : ViewModelProvider.Factory {
@@ -38,19 +49,31 @@ open class MainActivity : FragmentActivity() {
     }
 
     override fun onCreate(savedInstanceState: Bundle?) {
-        // Before anything can throw: from here until the shell has drawn, a death is a launch
-        // crash and the gate is allowed to hide it. After that, a crash is a crash.
-        if (!StuffBootGate.recoveryOnly(this)) StuffBootGate.noteLaunch()
-        super.onCreate(savedInstanceState)
-
-        // The BIOS gets the first word, and the only thing it can ask for here is the recovery screen.
-        // Nothing below this line runs when it does: no miniOS state, no shell, no theme.
-        if (StuffBootGate.recoveryOnly(this)) {
-            runCatching { startActivity(Intent(this, StuffRecoveryActivity::class.java)) }
+        val activeProfileId = StuffSessionStore.activeProfileId(this)
+        if (activeProfileId == null || StuffSessionStore.isLocked(this)) {
+            super.onCreate(savedInstanceState)
+            StuffSessionSupervisor.launchBoot(
+                this,
+                mode = if (StuffSessionStore.isLocked(this)) StuffSessionSupervisor.MODE_LOCK else StuffSessionSupervisor.MODE_BOOT
+            )
             finish()
             return
         }
 
+        // Before anything can throw: from here until the shell has drawn, a death is a launch
+        // crash and the gate is allowed to hide it. After that, a crash is a crash.
+        if (!StuffBootGate.recoveryOnly(this, activeProfileId)) StuffBootGate.noteLaunch()
+        super.onCreate(savedInstanceState)
+
+        // The BIOS gets the first word, and the only thing it can ask for here is the recovery screen.
+        // Nothing below this line runs when it does: no miniOS state, no shell, no theme.
+        if (StuffBootGate.recoveryOnly(this, activeProfileId)) {
+            StuffBootGate.launchRecovery(this, scope = StuffBootGate.SCOPE_PROFILE, profileId = activeProfileId)
+            finish()
+            return
+        }
+
+        StuffSessionKeyService.fetchIntoProcess(this, activeProfileId)
         enableEdgeToEdge()
 
         // Nothing catches this. If the build has an injector armed for the shell, start-up dies
@@ -97,7 +120,26 @@ open class MainActivity : FragmentActivity() {
                 withFrameNanos { }
                 withFrameNanos { }
                 delay(300)
-                StuffBootGate.markHealthy(appContext)
+                StuffBootGate.markHealthy(appContext, activeProfileId)
+            }
+            // Foreground inactivity watcher for profiles configured with ANY_IDLE scope.
+            LaunchedEffect(activeProfileId) {
+                while (true) {
+                    delay(15_000)
+                    val prof = StuffProfileRegistry.activeProfile(appContext) ?: continue
+                    if (prof.inactivityScope != StuffInactivityScope.ANY_IDLE) continue
+                    val action = StuffInactivityPolicy.evaluate(
+                        profile = prof,
+                        session = StuffSessionStore.read(appContext),
+                        isAnyForeground = true,
+                        nowMs = System.currentTimeMillis(),
+                    )
+                    when (action) {
+                        StuffInactivityAction.LOCK -> StuffSessionSupervisor.lockActiveSession(this@MainActivity)
+                        StuffInactivityAction.LOG_OUT -> StuffSessionSupervisor.requestLogout(this@MainActivity)
+                        StuffInactivityAction.OFF -> Unit
+                    }
+                }
             }
             LauncherTheme(
                 darkTheme = StuffThemeHelper.isDarkTheme()
@@ -129,8 +171,16 @@ open class MainActivity : FragmentActivity() {
 
     override fun onResume() {
         super.onResume()
+        if (StuffSessionSupervisor.checkInactivityOnResume(this)) {
+            return
+        }
         StuffHubPrefs.refresh(this)
         com.yilai.stuff.core.StuffChannels.current.onReturnFromApp(this)
+    }
+
+    override fun onUserInteraction() {
+        super.onUserInteraction()
+        StuffSessionStore.recordInteraction(this)
     }
 
     override fun onStart() {

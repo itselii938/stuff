@@ -20,6 +20,10 @@ import com.yilai.stuff.core.StuffMiniOs
 import com.yilai.stuff.core.StuffThemeHelper
 
 open class StuffSettingsActivity : FragmentActivity() {
+    override fun attachBaseContext(newBase: android.content.Context) {
+        super.attachBaseContext(com.yilai.stuff.core.profiles.StuffProfileContext.wrap(newBase, null))
+    }
+
 
     companion object {
         const val EXTRA_INITIAL_SECTION = "com.yilai.minios.EXTRA_INITIAL_SECTION"
@@ -78,5 +82,10 @@ open class StuffSettingsActivity : FragmentActivity() {
     override fun onResume() {
         super.onResume()
         StuffHubPrefs.refresh(this)
+    }
+
+    override fun onStop() {
+        com.yilai.stuff.core.profiles.StuffAdminElevation.clear()
+        super.onStop()
     }
 }

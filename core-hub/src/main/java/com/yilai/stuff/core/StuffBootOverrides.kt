@@ -154,8 +154,15 @@ object StuffBootRecovery {
     }
 
     /** Drop the offer without touching anything. Used when the user says they want to keep it off. */
-    fun forget(context: Context) {
-        runCatching { prefs(context)?.edit()?.remove(KEY_SNAPSHOT)?.commit() }
+    fun forget(context: Context, profileId: String? = null) {
+        runCatching {
+            val p = if (profileId != null) {
+                com.yilai.stuff.core.profiles.StuffSystemContext.systemPrefs(context, "p_${profileId}__$PREFS")
+            } else {
+                prefs(context)
+            }
+            p?.edit()?.remove(KEY_SNAPSHOT)?.commit()
+        }
     }
 
     // --- snapshot --------------------------------------------------------------------------------

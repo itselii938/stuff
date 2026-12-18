@@ -110,47 +110,24 @@ keeping in the doc, because each one changes how the shell is built.
    own recents will show them and miniOS owns the presentation, not the lifecycle. Do not design
    around a process-per-app model.
 
-## Recovery
+## Boot chain, profiles and recovery
 
-The BIOS is `StuffBootGate`, and it runs in `StuffBootGuardProvider`, which the framework
-instantiates before `Application.onCreate`, before the hub provider, and before any of the app's
-own classes. It is the only part of Stuff that miniOS does not own, and it must stay that way: no
-Compose, no hub state, no mini-app registry, no theme. Its whole vocabulary is one preferences
-file, the crash buffer, and three files it may move aside.
+The boot sequence maps onto the Apple Silicon / macOS boot chain inside a single APK:
 
-A start counts as a failure only when the system says the app crashed, or when our own handler
-wrote a record after the previous start. A low-memory kill, an update, a force stop or a swipe away
-resets the streak instead of climbing. With no evidence at all, nothing is counted.
+1. **Early Init (`Boot ROM / LLB`)**: `BetaChannelProvider` (`initOrder=100`), then `StuffBootGuardProvider` (`initOrder=50`), then `StuffHubProvider`. Providers are created before `Application.onCreate` in `initOrder` order, so the crash handler and gate exist first.
+2. **Preboot and `loginwindow` (`:boot` process)**: `StuffLauncherActivity` (extending `StuffBootActivity`) runs in `android:process=":boot"` with zero `StuffHubProvider`, zero `StuffMiniOs`, zero Haze, and zero miniapps. On first boot after upgrade, `StuffLegacyMigrator` atomically moves legacy data into `profiles/default/` and cleans up any stale `profiles/guest/` directory. If only one unlocked persistent profile exists and Guest is off, `:boot` hands off immediately; otherwise it renders the profile picker or PIN lock screen using Stuff's custom `StuffPinPad`.
+3. **Profiles and storage boundary (`gui/<uid>`)**: Stuff runs its own single-APK multi-profile model (`ADMIN`, `STANDARD`, `GUEST`), one active profile at a time:
+   - `StuffProfileContext` (`ContextWrapper` injected at `Application.attachBaseContext`, miniapp `MainActivity.attachBaseContext`, and services) routes `filesDir`, `databases`, `cacheDir`, `noBackupFilesDir`, DataStore, and `SharedPreferences` (`p_<profileId>__*`) into `profiles/<profileId>/`, enforcing canonical path jails and per-app ACLs (`StuffStoragePolicy`).
+   - `VaultCrypto` uses per-profile Android Keystore aliases (`stuff_vault_master_v1` preserved for `default`, `stuff_vault_v1_<id>` for others) plus an optional PIN-wrapped session DEK held only in RAM and transferred via the same-UID `:boot` `StuffSessionKeyService`, zeroed on log out or switch.
+   - **Lock** keeps session processes alive behind `:boot` lock mode; **Log out** tears down main + `:iso_*` + `:worker` + `:ai`, zeroes the DEK, clears `active_session.json`, and deletes Guest storage if outgoing was Guest.
+   - Android device-shared providers (SMS, Phone, Contacts, Calendar, shared Media) are gated per profile by `allowDeviceSharedData` in `StuffPermissionBroker` (off by default for new Standard profiles, always off for Guest).
+   - Admin-only Settings and Recovery actions use a macOS padlock-style Admin PIN prompt for Standard profiles.
+4. **User session (`StuffShellActivity`, main process)**: `StuffBootSessionGuard` blocks any activity from opening while logged out or locked, and `StuffMiniOs.startHeadless` is a strict no-op while logged out. When a profile signs in, `StuffShellActivity` checks that profile's own boot guard (`p_<profileId>__stuff_boot_guard`), applies its overrides, calls `StuffMiniOs.start`, and marks that profile healthy after two frames + 300ms.
+5. **Recovery (`1TR`, `:recovery` process)**: `StuffRecoveryActivity` and `StuffRecoveryEnvActivity` remain strictly framework-views-only with zero Compose and zero miniOS. Each profile has its own tier 0 to 5 recovery ladder: a broken profile enters `:recovery` scoped to that profile (with "Switch profile" returning to `:boot` so healthy profiles still work), while a separate System Boot Gate (`stuff_boot_system`) routes `:boot` failures to System Recovery.
 
-Each escalation tells miniOS what to live without before it composes anything: island geometry,
-then the island itself plus path tracing, the unified status bar, resume and glass, then hub state
-quarantined and rebuilt with preload, widgets, push and connectivity skipped. The last tier is the
-recovery screen, `StuffRecoveryActivity`, built from framework views only. It is free of Compose and of
-miniOS, so the one screen that has to work cannot inherit the fault that brought the user there.
+A start counts as a failure only when the system says the process crashed, or when our own handler wrote a record after the previous start. A low-memory kill, an update, a force stop or a swipe away resets the streak instead of climbing. With no evidence at all, nothing is counted.
 
-A crash before the shell has drawn also relaunches the entry activity one tier higher instead of
-dying, inside a budget of three restarts a minute. A crash after the shell marks itself healthy is
-left alone: at that point the user was doing something, and replacing their screen would be worse
-than the crash. Crashes before the gate itself exists, at process start, cannot be recovered by
-anything inside the process.
-
-Only derived state is ever thrown away. Notes, messages, photos, calendar, passwords,
-authenticator seeds and screen time are never opened by the gate.
-
-## Start-up order
-
-1. `StuffBootGuardProvider` (initOrder 50), then `StuffHubProvider`. Providers are created before
-   `Application.onCreate`, and in `initOrder` order, so the gate exists first.
-2. `Application.onCreate` does the gate, the stage hook, the mini-app registry (a literal list, no
-   I/O), activity lifecycle callbacks and the channel object. Nothing else.
-3. `MainActivity` asks the gate for the recovery screen, then applies the overrides, then calls
-   `StuffMiniOs.start`. miniOS does not exist before that call.
-4. Anything else that wakes the process without a screen calls `StuffMiniOs.startHeadless`: the
-   channel's side effects, push channels and scheduling, the connectivity watcher. Each slice is
-   guarded on its own, so one broken subsystem costs that subsystem rather than the launch.
-
-`ScreenTimeApp.onCreate` runs as part of `super.onCreate()` and cannot be guarded from outside it,
-so its one side effect creates its notification channel inside `runCatching`. Do not add work there.
+`ScreenTimeApp.onCreate` runs as part of `super.onCreate()` and cannot be guarded from outside it, so its one side effect creates its notification channel inside `runCatching`. Do not add work there.
 
 ## Non-negotiables
 

@@ -11,6 +11,10 @@ import com.badlogic.gdx.backends.android.AndroidApplicationConfiguration
 import com.eli.towerdefense.core.TowerDefenseGame
 
 open class MainActivity : AndroidApplication() {
+    override fun attachBaseContext(newBase: android.content.Context) {
+        super.attachBaseContext(com.yilai.stuff.core.profiles.StuffProfileContext.wrap(newBase, "towerdefense"))
+    }
+
     private lateinit var bridge: AndroidPlatformBridge
     private lateinit var game: TowerDefenseGame
 

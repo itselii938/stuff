@@ -61,11 +61,19 @@ internal sealed interface DialogResolution {
 internal fun resolvePermissionGroups(permissions: List<String>): List<StuffPermissionGroup> =
     permissions.mapNotNull { StuffPermissionGroup.forAndroidPermission(it) }.distinct()
 
+internal fun isDeviceSharedBlocked(permission: String, allowDeviceSharedData: Boolean): Boolean {
+    if (allowDeviceSharedData) return false
+    val group = StuffPermissionGroup.forAndroidPermission(permission) ?: return false
+    return group in StuffPermissionBroker.DEVICE_SHARED_GROUPS
+}
+
 internal fun isEffectivelyGranted(
     permission: String,
     isOsGranted: Boolean,
+    allowDeviceSharedData: Boolean = true,
     decisionForGroup: (StuffPermissionGroup) -> InternalPermissionDecision
 ): Boolean {
+    if (isDeviceSharedBlocked(permission, allowDeviceSharedData)) return false
     if (!isOsGranted) return false
     val group = StuffPermissionGroup.forAndroidPermission(permission) ?: return true
     return decisionForGroup(group) == InternalPermissionDecision.ALLOW
@@ -75,12 +83,15 @@ internal fun planPermissionLaunch(
     permissions: List<String>,
     isOsGranted: (String) -> Boolean,
     decisionForGroup: (StuffPermissionGroup) -> InternalPermissionDecision,
-    declaredGroups: Set<StuffPermissionGroup>? = null
+    declaredGroups: Set<StuffPermissionGroup>? = null,
+    allowDeviceSharedData: Boolean = true
 ): PermissionLaunchPlan {
     if (permissions.isEmpty()) return PermissionLaunchPlan.Empty
-    // The spec is the policy. A group the app never declared is refused without a prompt, so a
-    // mini-app cannot talk its way into a capability by requesting it.
-    val askable = if (declaredGroups == null) permissions else permissions.filter { permission ->
+    // The spec is the policy. A group the app never declared, or a device-shared group disabled
+    // for this profile, is refused without a prompt.
+    val askable = permissions.filter { permission ->
+        if (isDeviceSharedBlocked(permission, allowDeviceSharedData)) return@filter false
+        if (declaredGroups == null) return@filter true
         val group = StuffPermissionGroup.forAndroidPermission(permission)
         group == null || group in declaredGroups
     }
@@ -176,6 +187,20 @@ internal fun mergeOsPermissionResults(
  */
 object StuffPermissionBroker {
 
+    /** Groups backed by Android device-shared providers (SMS, Phone, Contacts, Calendar, Media). */
+    val DEVICE_SHARED_GROUPS: Set<StuffPermissionGroup> = setOf(
+        StuffPermissionGroup.PHONE_SMS,
+        StuffPermissionGroup.CONTACTS_CALENDAR,
+        StuffPermissionGroup.MEDIA,
+    )
+
+    fun allowsDeviceSharedData(context: Context): Boolean {
+        val active = runCatching {
+            com.yilai.stuff.core.profiles.StuffProfileRegistry.activeProfile(context)
+        }.getOrNull() ?: return true
+        return active.allowDeviceSharedData
+    }
+
     fun isOsGranted(context: Context, permission: String): Boolean =
         ContextCompat.checkSelfPermission(context, permission) == PackageManager.PERMISSION_GRANTED
 
@@ -183,7 +208,8 @@ object StuffPermissionBroker {
         isEffectivelyGranted(
             permission = permission,
             isOsGranted = isOsGranted(context, permission),
-            decisionForGroup = { group -> StuffHubPrefs.getPermissionDecision(context, miniAppId, group) }
+            decisionForGroup = { group -> StuffHubPrefs.getPermissionDecision(context, miniAppId, group) },
+            allowDeviceSharedData = allowsDeviceSharedData(context)
         )
 }
 
@@ -321,13 +347,16 @@ fun rememberStuffMultiplePermissionsLauncher(
 
     return remember(miniAppId, context) {
         StuffPermissionLauncher { perms ->
-            val refused = undeclaredPermissions(miniAppId, perms)
+            val allowShared = StuffPermissionBroker.allowsDeviceSharedData(context)
+            val refused = undeclaredPermissions(miniAppId, perms) +
+                perms.filter { isDeviceSharedBlocked(it, allowShared) }
             val asked = perms.filterNot { it in refused }
             val refusedResult = refused.associateWith { false }
             when (val plan = planPermissionLaunch(
                 permissions = asked,
                 isOsGranted = { StuffPermissionBroker.isOsGranted(context, it) },
-                decisionForGroup = { StuffHubPrefs.getPermissionDecision(context, miniAppId, it) }
+                decisionForGroup = { StuffHubPrefs.getPermissionDecision(context, miniAppId, it) },
+                allowDeviceSharedData = allowShared
             )) {
                 PermissionLaunchPlan.Empty -> latestOnResult(refusedResult)
                 is PermissionLaunchPlan.DirectResult -> latestOnResult(plan.results + refusedResult)
@@ -356,8 +385,12 @@ fun requestStuffPermissionsDialog(
     onDenied: () -> Unit = {}
 ) {
     val perms = permissions.toList()
-    // Same rule as the Compose path: anything the spec did not declare is refused before a prompt.
-    if (undeclaredPermissions(miniAppId, perms).isNotEmpty()) {
+    // Same rule as the Compose path: anything the spec did not declare, or device-shared groups
+    // disabled for this profile, is refused before a prompt.
+    val allowShared = StuffPermissionBroker.allowsDeviceSharedData(activity)
+    if (undeclaredPermissions(miniAppId, perms).isNotEmpty() ||
+        perms.any { isDeviceSharedBlocked(it, allowShared) }
+    ) {
         onDenied()
         return
     }

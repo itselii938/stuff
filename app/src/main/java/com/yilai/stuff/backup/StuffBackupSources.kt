@@ -7,6 +7,8 @@ import com.yilai.stuff.core.StuffBackup
 import com.yilai.stuff.core.StuffBackupRegistry
 import com.yilai.stuff.core.StuffBackupSource
 import com.yilai.stuff.core.StuffCrashLog
+import com.yilai.stuff.core.StuffPermissionBroker
+import com.yilai.stuff.core.profiles.StuffStorage
 import com.yilai.stuff.vault.VaultCrypto
 import org.json.JSONArray
 import org.json.JSONObject
@@ -82,10 +84,12 @@ object StuffBackupSources : StuffBackupRegistry {
                 paths = listOf("files/datastore/shallowfind_settings.preferences_pb")
             )
         )
-        // The phone's own stores. They survive an uninstall, so a restore only adds what is missing.
-        add(MessagesSource())
-        add(CalendarSource())
-        add(ContactsSource())
+        // The phone's own stores (device-shared by Android). Gated by profile policy.
+        if (StuffPermissionBroker.allowsDeviceSharedData(context)) {
+            add(MessagesSource())
+            add(CalendarSource())
+            add(ContactsSource())
+        }
         add(SealedSource("passwords", "Passwords", "files/passwords.enc"))
         add(SealedSource("authenticator", "Authenticator", "files/totp.enc"))
     }
@@ -188,7 +192,7 @@ internal class FilesSource(
         while (keys.hasNext()) {
             val relative = keys.next()
             val bytes = StuffBackup.unb64(data.optString(relative)) ?: error("bad file $relative")
-            val target = File(dataDir(context), relative)
+            val target = targetFileFor(context, relative)
             target.parentFile?.mkdirs()
             target.writeBytes(bytes)
             count++
@@ -196,11 +200,31 @@ internal class FilesSource(
         count
     }
 
-    private fun fileFor(context: Context, relative: String): File? =
-        File(dataDir(context), relative).takeIf { it.exists() }
+    private fun fileFor(context: Context, relative: String): File? {
+        if (relative.startsWith("shared_prefs/") && relative.endsWith(".xml")) {
+            val logical = relative.removePrefix("shared_prefs/").removeSuffix(".xml")
+            return StuffStorage.prefFile(context, logical).takeIf { it.exists() }
+        }
+        return File(dataDir(context), relative).takeIf { it.exists() }
+    }
 
-    private fun relativeToData(context: Context, file: File): String =
-        file.absolutePath.removePrefix(dataDir(context).absolutePath).removePrefix("/")
+    private fun targetFileFor(context: Context, relative: String): File {
+        if (relative.startsWith("shared_prefs/") && relative.endsWith(".xml")) {
+            val logical = relative.removePrefix("shared_prefs/").removeSuffix(".xml")
+            return StuffStorage.prefFile(context, logical)
+        }
+        return File(dataDir(context), relative)
+    }
+
+    private fun relativeToData(context: Context, file: File): String {
+        val rawShared = File(com.yilai.stuff.core.profiles.StuffSystemContext.rawDataDir(context), "shared_prefs").absolutePath
+        if (file.absolutePath.startsWith(rawShared)) {
+            val xml = file.name
+            val logical = xml.substringAfter("__", xml)
+            return "shared_prefs/$logical"
+        }
+        return file.absolutePath.removePrefix(dataDir(context).absolutePath).removePrefix("/")
+    }
 }
 
 /**
@@ -227,7 +251,15 @@ internal class DatabaseSource(
     override fun estimate(context: Context): Long {
         val db = context.getDatabasePath(database)
         return (if (db.exists()) db.length() else 0L) +
-            extras().sumOf { relative -> File(dataDir(context), relative).let { if (it.exists()) sizeOf(it) else 0L } }
+            extras().sumOf { relative -> extraFile(context, relative).let { if (it.exists()) sizeOf(it) else 0L } }
+    }
+
+    private fun extraFile(context: Context, relative: String): File {
+        if (relative.startsWith("shared_prefs/") && relative.endsWith(".xml")) {
+            val logical = relative.removePrefix("shared_prefs/").removeSuffix(".xml")
+            return StuffStorage.prefFile(context, logical)
+        }
+        return File(dataDir(context), relative)
     }
 
     override fun export(context: Context, passphrase: String?): Result<StuffBackup.Entry> = runCatching {
@@ -251,7 +283,7 @@ internal class DatabaseSource(
         }
         val files = JSONObject()
         extras().forEach { relative ->
-            val file = File(dataDir(context), relative).takeIf { it.isFile } ?: return@forEach
+            val file = extraFile(context, relative).takeIf { it.isFile } ?: return@forEach
             files.put(relative, StuffBackup.b64(file.readBytes()))
             count++
         }
@@ -306,7 +338,7 @@ internal class DatabaseSource(
             while (keys.hasNext()) {
                 val relative = keys.next()
                 val bytes = StuffBackup.unb64(files.optString(relative)) ?: continue
-                val target = File(dataDir(context), relative)
+                val target = extraFile(context, relative)
                 target.parentFile?.mkdirs()
                 target.writeBytes(bytes)
                 count++
@@ -434,7 +466,7 @@ internal class SealedSource(
     }
 }
 
-private fun dataDir(context: Context): File = File(context.applicationInfo.dataDir)
+private fun dataDir(context: Context): File = StuffStorage.activeProfileRoot(context)
 
 private fun sizeOf(file: File): Long =
     if (file.isDirectory) {

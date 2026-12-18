@@ -109,7 +109,14 @@ class StuffHubProvider : ContentProvider() {
         METHOD_SET_THEME, METHOD_SET_PALETTE, METHOD_SET_ACCENT, METHOD_SET_GLASS
     )
     private val stateFile: File
-        get() = File(requireNotNull(context).filesDir, "stuff_hub_state.json")
+        get() {
+            val ctx = requireNotNull(context)
+            val profileId = com.yilai.stuff.core.profiles.StuffSessionStore.activeProfileId(ctx)
+                ?: com.yilai.stuff.core.profiles.StuffProfileIds.DEFAULT
+            val filesDir = File(com.yilai.stuff.core.profiles.StuffSystemContext.profileDir(ctx, profileId), "files")
+            filesDir.mkdirs()
+            return File(filesDir, "stuff_hub_state.json")
+        }
 
     override fun onCreate(): Boolean = true
 
@@ -117,18 +124,36 @@ class StuffHubProvider : ContentProvider() {
         if (method == METHOD_SET_FOREGROUND_COUNT) {
             val proc = arg ?: ""
             val count = extras?.getInt(KEY_COUNT, 0) ?: 0
+            val wasForeground = foregroundCountsByProcess.values.any { it > 0 }
             if (count <= 0) {
                 foregroundCountsByProcess.remove(proc)
             } else {
                 foregroundCountsByProcess[proc] = count
             }
+            val nowForeground = foregroundCountsByProcess.values.any { it > 0 }
+            context?.let { ctx ->
+                if (wasForeground && !nowForeground) {
+                    com.yilai.stuff.core.profiles.StuffSessionStore.recordBackground(ctx)
+                } else if (!wasForeground && nowForeground) {
+                    com.yilai.stuff.core.profiles.StuffSessionStore.recordForeground(ctx)
+                }
+            }
             return Bundle().apply {
-                putBoolean(KEY_BOOL, foregroundCountsByProcess.values.any { it > 0 })
+                putBoolean(KEY_BOOL, nowForeground)
             }
         }
         if (method == METHOD_IS_ANY_FOREGROUND) {
             return Bundle().apply {
                 putBoolean(KEY_BOOL, foregroundCountsByProcess.values.any { it > 0 })
+            }
+        }
+        val ctx = context ?: return Bundle()
+        if (com.yilai.stuff.core.profiles.StuffSessionStore.activeProfileId(ctx) == null) {
+            // Logged out: refuse profile mutations and return default state for read queries.
+            return if (method == METHOD_GET_STATE) {
+                Bundle().apply { putString(KEY_JSON, encodeState(StuffHubState())) }
+            } else {
+                Bundle()
             }
         }
         synchronized(lock) {

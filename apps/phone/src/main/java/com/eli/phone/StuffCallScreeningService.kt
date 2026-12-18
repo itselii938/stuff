@@ -9,6 +9,10 @@ import android.telecom.CallScreeningService
  * call-screening role; when the role is not held this service is never bound.
  */
 class StuffCallScreeningService : CallScreeningService() {
+    override fun attachBaseContext(newBase: android.content.Context) {
+        super.attachBaseContext(com.yilai.stuff.core.profiles.StuffProfileContext.wrap(newBase, "phone"))
+    }
+
 
     override fun onScreenCall(callDetails: Call.Details) {
         val response = CallResponse.Builder()

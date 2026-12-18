@@ -21,6 +21,10 @@ import com.eli.appstore.ui.screens.CommandsScreen
 import com.eli.appstore.ui.theme.AppStoreTheme
 
 open class MainActivity : ComponentActivity() {
+    override fun attachBaseContext(newBase: android.content.Context) {
+        super.attachBaseContext(com.yilai.stuff.core.profiles.StuffProfileContext.wrap(newBase, "appstore"))
+    }
+
 
     private var packageChangeReceiver: BroadcastReceiver? = null
     private var commandsViewModel: MainViewModel? = null

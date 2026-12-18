@@ -1,5 +1,6 @@
 package com.yilai.stuff
 
+import android.content.Context
 import androidx.work.Configuration
 import kotlinx.coroutines.launch
 import com.eli.screentime.ScreenTimeApp
@@ -10,8 +11,68 @@ import com.yilai.stuff.core.MiniAppRole
 import com.yilai.stuff.core.MiniAppSpec
 import com.yilai.stuff.core.StuffPermissionGroup
 import com.yilai.stuff.core.StuffTaskBrandingCallback
+import com.yilai.stuff.core.profiles.StuffProfileContext
+import com.yilai.stuff.core.profiles.StuffProfileIds
+import com.yilai.stuff.core.profiles.StuffProfileRegistry
+import com.yilai.stuff.core.profiles.StuffSessionKeyHolder
+import com.yilai.stuff.core.profiles.StuffSessionKeyService
+import com.yilai.stuff.core.profiles.StuffSessionStore
+import com.yilai.stuff.core.profiles.StuffSystemContext
+import com.yilai.stuff.vault.VaultCrypto
 
 class StuffApplication : ScreenTimeApp(), Configuration.Provider {
+
+    @Volatile
+    private var profileContext: StuffProfileContext? = null
+
+    override fun attachBaseContext(base: Context) {
+        StuffSystemContext.init(base)
+        VaultCrypto.profileIdProvider = {
+            StuffSessionStore.activeProfileId(base) ?: StuffProfileIds.DEFAULT
+        }
+        VaultCrypto.sessionDekProvider = {
+            StuffSessionKeyHolder.copyDek()
+        }
+        StuffProfileRegistry.onDeleteProfileKey = { profileId ->
+            VaultCrypto.deleteProfileKey(profileId)
+        }
+        // Keep Android's raw ContextImpl as Application.baseContext (ActivityThread.handleReceiver
+        // casts app.getBaseContext() to ContextImpl), and delegate storage methods on Application
+        // itself to StuffProfileContext.
+        super.attachBaseContext(base)
+        profileContext = StuffProfileContext.wrap(base) as? StuffProfileContext
+    }
+
+    override fun getFilesDir(): java.io.File = profileContext?.filesDir ?: super.getFilesDir()
+    override fun getCacheDir(): java.io.File = profileContext?.cacheDir ?: super.getCacheDir()
+    override fun getCodeCacheDir(): java.io.File = profileContext?.codeCacheDir ?: super.getCodeCacheDir()
+    override fun getNoBackupFilesDir(): java.io.File = profileContext?.noBackupFilesDir ?: super.getNoBackupFilesDir()
+    override fun getDataDir(): java.io.File = profileContext?.dataDir ?: super.getDataDir()
+    override fun getDir(name: String, mode: Int): java.io.File = profileContext?.getDir(name, mode) ?: super.getDir(name, mode)
+    override fun openFileInput(name: String): java.io.FileInputStream = profileContext?.openFileInput(name) ?: super.openFileInput(name)
+    override fun openFileOutput(name: String, mode: Int): java.io.FileOutputStream = profileContext?.openFileOutput(name, mode) ?: super.openFileOutput(name, mode)
+    override fun deleteFile(name: String): Boolean = profileContext?.deleteFile(name) ?: super.deleteFile(name)
+    override fun fileList(): Array<String> = profileContext?.fileList() ?: super.fileList()
+    override fun getDatabasePath(name: String): java.io.File = profileContext?.getDatabasePath(name) ?: super.getDatabasePath(name)
+    override fun openOrCreateDatabase(
+        name: String,
+        mode: Int,
+        factory: android.database.sqlite.SQLiteDatabase.CursorFactory?
+    ): android.database.sqlite.SQLiteDatabase =
+        profileContext?.openOrCreateDatabase(name, mode, factory) ?: super.openOrCreateDatabase(name, mode, factory)
+    override fun openOrCreateDatabase(
+        name: String,
+        mode: Int,
+        factory: android.database.sqlite.SQLiteDatabase.CursorFactory?,
+        errorHandler: android.database.DatabaseErrorHandler?
+    ): android.database.sqlite.SQLiteDatabase =
+        profileContext?.openOrCreateDatabase(name, mode, factory, errorHandler) ?: super.openOrCreateDatabase(name, mode, factory, errorHandler)
+    override fun deleteDatabase(name: String): Boolean = profileContext?.deleteDatabase(name) ?: super.deleteDatabase(name)
+    override fun databaseList(): Array<String> = profileContext?.databaseList() ?: super.databaseList()
+    override fun getSharedPreferences(name: String, mode: Int): android.content.SharedPreferences =
+        profileContext?.getSharedPreferences(name, mode) ?: super.getSharedPreferences(name, mode)
+    override fun deleteSharedPreferences(name: String): Boolean =
+        profileContext?.deleteSharedPreferences(name) ?: super.deleteSharedPreferences(name)
 
     override val workManagerConfiguration: Configuration
         get() = Configuration.Builder()
@@ -19,13 +80,10 @@ class StuffApplication : ScreenTimeApp(), Configuration.Provider {
             .build()
 
     override fun onCreate() {
-        // The process the recovery screen runs in, and nothing else. It is deliberately kept to the
-        // gate: no miniOS, no hub, no mini-apps, no work, no AI host. Everything that can break the
-        // shell is absent here, which is what lets a broken shell still have a screen that explains
-        // itself. It also skips the injector hook, because making this process reproduce the shell's
-        // fault would leave no screen at all, and no screen at all is the one outcome this whole
-        // subsystem exists to prevent.
-        if (android.app.Application.getProcessName() == RECOVERY_PROCESS) {
+        val process = android.app.Application.getProcessName().orEmpty()
+        // `:recovery` and `:boot` stay strictly minimal: no miniOS, no hub, no mini-app registry,
+        // no WorkManager, no AI host.
+        if (process == RECOVERY_PROCESS || process == BOOT_PROCESS) {
             runCatching { com.yilai.stuff.core.StuffBootGate.onProcessCreate(this) }
             runCatching { ChannelInstaller.install(this) }
             super.onCreate()
@@ -49,17 +107,15 @@ class StuffApplication : ScreenTimeApp(), Configuration.Provider {
         runCatching { registerMiniApps() }
         runCatching { com.yilai.stuff.core.StuffBackups.install(com.yilai.stuff.backup.StuffBackupSources) }
         super.onCreate()
-        // Before anything else that reacts to an activity existing: when the gate has the recovery screen up
-        // up, miniOS is not running, and an app with nothing under it must not run either.
+        // Before anything else that reacts to an activity existing: enforce recovery and session gates.
         registerActivityLifecycleCallbacks(StuffRecoveryGuard())
+        registerActivityLifecycleCallbacks(StuffBootSessionGuard())
         registerActivityLifecycleCallbacks(StuffTaskBrandingCallback())
         registerActivityLifecycleCallbacks(StuffEdgeFadeCallback())
-        // An isolated mini-app process reads the hub for theme, edge fade and resume, but only the
-        // shell ever asked for the state to be loaded. Without this every one of those settings is
-        // the default in exactly the processes that were split off for isolation.
-        // Application.getProcessName(), not applicationInfo.processName: the latter is the main
-        // process name in every process, which made both branches below run in all of them.
-        val process = android.app.Application.getProcessName().orEmpty()
+        val activeProfile = runCatching { StuffSessionStore.activeProfileId(this) }.getOrNull()
+        if (activeProfile != null) {
+            runCatching { StuffSessionKeyService.fetchIntoProcess(this, activeProfile) }
+        }
         if (process.startsWith("$packageName:iso_")) {
             runCatching { com.yilai.stuff.core.StuffHubPrefs.refresh(this) }
         }
@@ -96,9 +152,12 @@ class StuffApplication : ScreenTimeApp(), Configuration.Provider {
     private companion object {
         /** Where the recovery screen lives. Nothing else is in this process. */
         const val RECOVERY_PROCESS_SUFFIX = ":recovery"
+        /** Where the pre-login boot supervisor and profile picker live. */
+        const val BOOT_PROCESS_SUFFIX = ":boot"
     }
 
     private val RECOVERY_PROCESS: String get() = packageName + RECOVERY_PROCESS_SUFFIX
+    private val BOOT_PROCESS: String get() = packageName + BOOT_PROCESS_SUFFIX
 
     private fun registerMiniApps() {
         MiniAppRegistry.registerAll(

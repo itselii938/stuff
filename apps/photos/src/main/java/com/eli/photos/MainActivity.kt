@@ -24,6 +24,10 @@ import com.eli.photos.ui.PhotosRoot
 import com.eli.photos.ui.theme.PhotosTheme
 
 open class MainActivity : ComponentActivity() {
+    override fun attachBaseContext(newBase: android.content.Context) {
+        super.attachBaseContext(com.yilai.stuff.core.profiles.StuffProfileContext.wrap(newBase, "photos"))
+    }
+
     private var incomingIntent by mutableStateOf<Intent?>(null)
 
     override fun onNewIntent(intent: Intent) {

@@ -18,6 +18,10 @@ import com.yilai.stuff.core.StuffBootGate
 import com.yilai.stuff.core.StuffCrash
 import com.yilai.stuff.core.StuffCrashLog
 import com.yilai.stuff.core.StuffCrashScrub
+import com.yilai.stuff.core.profiles.StuffProfileIds
+import com.yilai.stuff.core.profiles.StuffProfileRegistry
+import com.yilai.stuff.core.profiles.StuffSessionStore
+import com.yilai.stuff.core.profiles.StuffSessionSupervisor
 import kotlinx.coroutines.launch
 
 /**
@@ -36,21 +40,32 @@ import kotlinx.coroutines.launch
 class StuffRecoveryActivity : Activity() {
 
     private lateinit var skin: RecoverySkin
+    private var recoveryScope: String = StuffBootGate.SCOPE_PROFILE
+    private var targetProfileId: String = StuffProfileIds.DEFAULT
+    private var targetProfileName: String = "Stuff"
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        // The main process that opened this screen has finished its activity but is still cached
-        // with its own copy of the gate preferences. Retry, clear settings and wipe all write to
-        // that file; if it stays alive the next start reads the old values and lands right back
-        // here. Evicting it makes the next start a fresh process.
+        // Evict the shell process so writes made here are seen by the next cold start.
         StuffBootGate.evictMainProcess(this)
+        recoveryScope = intent?.getStringExtra(StuffBootGate.EXTRA_RECOVERY_SCOPE)
+            ?: StuffBootGate.SCOPE_PROFILE
+        val isSystem = recoveryScope == StuffBootGate.SCOPE_SYSTEM
+        targetProfileId = intent?.getStringExtra(StuffBootGate.EXTRA_PROFILE_ID)
+            ?.takeIf { StuffProfileIds.isValid(it) }
+            ?: StuffSessionStore.activeProfileId(this)
+            ?: StuffProfileIds.DEFAULT
+        val registry = runCatching { StuffProfileRegistry.load(this) }.getOrNull()
+        targetProfileName = registry?.byId(targetProfileId)?.name ?: "Stuff"
+        val hasOtherProfiles = (registry?.profiles?.size ?: 1) > 1 || (registry?.guestEnabled == true)
+
         skin = RecoverySkin(this)
         window?.setBackgroundDrawable(skin.rounded(skin.background, radius = 0, width = 0))
 
-        val crashes = StuffBootGate.crashes(this)
-        val exitReason = StuffBootGate.lastExitReason(this)
-        val tier = StuffBootGate.tier(this)
-        val steps = StuffBootGate.steps(this)
+        val crashes = if (isSystem) StuffBootGate.bootCrashes(this) else StuffBootGate.crashes(this, targetProfileId)
+        val exitReason = if (isSystem) StuffBootGate.systemLastExitReason(this) else StuffBootGate.lastExitReason(this, targetProfileId)
+        val tier = if (isSystem) StuffBootGate.TIER_RECOVERY else StuffBootGate.tier(this, targetProfileId)
+        val steps = if (isSystem) emptyList() else StuffBootGate.steps(this, targetProfileId)
         val report = buildReport(crashes, exitReason, tier, steps)
 
         val column = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
@@ -79,7 +94,15 @@ class StuffRecoveryActivity : Activity() {
         }
         root.requestApplyInsets()
 
-        column.addView(skin.heading("Stuff couldn't start"))
+        column.addView(
+            skin.heading(
+                when {
+                    isSystem -> "Stuff boot couldn't start"
+                    hasOtherProfiles -> "$targetProfileName couldn't start"
+                    else -> "Stuff couldn't start"
+                }
+            )
+        )
         column.addView(
             skin.margin(
                 skin.body(
@@ -94,20 +117,41 @@ class StuffRecoveryActivity : Activity() {
         )
 
         // The ladder, so it is never a guess whether the recovery climbed or jumped.
-        column.addView(skin.spacer(20))
-        ladder(steps, tier).forEach { column.addView(it) }
+        if (!isSystem) {
+            column.addView(skin.spacer(20))
+            ladder(steps, tier).forEach { column.addView(it) }
+        }
 
         column.addView(
             skin.margin(
-                skin.primaryButton("Reset settings and try again") {
-                    // The old main process was evicted when this screen opened; arm the tier as
-                    // pending so the fresh process applies it before MainActivity reads the gate.
-                    StuffBootGate.resetSettingsAndRetry(this)
+                skin.primaryButton(
+                    if (isSystem) "Reset boot state and try again"
+                    else if (hasOtherProfiles) "Reset $targetProfileName settings and try again"
+                    else "Reset settings and try again"
+                ) {
+                    if (isSystem) {
+                        StuffBootGate.evictBootProcess(this)
+                        StuffBootGate.clearSystemRecovery(this)
+                    } else {
+                        StuffBootGate.resetSettingsAndRetry(this, targetProfileId)
+                    }
                     attempt()
                 },
                 top = 28
             )
         )
+
+        if (!isSystem && hasOtherProfiles) {
+            column.addView(
+                skin.margin(
+                    skin.secondaryButton("Switch profile") {
+                        StuffSessionSupervisor.requestLogout(this)
+                        finish()
+                    },
+                    top = 12
+                )
+            )
+        }
 
         column.addView(
             skin.margin(
@@ -284,6 +328,8 @@ class StuffRecoveryActivity : Activity() {
         runCatching {
             startActivity(
                 Intent().setClassName(packageName, RECOVERY_CLASS)
+                    .putExtra(StuffBootGate.EXTRA_RECOVERY_SCOPE, recoveryScope)
+                    .putExtra(StuffBootGate.EXTRA_PROFILE_ID, targetProfileId)
                     .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
             )
         }

@@ -4,6 +4,8 @@ import android.app.ActivityManager
 import android.app.Application
 import android.app.ApplicationExitInfo
 import android.content.Context
+import com.yilai.stuff.core.profiles.StuffSessionStore
+import com.yilai.stuff.core.profiles.StuffSystemContext
 import org.json.JSONArray
 import org.json.JSONObject
 import java.io.File
@@ -96,6 +98,8 @@ data class StuffCrash(
     val hash: String = "",
     /** How many times this exact death has been recorded, this one included. */
     val count: Int = 1,
+    /** Active profile id when this death happened, or blank for system/pre-login deaths. */
+    val profileId: String = "",
 ) {
     /** True for the shell's own failures, and for records too old to say. Mini-app deaths are not. */
     val fromShellProcess: Boolean
@@ -143,6 +147,7 @@ data class StuffCrash(
         .put("device", device)
         .put("hash", hash)
         .put("count", count)
+        .put("profileId", profileId)
 
     companion object {
         const val MAIN_PROCESS = "main"
@@ -164,6 +169,7 @@ data class StuffCrash(
             device = json.optString("device"),
             hash = json.optString("hash"),
             count = json.optInt("count", 1).coerceAtLeast(1),
+            profileId = json.optString("profileId"),
         )
     }
 }
@@ -186,8 +192,11 @@ object StuffCrashLog {
     @Volatile
     var triggeringStage: StuffStartupStage? = null
 
+    private fun crashFile(context: Context): File =
+        File(File(StuffSystemContext.rawDataDir(context), "files").apply { mkdirs() }, FILE)
+
     fun all(context: Context): List<StuffCrash> {
-        val file = File(context.filesDir, FILE)
+        val file = crashFile(context)
         if (!file.exists()) return emptyList()
         return runCatching {
             val arr = JSONArray(file.readText())
@@ -211,8 +220,8 @@ object StuffCrashLog {
         val next = merge(existing, filled)
         val arr = JSONArray().apply { next.forEach { put(it.toJson()) } }
         runCatching {
-            val file = File(context.filesDir, FILE)
-            val tmp = File(context.filesDir, "$FILE.tmp")
+            val file = crashFile(context)
+            val tmp = File(file.parentFile, "$FILE.tmp")
             tmp.writeText(arr.toString())
             if (!tmp.renameTo(file)) {
                 file.writeText(arr.toString())
@@ -274,7 +283,7 @@ object StuffCrashLog {
         all(context).any { it.fromShellProcess && kotlin.math.abs(it.whenMs - whenMs) < 2_000 }
 
     fun clear(context: Context) {
-        runCatching { File(context.filesDir, FILE).delete() }
+        runCatching { crashFile(context).delete() }
     }
 
     /** "1.7.0-beta3 (121)", for the report header. Cheap enough to ask twice. */
@@ -298,6 +307,7 @@ object StuffCrashLog {
             process = processLabel(context),
             app = app,
             device = deviceLabel(android.os.Build.MODEL, android.os.Build.VERSION.SDK_INT),
+            profileId = runCatching { StuffSessionStore.activeProfileId(context).orEmpty() }.getOrDefault(""),
         )
         record(context, crash)
     }
@@ -384,16 +394,18 @@ object StuffProcessExit {
      * The newest exit record for our main process at or after [sinceMs]. [sinceMs] is the timestamp
      * of the previous start, so a record older than that belongs to an earlier life and is ignored.
      */
-    fun lastMainProcessExit(context: Context, sinceMs: Long): Last {
+    fun lastMainProcessExit(context: Context, sinceMs: Long): Last =
+        lastProcessExit(context, context.applicationInfo.processName, sinceMs)
+
+    fun lastProcessExit(context: Context, processName: String, sinceMs: Long): Last {
         val am = runCatching {
             context.getSystemService(Context.ACTIVITY_SERVICE) as? ActivityManager
         }.getOrNull() ?: return Last.NONE
         val records = runCatching {
             am.getHistoricalProcessExitReasons(context.packageName, 0, 10)
         }.getOrNull() ?: return Last.NONE
-        val mainProcess = context.applicationInfo.processName
         val newest = records
-            .filter { it.processName == mainProcess && it.timestamp >= sinceMs }
+            .filter { it.processName == processName && it.timestamp >= sinceMs }
             .maxByOrNull { it.timestamp }
             ?: return Last.NONE
         return Last(verdictOf(newest), reasonOf(newest), newest.timestamp)

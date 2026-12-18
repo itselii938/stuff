@@ -18,6 +18,10 @@ import com.yilai.stuff.core.StuffGlassHost
 import com.yilai.stuff.kit.StuffMiniAppHeader
 
 open class MainActivity : ComponentActivity() {
+    override fun attachBaseContext(newBase: android.content.Context) {
+        super.attachBaseContext(com.yilai.stuff.core.profiles.StuffProfileContext.wrap(newBase, "keyboard"))
+    }
+
     private lateinit var keyboardSettings: KeyboardSettings
     private val windowFocusTick = mutableIntStateOf(0)
 

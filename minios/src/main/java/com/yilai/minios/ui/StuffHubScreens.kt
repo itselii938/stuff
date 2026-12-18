@@ -68,6 +68,7 @@ import androidx.compose.material.icons.rounded.DragHandle
 import androidx.compose.material.icons.rounded.Home
 import androidx.compose.material.icons.rounded.Info
 import androidx.compose.material.icons.rounded.Palette
+import androidx.compose.material.icons.rounded.Group
 import androidx.compose.material.icons.rounded.Person
 import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material.icons.rounded.Code
@@ -424,6 +425,7 @@ fun StuffOnboardingScreen(onComplete: () -> Unit) {
 private enum class SettingsSection(val title: String) {
     MAIN("Settings"),
     ACCOUNT("Stuff account"),
+    PROFILES("Profiles"),
     APPEARANCE("Appearance"),
     HOME_DOCK("Home & search"),
     SEARCH_SETTINGS("Search settings"),
@@ -450,6 +452,11 @@ private val searchableSettingsCatalog = listOf(
         sectionName = SettingsSection.ACCOUNT.name,
         title = "Stuff account",
         keywords = "account sign in profile name contact card password biometrics ai features"
+    ),
+    StuffSettingsSearchEntry(
+        sectionName = SettingsSection.PROFILES.name,
+        title = "Profiles",
+        keywords = "profiles users admin standard guest switch lock log out pin inactivity timeout device shared"
     ),
     StuffSettingsSearchEntry(
         sectionName = SettingsSection.APPEARANCE.name,
@@ -526,6 +533,7 @@ internal fun searchStuffSettings(query: String): List<StuffSettingsSearchEntry> 
  */
 private object SettingsDeepIndex {
     private val terms: Map<SettingsSection, String> = mapOf(
+        SettingsSection.PROFILES to "profiles users admin standard guest switch lock log out pin timeout inactivity",
         SettingsSection.CONNECTIONS to "connections hotspot wifi wi-fi bluetooth proxy sharing internet androidshare name password",
         SettingsSection.APPEARANCE to "theme mode system light dark material you dynamic colour wallpaper accent palette paper ink cobalt racing green burnt ember oxblood aged brass squircle circle icon shape liquid glass blur clear solid transparency translucent",
         SettingsSection.HOME_DOCK to "dock home search widgets grid columns rows icon size badges notification bottom widget toggle layout",
@@ -855,6 +863,14 @@ fun StuffHubSettingsScreen(
                 keywords = "account sign in profile name contact card password biometrics ai features"
             ),
             SettingsCategoryEntry(
+                section = SettingsSection.PROFILES,
+                title = "Profiles",
+                subtitle = "",
+                icon = Icons.Rounded.Group,
+                badgeColor = Color(0xFF0284C7),
+                keywords = "profiles users admin standard guest switch lock log out pin timeout inactivity"
+            ),
+            SettingsCategoryEntry(
                 section = SettingsSection.APPEARANCE,
                 title = "Appearance & wallpaper",
                 subtitle = "",
@@ -1132,6 +1148,10 @@ fun StuffHubSettingsScreen(
                             onOpenAiFeatures = { activeSectionName = SettingsSection.AI_FEATURES.name },
                             onToggleAi = { StuffHubPrefs.setAiFeaturesEnabled(context, it) }
                         )
+                    }
+
+                    SettingsSection.PROFILES -> {
+                        StuffProfilesSettingsContent(contentPadding = sectionPadding)
                     }
 
                     SettingsSection.APPEARANCE -> {
@@ -1988,16 +2008,25 @@ fun StuffHubSettingsScreen(
                     }
 
                     SettingsSection.UPDATES -> {
-                        // Supplied by the channel. Stable has no panel, so there is nothing here
-                        // and no update code in that build at all.
-                        com.yilai.stuff.core.StuffChannels.current.updatePanel?.invoke(
-                            versionName,
-                            sectionPadding,
-                            { activeSectionName = SettingsSection.PRIVACY.name }
-                        )
+                        AdminPadlockGate(
+                            contentPadding = sectionPadding,
+                            sectionTitle = "Software update",
+                        ) {
+                            // Supplied by the channel. Stable has no panel, so there is nothing here
+                            // and no update code in that build at all.
+                            com.yilai.stuff.core.StuffChannels.current.updatePanel?.invoke(
+                                versionName,
+                                sectionPadding,
+                                { activeSectionName = SettingsSection.PRIVACY.name }
+                            )
+                        }
                     }
 
                     SettingsSection.APPS_ISOLATION -> {
+                        AdminPadlockGate(
+                            contentPadding = sectionPadding,
+                            sectionTitle = "Apps & process isolation",
+                        ) {
                         val filteredApps = remember(allMiniApps, appFilterQuery) {
                             val q = appFilterQuery.trim()
                             MiniAppRegistry.userFacingApps().filter { app ->
@@ -2053,6 +2082,7 @@ fun StuffHubSettingsScreen(
                                     }
                                 }
                             }
+                        }
                     }
 
                     SettingsSection.PERMISSIONS -> {
@@ -2545,6 +2575,10 @@ fun StuffHubSettingsScreen(
                     }
 
                     SettingsSection.DEVELOPER -> {
+                        AdminPadlockGate(
+                            contentPadding = sectionPadding,
+                            sectionTitle = "Developer options",
+                        ) {
                         LazyColumn(
                             modifier = Modifier.fillMaxSize(),
                             contentPadding = sectionPadding,
@@ -2784,6 +2818,7 @@ fun StuffHubSettingsScreen(
                                     }
                                 }
                             }
+                        }
                         }
                     }
 

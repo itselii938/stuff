@@ -20,12 +20,14 @@
         android:usesCleartextTraffic="true"
         tools:replace="android:label,android:theme">
 
-        <!-- Single system launcher entry point for Stuff (NO HOME intent-filter) -->
+        <!-- Single system launcher entry point for Stuff: runs in `:boot` (Preboot + loginwindow).
+             No miniOS, hub provider, or user data loads until a profile is chosen and verified here. -->
         <activity
             android:name=".StuffLauncherActivity"
             android:exported="true"
             android:launchMode="singleTask"
-            android:taskAffinity="${applicationId}.task.hub"
+            android:process=":boot"
+            android:taskAffinity="${applicationId}.task.boot"
             android:theme="@style/Theme.Launcher"
             android:windowSoftInputMode="adjustResize">
             <intent-filter>
@@ -33,6 +35,23 @@
                 <category android:name="android.intent.category.LAUNCHER" />
             </intent-filter>
         </activity>
+
+        <!-- Active user session shell (main process, `gui/<uid>`). Launched exclusively by `:boot`
+             after profile selection and boot-gate verification. -->
+        <activity
+            android:name=".StuffShellActivity"
+            android:exported="false"
+            android:launchMode="singleTask"
+            android:taskAffinity="${applicationId}.task.hub"
+            android:theme="@style/Theme.Launcher"
+            android:windowSoftInputMode="adjustResize" />
+
+        <!-- Same-UID Binder service inside `:boot` that hands the active profile's in-memory DEK
+             to newly spawned session processes without ever writing plaintext key bytes to disk. -->
+        <service
+            android:name="com.yilai.stuff.core.profiles.StuffSessionKeyService"
+            android:exported="false"
+            android:process=":boot" />
 
         <!-- Earliest code Stuff runs. Decides whether miniOS is allowed to start at all, so it has
              to be created before the hub provider, which is the first thing that can be broken by

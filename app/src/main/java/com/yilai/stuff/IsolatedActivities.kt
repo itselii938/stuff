@@ -2,11 +2,13 @@ package com.yilai.stuff
 
 import android.os.Bundle
 
-class StuffLauncherActivity : com.yilai.minios.MainActivity() {
+/** Launcher entry point running in `:boot` (Preboot + loginwindow). */
+class StuffLauncherActivity : com.yilai.minios.boot.StuffBootActivity()
+
+/** Active user session shell running in the main process (`gui/<uid>`). */
+class StuffShellActivity : com.yilai.minios.MainActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        // The gate may have sent this start to the recovery screen and finished the activity. Nothing that
-        // belongs to miniOS runs after that, including the once-a-version prompts.
         if (isFinishing || com.yilai.stuff.core.StuffBootGate.recoveryOnly(this)) return
         BetaChannelPrompt.maybeShow(this)
         ManualNudge.scheduleFirstRun(this)

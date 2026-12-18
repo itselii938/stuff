@@ -13,6 +13,10 @@ import com.eli.che1.ui.CarSuiteRoot
 import com.eli.che1.ui.theme.Che1Theme
 
 open class MainActivity : ComponentActivity() {
+    override fun attachBaseContext(newBase: android.content.Context) {
+        super.attachBaseContext(com.yilai.stuff.core.profiles.StuffProfileContext.wrap(newBase, "che1"))
+    }
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(com.yilai.stuff.core.StuffResume.inject(this, savedInstanceState))
         enableEdgeToEdge()

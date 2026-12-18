@@ -11,6 +11,7 @@ import android.net.Uri
 import android.os.Bundle
 import android.os.Process
 import android.provider.Settings
+import android.widget.EditText
 import android.widget.FrameLayout
 import android.widget.LinearLayout
 import android.widget.ScrollView
@@ -19,6 +20,10 @@ import android.widget.Toast
 import com.yilai.stuff.core.StuffBootGate
 import com.yilai.stuff.core.StuffChannels
 import com.yilai.stuff.core.StuffCrashLog
+import com.yilai.stuff.core.profiles.StuffProfileIds
+import com.yilai.stuff.core.profiles.StuffProfileRegistry
+import com.yilai.stuff.core.profiles.StuffSessionStore
+import com.yilai.stuff.core.profiles.StuffSessionSupervisor
 import kotlinx.coroutines.runBlocking
 
 /**
@@ -37,12 +42,29 @@ class StuffRecoveryEnvActivity : Activity() {
 
     private lateinit var skin: RecoverySkin
     private lateinit var reinstallStatus: TextView
+    private var recoveryScope: String = StuffBootGate.SCOPE_PROFILE
+    private var targetProfileId: String = StuffProfileIds.DEFAULT
+    private var targetProfileName: String = "Stuff"
+    private var hasMultipleProfiles: Boolean = false
+    private var canDeleteTargetProfile: Boolean = false
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        // A cached main process still holds its own copy of the gate preferences; any button here
-        // writes a setting it would not see. Drop it so the next start reads the file.
+        // A cached main process still holds its own copy of the gate preferences; drop it.
         StuffBootGate.evictMainProcess(this)
+        recoveryScope = intent?.getStringExtra(StuffBootGate.EXTRA_RECOVERY_SCOPE)
+            ?: StuffBootGate.SCOPE_PROFILE
+        targetProfileId = intent?.getStringExtra(StuffBootGate.EXTRA_PROFILE_ID)
+            ?.takeIf { StuffProfileIds.isValid(it) }
+            ?: StuffSessionStore.activeProfileId(this)
+            ?: StuffProfileIds.DEFAULT
+        val registry = runCatching { StuffProfileRegistry.load(this) }.getOrNull()
+        val targetProfile = registry?.byId(targetProfileId)
+        targetProfileName = targetProfile?.name ?: "Stuff"
+        hasMultipleProfiles = (registry?.profiles?.size ?: 1) > 1 || (registry?.guestEnabled == true)
+        canDeleteTargetProfile = targetProfile != null && !targetProfile.isGuest &&
+            (!targetProfile.isAdmin || (registry?.profiles?.count { it.isAdmin } ?: 1) > 1)
+
         skin = RecoverySkin(this)
         window?.setBackgroundDrawable(skin.rounded(skin.background, radius = 0, width = 0))
 
@@ -70,9 +92,16 @@ class StuffRecoveryEnvActivity : Activity() {
         root.requestApplyInsets()
 
         column.addView(skin.heading("Stuff RecoveryEnv"))
+        val subtitle = if (recoveryScope == StuffBootGate.SCOPE_SYSTEM) {
+            "Stuff ${StuffCrashLog.version(this)}, system recovery"
+        } else if (hasMultipleProfiles) {
+            "Stuff ${StuffCrashLog.version(this)}, profile: $targetProfileName"
+        } else {
+            "Stuff ${StuffCrashLog.version(this)}"
+        }
         column.addView(
             skin.margin(
-                skin.body("Stuff " + StuffCrashLog.version(this)),
+                skin.body(subtitle),
                 top = 12
             )
         )
@@ -107,10 +136,20 @@ class StuffRecoveryEnvActivity : Activity() {
     }
 
     private fun settings(column: LinearLayout) {
+        val label = if (hasMultipleProfiles && recoveryScope != StuffBootGate.SCOPE_SYSTEM) {
+            "Reset $targetProfileName settings and reopen"
+        } else {
+            "Reset settings and reopen"
+        }
         column.addView(
             skin.margin(
-                skin.secondaryButton("Reset settings and reopen") {
-                    StuffBootGate.clearSettings(this)
+                skin.secondaryButton(label) {
+                    if (recoveryScope == StuffBootGate.SCOPE_SYSTEM) {
+                        StuffBootGate.evictBootProcess(this)
+                        StuffBootGate.clearSystemRecovery(this)
+                    } else {
+                        StuffBootGate.clearSettings(this, targetProfileId)
+                    }
                     openShell()
                 },
                 top = 14
@@ -119,9 +158,19 @@ class StuffRecoveryEnvActivity : Activity() {
     }
 
     private fun wipe(column: LinearLayout) {
+        if (canDeleteTargetProfile && recoveryScope != StuffBootGate.SCOPE_SYSTEM) {
+            column.addView(
+                skin.margin(
+                    skin.secondaryButton("Delete $targetProfileName") { confirmDeleteProfile() },
+                    top = 14
+                )
+            )
+        }
         column.addView(
             skin.margin(
-                skin.secondaryButton("Delete everything") { confirmWipe() },
+                skin.secondaryButton(if (hasMultipleProfiles) "Delete all Stuff data" else "Delete everything") {
+                    confirmWipe()
+                },
                 top = 14
             )
         )
@@ -161,14 +210,60 @@ class StuffRecoveryEnvActivity : Activity() {
         }.start()
     }
 
+    private fun confirmDeleteProfile() {
+        requireAdminPinIfNeeded("Delete $targetProfileName?") {
+            AlertDialog.Builder(this)
+                .setTitle("Delete $targetProfileName?")
+                .setMessage("All Stuff data and settings inside $targetProfileName will be deleted. Other profiles are untouched.")
+                .setNegativeButton("Cancel", null)
+                .setPositiveButton("Delete profile") { _, _ ->
+                    runCatching { StuffProfileRegistry.deleteProfile(this, targetProfileId) }
+                    StuffSessionSupervisor.requestLogout(this)
+                    finish()
+                }
+                .show()
+        }
+    }
+
     private fun confirmWipe() {
+        requireAdminPinIfNeeded("Delete all Stuff data?") {
+            AlertDialog.Builder(this)
+                .setTitle(if (hasMultipleProfiles) "Delete all Stuff data?" else "Delete everything?")
+                .setMessage(
+                    if (hasMultipleProfiles) {
+                        "Every profile, note, chat, password and setting in Stuff will be deleted. This can't be undone."
+                    } else {
+                        "Notes, chats, passwords and settings will be deleted. This can't be undone."
+                    }
+                )
+                .setNegativeButton("Cancel", null)
+                .setPositiveButton("Delete everything") { _, _ -> wipeEverything() }
+                .show()
+        }
+    }
+
+    private fun requireAdminPinIfNeeded(title: String, onAuthorized: () -> Unit) {
+        if (!runCatching { StuffProfileRegistry.hasAnyAdminPin(this) }.getOrDefault(false)) {
+            onAuthorized()
+            return
+        }
+        val input = EditText(this).apply {
+            hint = "Admin PIN"
+            inputType = android.text.InputType.TYPE_CLASS_NUMBER or android.text.InputType.TYPE_NUMBER_VARIATION_PASSWORD
+        }
         AlertDialog.Builder(this)
-            .setTitle("Delete everything?")
-            .setMessage(
-                "Notes, chats, passwords and settings will be deleted. This can't be undone."
-            )
+            .setTitle(title)
+            .setMessage("Enter an Admin PIN to continue.")
+            .setView(input)
             .setNegativeButton("Cancel", null)
-            .setPositiveButton("Delete everything") { _, _ -> wipeEverything() }
+            .setPositiveButton("Continue") { _, _ ->
+                val pin = input.text?.toString().orEmpty()
+                if (StuffProfileRegistry.verifyAnyAdminPin(this, pin) != null) {
+                    onAuthorized()
+                } else {
+                    Toast.makeText(this, "Wrong Admin PIN", Toast.LENGTH_SHORT).show()
+                }
+            }
             .show()
     }
 

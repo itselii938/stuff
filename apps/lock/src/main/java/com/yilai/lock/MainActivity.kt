@@ -40,6 +40,10 @@ import com.yilai.lock.ui.main.SettingsAuthGate
 import com.yilai.lock.ui.theme.LockTheme
 
 open class MainActivity : FragmentActivity() {
+    override fun attachBaseContext(newBase: android.content.Context) {
+        super.attachBaseContext(com.yilai.stuff.core.profiles.StuffProfileContext.wrap(newBase, "lock"))
+    }
+
 
     private lateinit var preferences: LockPreferences
     private lateinit var biometricPrompt: BiometricPrompt

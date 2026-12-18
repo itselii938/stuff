@@ -1,6 +1,7 @@
 package com.yilai.stuff.core
 
 import android.content.Context
+import com.yilai.stuff.core.profiles.StuffSessionStore
 
 /**
  * Turning on miniOS.
@@ -28,6 +29,7 @@ object StuffMiniOs {
 
     /** The shell is about to run. */
     fun start(context: Context) {
+        if (StuffSessionStore.activeProfileId(context) == null) return
         // Checked before `started`, not after: Settings can open in the main process without the
         // shell, and marking the shell as started from there would skip the miniapp sweep forever.
         if (android.app.Application.getProcessName() != context.packageName) {
@@ -44,6 +46,8 @@ object StuffMiniOs {
 
     /** Something woke the process and needs miniOS, but not a window. */
     fun startHeadless(context: Context) {
+        // Pre-login gate: nothing may touch profile data or launch headless services while logged out.
+        if (StuffSessionStore.activeProfileId(context) == null) return
         if (headlessStarted) return
         headlessStarted = true
         val overrides = StuffBootGate.overrides(context)

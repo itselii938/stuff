@@ -12,6 +12,10 @@ import com.yilai.stuff.core.StuffThemeRoot
  * Host only. No layout, no state, no business rules.
  */
 open class MainActivity : ComponentActivity() {
+    override fun attachBaseContext(newBase: android.content.Context) {
+        super.attachBaseContext(com.yilai.stuff.core.profiles.StuffProfileContext.wrap(newBase, "translate"))
+    }
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(com.yilai.stuff.core.StuffResume.inject(this, savedInstanceState))
         enableEdgeToEdge()

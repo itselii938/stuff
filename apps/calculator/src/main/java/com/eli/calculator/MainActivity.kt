@@ -9,6 +9,10 @@ import com.eli.calculator.ui.theme.CalculatorTheme
 import kotlinx.coroutines.launch
 
 open class MainActivity : ComponentActivity() {
+    override fun attachBaseContext(newBase: android.content.Context) {
+        super.attachBaseContext(com.yilai.stuff.core.profiles.StuffProfileContext.wrap(newBase, "calculator"))
+    }
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(com.yilai.stuff.core.StuffResume.inject(this, savedInstanceState))
         enableEdgeToEdge()

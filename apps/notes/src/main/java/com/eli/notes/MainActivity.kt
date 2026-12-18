@@ -26,6 +26,10 @@ import com.yilai.stuff.core.StuffAppIntents
 import kotlinx.coroutines.launch
 
 open class MainActivity : ComponentActivity() {
+    override fun attachBaseContext(newBase: android.content.Context) {
+        super.attachBaseContext(com.yilai.stuff.core.profiles.StuffProfileContext.wrap(newBase, "notes"))
+    }
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(com.yilai.stuff.core.StuffResume.inject(this, savedInstanceState))
         enableEdgeToEdge()

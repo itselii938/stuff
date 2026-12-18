@@ -18,6 +18,10 @@ import com.eli.cpp.ui.ParticlesScreen
 import com.yilai.stuff.core.StuffThemeRoot
 
 open class MainActivity : ComponentActivity(), SensorEventListener, ParticleEngine {
+    override fun attachBaseContext(newBase: android.content.Context) {
+        super.attachBaseContext(com.yilai.stuff.core.profiles.StuffProfileContext.wrap(newBase, "particles"))
+    }
+
 
     private lateinit var sensorManager: SensorManager
     private var gravitySensor: Sensor? = null

@@ -77,6 +77,13 @@ for dir in "$APPS"/*/; do
         fi
     done <<< "$(printf '%s\n' "$kt_list" | grep '/domain/')"
 
+    # 7. Profile storage boundary: miniapps must never bypass StuffProfileContext via raw dataDir,
+    # StuffSystemContext, or hardcoded profiles/ paths.
+    while IFS= read -r hit; do
+        [ -z "$hit" ] && continue
+        fail "$app bypasses profile storage boundary: ${hit#"$ROOT"/}"
+    done <<< "$(printf '%s\n' "$kt_list" | xargs grep -nE 'applicationInfo\.dataDir|StuffSystemContext|"/profiles/"|"profiles/"' 2>/dev/null)"
+
     [ "$adopted" -eq 1 ] || continue
 
     # 4. MainActivity stays a host. Only enforced once an app is on the kit, so the

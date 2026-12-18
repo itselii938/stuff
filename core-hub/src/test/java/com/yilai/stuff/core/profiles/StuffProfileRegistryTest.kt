@@ -1,0 +1,156 @@
+package com.yilai.stuff.core.profiles
+
+import org.junit.Assert.assertArrayEquals
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Test
+
+class StuffProfileRegistryTest {
+
+    @Test
+    fun defaultStateHasSingleUnlockedAdminAndAutoBoots() {
+        val state = StuffProfileRegistryState.defaultState("Eli", nowMs = 1000L)
+        assertEquals(1, state.profiles.size)
+        val owner = state.profiles.first()
+        assertEquals(StuffProfileIds.DEFAULT, owner.id)
+        assertEquals("Eli", owner.name)
+        assertTrue(owner.isAdmin)
+        assertTrue(owner.allowDeviceSharedData)
+        assertEquals(owner, state.shouldAutoBoot())
+    }
+
+    @Test
+    fun multipleProfilesOrGuestOrPinDisablesAutoBoot() {
+        val base = StuffProfileRegistryState.defaultState("Eli")
+        assertNull(base.copy(guestEnabled = true).shouldAutoBoot())
+
+        val (withTwo, work) = StuffProfilePolicy.createProfile(
+            state = base,
+            name = "Work",
+            role = StuffProfileRole.STANDARD,
+            allowDeviceSharedData = false,
+            idOverride = "p_work0001",
+        )
+        assertNull(withTwo.shouldAutoBoot())
+        assertFalse(work.isAdmin)
+        assertFalse(work.allowDeviceSharedData)
+
+        val (pinnedSingle, dek) = StuffProfilePolicy.setPin(base, StuffProfileIds.DEFAULT, "2468")
+        dek.fill(0)
+        assertNull(pinnedSingle.shouldAutoBoot())
+    }
+
+    @Test(expected = IllegalArgumentException::class)
+    fun cannotDemoteLastAdmin() {
+        val base = StuffProfileRegistryState.defaultState("Eli")
+        StuffProfilePolicy.setRole(base, StuffProfileIds.DEFAULT, StuffProfileRole.STANDARD)
+    }
+
+    @Test(expected = IllegalArgumentException::class)
+    fun cannotDeleteLastAdmin() {
+        val base = StuffProfileRegistryState.defaultState("Eli")
+        StuffProfilePolicy.deleteProfile(base, StuffProfileIds.DEFAULT)
+    }
+
+    @Test
+    fun canDemoteOrDeleteAdminWhenSecondAdminExists() {
+        val base = StuffProfileRegistryState.defaultState("Eli")
+        val (withTwo, second) = StuffProfilePolicy.createProfile(
+            base,
+            name = "Backup Admin",
+            role = StuffProfileRole.ADMIN,
+            idOverride = "p_admin002",
+        )
+        val demoted = StuffProfilePolicy.setRole(withTwo, second.id, StuffProfileRole.STANDARD)
+        assertFalse(demoted.byId(second.id)!!.isAdmin)
+
+        val deleted = StuffProfilePolicy.deleteProfile(withTwo, second.id)
+        assertEquals(1, deleted.profiles.size)
+        assertNull(deleted.byId(second.id))
+    }
+
+    @Test
+    fun pinVerifyUnwrapsSameDekAndRejectsWrongPin() {
+        val base = StuffProfileRegistryState.defaultState("Eli")
+        val (withPin, createdDek) = StuffProfilePolicy.setPin(base, StuffProfileIds.DEFAULT, "13579")
+        val profile = withPin.byId(StuffProfileIds.DEFAULT)!!
+        assertTrue(profile.hasPin)
+
+        val unwrapped = StuffProfileAuth.verifyAndUnwrap(profile, "13579")
+        assertNotNull(unwrapped)
+        assertArrayEquals(createdDek, unwrapped)
+        assertNull(StuffProfileAuth.verifyAndUnwrap(profile, "00000"))
+
+        // Admin padlock elevation succeeds for Admin PIN, fails for Standard PIN.
+        assertEquals(profile.id, StuffProfilePolicy.verifyAnyAdminPin(withPin, "13579")?.id)
+        assertNull(StuffProfilePolicy.verifyAnyAdminPin(withPin, "99999"))
+
+        createdDek.fill(0)
+        unwrapped?.fill(0)
+    }
+
+    @Test
+    fun guestProfileInvariantsAreAlwaysEnforced() {
+        val state = StuffProfileRegistryState.defaultState("Eli").copy(guestEnabled = true)
+        val guest = state.byId(StuffProfileIds.GUEST)
+        assertNotNull(guest)
+        assertTrue(guest!!.isGuest)
+        assertFalse(guest.isAdmin)
+        assertFalse(guest.hasPin)
+        assertFalse(guest.allowDeviceSharedData)
+    }
+
+    @Test
+    fun inactivityPolicyDistinguishesLockLogoutAndScope() {
+        val lockedProfile = StuffProfile(
+            id = "p_work",
+            name = "Work",
+            role = StuffProfileRole.STANDARD,
+            hasPin = true,
+            inactivityAction = StuffInactivityAction.LOCK,
+            inactivityTimeoutMs = 60_000L,
+            inactivityScope = StuffInactivityScope.BACKGROUND_ONLY,
+        )
+        val bgSession = StuffActiveSession(
+            activeProfileId = "p_work",
+            sessionId = "s1",
+            state = StuffSessionState.ACTIVE,
+            startedAtMs = 1_000L,
+            lastActivityMs = 10_000L,
+            backgroundedAtMs = 20_000L,
+        )
+        // While foregrounded, BACKGROUND_ONLY never triggers.
+        assertEquals(
+            StuffInactivityAction.OFF,
+            StuffInactivityPolicy.evaluate(lockedProfile, bgSession, isAnyForeground = true, nowMs = 999_000L),
+        )
+        // Before timeout elapses, stays OFF.
+        assertEquals(
+            StuffInactivityAction.OFF,
+            StuffInactivityPolicy.evaluate(lockedProfile, bgSession, isAnyForeground = false, nowMs = 79_999L),
+        )
+        // Once backgrounded >= 60s, triggers LOCK.
+        assertEquals(
+            StuffInactivityAction.LOCK,
+            StuffInactivityPolicy.evaluate(lockedProfile, bgSession, isAnyForeground = false, nowMs = 80_000L),
+        )
+        // ANY_IDLE triggers LOG_OUT even while foreground if no interaction for timeout.
+        val idleLogoutProfile = lockedProfile.copy(
+            hasPin = false,
+            inactivityAction = StuffInactivityAction.LOG_OUT,
+            inactivityScope = StuffInactivityScope.ANY_IDLE,
+        )
+        assertEquals(
+            StuffInactivityAction.LOG_OUT,
+            StuffInactivityPolicy.evaluate(idleLogoutProfile, bgSession, isAnyForeground = true, nowMs = 70_000L),
+        )
+        // LOCK without a PIN degrades safely to OFF.
+        assertEquals(
+            StuffInactivityAction.OFF,
+            StuffInactivityPolicy.evaluate(lockedProfile.copy(hasPin = false), bgSession, isAnyForeground = false, nowMs = 90_000L),
+        )
+    }
+}

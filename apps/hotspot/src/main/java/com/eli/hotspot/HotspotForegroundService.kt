@@ -10,6 +10,10 @@ import androidx.core.app.NotificationCompat
 import java.util.concurrent.ConcurrentHashMap
 
 class HotspotForegroundService : Service() {
+    override fun attachBaseContext(newBase: android.content.Context) {
+        super.attachBaseContext(com.yilai.stuff.core.profiles.StuffProfileContext.wrap(newBase, "hotspot"))
+    }
+
     private lateinit var hotspotManager: HotspotManager
     private lateinit var socksProxyServer: ProxyServer
     private lateinit var httpProxyServer: HttpProxyServer

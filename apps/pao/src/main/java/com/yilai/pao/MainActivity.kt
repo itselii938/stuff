@@ -19,6 +19,10 @@ import com.yilai.pao.ui.AppNavigation
 import com.yilai.pao.ui.theme.PaoTheme
 
 open class MainActivity : ComponentActivity() {
+    override fun attachBaseContext(newBase: android.content.Context) {
+        super.attachBaseContext(com.yilai.stuff.core.profiles.StuffProfileContext.wrap(newBase, "pao"))
+    }
+
 
     private lateinit var runRepository: RunRepository
     private lateinit var settingsRepository: SettingsRepository

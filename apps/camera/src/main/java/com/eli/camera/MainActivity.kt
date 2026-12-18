@@ -13,6 +13,10 @@ import java.util.concurrent.ExecutorService
 import java.util.concurrent.Executors
 
 open class MainActivity : ComponentActivity() {
+    override fun attachBaseContext(newBase: android.content.Context) {
+        super.attachBaseContext(com.yilai.stuff.core.profiles.StuffProfileContext.wrap(newBase, "camera"))
+    }
+
     private lateinit var cameraExecutor: ExecutorService
     private var showScanner by mutableStateOf(false)
 

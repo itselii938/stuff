@@ -69,6 +69,7 @@ import androidx.compose.material.icons.rounded.Explore
 import androidx.compose.material.icons.rounded.FlashlightOff
 import androidx.compose.material.icons.rounded.FlashlightOn
 import androidx.compose.material.icons.rounded.Pause
+import androidx.compose.material.icons.rounded.Person
 import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material.icons.rounded.QrCodeScanner
 import androidx.compose.material.icons.rounded.ScreenRotation
@@ -554,6 +555,18 @@ fun QuickPanelOverlay(
                         }
                     }
 
+                    var showProfileSheet by remember { mutableStateOf(false) }
+                    val activeProfile = remember(revealProgress) {
+                        com.yilai.stuff.core.profiles.StuffProfileRegistry.activeProfile(context)
+                    }
+                    StuffGlassIconButton(
+                        icon = Icons.Rounded.Person,
+                        contentDescription = activeProfile?.name?.let { "Profile: $it" } ?: "Profile",
+                        onClick = { showProfileSheet = true },
+                        tint = Color.White,
+                        variant = StuffGlassVariant.REGULAR
+                    )
+                    Spacer(Modifier.width(8.dp))
                     StuffGlassIconButton(
                         icon = if (isEditing) Icons.Rounded.Check else Icons.Rounded.Edit,
                         contentDescription = if (isEditing) "Done customizing" else "Customize quick panel",
@@ -572,6 +585,63 @@ fun QuickPanelOverlay(
                         tint = Color.White,
                         variant = StuffGlassVariant.REGULAR
                     )
+                    if (showProfileSheet) {
+                        androidx.compose.material3.AlertDialog(
+                            onDismissRequest = { showProfileSheet = false },
+                            title = { Text(activeProfile?.name ?: "Profile") },
+                            text = {
+                                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                                    if (activeProfile?.hasPin == true) {
+                                        androidx.compose.material3.TextButton(
+                                            onClick = {
+                                                showProfileSheet = false
+                                                onDismiss()
+                                                com.yilai.stuff.core.profiles.StuffSessionSupervisor.lockActiveSession(context)
+                                            },
+                                            modifier = Modifier.fillMaxWidth()
+                                        ) { Text("Lock profile") }
+                                    }
+                                    androidx.compose.material3.TextButton(
+                                        onClick = {
+                                            showProfileSheet = false
+                                            onDismiss()
+                                            com.yilai.stuff.core.profiles.StuffSessionSupervisor.requestLogout(context)
+                                        },
+                                        modifier = Modifier.fillMaxWidth()
+                                    ) { Text("Switch profile") }
+                                    androidx.compose.material3.TextButton(
+                                        onClick = {
+                                            showProfileSheet = false
+                                            onDismiss()
+                                            com.yilai.stuff.core.profiles.StuffSessionSupervisor.requestLogout(context)
+                                        },
+                                        modifier = Modifier.fillMaxWidth()
+                                    ) { Text("Log out") }
+                                    androidx.compose.material3.TextButton(
+                                        onClick = {
+                                            showProfileSheet = false
+                                            onDismiss()
+                                            runCatching {
+                                                val intent = android.content.Intent().apply {
+                                                    component = android.content.ComponentName(context.packageName, "com.yilai.minios.StuffSettingsActivity")
+                                                    putExtra("com.yilai.minios.EXTRA_INITIAL_SECTION", "PROFILES")
+                                                    addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK)
+                                                }
+                                                context.startActivity(intent)
+                                            }
+                                        },
+                                        modifier = Modifier.fillMaxWidth()
+                                    ) { Text("Manage profiles") }
+                                }
+                            },
+                            confirmButton = {},
+                            dismissButton = {
+                                androidx.compose.material3.TextButton(onClick = { showProfileSheet = false }) {
+                                    Text("Close")
+                                }
+                            }
+                        )
+                    }
                 }
 
                 if (isEditing) {
