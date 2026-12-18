@@ -284,6 +284,10 @@ fun StuffThemeRoot(content: @Composable () -> Unit) {
     val hubState by StuffHubPrefs.stateFlow.collectAsState()
     val view = androidx.compose.ui.platform.LocalView.current
     val context = androidx.compose.ui.platform.LocalContext.current
+    androidx.compose.runtime.LaunchedEffect(context) {
+        StuffImmersionStore.load(context)
+        StuffImmersionStore.registerSyncReceiver(context)
+    }
     if (!view.isInEditMode) {
         androidx.compose.runtime.SideEffect {
             val activity = view.context as? android.app.Activity ?: return@SideEffect

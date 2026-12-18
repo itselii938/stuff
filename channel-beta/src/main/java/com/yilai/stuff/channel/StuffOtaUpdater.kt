@@ -202,12 +202,15 @@ object StuffOtaUpdater {
     internal fun resolveUrl(raw: String, base: String): String? =
         StuffUrls.resolveUrl(raw, base)
 
+    internal fun updatesDir(context: Context): File =
+        File(context.externalCacheDir ?: context.cacheDir, "updates").apply { mkdirs() }
+
     suspend fun downloadOnly(
         context: Context,
         release: StuffOtaRelease
     ): Result<File> = withContext(Dispatchers.IO) {
         runCatching {
-            val updatesDir = File(context.cacheDir, "updates").apply { mkdirs() }
+            val updatesDir = updatesDir(context)
             val apkFile = File(updatesDir, "stuff-${release.versionCode}.apk")
             val markerFile = File(updatesDir, "stuff-${release.versionCode}.ready")
 
@@ -244,7 +247,7 @@ object StuffOtaUpdater {
                     error("Grant install permission for ${appLabel(context)}, then tap Install again.")
                 }
 
-                val updatesDir = File(context.cacheDir, "updates").apply { mkdirs() }
+                val updatesDir = updatesDir(context)
                 val apkFile = File(updatesDir, "stuff-${release.versionCode}.apk")
                 val markerFile = File(updatesDir, "stuff-${release.versionCode}.ready")
 
@@ -268,13 +271,48 @@ object StuffOtaUpdater {
 
                 onPreparing()
                 val apkUri = FileProvider.getUriForFile(context, "${context.packageName}.fileprovider", apkFile)
-                val installIntent = Intent(Intent.ACTION_VIEW).apply {
-                    setDataAndType(apkUri, "application/vnd.android.package-archive")
-                    addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                val uriReadable = runCatching {
+                    context.contentResolver.openAssetFileDescriptor(apkUri, "r")?.use { true } ?: false
+                }.getOrDefault(false)
+                if (uriReadable) {
+                    val installIntent = Intent(Intent.ACTION_VIEW).apply {
+                        setDataAndType(apkUri, "application/vnd.android.package-archive")
+                        addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                    }
+                    context.startActivity(installIntent)
+                } else {
+                    installViaPackageInstallerSession(context, apkFile)
                 }
-                context.startActivity(installIntent)
             }
         }
+
+    private fun installViaPackageInstallerSession(context: Context, apkFile: File) {
+        val installer = context.packageManager.packageInstaller
+        val params = android.content.pm.PackageInstaller.SessionParams(
+            android.content.pm.PackageInstaller.SessionParams.MODE_FULL_INSTALL
+        ).apply {
+            setSize(apkFile.length())
+        }
+        val sessionId = installer.createSession(params)
+        installer.openSession(sessionId).use { session ->
+            session.openWrite("base.apk", 0L, apkFile.length()).use { out ->
+                apkFile.inputStream().use { input ->
+                    input.copyTo(out, 64 * 1024)
+                }
+                session.fsync(out)
+            }
+            val callbackIntent = Intent("com.yilai.stuff.action.OTA_SESSION_STATUS").apply {
+                setPackage(context.packageName)
+            }
+            val pendingIntent = android.app.PendingIntent.getBroadcast(
+                context,
+                sessionId,
+                callbackIntent,
+                android.app.PendingIntent.FLAG_UPDATE_CURRENT or android.app.PendingIntent.FLAG_MUTABLE
+            )
+            session.commit(pendingIntent.intentSender)
+        }
+    }
 
     private fun requestInstallPermission(context: Context) {
         runCatching {

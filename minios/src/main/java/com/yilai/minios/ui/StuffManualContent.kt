@@ -107,8 +107,8 @@ internal sealed interface ManualBlock {
 }
 
 private val numberedPattern = Regex("^(\\d+)[.)]\\s+(.*)$")
-private val anchorSuffixPattern = Regex("\\s*\\{#([a-z0-9_-]+)}\\s*$")
-private val linkPattern = Regex("\\[([^\\]]+)]\\(([^)]+)\\)")
+private val anchorSuffixPattern = Regex("\\s*\\{#([a-z0-9_-]+)\\}\\s*$")
+private val linkPattern = Regex("\\[([^\\]]+)\\]\\(([^)]+)\\)")
 
 private fun cleanInline(raw: String): String = raw
     .replace("**", "")

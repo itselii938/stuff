@@ -261,7 +261,7 @@ class StuffApplication : ScreenTimeApp(), Configuration.Provider {
                     defaultFolder = "Utilities",
                     mainActivityClass = "com.eli.learn.MainActivity",
                     isolatedActivityClass = "com.yilai.stuff.LearnIsolatedActivity",
-                    iconRes = com.eli.learn.R.drawable.ic_miniapp_learn,
+                    iconRes = com.eli.learn.R.mipmap.ic_miniapp_learn,
                     permissionGroups = emptyList()
                 ),
                 MiniAppSpec(

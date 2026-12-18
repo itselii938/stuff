@@ -27,7 +27,7 @@ open class MainActivity : ComponentActivity() {
         StuffImmersionStore.load(this)
         val repository = LearnRepository(this)
         setContent {
-            var activeTab by rememberSaveable { mutableStateOf("cards") }
+            var activeTab by rememberSaveable { mutableStateOf("decks") }
             StuffThemeRoot {
                 LearnScreen(
                     repository = repository,

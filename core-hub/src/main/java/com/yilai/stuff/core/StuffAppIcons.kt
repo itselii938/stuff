@@ -61,7 +61,8 @@ object StuffAppIcons {
         "email" to R.drawable.ic_line_email,
         "maps" to R.drawable.ic_line_maps,
         "translate" to R.drawable.ic_line_translate,
-        "feedback" to R.drawable.ic_line_feedback
+        "feedback" to R.drawable.ic_line_feedback,
+        "learn" to R.drawable.ic_line_learn
     )
 
     private val glyphs: Map<String, Pair2> = mapOf(

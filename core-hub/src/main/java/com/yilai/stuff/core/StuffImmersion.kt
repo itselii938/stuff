@@ -1,12 +1,17 @@
 package com.yilai.stuff.core
 
+import android.content.BroadcastReceiver
 import android.content.Context
+import android.content.Intent
+import android.content.IntentFilter
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import com.yilai.stuff.core.profiles.StuffStorage
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import org.json.JSONArray
 import org.json.JSONObject
 import java.io.File
 import kotlin.math.abs
@@ -15,7 +20,8 @@ data class StuffImmersionState(
     val enabled: Boolean = false,
     val targetLang: String = "zh",
     val intensity: Float = 0.5f,
-    val learnedWordsByLang: Map<String, Map<String, String>> = emptyMap()
+    val learnedWordsByLang: Map<String, Map<String, String>> = emptyMap(),
+    val mutedWords: Set<String> = emptySet()
 ) {
     val activeWords: Map<String, String>
         get() = learnedWordsByLang[targetLang].orEmpty()
@@ -49,6 +55,7 @@ object StuffImmersionEngine {
         if (threshold <= 0) return text
         return WORD_REGEX.replace(text) { match ->
             val key = match.value.lowercase()
+            if (key in state.mutedWords) return@replace match.value
             val target = dict[key] ?: return@replace match.value
             val bucket = abs(key.hashCode()) % 100
             if (bucket < threshold) target else match.value
@@ -57,12 +64,42 @@ object StuffImmersionEngine {
 }
 
 object StuffImmersionStore {
-    private const val FILE_NAME = "stuff_immersion.json"
+    const val ACTION_IMMERSION_CHANGED = "com.yilai.stuff.action.IMMERSION_CHANGED"
+    private const val FILE_NAME = "immersion_state.json"
     private val _stateFlow = MutableStateFlow(StuffImmersionState())
     val stateFlow: StateFlow<StuffImmersionState> = _stateFlow.asStateFlow()
 
-    private fun storeFile(context: Context): File =
-        File(context.applicationContext.filesDir, FILE_NAME)
+    @Volatile
+    private var receiverRegistered = false
+
+    private fun storeFile(context: Context): File {
+        val root = runCatching { StuffStorage.activeProfileRoot(context) }
+            .getOrElse { context.applicationContext.filesDir }
+        if (!root.exists()) root.mkdirs()
+        return File(root, FILE_NAME)
+    }
+
+    fun registerSyncReceiver(context: Context) {
+        if (receiverRegistered) return
+        val appCtx = context.applicationContext
+        synchronized(this) {
+            if (receiverRegistered) return
+            runCatching {
+                appCtx.registerReceiver(
+                    object : BroadcastReceiver() {
+                        override fun onReceive(ctx: Context?, intent: Intent?) {
+                            if (intent?.action == ACTION_IMMERSION_CHANGED) {
+                                load(appCtx)
+                            }
+                        }
+                    },
+                    IntentFilter(ACTION_IMMERSION_CHANGED),
+                    Context.RECEIVER_NOT_EXPORTED
+                )
+                receiverRegistered = true
+            }
+        }
+    }
 
     fun load(context: Context): StuffImmersionState {
         val file = storeFile(context)
@@ -87,7 +124,14 @@ object StuffImmersionStore {
                     put(lKey, wMap)
                 }
             }
-            StuffImmersionState(enabled, lang, intensity, map)
+            val mutedArr = obj.optJSONArray("mutedWords") ?: JSONArray()
+            val muted = buildSet {
+                for (i in 0 until mutedArr.length()) {
+                    val w = mutedArr.optString(i).trim().lowercase()
+                    if (w.isNotEmpty()) add(w)
+                }
+            }
+            StuffImmersionState(enabled, lang, intensity, map, muted)
         }.getOrNull()
         if (parsed != null) {
             _stateFlow.value = parsed
@@ -109,8 +153,13 @@ object StuffImmersionStore {
                     langsObj.put(lang, wObj)
                 }
                 put("words", langsObj)
+                put("mutedWords", JSONArray(state.mutedWords.toList()))
             }
             storeFile(context).writeText(root.toString())
+            val intent = Intent(ACTION_IMMERSION_CHANGED).apply {
+                setPackage(context.packageName)
+            }
+            context.sendBroadcast(intent)
         }
     }
 
@@ -129,6 +178,14 @@ object StuffImmersionStore {
                 intensity = intensity.coerceIn(0f, 1f)
             )
         )
+    }
+
+    fun toggleMutedWord(context: Context, englishWord: String) {
+        val clean = englishWord.trim().lowercase()
+        if (clean.isEmpty()) return
+        val current = load(context)
+        val next = if (clean in current.mutedWords) current.mutedWords - clean else current.mutedWords + clean
+        save(context, current.copy(mutedWords = next))
     }
 
     fun updateLearnedWords(context: Context, lang: String, words: Map<String, String>) {

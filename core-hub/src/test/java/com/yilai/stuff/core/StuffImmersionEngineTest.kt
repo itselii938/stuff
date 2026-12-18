@@ -43,4 +43,15 @@ class StuffImmersionEngineTest {
         assertEquals("Enter password for files", StuffImmersionEngine.apply("Enter password for files", state))
         assertEquals("Vault search", StuffImmersionEngine.apply("Vault search", state))
     }
+
+    @Test
+    fun `mutedWords skips muted tokens`() {
+        val out = StuffImmersionEngine.apply(
+            "Search files and notes",
+            state.copy(mutedWords = setOf("files"))
+        )
+        assertTrue(out.contains("files"))
+        assertTrue(out.contains("搜索"))
+        assertTrue(out.contains("笔记"))
+    }
 }
