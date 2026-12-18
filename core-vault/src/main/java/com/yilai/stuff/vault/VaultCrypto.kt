@@ -134,6 +134,19 @@ object VaultCrypto {
         return cipher.doFinal(ct)
     }
 
+    fun encryptWithKeystore(plaintext: ByteArray, profileId: String): ByteArray {
+        val cipher = Cipher.getInstance(AES_GCM)
+        cipher.init(Cipher.ENCRYPT_MODE, getOrCreateKey(keyAliasFor(profileId)))
+        val iv = cipher.iv
+        val ciphertext = cipher.doFinal(plaintext)
+        return ByteArray(iv.size + ciphertext.size).apply {
+            System.arraycopy(iv, 0, this, 0, iv.size)
+            System.arraycopy(ciphertext, 0, this, iv.size, ciphertext.size)
+        }
+    }
+
+    fun isDekSealed(blob: ByteArray): Boolean = hasDekMagic(blob)
+
     private fun hasDekMagic(blob: ByteArray): Boolean {
         if (blob.size <= DEK_MAGIC.size + GCM_IV_LEN) return false
         for (i in DEK_MAGIC.indices) {

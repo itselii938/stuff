@@ -504,8 +504,8 @@ fun QuickPanelOverlay(
                 modifier = Modifier
                     .fillMaxWidth()
                     .graphicsLayer {
-                        translationY = -(1f - p) * size.height.coerceAtLeast(900f) * 0.55f
-                        alpha = (p * 1.4f).coerceIn(0f, 1f)
+                        translationY = -(1f - p) * size.height.coerceAtLeast(1f)
+                        alpha = (0.25f + 0.75f * p).coerceIn(0f, 1f)
                     }
                     .statusBarsPadding()
                     .navigationBarsPadding()

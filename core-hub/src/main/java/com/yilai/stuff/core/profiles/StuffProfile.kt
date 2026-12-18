@@ -213,6 +213,7 @@ data class StuffActiveSession(
     val sessionId: String = "",
     val state: StuffSessionState = StuffSessionState.LOGGED_OUT,
     val startedAtMs: Long = 0L,
+    val unlockedAtMs: Long = 0L,
     val lastActivityMs: Long = 0L,
     val backgroundedAtMs: Long = 0L,
 ) {
@@ -225,6 +226,7 @@ data class StuffActiveSession(
         put("sessionId", sessionId)
         put("state", state.name)
         put("startedAtMs", startedAtMs)
+        put("unlockedAtMs", unlockedAtMs)
         put("lastActivityMs", lastActivityMs)
         put("backgroundedAtMs", backgroundedAtMs)
     }
@@ -233,11 +235,13 @@ data class StuffActiveSession(
         fun fromJson(obj: JSONObject): StuffActiveSession {
             val id = obj.optString("activeProfileId").takeIf { it.isNotBlank() }
             val state = StuffSessionState.parse(obj.optString("state"))
+            val started = obj.optLong("startedAtMs", 0L)
             return StuffActiveSession(
                 activeProfileId = if (state == StuffSessionState.LOGGED_OUT) null else id,
                 sessionId = obj.optString("sessionId"),
                 state = if (id == null) StuffSessionState.LOGGED_OUT else state,
-                startedAtMs = obj.optLong("startedAtMs", 0L),
+                startedAtMs = started,
+                unlockedAtMs = obj.optLong("unlockedAtMs", started),
                 lastActivityMs = obj.optLong("lastActivityMs", 0L),
                 backgroundedAtMs = obj.optLong("backgroundedAtMs", 0L),
             )

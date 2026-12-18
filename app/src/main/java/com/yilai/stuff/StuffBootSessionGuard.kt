@@ -33,6 +33,12 @@ class StuffBootSessionGuard : Application.ActivityLifecycleCallbacks {
 
     override fun onActivityResumed(activity: Activity) {
         if (isExempt(activity)) return
+        val session = runCatching { StuffSessionStore.read(activity) }.getOrNull()
+        if (session != null && !session.isLoggedIn) {
+            activity.finish()
+            StuffSessionSupervisor.launchBoot(activity, StuffSessionSupervisor.MODE_BOOT)
+            return
+        }
         if (StuffSessionSupervisor.checkInactivityOnResume(activity)) {
             return
         }

@@ -13,7 +13,26 @@ import android.os.Parcel
 import android.os.Process
 import org.json.JSONObject
 import java.io.File
+import java.io.RandomAccessFile
 import java.util.UUID
+import java.util.concurrent.ConcurrentHashMap
+
+internal object StuffFileLock {
+    private val jvmLocks = ConcurrentHashMap<String, Any>()
+
+    fun <T> withLock(lockFile: File, block: () -> T): T {
+        lockFile.parentFile?.mkdirs()
+        val key = runCatching { lockFile.canonicalPath }.getOrDefault(lockFile.absolutePath)
+        val monitor = jvmLocks.computeIfAbsent(key) { Any() }
+        synchronized(monitor) {
+            RandomAccessFile(lockFile, "rw").use { raf ->
+                raf.channel.lock().use {
+                    return block()
+                }
+            }
+        }
+    }
+}
 
 /**
  * Active session state shared across `:boot`, main, `:iso_*`, `:worker`, and `:recovery`.
@@ -24,15 +43,21 @@ import java.util.UUID
 object StuffSessionStore {
 
     private const val FILE_NAME = "active_session.json"
-    private val lock = Any()
+    private const val LOCK_FILE_NAME = "active_session.lock"
+    internal const val POST_UNLOCK_GRACE_MS = 2_500L
 
     fun file(context: Context): File = File(StuffSystemContext.systemDir(context), FILE_NAME)
 
-    fun read(context: Context): StuffActiveSession = synchronized(lock) {
-        val f = file(context)
+    private fun lockFile(context: Context): File = File(StuffSystemContext.systemDir(context), LOCK_FILE_NAME)
+
+    private fun readUnlocked(f: File): StuffActiveSession {
         if (!f.exists()) return StuffActiveSession()
-        runCatching { StuffActiveSession.fromJson(JSONObject(f.readText())) }
+        return runCatching { StuffActiveSession.fromJson(JSONObject(f.readText())) }
             .getOrDefault(StuffActiveSession())
+    }
+
+    fun read(context: Context): StuffActiveSession = StuffFileLock.withLock(lockFile(context)) {
+        readUnlocked(file(context))
     }
 
     fun activeProfileId(context: Context): String? =
@@ -45,13 +70,14 @@ object StuffSessionStore {
     fun isLoggedOut(context: Context): Boolean = !read(context).isLoggedIn
 
     fun startSession(context: Context, profileId: String, nowMs: Long = System.currentTimeMillis()): StuffActiveSession =
-        synchronized(lock) {
+        StuffFileLock.withLock(lockFile(context)) {
             require(StuffProfileIds.isValid(profileId)) { "Invalid profile id: $profileId" }
             val session = StuffActiveSession(
                 activeProfileId = profileId,
                 sessionId = UUID.randomUUID().toString(),
                 state = StuffSessionState.ACTIVE,
                 startedAtMs = nowMs,
+                unlockedAtMs = nowMs,
                 lastActivityMs = nowMs,
                 backgroundedAtMs = 0L,
             )
@@ -59,55 +85,66 @@ object StuffSessionStore {
             session
         }
 
-    fun markLocked(context: Context): StuffActiveSession = synchronized(lock) {
-        val cur = read(context)
-        if (!cur.isLoggedIn) return cur
+    fun markLocked(context: Context): StuffActiveSession = StuffFileLock.withLock(lockFile(context)) {
+        val f = file(context)
+        val cur = readUnlocked(f)
+        if (!cur.isLoggedIn) return@withLock cur
         val next = cur.copy(state = StuffSessionState.LOCKED)
-        saveLocked(file(context), next)
+        saveLocked(f, next)
         next
     }
 
-    fun markUnlocked(context: Context, nowMs: Long = System.currentTimeMillis()): StuffActiveSession = synchronized(lock) {
-        val cur = read(context)
-        if (!cur.isLoggedIn) return cur
-        val next = cur.copy(
-            state = StuffSessionState.ACTIVE,
-            lastActivityMs = nowMs,
-            backgroundedAtMs = 0L,
-        )
-        saveLocked(file(context), next)
-        next
-    }
+    fun markUnlocked(context: Context, nowMs: Long = System.currentTimeMillis()): StuffActiveSession =
+        StuffFileLock.withLock(lockFile(context)) {
+            val f = file(context)
+            val cur = readUnlocked(f)
+            if (!cur.isLoggedIn) return@withLock cur
+            val next = cur.copy(
+                state = StuffSessionState.ACTIVE,
+                unlockedAtMs = nowMs,
+                lastActivityMs = nowMs,
+                backgroundedAtMs = 0L,
+            )
+            saveLocked(f, next)
+            next
+        }
 
-    fun clearSession(context: Context) = synchronized(lock) {
+    fun clearSession(context: Context) = StuffFileLock.withLock(lockFile(context)) {
         saveLocked(file(context), StuffActiveSession())
     }
 
-    fun recordForeground(context: Context, nowMs: Long = System.currentTimeMillis()) = synchronized(lock) {
-        val cur = read(context)
-        if (!cur.isLoggedIn) return
-        saveLocked(file(context), cur.copy(lastActivityMs = nowMs, backgroundedAtMs = 0L))
-    }
-
-    fun recordBackground(context: Context, nowMs: Long = System.currentTimeMillis()) = synchronized(lock) {
-        val cur = read(context)
-        if (!cur.isLoggedIn) return
-        if (cur.backgroundedAtMs == 0L) {
-            saveLocked(file(context), cur.copy(backgroundedAtMs = nowMs))
+    fun recordForeground(context: Context, nowMs: Long = System.currentTimeMillis()) =
+        StuffFileLock.withLock(lockFile(context)) {
+            val f = file(context)
+            val cur = readUnlocked(f)
+            if (!cur.isLoggedIn) return@withLock
+            saveLocked(f, cur.copy(lastActivityMs = nowMs, backgroundedAtMs = 0L))
         }
-    }
 
-    fun recordInteraction(context: Context, nowMs: Long = System.currentTimeMillis()) = synchronized(lock) {
-        val cur = read(context)
-        if (!cur.isUnlocked) return
-        if (nowMs - cur.lastActivityMs >= 5_000L) {
-            saveLocked(file(context), cur.copy(lastActivityMs = nowMs))
+    fun recordBackground(context: Context, nowMs: Long = System.currentTimeMillis()) =
+        StuffFileLock.withLock(lockFile(context)) {
+            val f = file(context)
+            val cur = readUnlocked(f)
+            if (!cur.isUnlocked) return@withLock
+            if (nowMs - cur.unlockedAtMs < POST_UNLOCK_GRACE_MS) return@withLock
+            if (cur.backgroundedAtMs == 0L) {
+                saveLocked(f, cur.copy(backgroundedAtMs = nowMs))
+            }
         }
-    }
+
+    fun recordInteraction(context: Context, nowMs: Long = System.currentTimeMillis()) =
+        StuffFileLock.withLock(lockFile(context)) {
+            val f = file(context)
+            val cur = readUnlocked(f)
+            if (!cur.isUnlocked) return@withLock
+            if (nowMs - cur.lastActivityMs >= 5_000L) {
+                saveLocked(f, cur.copy(lastActivityMs = nowMs))
+            }
+        }
 
     private fun saveLocked(target: File, session: StuffActiveSession) {
         target.parentFile?.mkdirs()
-        val tmp = File(target.parentFile, "$FILE_NAME.tmp")
+        val tmp = File(target.parentFile, "$FILE_NAME.${Process.myPid()}.tmp")
         tmp.writeText(session.toJson().toString())
         if (!tmp.renameTo(target)) {
             target.writeText(session.toJson().toString())
@@ -136,6 +173,10 @@ object StuffSessionKeyHolder {
     fun currentProfileId(): String? = synchronized(lock) { profileId }
 
     fun copyDek(): ByteArray? = synchronized(lock) { dek?.copyOf() }
+
+    fun hasDek(forProfileId: String): Boolean = synchronized(lock) {
+        profileId == forProfileId && dek != null && dek!!.isNotEmpty()
+    }
 
     fun clear() = synchronized(lock) { clearLocked() }
 
@@ -175,6 +216,24 @@ class StuffSessionKeyService : Service() {
                 }
                 return true
             }
+            if (code == TX_PUT_DEK) {
+                val targetProfile = data.readString()
+                val key = data.createByteArray()
+                try {
+                    val session = StuffSessionStore.read(this@StuffSessionKeyService)
+                    if (session.isUnlocked && targetProfile != null && session.activeProfileId == targetProfile) {
+                        if (key != null && key.isNotEmpty()) {
+                            StuffSessionKeyHolder.set(targetProfile, key)
+                        } else {
+                            StuffSessionKeyHolder.clear()
+                        }
+                    }
+                    reply?.writeNoException()
+                } finally {
+                    key?.fill(0)
+                }
+                return true
+            }
             return super.onTransact(code, data, reply, flags)
         }
     }
@@ -183,6 +242,7 @@ class StuffSessionKeyService : Service() {
 
     companion object {
         internal const val TX_GET_DEK = IBinder.FIRST_CALL_TRANSACTION + 1
+        internal const val TX_PUT_DEK = IBinder.FIRST_CALL_TRANSACTION + 2
 
         /** Best-effort async fetch of the active profile's in-memory DEK into this process's holder. */
         fun fetchIntoProcess(context: Context, profileId: String) {
@@ -216,6 +276,40 @@ class StuffSessionKeyService : Service() {
                 override fun onServiceDisconnected(name: ComponentName?) = Unit
             }
             runCatching { app.bindService(intent, conn, Context.BIND_AUTO_CREATE) }
+        }
+
+        /** Pushes a newly created or cleared DEK into `:boot`'s in-memory key service. */
+        fun pushToBoot(context: Context, profileId: String, rawDek: ByteArray?) {
+            val app = context.applicationContext
+            val copy = rawDek?.takeIf { it.isNotEmpty() }?.copyOf()
+            val intent = Intent(app, StuffSessionKeyService::class.java)
+            val conn = object : ServiceConnection {
+                override fun onServiceConnected(name: ComponentName?, service: IBinder?) {
+                    val data = Parcel.obtain()
+                    val reply = Parcel.obtain()
+                    try {
+                        data.writeString(profileId)
+                        data.writeByteArray(copy)
+                        service?.transact(TX_PUT_DEK, data, reply, 0)
+                        reply.readException()
+                    } catch (_: Exception) {
+                        // Best-effort sync to :boot
+                    } finally {
+                        copy?.fill(0)
+                        data.recycle()
+                        reply.recycle()
+                        runCatching { app.unbindService(this) }
+                    }
+                }
+
+                override fun onServiceDisconnected(name: ComponentName?) {
+                    copy?.fill(0)
+                }
+            }
+            val bound = runCatching { app.bindService(intent, conn, Context.BIND_AUTO_CREATE) }.getOrDefault(false)
+            if (!bound) {
+                copy?.fill(0)
+            }
         }
     }
 }
@@ -267,6 +361,9 @@ object StuffInactivityPolicy {
         nowMs: Long,
     ): StuffInactivityAction {
         if (!session.isUnlocked) return StuffInactivityAction.OFF
+        if (session.unlockedAtMs > 0L && nowMs - session.unlockedAtMs < StuffSessionStore.POST_UNLOCK_GRACE_MS) {
+            return StuffInactivityAction.OFF
+        }
         if (profile.inactivityAction == StuffInactivityAction.OFF) return StuffInactivityAction.OFF
         // Locking requires a PIN; if none is set, fall back to OFF rather than a dead lock screen.
         if (profile.inactivityAction == StuffInactivityAction.LOCK && !profile.hasPin) {
@@ -275,12 +372,14 @@ object StuffInactivityPolicy {
         val referenceMs = when (profile.inactivityScope) {
             StuffInactivityScope.BACKGROUND_ONLY -> {
                 if (isAnyForeground) return StuffInactivityAction.OFF
-                if (session.backgroundedAtMs <= 0L) return StuffInactivityAction.OFF
+                if (session.backgroundedAtMs <= 0L || session.backgroundedAtMs <= session.unlockedAtMs) {
+                    return StuffInactivityAction.OFF
+                }
                 session.backgroundedAtMs
             }
             StuffInactivityScope.ANY_IDLE -> {
-                val bg = session.backgroundedAtMs
-                val act = session.lastActivityMs
+                val bg = session.backgroundedAtMs.takeIf { it > session.unlockedAtMs } ?: 0L
+                val act = maxOf(session.lastActivityMs, session.unlockedAtMs)
                 if (!isAnyForeground && bg > 0L) minOf(bg, if (act > 0L) act else bg) else act
             }
         }
@@ -373,26 +472,58 @@ object StuffSessionSupervisor {
         runCatching { context.startActivity(intent) }
     }
 
-    fun launchShell(context: Context) {
+    fun launchShell(context: Context, clearTask: Boolean = true) {
         val intent = Intent().apply {
             setClassName(context.packageName, SHELL_ACTIVITY_CLASS)
-            addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TASK)
+            addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+            if (clearTask) {
+                addFlags(Intent.FLAG_ACTIVITY_CLEAR_TASK)
+            }
         }
         runCatching { context.startActivity(intent) }
     }
 
+    /** Brings the running session task (shell or miniapp) back to the front, or launches the shell. */
+    fun bringSessionToFrontOrLaunch(context: Context) {
+        val brought = runCatching {
+            val am = context.getSystemService(Context.ACTIVITY_SERVICE) as? ActivityManager ?: return@runCatching false
+            val sessionTask = am.appTasks.orEmpty().firstOrNull { task ->
+                val info = task.taskInfo
+                val baseCmp = info?.baseActivity?.className
+                val numActivities = info?.numActivities ?: 0
+                numActivities > 0 &&
+                    baseCmp != BOOT_ACTIVITY_CLASS &&
+                    baseCmp != "com.yilai.minios.boot.StuffBootActivity"
+            } ?: return@runCatching false
+            sessionTask.moveToFront()
+            true
+        }.getOrDefault(false)
+        if (!brought) {
+            launchShell(context, clearTask = false)
+        }
+    }
+
     /** Evaluates inactivity timer on foreground resume and triggers Lock or Log out if elapsed. */
-    fun checkInactivityOnResume(context: Context, nowMs: Long = System.currentTimeMillis()): Boolean {
+    fun checkInactivityOnResume(
+        context: Context,
+        nowMs: Long = System.currentTimeMillis(),
+        allowFromBoot: Boolean = false,
+    ): Boolean {
         val proc = runCatching { Application.getProcessName() }.getOrDefault("")
         val pkg = context.packageName
-        if (proc == "$pkg${StuffProfileIds.BOOT_PROCESS_SUFFIX}" ||
-            proc == "$pkg${StuffProfileIds.RECOVERY_PROCESS_SUFFIX}"
-        ) {
+        if (proc == "$pkg${StuffProfileIds.RECOVERY_PROCESS_SUFFIX}") {
+            return false
+        }
+        if (!allowFromBoot && proc == "$pkg${StuffProfileIds.BOOT_PROCESS_SUFFIX}") {
             return false
         }
         val session = StuffSessionStore.read(context)
+        if (!session.isLoggedIn) {
+            if (!allowFromBoot) launchBoot(context, MODE_BOOT)
+            return true
+        }
         if (session.isLocked) {
-            launchBoot(context, MODE_LOCK)
+            if (!allowFromBoot) launchBoot(context, MODE_LOCK)
             return true
         }
         val profile = StuffProfileRegistry.activeProfile(context) ?: return false
@@ -404,11 +535,20 @@ object StuffSessionSupervisor {
         )
         return when (action) {
             StuffInactivityAction.LOCK -> {
-                lockActiveSession(context)
+                if (allowFromBoot) {
+                    StuffAdminElevation.clear()
+                    StuffSessionStore.markLocked(context)
+                } else {
+                    lockActiveSession(context)
+                }
                 true
             }
             StuffInactivityAction.LOG_OUT -> {
-                requestLogout(context)
+                if (allowFromBoot) {
+                    terminateActiveSession(context)
+                } else {
+                    requestLogout(context)
+                }
                 true
             }
             StuffInactivityAction.OFF -> {

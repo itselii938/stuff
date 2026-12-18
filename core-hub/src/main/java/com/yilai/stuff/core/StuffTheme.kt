@@ -317,18 +317,13 @@ fun StuffThemeRoot(content: @Composable () -> Unit) {
                 }
                 is ShadeCommand.DragBy -> {
                     shadeAnimJob?.cancel()
-                    shadeAnimJob = scope.launch {
-                        shadeProgress.snapTo((shadeProgress.value + cmd.deltaFraction).coerceIn(0f, 1f))
-                    }
+                    shadeProgress.snapTo((shadeProgress.value + cmd.deltaFraction).coerceIn(0f, 1f))
                 }
                 is ShadeCommand.EndDrag -> {
-                    // Only a decisive flick up, or a drag that genuinely reached the top, closes
-                    // the shade. Anything in between springs back open so it never rests
-                    // half-shut, where the content underneath would still scroll.
                     val target = when {
-                        cmd.lastDeltaPx > 10f -> 1f
-                        cmd.lastDeltaPx < -24f -> 0f
-                        shadeProgress.value < 0.12f -> 0f
+                        cmd.lastDeltaPx > 12f -> 1f
+                        cmd.lastDeltaPx < -12f -> 0f
+                        shadeProgress.value < 0.5f -> 0f
                         else -> 1f
                     }
                     shadeAnimJob?.cancel()

@@ -153,4 +153,64 @@ class StuffProfileRegistryTest {
             StuffInactivityPolicy.evaluate(lockedProfile.copy(hasPin = false), bgSession, isAnyForeground = false, nowMs = 90_000L),
         )
     }
+
+    @Test
+    fun inactivityPolicy_respectsPostUnlockGraceAndIgnoresStaleBackground() {
+        val immediateLockProfile = StuffProfile(
+            id = StuffProfileIds.DEFAULT,
+            name = "Owner",
+            role = StuffProfileRole.ADMIN,
+            hasPin = true,
+            inactivityAction = StuffInactivityAction.LOCK,
+            inactivityTimeoutMs = 0L,
+            inactivityScope = StuffInactivityScope.BACKGROUND_ONLY,
+        )
+        val justUnlocked = StuffActiveSession(
+            activeProfileId = StuffProfileIds.DEFAULT,
+            sessionId = "s2",
+            state = StuffSessionState.ACTIVE,
+            startedAtMs = 1_000L,
+            unlockedAtMs = 50_000L,
+            lastActivityMs = 50_000L,
+            backgroundedAtMs = 50_100L,
+        )
+        // Inside POST_UNLOCK_GRACE_MS (2_500ms): even timeoutMs = 0 must NOT re-lock immediately.
+        assertEquals(
+            StuffInactivityAction.OFF,
+            StuffInactivityPolicy.evaluate(immediateLockProfile, justUnlocked, isAnyForeground = false, nowMs = 51_000L),
+        )
+
+        // Stale backgroundedAtMs <= unlockedAtMs must be ignored after grace window too.
+        val staleBgSession = justUnlocked.copy(backgroundedAtMs = 49_000L)
+        assertEquals(
+            StuffInactivityAction.OFF,
+            StuffInactivityPolicy.evaluate(immediateLockProfile, staleBgSession, isAnyForeground = false, nowMs = 60_000L),
+        )
+
+        // Fresh background after unlock + grace expires triggers LOCK.
+        val freshBgSession = justUnlocked.copy(backgroundedAtMs = 53_000L)
+        assertEquals(
+            StuffInactivityAction.LOCK,
+            StuffInactivityPolicy.evaluate(immediateLockProfile, freshBgSession, isAnyForeground = false, nowMs = 53_000L),
+        )
+    }
+
+    @Test
+    fun activeSession_jsonRoundTripPreservesAndDefaultsUnlockedAtMs() {
+        val session = StuffActiveSession(
+            activeProfileId = StuffProfileIds.DEFAULT,
+            sessionId = "s3",
+            state = StuffSessionState.ACTIVE,
+            startedAtMs = 1_000L,
+            unlockedAtMs = 9_000L,
+            lastActivityMs = 9_500L,
+            backgroundedAtMs = 0L,
+        )
+        val parsed = StuffActiveSession.fromJson(session.toJson())
+        assertEquals(9_000L, parsed.unlockedAtMs)
+
+        val legacyJson = session.toJson().apply { remove("unlockedAtMs") }
+        val legacyParsed = StuffActiveSession.fromJson(legacyJson)
+        assertEquals(1_000L, legacyParsed.unlockedAtMs)
+    }
 }

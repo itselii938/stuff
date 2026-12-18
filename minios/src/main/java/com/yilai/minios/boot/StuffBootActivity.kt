@@ -136,6 +136,9 @@ open class StuffBootActivity : FragmentActivity() {
                             scope = if (profileId != null) StuffBootGate.SCOPE_PROFILE else StuffBootGate.SCOPE_SYSTEM,
                             profileId = profileId,
                         )
+                    },
+                    onMoveToBack = {
+                        moveTaskToBack(true)
                     }
                 )
             }
@@ -157,6 +160,7 @@ open class StuffBootActivity : FragmentActivity() {
 
         if (mode == StuffSessionSupervisor.MODE_LOGOUT || mode == StuffSessionSupervisor.MODE_SWITCH) {
             StuffSessionSupervisor.terminateActiveSession(this)
+            preselectedProfileId = null
         }
 
         registryState = StuffProfileRegistry.load(this)
@@ -181,7 +185,7 @@ open class StuffBootActivity : FragmentActivity() {
         if (mode == StuffSessionSupervisor.MODE_BOOT && session.isUnlocked) {
             val active = registryState.byId(session.activeProfileId)
             if (active != null) {
-                if (StuffSessionSupervisor.checkInactivityOnResume(this)) {
+                if (StuffSessionSupervisor.checkInactivityOnResume(this, allowFromBoot = true)) {
                     // Inactivity triggered lock or logout; reload state and stay on `:boot`.
                     registryState = StuffProfileRegistry.load(this)
                     val refreshed = StuffSessionStore.read(this)
@@ -190,7 +194,7 @@ open class StuffBootActivity : FragmentActivity() {
                     return false
                 }
                 StuffBootGate.markBootHealthy(this)
-                StuffSessionSupervisor.launchShell(this)
+                StuffSessionSupervisor.bringSessionToFrontOrLaunch(this)
                 finish()
                 return true
             }
@@ -239,10 +243,9 @@ open class StuffBootActivity : FragmentActivity() {
         val resumingLocked = session.isLocked && session.activeProfileId == profile.id
 
         if (!resumingLocked) {
-            // Ensure no stale process from a previous profile lingers before launching the new one.
-            if (session.isLoggedIn && session.activeProfileId != profile.id) {
-                StuffSessionSupervisor.terminateActiveSession(this)
-            }
+            // Unconditionally tear down any lingering session/background-woken main process
+            // so the new profile always starts in a fresh, properly scoped process.
+            StuffSessionSupervisor.terminateActiveSession(this)
             if (profile.isGuest) {
                 StuffLegacyMigrator.cleanupStaleGuest(this)
             } else {
@@ -258,7 +261,11 @@ open class StuffBootActivity : FragmentActivity() {
         }
 
         StuffBootGate.markBootHealthy(this)
-        StuffSessionSupervisor.launchShell(this)
+        if (resumingLocked) {
+            StuffSessionSupervisor.bringSessionToFrontOrLaunch(this)
+        } else {
+            StuffSessionSupervisor.launchShell(this, clearTask = true)
+        }
         finish()
         return true
     }
@@ -330,6 +337,7 @@ private fun BootScreen(
     onEnterUnlockedProfile: (StuffProfile) -> Unit,
     onSwitchFromLock: () -> Unit,
     onOpenRecovery: (String?) -> Unit,
+    onMoveToBack: () -> Unit,
 ) {
     val scheme = MaterialTheme.colorScheme
     var selectedForPin by remember(mode, lockedProfileId, initialSelectedId) {
@@ -347,16 +355,22 @@ private fun BootScreen(
     var pinError by remember(selectedForPin?.id) { mutableStateOf<String?>(null) }
 
     val isLockScreen = mode == StuffSessionSupervisor.MODE_LOCK && selectedForPin != null
+    val canUnlockWithBiometric = isLockScreen &&
+        canBiometric &&
+        selectedForPin?.let { it.biometricEnabled && StuffSessionKeyHolder.hasDek(it.id) } == true
 
     BackHandler(enabled = selectedForPin != null && !isLockScreen) {
         selectedForPin = null
         pinInput = ""
         pinError = null
     }
+    BackHandler(enabled = isLockScreen) {
+        onMoveToBack()
+    }
 
-    LaunchedEffect(selectedForPin?.id) {
+    LaunchedEffect(selectedForPin?.id, canUnlockWithBiometric) {
         val p = selectedForPin
-        if (p != null && p.biometricEnabled && canBiometric) {
+        if (p != null && canUnlockWithBiometric) {
             onRequestBiometric(p) { onEnterUnlockedProfile(p) }
         }
     }
@@ -439,7 +453,7 @@ private fun BootScreen(
                         }
                     },
                     error = pinError,
-                    showBiometric = activePinTarget.biometricEnabled && canBiometric,
+                    showBiometric = canUnlockWithBiometric,
                     onBiometricClick = {
                         onRequestBiometric(activePinTarget) { onEnterUnlockedProfile(activePinTarget) }
                     },

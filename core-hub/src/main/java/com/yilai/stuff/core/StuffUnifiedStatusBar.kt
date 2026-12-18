@@ -36,6 +36,7 @@ import android.telephony.TelephonyDisplayInfo
 import android.telephony.TelephonyManager
 import android.widget.Toast
 import androidx.activity.compose.BackHandler
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.fadeIn
@@ -207,7 +208,7 @@ sealed class ShadeCommand {
 }
 
 object StuffOsShell {
-    const val SHADE_DRAG_MULTIPLIER = 2.88f
+    const val SHADE_DRAG_MULTIPLIER = 1.0f
     val shadeCommands = MutableSharedFlow<ShadeCommand>(extraBufferCapacity = 64)
     val superHubRequests = MutableSharedFlow<Unit>(extraBufferCapacity = 4)
 
@@ -1328,9 +1329,6 @@ fun StuffSplitShadeOverlay(
     }
 
     val scrimAlpha = (revealProgress * 0.64f).coerceIn(0f, 0.64f)
-    // Content only takes touch once the shade has actually landed open, so nothing scrolls
-    // underneath a half-closed panel.
-    val settled = revealProgress > 0.97f
 
     Box(
         modifier = Modifier
@@ -1344,14 +1342,14 @@ fun StuffSplitShadeOverlay(
             modifier = Modifier
                 .fillMaxSize()
                 .graphicsLayer {
-                    translationY = -(1f - revealProgress) * (screenHeightPx * 0.18f)
-                    alpha = (revealProgress * 1.15f).coerceIn(0f, 1f)
+                    translationY = -(1f - revealProgress) * screenHeightPx
+                    alpha = (0.25f + 0.75f * revealProgress).coerceIn(0f, 1f)
                 }
         ) { page ->
             if (page == 0) {
                 NotificationCenterPage(
                     notifications = notifications,
-                    settled = settled,
+                    revealProgress = revealProgress,
                     onDragDelta = onDragDelta,
                     onDragEnd = onDragEnd,
                     onDismiss = onDismiss
@@ -1359,7 +1357,7 @@ fun StuffSplitShadeOverlay(
             } else {
                 ControlCenterPage(
                     isVisible = revealProgress > 0.35f && pagerState.currentPage == 1,
-                    settled = settled,
+                    revealProgress = revealProgress,
                     onDragDelta = onDragDelta,
                     onDragEnd = onDragEnd,
                     onDismiss = onDismiss
@@ -1372,7 +1370,7 @@ fun StuffSplitShadeOverlay(
 @Composable
 private fun NotificationCenterPage(
     notifications: List<StuffNotificationItem>,
-    settled: Boolean,
+    revealProgress: Float,
     onDragDelta: (Float) -> Unit,
     onDragEnd: (Float) -> Unit,
     onDismiss: () -> Unit
@@ -1380,17 +1378,20 @@ private fun NotificationCenterPage(
     val context = LocalContext.current
     val hasAccess = remember { StuffNotificationStore.hasNotificationAccess(context) }
     val listState = rememberLazyListState()
+    val currentReveal by rememberUpdatedState(revealProgress)
     var lastUpDelta by remember { mutableFloatStateOf(0f) }
     var gestureStartedAtBottom by remember { mutableStateOf(false) }
+    var draggingShade by remember { mutableStateOf(false) }
 
     val closeOnBottomConnection = remember(listState) {
         object : NestedScrollConnection {
-            override fun onPostScroll(
-                consumed: Offset,
-                available: Offset,
-                source: NestedScrollSource
-            ): Offset {
-                if (gestureStartedAtBottom && available.y < 0f && !listState.canScrollForward) {
+            override fun onPreScroll(available: Offset, source: NestedScrollSource): Offset {
+                if ((draggingShade || currentReveal < 0.999f) && available.y != 0f) {
+                    if (currentReveal >= 0.999f && available.y > 0f) {
+                        draggingShade = false
+                        return Offset.Zero
+                    }
+                    draggingShade = true
                     lastUpDelta = available.y
                     onDragDelta(available.y)
                     return Offset(0f, available.y)
@@ -1398,12 +1399,33 @@ private fun NotificationCenterPage(
                 return Offset.Zero
             }
 
-            override suspend fun onPostFling(consumed: Velocity, available: Velocity): Velocity {
-                if (gestureStartedAtBottom && !listState.canScrollForward && (lastUpDelta < -2f || available.y < -180f)) {
-                    onDragEnd(if (available.y < -180f) -32f else lastUpDelta)
-                    lastUpDelta = 0f
+            override fun onPostScroll(
+                consumed: Offset,
+                available: Offset,
+                source: NestedScrollSource
+            ): Offset {
+                if (gestureStartedAtBottom && available.y < 0f && !listState.canScrollForward) {
+                    draggingShade = true
+                    lastUpDelta = available.y
+                    onDragDelta(available.y)
+                    return Offset(0f, available.y)
                 }
-                return super.onPostFling(consumed, available)
+                return Offset.Zero
+            }
+
+            override suspend fun onPreFling(available: Velocity): Velocity {
+                if (draggingShade || currentReveal < 0.999f) {
+                    draggingShade = false
+                    val flingDelta = when {
+                        available.y < -180f -> -32f
+                        available.y > 180f -> 32f
+                        else -> lastUpDelta
+                    }
+                    lastUpDelta = 0f
+                    onDragEnd(flingDelta)
+                    return available
+                }
+                return Velocity.Zero
             }
         }
     }
@@ -1428,17 +1450,27 @@ private fun NotificationCenterPage(
                 detectVerticalDragGestures(
                     onDragStart = { lastDelta = 0f },
                     onVerticalDrag = { change, dragAmount ->
-                        if (gestureStartedAtBottom && (notifications.isEmpty() || (dragAmount < 0f && !listState.canScrollForward))) {
+                        val canControlShade = draggingShade ||
+                            currentReveal < 0.999f ||
+                            (gestureStartedAtBottom && (notifications.isEmpty() || (dragAmount < 0f && !listState.canScrollForward)))
+                        if (canControlShade) {
                             change.consume()
+                            draggingShade = true
                             lastDelta = dragAmount
                             onDragDelta(dragAmount)
                         }
                     },
                     onDragEnd = {
-                        if (gestureStartedAtBottom) onDragEnd(lastDelta)
+                        if (draggingShade || gestureStartedAtBottom) {
+                            draggingShade = false
+                            onDragEnd(lastDelta)
+                        }
                     },
                     onDragCancel = {
-                        if (gestureStartedAtBottom) onDragEnd(lastDelta)
+                        if (draggingShade || gestureStartedAtBottom) {
+                            draggingShade = false
+                            onDragEnd(lastDelta)
+                        }
                     }
                 )
             }
@@ -1500,7 +1532,7 @@ private fun NotificationCenterPage(
             }
             LazyColumn(
                 state = listState,
-                userScrollEnabled = settled,
+                userScrollEnabled = true,
                 modifier = Modifier
                     .fillMaxWidth()
                     .weight(1f),
@@ -1634,7 +1666,7 @@ private fun NotificationCenterPage(
 @Composable
 private fun ControlCenterPage(
     isVisible: Boolean,
-    settled: Boolean,
+    revealProgress: Float,
     onDragDelta: (Float) -> Unit,
     onDragEnd: (Float) -> Unit,
     onDismiss: () -> Unit
@@ -1930,16 +1962,23 @@ private fun ControlCenterPage(
 
     val activeTiles = config.enabledTiles.mapNotNull { allTileSpecs[it] }
     val scrollState = rememberScrollState()
+    val currentReveal by rememberUpdatedState(revealProgress)
     var lastUpDelta by remember { mutableFloatStateOf(0f) }
     // Whether the list was already at its end when this gesture began. Without it, one continuous
     // scroll that runs out of list would hand its leftover to the shade and close the panel in the
     // same flick. Closing has to be a fresh gesture that starts on an already-finished list.
     var gestureStartedAtBottom by remember { mutableStateOf(false) }
+    var draggingShade by remember { mutableStateOf(false) }
 
     val swipeCloseConnection = remember(scrollState) {
         object : NestedScrollConnection {
-            override fun onPostScroll(consumed: Offset, available: Offset, source: NestedScrollSource): Offset {
-                if (gestureStartedAtBottom && available.y < 0f && scrollState.value >= scrollState.maxValue) {
+            override fun onPreScroll(available: Offset, source: NestedScrollSource): Offset {
+                if ((draggingShade || currentReveal < 0.999f) && available.y != 0f) {
+                    if (currentReveal >= 0.999f && available.y > 0f) {
+                        draggingShade = false
+                        return Offset.Zero
+                    }
+                    draggingShade = true
                     lastUpDelta = available.y
                     onDragDelta(available.y)
                     return Offset(0f, available.y)
@@ -1947,12 +1986,29 @@ private fun ControlCenterPage(
                 return Offset.Zero
             }
 
-            override suspend fun onPostFling(consumed: Velocity, available: Velocity): Velocity {
-                if (gestureStartedAtBottom && scrollState.value >= scrollState.maxValue && (lastUpDelta < -2f || available.y < -180f)) {
-                    onDragEnd(if (available.y < -180f) -32f else lastUpDelta)
-                    lastUpDelta = 0f
+            override fun onPostScroll(consumed: Offset, available: Offset, source: NestedScrollSource): Offset {
+                if (gestureStartedAtBottom && available.y < 0f && scrollState.value >= scrollState.maxValue) {
+                    draggingShade = true
+                    lastUpDelta = available.y
+                    onDragDelta(available.y)
+                    return Offset(0f, available.y)
                 }
-                return super.onPostFling(consumed, available)
+                return Offset.Zero
+            }
+
+            override suspend fun onPreFling(available: Velocity): Velocity {
+                if (draggingShade || currentReveal < 0.999f) {
+                    draggingShade = false
+                    val flingDelta = when {
+                        available.y < -180f -> -32f
+                        available.y > 180f -> 32f
+                        else -> lastUpDelta
+                    }
+                    lastUpDelta = 0f
+                    onDragEnd(flingDelta)
+                    return available
+                }
+                return Velocity.Zero
             }
         }
     }
@@ -1981,18 +2037,32 @@ private fun ControlCenterPage(
                         movedShade = false
                     },
                     onVerticalDrag = { change, dragAmount ->
-                        if (gestureStartedAtBottom && dragAmount < 0f && scrollState.value >= scrollState.maxValue) {
+                        val canControlShade = draggingShade ||
+                            currentReveal < 0.999f ||
+                            (gestureStartedAtBottom && dragAmount < 0f && scrollState.value >= scrollState.maxValue)
+                        if (canControlShade) {
                             change.consume()
+                            draggingShade = true
                             lastDelta = dragAmount
                             movedShade = true
                             onDragDelta(dragAmount)
                         }
                     },
-                    onDragEnd = { if (movedShade) onDragEnd(lastDelta) },
-                    onDragCancel = { if (movedShade) onDragEnd(lastDelta) }
+                    onDragEnd = {
+                        if (movedShade || draggingShade) {
+                            draggingShade = false
+                            onDragEnd(lastDelta)
+                        }
+                    },
+                    onDragCancel = {
+                        if (movedShade || draggingShade) {
+                            draggingShade = false
+                            onDragEnd(lastDelta)
+                        }
+                    }
                 )
             }
-            .verticalScroll(scrollState, enabled = settled)
+            .verticalScroll(scrollState, enabled = true)
             .padding(top = 40.dp, start = 16.dp, end = 16.dp, bottom = 14.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {

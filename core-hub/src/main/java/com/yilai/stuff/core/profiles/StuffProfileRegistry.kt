@@ -1,6 +1,7 @@
 package com.yilai.stuff.core.profiles
 
 import android.content.Context
+import android.os.Process
 import org.json.JSONObject
 import java.io.File
 import java.security.MessageDigest
@@ -281,16 +282,21 @@ object StuffProfilePolicy {
 object StuffProfileRegistry {
 
     private const val FILE_NAME = "profiles.json"
-    private val lock = Any()
+    private const val LOCK_FILE_NAME = "profiles.lock"
 
     /** Hook registered by `:app` to delete Android Keystore entries when a profile is deleted. */
     @Volatile
     var onDeleteProfileKey: ((String) -> Unit)? = null
 
+    /** Hook registered by `:app` to re-seal DEK-protected vault blobs when removing a PIN. */
+    @Volatile
+    var onReSealVaults: ((Context, String, ByteArray, ByteArray?) -> Unit)? = null
+
     fun file(context: Context): File = File(StuffSystemContext.systemDir(context), FILE_NAME)
 
-    fun load(context: Context): StuffProfileRegistryState = synchronized(lock) {
-        val f = file(context)
+    private fun lockFile(context: Context): File = File(StuffSystemContext.systemDir(context), LOCK_FILE_NAME)
+
+    private fun loadUnlocked(f: File): StuffProfileRegistryState {
         if (!f.exists()) {
             val def = StuffProfileRegistryState.defaultState()
             saveLocked(f, def)
@@ -305,15 +311,20 @@ object StuffProfileRegistry {
         }
     }
 
-    fun save(context: Context, state: StuffProfileRegistryState) = synchronized(lock) {
+    fun load(context: Context): StuffProfileRegistryState = StuffFileLock.withLock(lockFile(context)) {
+        loadUnlocked(file(context))
+    }
+
+    fun save(context: Context, state: StuffProfileRegistryState) = StuffFileLock.withLock(lockFile(context)) {
         saveLocked(file(context), state)
     }
 
     fun update(context: Context, transform: (StuffProfileRegistryState) -> StuffProfileRegistryState): StuffProfileRegistryState =
-        synchronized(lock) {
-            val current = load(context)
+        StuffFileLock.withLock(lockFile(context)) {
+            val f = file(context)
+            val current = loadUnlocked(f)
             val next = transform(current)
-            saveLocked(file(context), next)
+            saveLocked(f, next)
             next
         }
 
@@ -323,8 +334,9 @@ object StuffProfileRegistry {
         role: StuffProfileRole,
         pin: String? = null,
         allowDeviceSharedData: Boolean = role == StuffProfileRole.ADMIN,
-    ): StuffProfile = synchronized(lock) {
-        val current = load(context)
+    ): StuffProfile = StuffFileLock.withLock(lockFile(context)) {
+        val f = file(context)
+        val current = loadUnlocked(f)
         val (next, created) = StuffProfilePolicy.createProfile(
             state = current,
             name = name,
@@ -332,32 +344,42 @@ object StuffProfileRegistry {
             pin = pin,
             allowDeviceSharedData = allowDeviceSharedData,
         )
-        saveLocked(file(context), next)
+        saveLocked(f, next)
         created
     }
 
-    fun deleteProfile(context: Context, profileId: String) = synchronized(lock) {
-        val current = load(context)
+    fun deleteProfile(context: Context, profileId: String) = StuffFileLock.withLock(lockFile(context)) {
+        val f = file(context)
+        val current = loadUnlocked(f)
         val next = StuffProfilePolicy.deleteProfile(current, profileId)
-        saveLocked(file(context), next)
+        saveLocked(f, next)
         StuffStorage.deleteProfileStorage(context, profileId)
         runCatching { onDeleteProfileKey?.invoke(profileId) }
     }
 
-    fun setPin(context: Context, profileId: String, newPin: String): ByteArray = synchronized(lock) {
-        val current = load(context)
-        val existingDek = if (StuffSessionStore.activeProfileId(context) == profileId) {
-            StuffSessionKeyHolder.copyDek()
-        } else {
-            null
+    fun setPin(context: Context, profileId: String, newPin: String): ByteArray {
+        val isActive = StuffSessionStore.activeProfileId(context) == profileId
+        val existingDek = if (isActive) StuffSessionKeyHolder.copyDek() else null
+        return StuffFileLock.withLock(lockFile(context)) {
+            val f = file(context)
+            val current = loadUnlocked(f)
+            val (next, dek) = StuffProfilePolicy.setPin(current, profileId, newPin, existingDek)
+            existingDek?.fill(0)
+            saveLocked(f, next)
+            dek
         }
-        val (next, dek) = StuffProfilePolicy.setPin(current, profileId, newPin, existingDek)
-        existingDek?.fill(0)
-        saveLocked(file(context), next)
-        dek
     }
 
     fun clearPin(context: Context, profileId: String) {
+        val isActive = StuffSessionStore.activeProfileId(context) == profileId
+        val oldDek = if (isActive) StuffSessionKeyHolder.copyDek() else null
+        if (oldDek != null && oldDek.isNotEmpty()) {
+            try {
+                onReSealVaults?.invoke(context, profileId, oldDek, null)
+            } finally {
+                oldDek.fill(0)
+            }
+        }
         update(context) { StuffProfilePolicy.clearPin(it, profileId) }
     }
 
@@ -379,7 +401,7 @@ object StuffProfileRegistry {
 
     private fun saveLocked(target: File, state: StuffProfileRegistryState) {
         target.parentFile?.mkdirs()
-        val tmp = File(target.parentFile, "$FILE_NAME.tmp")
+        val tmp = File(target.parentFile, "$FILE_NAME.${Process.myPid()}.tmp")
         tmp.writeText(state.toJson().toString())
         if (!tmp.renameTo(target)) {
             target.writeText(state.toJson().toString())

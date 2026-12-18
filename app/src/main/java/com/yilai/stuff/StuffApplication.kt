@@ -36,43 +36,91 @@ class StuffApplication : ScreenTimeApp(), Configuration.Provider {
         StuffProfileRegistry.onDeleteProfileKey = { profileId ->
             VaultCrypto.deleteProfileKey(profileId)
         }
+        StuffProfileRegistry.onReSealVaults = { ctx, profileId, oldDek, newDek ->
+            val filesDir = java.io.File(StuffSystemContext.profileDir(ctx, profileId), "files")
+            listOf("passwords.enc", "totp.enc").forEach { name ->
+                val file = java.io.File(filesDir, name)
+                if (file.exists()) {
+                    runCatching {
+                        val bytes = file.readBytes()
+                        if (VaultCrypto.isDekSealed(bytes)) {
+                            val plain = VaultCrypto.decryptWithRawKey(bytes, oldDek)
+                            try {
+                                val resealed = if (newDek != null && newDek.size == 32) {
+                                    VaultCrypto.encryptWithRawKey(plain, newDek)
+                                } else {
+                                    VaultCrypto.encryptWithKeystore(plain, profileId)
+                                }
+                                val tmp = java.io.File(filesDir, "$name.reseal.tmp")
+                                tmp.writeBytes(resealed)
+                                if (!tmp.renameTo(file)) {
+                                    file.writeBytes(resealed)
+                                    tmp.delete()
+                                }
+                            } finally {
+                                plain.fill(0)
+                            }
+                        }
+                    }.onFailure { err ->
+                        android.util.Log.w("StuffApplication", "Failed to re-seal $name for $profileId", err)
+                    }
+                }
+            }
+        }
         // Keep Android's raw ContextImpl as Application.baseContext (ActivityThread.handleReceiver
         // casts app.getBaseContext() to ContextImpl), and delegate storage methods on Application
         // itself to StuffProfileContext.
         super.attachBaseContext(base)
-        profileContext = StuffProfileContext.wrap(base) as? StuffProfileContext
+        resolveProfileContext()
     }
 
-    override fun getFilesDir(): java.io.File = profileContext?.filesDir ?: super.getFilesDir()
-    override fun getCacheDir(): java.io.File = profileContext?.cacheDir ?: super.getCacheDir()
-    override fun getCodeCacheDir(): java.io.File = profileContext?.codeCacheDir ?: super.getCodeCacheDir()
-    override fun getNoBackupFilesDir(): java.io.File = profileContext?.noBackupFilesDir ?: super.getNoBackupFilesDir()
-    override fun getDataDir(): java.io.File = profileContext?.dataDir ?: super.getDataDir()
-    override fun getDir(name: String, mode: Int): java.io.File = profileContext?.getDir(name, mode) ?: super.getDir(name, mode)
-    override fun openFileInput(name: String): java.io.FileInputStream = profileContext?.openFileInput(name) ?: super.openFileInput(name)
-    override fun openFileOutput(name: String, mode: Int): java.io.FileOutputStream = profileContext?.openFileOutput(name, mode) ?: super.openFileOutput(name, mode)
-    override fun deleteFile(name: String): Boolean = profileContext?.deleteFile(name) ?: super.deleteFile(name)
-    override fun fileList(): Array<String> = profileContext?.fileList() ?: super.fileList()
-    override fun getDatabasePath(name: String): java.io.File = profileContext?.getDatabasePath(name) ?: super.getDatabasePath(name)
+    private fun resolveProfileContext(): StuffProfileContext? {
+        val base = baseContext ?: return null
+        val proc = runCatching { android.app.Application.getProcessName() }.getOrDefault("")
+        val pkg = base.packageName
+        if (proc == "$pkg${StuffProfileIds.BOOT_PROCESS_SUFFIX}" ||
+            proc == "$pkg${StuffProfileIds.RECOVERY_PROCESS_SUFFIX}"
+        ) {
+            return null
+        }
+        val activeId = runCatching { StuffSessionStore.activeProfileId(base) }.getOrNull() ?: return null
+        val cur = profileContext
+        if (cur != null && cur.profileId == activeId) return cur
+        val next = StuffProfileContext.wrap(base) as? StuffProfileContext
+        profileContext = next
+        return next
+    }
+
+    override fun getFilesDir(): java.io.File = resolveProfileContext()?.filesDir ?: super.getFilesDir()
+    override fun getCacheDir(): java.io.File = resolveProfileContext()?.cacheDir ?: super.getCacheDir()
+    override fun getCodeCacheDir(): java.io.File = resolveProfileContext()?.codeCacheDir ?: super.getCodeCacheDir()
+    override fun getNoBackupFilesDir(): java.io.File = resolveProfileContext()?.noBackupFilesDir ?: super.getNoBackupFilesDir()
+    override fun getDataDir(): java.io.File = resolveProfileContext()?.dataDir ?: super.getDataDir()
+    override fun getDir(name: String, mode: Int): java.io.File = resolveProfileContext()?.getDir(name, mode) ?: super.getDir(name, mode)
+    override fun openFileInput(name: String): java.io.FileInputStream = resolveProfileContext()?.openFileInput(name) ?: super.openFileInput(name)
+    override fun openFileOutput(name: String, mode: Int): java.io.FileOutputStream = resolveProfileContext()?.openFileOutput(name, mode) ?: super.openFileOutput(name, mode)
+    override fun deleteFile(name: String): Boolean = resolveProfileContext()?.deleteFile(name) ?: super.deleteFile(name)
+    override fun fileList(): Array<String> = resolveProfileContext()?.fileList() ?: super.fileList()
+    override fun getDatabasePath(name: String): java.io.File = resolveProfileContext()?.getDatabasePath(name) ?: super.getDatabasePath(name)
     override fun openOrCreateDatabase(
         name: String,
         mode: Int,
         factory: android.database.sqlite.SQLiteDatabase.CursorFactory?
     ): android.database.sqlite.SQLiteDatabase =
-        profileContext?.openOrCreateDatabase(name, mode, factory) ?: super.openOrCreateDatabase(name, mode, factory)
+        resolveProfileContext()?.openOrCreateDatabase(name, mode, factory) ?: super.openOrCreateDatabase(name, mode, factory)
     override fun openOrCreateDatabase(
         name: String,
         mode: Int,
         factory: android.database.sqlite.SQLiteDatabase.CursorFactory?,
         errorHandler: android.database.DatabaseErrorHandler?
     ): android.database.sqlite.SQLiteDatabase =
-        profileContext?.openOrCreateDatabase(name, mode, factory, errorHandler) ?: super.openOrCreateDatabase(name, mode, factory, errorHandler)
-    override fun deleteDatabase(name: String): Boolean = profileContext?.deleteDatabase(name) ?: super.deleteDatabase(name)
-    override fun databaseList(): Array<String> = profileContext?.databaseList() ?: super.databaseList()
+        resolveProfileContext()?.openOrCreateDatabase(name, mode, factory, errorHandler) ?: super.openOrCreateDatabase(name, mode, factory, errorHandler)
+    override fun deleteDatabase(name: String): Boolean = resolveProfileContext()?.deleteDatabase(name) ?: super.deleteDatabase(name)
+    override fun databaseList(): Array<String> = resolveProfileContext()?.databaseList() ?: super.databaseList()
     override fun getSharedPreferences(name: String, mode: Int): android.content.SharedPreferences =
-        profileContext?.getSharedPreferences(name, mode) ?: super.getSharedPreferences(name, mode)
+        resolveProfileContext()?.getSharedPreferences(name, mode) ?: super.getSharedPreferences(name, mode)
     override fun deleteSharedPreferences(name: String): Boolean =
-        profileContext?.deleteSharedPreferences(name) ?: super.deleteSharedPreferences(name)
+        resolveProfileContext()?.deleteSharedPreferences(name) ?: super.deleteSharedPreferences(name)
 
     override val workManagerConfiguration: Configuration
         get() = Configuration.Builder()

@@ -71,6 +71,7 @@ import com.yilai.stuff.core.profiles.StuffProfilePolicy
 import com.yilai.stuff.core.profiles.StuffProfileRegistry
 import com.yilai.stuff.core.profiles.StuffProfileRole
 import com.yilai.stuff.core.profiles.StuffSessionKeyHolder
+import com.yilai.stuff.core.profiles.StuffSessionKeyService
 import com.yilai.stuff.core.profiles.StuffSessionStore
 import com.yilai.stuff.core.profiles.StuffSessionSupervisor
 
@@ -340,6 +341,7 @@ internal fun StuffProfilesSettingsContent(
                                 onClick = {
                                     StuffProfileRegistry.clearPin(context, activeProfile.id)
                                     StuffSessionKeyHolder.clear()
+                                    StuffSessionKeyService.pushToBoot(context, activeProfile.id, null)
                                     refreshTick++
                                     Toast.makeText(context, "PIN removed", Toast.LENGTH_SHORT).show()
                                 }
@@ -620,6 +622,7 @@ internal fun StuffProfilesSettingsContent(
             onPinConfirmed = { newPin ->
                 val dek = StuffProfileRegistry.setPin(context, activeProfile.id, newPin)
                 StuffSessionKeyHolder.set(activeProfile.id, dek)
+                StuffSessionKeyService.pushToBoot(context, activeProfile.id, dek)
                 dek.fill(0)
                 showPinSetup = false
                 refreshTick++
