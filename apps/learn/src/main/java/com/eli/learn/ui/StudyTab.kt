@@ -1,11 +1,15 @@
 package com.eli.learn.ui
 
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyListScope
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.Undo
 import androidx.compose.material.icons.automirrored.rounded.VolumeUp
@@ -34,6 +38,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.eli.learn.domain.CardProgress
@@ -116,12 +121,17 @@ fun LazyListScope.studyTabItems(
                     }
                 }
             }
-            Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .horizontalScroll(rememberScrollState()),
+                horizontalArrangement = Arrangement.spacedBy(6.dp)
+            ) {
                 StudyMode.entries.forEach { mode ->
                     FilterChip(
                         selected = studyMode == mode,
                         onClick = { onModeChange(mode) },
-                        label = { Text(mode.label, maxLines = 1) }
+                        label = { Text(mode.label, maxLines = 1, softWrap = false) }
                     )
                 }
             }
@@ -159,6 +169,7 @@ fun LazyListScope.studyTabItems(
             )
             StudyMode.CLOZE_QUIZ -> ClozeQuizStudyCard(
                 card = current,
+                progress = progress,
                 pool = pool,
                 prefs = prefs,
                 intervals = intervals,
@@ -166,6 +177,7 @@ fun LazyListScope.studyTabItems(
             )
             StudyMode.LISTEN -> ListenStudyCard(
                 card = current,
+                progress = progress,
                 prefs = prefs,
                 intervals = intervals,
                 onPlayAudio = { rate -> onPlayAudio(current, rate) },
@@ -192,7 +204,7 @@ private fun FlashcardStudyCard(
     onPlayAudio: () -> Unit,
     onRate: (ReviewQuality) -> Unit
 ) {
-    var revealed by remember(card.id) { mutableStateOf(false) }
+    var revealed by remember(card.id, progress.reps) { mutableStateOf(false) }
     val showFrontPinyin = FsrsScheduler.shouldShowPinyinOnFront(card.lang, progress, prefs.pinyinMode)
 
     StuffCard {
@@ -261,14 +273,15 @@ private fun FlashcardStudyCard(
 @Composable
 private fun ClozeQuizStudyCard(
     card: LearnCard,
+    progress: CardProgress,
     pool: List<LearnCard>,
     prefs: LearnPrefs,
     intervals: Map<ReviewQuality, String>,
     onRate: (ReviewQuality) -> Unit
 ) {
     var typedMode by remember { mutableStateOf(false) }
-    var typed by remember(card.id) { mutableStateOf("") }
-    var answered by remember(card.id) { mutableStateOf<Boolean?>(null) }
+    var typed by remember(card.id, progress.reps) { mutableStateOf("") }
+    var answered by remember(card.id, progress.reps) { mutableStateOf<Boolean?>(null) }
     val cloze = remember(card.id) { LearnParsers.buildClozeSentence(card) }
     val choices = remember(card.id, pool.size) { LearnParsers.buildQuizChoices(card, pool) }
 
@@ -302,8 +315,9 @@ private fun ClozeQuizStudyCard(
                         OutlinedButton(
                             onClick = { answered = choice.equals(card.back, ignoreCase = true) },
                             shape = StuffRadii.pillShape,
+                            contentPadding = PaddingValues(horizontal = 14.dp, vertical = 10.dp),
                             modifier = Modifier.fillMaxWidth()
-                        ) { Text(choice) }
+                        ) { Text(choice, maxLines = 2, overflow = TextOverflow.Ellipsis) }
                     }
                 }
             } else {
@@ -340,12 +354,13 @@ private fun ClozeQuizStudyCard(
 @Composable
 private fun ListenStudyCard(
     card: LearnCard,
+    progress: CardProgress,
     prefs: LearnPrefs,
     intervals: Map<ReviewQuality, String>,
     onPlayAudio: (Float) -> Unit,
     onRate: (ReviewQuality) -> Unit
 ) {
-    var revealed by remember(card.id) { mutableStateOf(false) }
+    var revealed by remember(card.id, progress.reps) { mutableStateOf(false) }
 
     StuffCard {
         Text("LISTENING DRILL", style = StuffType.label, color = MaterialTheme.colorScheme.onSurfaceVariant)
@@ -358,16 +373,18 @@ private fun ListenStudyCard(
             Button(
                 onClick = { onPlayAudio(prefs.ttsRate) },
                 shape = StuffRadii.pillShape,
+                contentPadding = PaddingValues(horizontal = 12.dp, vertical = 10.dp),
                 modifier = Modifier.weight(1f)
             ) {
                 Icon(Icons.AutoMirrored.Rounded.VolumeUp, contentDescription = null)
-                Text(" Play", modifier = Modifier.padding(start = 6.dp))
+                Text(" Play", modifier = Modifier.padding(start = 6.dp), maxLines = 1, softWrap = false)
             }
             OutlinedButton(
                 onClick = { onPlayAudio(0.7f) },
                 shape = StuffRadii.pillShape,
+                contentPadding = PaddingValues(horizontal = 12.dp, vertical = 10.dp),
                 modifier = Modifier.weight(1f)
-            ) { Text("0.7x Slow") }
+            ) { Text("0.7x Slow", maxLines = 1, softWrap = false) }
         }
         if (revealed) {
             HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
@@ -450,16 +467,20 @@ private fun RatingRow(
             OutlinedButton(
                 onClick = { onRate(q) },
                 shape = StuffRadii.pillShape,
-                modifier = Modifier.weight(1f)
+                contentPadding = PaddingValues(horizontal = 4.dp, vertical = 10.dp),
+                modifier = Modifier
+                    .weight(1f)
+                    .defaultMinSize(minWidth = 1.dp)
             ) {
                 Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                    Text(q.label, fontSize = 12.sp, maxLines = 1)
+                    Text(q.label, fontSize = 12.sp, maxLines = 1, softWrap = false)
                     Text(
                         intervals[q].orEmpty(),
                         fontSize = 10.sp,
                         style = TextStyle(fontFeatureSettings = "tnum"),
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        maxLines = 1
+                        maxLines = 1,
+                        softWrap = false
                     )
                 }
             }

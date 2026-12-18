@@ -1,5 +1,6 @@
 package com.eli.hotspot
 
+import android.app.Activity
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
@@ -10,12 +11,9 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.size
-import androidx.compose.runtime.DisposableEffect
-import androidx.lifecycle.Lifecycle
-import androidx.lifecycle.LifecycleEventObserver
-import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.ContentCopy
+import androidx.compose.material.icons.rounded.Nfc
 import androidx.compose.material.icons.rounded.Settings
 import androidx.compose.material.icons.rounded.WifiFind
 import androidx.compose.material.icons.rounded.WifiTethering
@@ -29,6 +27,9 @@ import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -37,14 +38,20 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.platform.LocalClipboardManager
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import com.yilai.stuff.core.StuffGlassIconButton
+import com.yilai.stuff.core.StuffHotspotLink
 import com.yilai.stuff.core.StuffRadii
+import com.yilai.stuff.core.hotspot.HotspotNfcReader
 import com.yilai.stuff.kit.StuffCard
 import com.yilai.stuff.kit.StuffListRow
 import com.yilai.stuff.kit.StuffMiniAppScreen
@@ -61,7 +68,6 @@ fun HotspotConnectionsPanel(activity: ComponentActivity) {
     val permLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.RequestMultiplePermissions()
     ) { results ->
-        val perms = results.keys.toTypedArray()
         val grants = results.values.map { granted ->
             if (granted) android.content.pm.PackageManager.PERMISSION_GRANTED
             else android.content.pm.PackageManager.PERMISSION_DENIED
@@ -93,6 +99,12 @@ fun HotspotConnectionsPanel(activity: ComponentActivity) {
     }
 
     val ui = controller.state
+    HotspotSideEffects(
+        activity = activity,
+        isHosting = ui.running || ui.starting,
+        onNfcPayload = controller::onNfcPayload
+    )
+
     var showIdentity by remember { mutableStateOf(false) }
     var joinTarget by remember { mutableStateOf<String?>(null) }
 
@@ -115,7 +127,8 @@ fun HotspotConnectionsPanel(activity: ComponentActivity) {
                 ui = ui,
                 onToggle = controller::setToggle,
                 onRetry = controller::retry,
-                onSelectJoin = { joinTarget = it }
+                onSelectJoin = { joinTarget = it },
+                onDisconnectClient = controller::disconnectClient
             )
         }
     }
@@ -145,8 +158,19 @@ internal fun HotspotScreen(
     onRetry: () -> Unit,
     onJoinNearby: (String) -> Unit,
     onRetryJoin: (String) -> Unit,
-    onDismissJoinRetry: () -> Unit
+    onDismissJoinRetry: () -> Unit,
+    onNfcPayload: (com.yilai.stuff.core.hotspot.HotspotNfcPayload) -> Unit = {},
+    onDisconnectClient: () -> Unit = {}
 ) {
+    val activity = LocalContext.current as? Activity
+    if (activity != null) {
+        HotspotSideEffects(
+            activity = activity,
+            isHosting = ui.running || ui.starting,
+            onNfcPayload = onNfcPayload
+        )
+    }
+
     var showIdentity by remember { mutableStateOf(false) }
     var joinTarget by remember { mutableStateOf<String?>(null) }
 
@@ -156,8 +180,10 @@ internal fun HotspotScreen(
         title = "Hotspot",
         subtitle = when {
             ui.starting -> "Starting"
-            ui.running && ui.ip.isNotBlank() && ui.ip != "0.0.0.0" -> "Sharing on ${ui.ip}"
-            ui.running -> "Sharing"
+            ui.running && ui.clients == 1 -> "1 connected"
+            ui.running && ui.clients > 1 -> "${ui.clients} connected"
+            ui.running -> "Ready"
+            ui.connectedHost != null -> ui.connectedHost
             else -> "Off"
         },
         actions = {
@@ -177,7 +203,8 @@ internal fun HotspotScreen(
                 ui = ui,
                 onToggle = onToggle,
                 onRetry = onRetry,
-                onSelectJoin = { joinTarget = it }
+                onSelectJoin = { joinTarget = it },
+                onDisconnectClient = onDisconnectClient
             )
         }
     }
@@ -198,6 +225,42 @@ internal fun HotspotScreen(
 }
 
 @Composable
+private fun HotspotSideEffects(
+    activity: Activity,
+    isHosting: Boolean,
+    onNfcPayload: (com.yilai.stuff.core.hotspot.HotspotNfcPayload) -> Unit
+) {
+    val pendingConsent by StuffHotspotLink.pendingVpnConsent.collectAsState()
+    val vpnConsentLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.StartActivityForResult()
+    ) { result ->
+        StuffHotspotLink.onVpnConsentResult(activity, result.resultCode == Activity.RESULT_OK)
+    }
+    LaunchedEffect(pendingConsent) {
+        val intent = pendingConsent ?: return@LaunchedEffect
+        runCatching { vpnConsentLauncher.launch(intent) }
+    }
+
+    val lifecycleOwner = LocalLifecycleOwner.current
+    DisposableEffect(lifecycleOwner, activity, isHosting) {
+        val updateReader = {
+            if (!isHosting && lifecycleOwner.lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED)) {
+                HotspotNfcReader.enable(activity, onPayload = onNfcPayload)
+            } else {
+                HotspotNfcReader.disable(activity)
+            }
+        }
+        val observer = LifecycleEventObserver { _, _ -> updateReader() }
+        lifecycleOwner.lifecycle.addObserver(observer)
+        updateReader()
+        onDispose {
+            lifecycleOwner.lifecycle.removeObserver(observer)
+            HotspotNfcReader.disable(activity)
+        }
+    }
+}
+
+@Composable
 private fun HotspotToggleRow(
     ui: HotspotUiState,
     onToggle: (Boolean) -> Unit,
@@ -206,11 +269,11 @@ private fun HotspotToggleRow(
     StuffListRow(
         title = "Stuff hotspot",
         subtitle = when {
-            ui.starting -> "Starting the hotspot"
-            ui.running && ui.clients == 1 -> "1 phone connected"
-            ui.running && ui.clients > 1 -> "${ui.clients} phones connected"
-            ui.running -> "Waiting for a phone"
-            else -> "Off. Turn on to share the connection."
+            ui.starting -> "Starting"
+            ui.running && ui.clients == 1 -> "1 connected"
+            ui.running && ui.clients > 1 -> "${ui.clients} connected"
+            ui.running -> "Ready"
+            else -> "Off"
         },
         leading = {
             Icon(
@@ -244,7 +307,8 @@ private fun HotspotBodyCards(
     ui: HotspotUiState,
     onToggle: (Boolean) -> Unit,
     onRetry: () -> Unit,
-    onSelectJoin: (String) -> Unit
+    onSelectJoin: (String) -> Unit,
+    onDisconnectClient: () -> Unit
 ) {
     val clipboard = LocalClipboardManager.current
     val nearby = ui.nearbyName
@@ -261,7 +325,7 @@ private fun HotspotBodyCards(
         if (ui.permissionsMissing && !ui.running && !ui.starting) {
             StuffStateView(
                 state = StuffScreenState.Denied(
-                    message = "Hotspot needs Location, Nearby & Bluetooth and Notifications.",
+                    message = "Location, Nearby, Bluetooth, and Notifications needed.",
                     onGrant = { onToggle(true) }
                 ),
                 modifier = Modifier.fillMaxWidth(),
@@ -270,18 +334,54 @@ private fun HotspotBodyCards(
         }
 
         if (ui.running) {
+            if (ui.connectedClients.isNotEmpty()) {
+                StuffCard {
+                    Text(
+                        text = if (ui.connectedClients.size == 1) "Connected phone" else "Connected phones (${ui.connectedClients.size})",
+                        style = StuffType.secondary,
+                        color = MaterialTheme.colorScheme.primary,
+                        fontWeight = FontWeight.Medium
+                    )
+                    Text(
+                        text = ui.connectedClients.joinToString("\n"),
+                        style = StuffType.body,
+                        color = MaterialTheme.colorScheme.onSurface
+                    )
+                }
+            }
+            if (ui.nfcReady) {
+                StuffListRow(
+                    title = ui.nfcStatus ?: "NFC ready",
+                    subtitle = "Tap phones together to share",
+                    leading = {
+                        Icon(
+                            imageVector = Icons.Rounded.Nfc,
+                            contentDescription = null,
+                            tint = MaterialTheme.colorScheme.primary
+                        )
+                    }
+                )
+            }
             StuffListRow(
                 title = ui.ssid,
-                subtitle = "Network name. Tap to copy.",
+                subtitle = "Network",
                 trailing = { CopyIcon() },
                 onClick = { clipboard.setText(AnnotatedString(ui.ssid)) }
             )
             StuffListRow(
                 title = ui.passphrase,
-                subtitle = "Password. Tap to copy.",
+                subtitle = "Password",
                 trailing = { CopyIcon() },
                 onClick = { clipboard.setText(AnnotatedString(ui.passphrase)) }
             )
+            if (ui.ip.isNotBlank() && ui.ip != "0.0.0.0") {
+                StuffListRow(
+                    title = "${ui.ip}:8080",
+                    subtitle = "HTTP :8080 · SOCKS5 :1080",
+                    trailing = { CopyIcon() },
+                    onClick = { clipboard.setText(AnnotatedString("${ui.ip}:8080")) }
+                )
+            }
             if (qr != null) {
                 StuffCard {
                     Box(
@@ -290,63 +390,83 @@ private fun HotspotBodyCards(
                     ) {
                         Image(
                             bitmap = qr.asImageBitmap(),
-                            contentDescription = "Wi-Fi join code",
+                            contentDescription = "Wi-Fi QR",
                             modifier = Modifier.size(200.dp)
                         )
                     }
                 }
             }
-            if (ui.instructions.isNotBlank()) {
+        } else {
+            if (ui.connectedHost != null) {
                 StuffCard {
                     Text(
-                        text = "Getting online",
+                        text = "Connected to ${ui.connectedHost}",
                         style = StuffType.body,
                         fontWeight = FontWeight.Medium,
                         color = MaterialTheme.colorScheme.onSurface
                     )
                     Text(
-                        text = ui.instructions,
+                        text = if (ui.vpnActive) "Internet active" else "Setting up internet…",
                         style = StuffType.secondary,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
+                    Button(
+                        onClick = onDisconnectClient,
+                        shape = StuffRadii.pillShape,
+                        colors = ButtonDefaults.buttonColors(
+                            containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
+                            contentColor = MaterialTheme.colorScheme.onSurface
+                        )
+                    ) {
+                        Text("Disconnect", style = StuffType.secondary.copy(fontSize = 14.sp))
+                    }
                 }
+            } else if (ui.nfcReady) {
+                StuffListRow(
+                    title = ui.nfcStatus ?: "Tap to join",
+                    subtitle = "Hold top of phones together",
+                    leading = {
+                        Icon(
+                            imageVector = Icons.Rounded.Nfc,
+                            contentDescription = null,
+                            tint = MaterialTheme.colorScheme.primary
+                        )
+                    }
+                )
             }
-        } else if (nearby != null) {
-            StuffCard {
-                Text(
-                    text = "Nearby host",
-                    style = StuffType.secondary,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                )
-                Text(
-                    text = nearby,
-                    style = StuffType.body,
-                    fontWeight = FontWeight.Medium,
-                    color = MaterialTheme.colorScheme.onSurface
-                )
-                Button(
-                    onClick = { onSelectJoin(nearby) },
-                    enabled = !ui.joining,
-                    shape = StuffRadii.pillShape,
-                    colors = ButtonDefaults.buttonColors(
-                        containerColor = MaterialTheme.colorScheme.primary,
-                        contentColor = MaterialTheme.colorScheme.onPrimary
-                    )
-                ) {
+
+            if (nearby != null && ui.connectedHost == null) {
+                StuffCard {
                     Text(
-                        text = if (ui.joining) "Connecting" else "Join",
-                        style = StuffType.secondary.copy(fontSize = 14.sp)
+                        text = nearby,
+                        style = StuffType.body,
+                        fontWeight = FontWeight.Medium,
+                        color = MaterialTheme.colorScheme.onSurface
                     )
+                    Button(
+                        onClick = { onSelectJoin(nearby) },
+                        enabled = !ui.joining,
+                        shape = StuffRadii.pillShape,
+                        colors = ButtonDefaults.buttonColors(
+                            containerColor = MaterialTheme.colorScheme.primary,
+                            contentColor = MaterialTheme.colorScheme.onPrimary
+                        )
+                    ) {
+                        Text(
+                            text = if (ui.joining) "Connecting" else "Join",
+                            style = StuffType.secondary.copy(fontSize = 14.sp)
+                        )
+                    }
                 }
+            } else if (ui.scanning && ui.connectedHost == null) {
+                StuffStateView(
+                    state = StuffScreenState.Empty(
+                        glyph = Icons.Rounded.WifiFind,
+                        message = "No nearby hotspots"
+                    ),
+                    modifier = Modifier.fillMaxWidth()
+                )
             }
-        } else if (ui.scanning) {
-            StuffStateView(
-                state = StuffScreenState.Empty(
-                    glyph = Icons.Rounded.WifiFind,
-                    message = "No nearby Stuff hotspot found."
-                ),
-                modifier = Modifier.fillMaxWidth()
-            )
         }
     }
 }
@@ -420,11 +540,6 @@ private fun HotspotDialogs(
             title = { Text("Join $name") },
             text = {
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Text(
-                        text = "Enter the Stuff password set on the host phone.",
-                        style = StuffType.secondary,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
                     OutlinedTextField(
                         value = pass,
                         onValueChange = { pass = it },
@@ -462,21 +577,14 @@ private fun HotspotDialogs(
             onDismissRequest = onDismissJoinRetry,
             title = { Text("Join ${retry.displayName}") },
             text = {
-                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Text(
-                        text = "Auto-join failed. Enter the hotspot password to try again.",
-                        style = StuffType.secondary,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
-                    OutlinedTextField(
-                        value = pass,
-                        onValueChange = { pass = it },
-                        label = { Text("Password") },
-                        singleLine = true,
-                        visualTransformation = PasswordVisualTransformation(),
-                        modifier = Modifier.fillMaxWidth()
-                    )
-                }
+                OutlinedTextField(
+                    value = pass,
+                    onValueChange = { pass = it },
+                    label = { Text("Password") },
+                    singleLine = true,
+                    visualTransformation = PasswordVisualTransformation(),
+                    modifier = Modifier.fillMaxWidth()
+                )
             },
             confirmButton = {
                 TextButton(onClick = { onRetryJoin(pass) }) { Text("Connect") }

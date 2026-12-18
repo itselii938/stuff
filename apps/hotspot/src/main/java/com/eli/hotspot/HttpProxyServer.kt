@@ -1,65 +1,55 @@
 package com.eli.hotspot
 
 import android.util.Log
-import kotlinx.coroutines.*
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.cancel
+import kotlinx.coroutines.launch
+import org.json.JSONObject
 import java.io.InputStream
 import java.io.OutputStream
-import java.net.InetAddress
+import java.net.InetSocketAddress
 import java.net.ServerSocket
-import java.util.concurrent.Executors
 import java.net.Socket
-import java.util.concurrent.ConcurrentHashMap
-import java.util.concurrent.TimeUnit
-import kotlin.time.Duration.Companion.seconds
+import java.util.concurrent.ExecutorService
+import java.util.concurrent.Executors
+import java.util.concurrent.atomic.AtomicBoolean
 
-class HttpProxyServer(private val port: Int = 8080) {
+class HttpProxyServer(
+    private val port: Int = 8080,
+    private val upstream: UpstreamNetworkResolver,
+    private val registry: HotspotClientRegistry,
+    private val hostNameProvider: () -> String = { "Stuff" },
+    private val hostIpProvider: () -> String = { "" }
+) {
     private var serverSocket: ServerSocket? = null
-    private val scope = CoroutineScope(Dispatchers.IO + SupervisorJob())
-    private val threadPool = Executors.newCachedThreadPool()
-    private val activeClients = ConcurrentHashMap<String, Long>()
-    private var running = false
-
-    interface OnClientCountChangeListener {
-        fun onClientCountChanged(count: Int)
-    }
-
-    var listener: OnClientCountChangeListener? = null
+    private var scope: CoroutineScope? = null
+    private var threadPool: ExecutorService? = null
+    private val running = AtomicBoolean(false)
 
     fun start() {
-        if (running) return
-        running = true
-        
-        // Stale client cleanup
-        scope.launch {
-            while (running) {
-                val now = System.currentTimeMillis()
-                val iterator = activeClients.entries.iterator()
-                var changed = false
-                while (iterator.hasNext()) {
-                    val entry = iterator.next()
-                    if (now - entry.value > TimeUnit.SECONDS.toMillis(45)) {
-                        iterator.remove()
-                        changed = true
-                    }
-                }
-                if (changed) {
-                    listener?.onClientCountChanged(getActiveClientCount())
-                }
-                delay(10.seconds)
-            }
-        }
+        if (running.getAndSet(true)) return
+        val newScope = CoroutineScope(Dispatchers.IO + SupervisorJob())
+        val newPool = Executors.newCachedThreadPool()
+        scope = newScope
+        threadPool = newPool
 
-        scope.launch {
+        newScope.launch {
             try {
-                serverSocket = ServerSocket(port, 100, InetAddress.getByName("0.0.0.0"))
-                Log.d("HttpProxyServer", "HTTP Server started on 0.0.0.0:$port")
-                while (running) {
-                    val clientSocket = serverSocket?.accept() ?: break
-                    clientSocket.soTimeout = 15000
-                    threadPool.execute { handleClient(clientSocket) }
+                val srv = ServerSocket().apply {
+                    reuseAddress = true
+                    bind(InetSocketAddress("0.0.0.0", port), 100)
+                }
+                serverSocket = srv
+                Log.d(TAG, "HTTP Server started on 0.0.0.0:$port")
+                while (running.get()) {
+                    val clientSocket = srv.accept()
+                    clientSocket.soTimeout = 15_000
+                    newPool.execute { handleClient(clientSocket, newPool) }
                 }
             } catch (e: Exception) {
-                if (running) Log.e("HttpProxyServer", "Server error", e)
+                if (running.get()) Log.e(TAG, "Server error", e)
             } finally {
                 stop()
             }
@@ -67,23 +57,17 @@ class HttpProxyServer(private val port: Int = 8080) {
     }
 
     fun stop() {
-        running = false
-        try {
-            serverSocket?.close()
-        } catch (e: Exception) {
-            Log.e("HttpProxyServer", "Error closing server socket", e)
-        }
+        running.set(false)
+        runCatching { serverSocket?.close() }
         serverSocket = null
-        scope.cancel()
-        threadPool.shutdownNow()
+        scope?.cancel()
+        scope = null
+        threadPool?.shutdownNow()
+        threadPool = null
     }
 
-    fun getActiveClientCount(): Int = activeClients.size
-
-    private fun handleClient(clientSocket: Socket) {
-        val clientIp = clientSocket.inetAddress.hostAddress ?: "unknown"
-        activeClients[clientIp] = System.currentTimeMillis()
-        listener?.onClientCountChanged(getActiveClientCount())
+    private fun handleClient(clientSocket: Socket, pool: ExecutorService) {
+        val clientIp = clientSocket.inetAddress?.hostAddress.orEmpty()
         try {
             val clientIn = clientSocket.getInputStream()
             val clientOut = clientSocket.getOutputStream()
@@ -91,36 +75,93 @@ class HttpProxyServer(private val port: Int = 8080) {
             val header = readHeader(clientIn)
             if (header.isEmpty()) return
 
-            val firstLine = header.split("\r\n")[0]
+            val lines = header.split("\r\n")
+            val firstLine = lines[0]
             val parts = firstLine.split(" ")
             if (parts.size < 2) return
 
-            val method = parts[0]
+            val method = parts[0].uppercase()
             val url = parts[1]
 
-            if (method.uppercase() == "CONNECT") {
-                // HTTPS Tunneling
-                handleConnect(url, clientSocket, clientOut, clientIp)
+            if (handleStuffControl(method, url, lines, clientIp, clientOut)) {
+                return
+            }
+
+            if (clientIp.isNotBlank()) {
+                registry.touch(clientIp)
+            }
+
+            if (method == "CONNECT") {
+                handleConnect(url, clientSocket, clientOut, clientIp, pool)
             } else {
-                handleDirectHttp(header, clientSocket, clientIn, clientOut, clientIp)
+                handleDirectHttp(lines, clientSocket, clientIn, clientOut, clientIp, pool)
             }
         } catch (e: Exception) {
-            Log.e("HttpProxyServer", "Client handler error", e)
+            Log.e(TAG, "Client handler error", e)
         } finally {
-            try { clientSocket.close() } catch (e: Exception) {}
+            runCatching { clientSocket.close() }
         }
     }
 
-    private fun handleConnect(url: String, clientSocket: Socket, clientOut: OutputStream, clientIp: String) {
-        val hostPort = url.split(":")
-        val host = hostPort[0]
-        val port = if (hostPort.size > 1) hostPort[1].toInt() else 443
+    private fun handleStuffControl(
+        method: String,
+        url: String,
+        lines: List<String>,
+        clientIp: String,
+        clientOut: OutputStream
+    ): Boolean {
+        val path = url.substringBefore('?')
+        if (!path.startsWith("/_stuff/")) return false
 
+        when (path) {
+            "/_stuff/hello" -> {
+                val deviceHeader = lines.firstOrNull {
+                    it.startsWith("X-Stuff-Device:", ignoreCase = true)
+                }?.substringAfter(":")?.trim()
+                registry.register(clientIp, deviceHeader)
+            }
+            "/_stuff/ping" -> {
+                registry.touch(clientIp)
+            }
+            "/_stuff/bye" -> {
+                registry.unregister(clientIp)
+            }
+        }
+
+        val body = JSONObject()
+            .put("ok", true)
+            .put("host", hostNameProvider())
+            .put("ip", hostIpProvider())
+            .put("clients", registry.count())
+            .toString()
+            .toByteArray(Charsets.UTF_8)
+
+        val resp = "HTTP/1.1 200 OK\r\n" +
+            "Content-Type: application/json\r\n" +
+            "Content-Length: ${body.size}\r\n" +
+            "Connection: close\r\n\r\n"
+        clientOut.write(resp.toByteArray(Charsets.UTF_8))
+        clientOut.write(body)
+        clientOut.flush()
+        return true
+    }
+
+    private fun handleConnect(
+        authority: String,
+        clientSocket: Socket,
+        clientOut: OutputStream,
+        clientIp: String,
+        pool: ExecutorService
+    ) {
+        val colonIdx = authority.lastIndexOf(':')
+        val rawHost = if (colonIdx > 0) authority.substring(0, colonIdx) else authority
+        val host = rawHost.removePrefix("[").removeSuffix("]")
+        val port = if (colonIdx > 0) authority.substring(colonIdx + 1).toIntOrNull() ?: 443 else 443
+
+        var targetSocket: Socket? = null
         try {
-            val targetSocket = Socket()
-            targetSocket.connect(java.net.InetSocketAddress(host, port), 10000)
-            
-            // Send 200 Connection Established
+            targetSocket = upstream.openSocket(host, port, 10_000)
+
             clientOut.write("HTTP/1.1 200 Connection Established\r\n\r\n".toByteArray())
             clientOut.flush()
 
@@ -130,68 +171,74 @@ class HttpProxyServer(private val port: Int = 8080) {
             clientSocket.soTimeout = 0
             targetSocket.soTimeout = 0
 
-            threadPool.execute { 
-                val normalEof = pipe(clientSocket.getInputStream(), targetOut) { activeClients[clientIp] = System.currentTimeMillis() }
+            val sockRef = targetSocket
+            pool.execute {
+                val normalEof = pipe(clientSocket.getInputStream(), targetOut) {
+                    if (clientIp.isNotBlank()) registry.touch(clientIp)
+                }
                 if (normalEof) {
-                    try { targetSocket.shutdownOutput() } catch (e: Exception) {}
+                    runCatching { sockRef.shutdownOutput() }
                 } else {
-                    try { targetSocket.close() } catch (e: Exception) {}
-                    try { clientSocket.close() } catch (e: Exception) {}
+                    runCatching { sockRef.close() }
+                    runCatching { clientSocket.close() }
                 }
             }
-            
-            val normalEof = pipe(targetIn, clientOut) { activeClients[clientIp] = System.currentTimeMillis() }
-            if (normalEof) {
-                try { clientSocket.shutdownOutput() } catch (e: Exception) {}
-            } else {
-                try { targetSocket.close() } catch (e: Exception) {}
-                try { clientSocket.close() } catch (e: Exception) {}
-            }
 
-            try { targetSocket.close() } catch (e: Exception) {}
-            try { clientSocket.close() } catch (e: Exception) {}
-            
+            val normalEof = pipe(targetIn, clientOut) {
+                if (clientIp.isNotBlank()) registry.touch(clientIp)
+            }
+            if (normalEof) {
+                runCatching { clientSocket.shutdownOutput() }
+            } else {
+                runCatching { targetSocket.close() }
+                runCatching { clientSocket.close() }
+            }
         } catch (e: Exception) {
-            Log.e("HttpProxyServer", "Failed to connect to $host:$port", e)
-            try {
+            Log.e(TAG, "Failed to connect to $host:$port", e)
+            runCatching {
                 clientOut.write("HTTP/1.1 502 Bad Gateway\r\n\r\n".toByteArray())
                 clientOut.flush()
-            } catch (e2: Exception) {}
+            }
+        } finally {
+            runCatching { targetSocket?.close() }
+            runCatching { clientSocket.close() }
         }
     }
 
-    private fun handleDirectHttp(header: String, clientSocket: Socket, clientIn: InputStream, clientOut: OutputStream, clientIp: String) {
-        val lines = header.split("\r\n")
-        val firstLine = lines[0]
-        val parts = firstLine.split(" ")
+    private fun handleDirectHttp(
+        lines: List<String>,
+        clientSocket: Socket,
+        clientIn: InputStream,
+        clientOut: OutputStream,
+        clientIp: String,
+        pool: ExecutorService
+    ) {
+        val parts = lines[0].split(" ")
         if (parts.size < 3) return
         val method = parts[0]
         val urlString = parts[1]
         val version = parts[2]
-        
+
         var contentLength = 0
         for (line in lines) {
-            val lower = line.lowercase()
-            if (lower.startsWith("content-length:")) {
+            if (line.startsWith("content-length:", ignoreCase = true)) {
                 contentLength = line.substringAfter(":").trim().toIntOrNull() ?: 0
             }
         }
 
+        var targetSocket: Socket? = null
         try {
             val url = java.net.URL(urlString)
             val host = url.host
             val port = if (url.port != -1) url.port else 80
 
-            val targetSocket = Socket()
-            targetSocket.connect(java.net.InetSocketAddress(host, port), 10000)
+            targetSocket = upstream.openSocket(host, port, 10_000)
             targetSocket.soTimeout = 0
             val targetOut = targetSocket.getOutputStream()
             val targetIn = targetSocket.getInputStream()
 
             val path = if (url.file.isEmpty()) "/" else url.file
-            val newFirstLine = "$method $path $version\r\n"
-            
-            targetOut.write(newFirstLine.toByteArray())
+            targetOut.write("$method $path $version\r\n".toByteArray())
             for (i in 1 until lines.size) {
                 if (lines[i].isNotEmpty()) {
                     val lower = lines[i].lowercase()
@@ -205,44 +252,47 @@ class HttpProxyServer(private val port: Int = 8080) {
 
             clientSocket.soTimeout = 0
 
+            val sockRef = targetSocket
             if (contentLength > 0) {
-                threadPool.execute { 
-                    pipeWithLength(clientIn, targetOut, contentLength) { activeClients[clientIp] = System.currentTimeMillis() }
-                    try { targetSocket.shutdownOutput() } catch (e: Exception) {}
+                pool.execute {
+                    pipeWithLength(clientIn, targetOut, contentLength) {
+                        if (clientIp.isNotBlank()) registry.touch(clientIp)
+                    }
+                    runCatching { sockRef.shutdownOutput() }
                 }
             } else {
-                try { targetSocket.shutdownOutput() } catch (e: Exception) {}
+                runCatching { targetSocket.shutdownOutput() }
             }
 
-            val normalEof = pipe(targetIn, clientOut) { activeClients[clientIp] = System.currentTimeMillis() }
+            val normalEof = pipe(targetIn, clientOut) {
+                if (clientIp.isNotBlank()) registry.touch(clientIp)
+            }
             if (normalEof) {
-                try { clientSocket.shutdownOutput() } catch (e: Exception) {}
+                runCatching { clientSocket.shutdownOutput() }
             } else {
-                try { targetSocket.close() } catch (e: Exception) {}
-                try { clientSocket.close() } catch (e: Exception) {}
+                runCatching { targetSocket.close() }
+                runCatching { clientSocket.close() }
             }
-
-            try { targetSocket.close() } catch (e: Exception) {}
-            try { clientSocket.close() } catch (e: Exception) {}
-            
         } catch (e: Exception) {
-            Log.e("HttpProxyServer", "Failed to connect to direct HTTP", e)
-            try {
+            Log.e(TAG, "Failed direct HTTP", e)
+            runCatching {
                 clientOut.write("HTTP/1.1 502 Bad Gateway\r\n\r\n".toByteArray())
                 clientOut.flush()
-            } catch (e2: Exception) {}
+            }
+        } finally {
+            runCatching { targetSocket?.close() }
+            runCatching { clientSocket.close() }
         }
     }
 
     private fun readHeader(input: InputStream): String {
         val headerBuilder = StringBuilder()
-        
         while (true) {
-            val byte = input.read()
-            if (byte == -1) break
-            headerBuilder.append(byte.toChar())
+            val b = input.read()
+            if (b == -1) break
+            headerBuilder.append(b.toChar())
             if (headerBuilder.endsWith("\r\n\r\n")) break
-            if (headerBuilder.length > 8192) break // Safety limit
+            if (headerBuilder.length > 8192) break
         }
         return headerBuilder.toString()
     }
@@ -250,7 +300,7 @@ class HttpProxyServer(private val port: Int = 8080) {
     private fun pipe(input: InputStream, output: OutputStream, onProgress: () -> Unit): Boolean {
         val buffer = ByteArray(32768)
         var lastUpdate = 0L
-        try {
+        return try {
             var bytesRead: Int
             while (input.read(buffer).also { bytesRead = it } != -1) {
                 output.write(buffer, 0, bytesRead)
@@ -261,9 +311,9 @@ class HttpProxyServer(private val port: Int = 8080) {
                     lastUpdate = now
                 }
             }
-            return true
-        } catch (e: Exception) {
-            return false
+            true
+        } catch (_: Exception) {
+            false
         }
     }
 
@@ -271,21 +321,24 @@ class HttpProxyServer(private val port: Int = 8080) {
         val buffer = ByteArray(32768)
         var remaining = length
         var lastUpdate = 0L
-        try {
+        runCatching {
             while (remaining > 0) {
-                val toRead = if (remaining > buffer.size) buffer.size else remaining
+                val toRead = minOf(remaining, buffer.size)
                 val bytesRead = input.read(buffer, 0, toRead)
                 if (bytesRead == -1) break
                 output.write(buffer, 0, bytesRead)
                 output.flush()
                 remaining -= bytesRead
-                
                 val now = System.currentTimeMillis()
                 if (now - lastUpdate > 2000) {
                     onProgress()
                     lastUpdate = now
                 }
             }
-        } catch (e: Exception) {}
+        }
+    }
+
+    companion object {
+        private const val TAG = "HttpProxyServer"
     }
 }

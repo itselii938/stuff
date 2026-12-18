@@ -8,6 +8,7 @@ import com.eli.learn.domain.LearnCard
 import com.eli.learn.domain.LearnDeck
 import com.eli.learn.domain.LearnParsers
 import com.eli.learn.domain.LearnPrefs
+import com.eli.learn.domain.LearnQueueBuilder
 import com.eli.learn.domain.LearnReviewEvent
 import com.eli.learn.domain.LearnStatsCalculator
 import com.eli.learn.domain.LearnStatsSnapshot
@@ -72,6 +73,7 @@ class LearnRepository(context: Context) {
 
     private val undoStack = ArrayDeque<LearnReviewEvent>()
     private var reviewEvents = mutableListOf<LearnReviewEvent>()
+    private var lastReviewedCardId: String? = null
     private var customDecksMeta = mutableListOf<Pair<String, Pair<String, String>>>() // id -> (title, lang)
 
     init {
@@ -137,6 +139,7 @@ class LearnRepository(context: Context) {
         if (undoStack.size > 20) undoStack.removeFirst()
         _canUndo.value = undoStack.isNotEmpty()
         reviewEvents.add(event)
+        lastReviewedCardId = cardId
 
         val updatedMap = _progressMap.value.toMutableMap().apply { put(cardId, next) }
         _progressMap.value = updatedMap
@@ -160,6 +163,7 @@ class LearnRepository(context: Context) {
         if (reviewEvents.isNotEmpty() && reviewEvents.last().timestampMs == last.timestampMs) {
             reviewEvents.removeAt(reviewEvents.lastIndex)
         }
+        lastReviewedCardId = null
         _progressMap.value = updatedMap
         recomputeDerived(_cards.value, updatedMap, _prefs.value)
         scope.launch {
@@ -260,29 +264,15 @@ class LearnRepository(context: Context) {
     }
 
     fun studyQueueForDeck(deckId: String, nowMs: Long = System.currentTimeMillis()): List<LearnCard> {
-        val today = FsrsScheduler.epochDay(nowMs)
-        val pMap = _progressMap.value
         val deckCards = _cards.value.filter { it.deckId == deckId }
-        val learning = mutableListOf<LearnCard>()
-        val dueReviews = mutableListOf<LearnCard>()
-        val newCards = mutableListOf<LearnCard>()
-
-        deckCards.forEach { card ->
-            val p = pMap[card.id]
-            if (p == null) {
-                newCards.add(card)
-            } else if (!p.suspended && p.buriedUntilDay < today) {
-                when (p.state) {
-                    CardState.NEW -> newCards.add(card)
-                    CardState.LEARNING, CardState.RELEARNING -> if (p.dueAtMs <= nowMs + 15 * 60_000L) learning.add(card)
-                    CardState.REVIEW -> if (p.dueAtMs <= nowMs) dueReviews.add(card)
-                }
-            }
-        }
-        val prefsNow = _prefs.value
-        val reviewedToday = reviewEvents.count { FsrsScheduler.epochDay(it.timestampMs) == today }
-        val remainingNew = (prefsNow.dailyNewLimit - reviewedToday.coerceAtMost(prefsNow.dailyNewLimit / 2)).coerceAtLeast(5)
-        return learning + dueReviews.take(prefsNow.dailyReviewLimit) + newCards.take(remainingNew)
+        return LearnQueueBuilder.buildQueue(
+            deckCards = deckCards,
+            progressMap = _progressMap.value,
+            reviewEvents = reviewEvents,
+            prefs = _prefs.value,
+            nowMs = nowMs,
+            lastReviewedCardId = lastReviewedCardId
+        )
     }
 
     private fun recomputeDerived(

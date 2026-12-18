@@ -12,26 +12,31 @@ import android.bluetooth.le.ScanFilter
 import android.bluetooth.le.ScanResult
 import android.bluetooth.le.ScanSettings
 import android.content.Context
+import android.content.Intent
 import android.net.ConnectivityManager
 import android.net.Network
 import android.net.NetworkCapabilities
 import android.net.NetworkRequest
+import android.net.VpnService
 import android.net.wifi.WifiNetworkSpecifier
 import android.os.Build
 import android.os.Handler
 import android.os.Looper
-import android.provider.Settings
-import android.widget.Toast
+import com.yilai.stuff.core.hotspot.HotspotClientVpnService
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import java.net.Inet4Address
+import java.net.InetSocketAddress
 import java.util.UUID
+import java.util.concurrent.Executors
+import java.util.concurrent.ScheduledExecutorService
+import java.util.concurrent.ScheduledFuture
+import java.util.concurrent.TimeUnit
 
 /**
- * Join another Stuff phone's hotspot without opening the Hotspot app.
- * Discovery and credential exchange run over BLE with the same service/characteristic
- * UUIDs the Hotspot app advertises. The joiner proves knowledge of the friendly Stuff
- * password; the host only then releases the real system hotspot credentials.
+ * Join another Stuff phone's hotspot over BLE or NFC, announce this device to the host,
+ * and route internet traffic automatically through a local VpnService bound to the Wi-Fi link.
  */
 @SuppressLint("MissingPermission")
 object StuffHotspotLink {
@@ -39,17 +44,36 @@ object StuffHotspotLink {
     private val CHAR_UUID: UUID = UUID.fromString("00005678-0000-1000-8000-00805f9b34fb")
 
     private val main = Handler(Looper.getMainLooper())
+    private val bgExecutor: ScheduledExecutorService = Executors.newSingleThreadScheduledExecutor()
     private var scanner: android.bluetooth.le.BluetoothLeScanner? = null
     private var scanCallback: ScanCallback? = null
     private var activeWifiCallback: ConnectivityManager.NetworkCallback? = null
-    private var proxyApplied = false
-    private var proxyAppliedViaShizuku = false
+    private var activeWifiNetwork: Network? = null
+    private var activeCreds: Credentials? = null
+    private var resolvedHostIp: String = ""
+    private var heartbeatFuture: ScheduledFuture<*>? = null
 
     private val _connectedHostName = MutableStateFlow<String?>(null)
     val connectedHostName: StateFlow<String?> = _connectedHostName.asStateFlow()
 
+    val vpnActive: StateFlow<Boolean> = HotspotClientVpnService.isRunning
+
+    private val _pendingVpnConsent = MutableStateFlow<Intent?>(null)
+    val pendingVpnConsent: StateFlow<Intent?> = _pendingVpnConsent.asStateFlow()
+
+    private val _statusMessage = MutableStateFlow<String?>(null)
+    val statusMessage: StateFlow<String?> = _statusMessage.asStateFlow()
+
     data class Host(val device: BluetoothDevice, val name: String)
-    data class Credentials(val ssid: String, val passphrase: String, val hostIp: String, val name: String)
+    data class Credentials(
+        val ssid: String,
+        val passphrase: String,
+        val hostIp: String,
+        val name: String,
+        val httpPort: Int = 8080,
+        val socksPort: Int = 1080,
+        val dnsPort: Int = 5353
+    )
 
     fun isAvailable(context: Context): Boolean {
         val bm = context.getSystemService(Context.BLUETOOTH_SERVICE) as? BluetoothManager ?: return false
@@ -130,7 +154,6 @@ object StuffHotspotLink {
             }
 
             override fun onServicesDiscovered(gatt: BluetoothGatt, status: Int) {
-                // Credentials exceed the default 23-byte ATT MTU; negotiate before writing.
                 if (!gatt.requestMtu(256)) writeRequest(gatt)
             }
 
@@ -186,7 +209,7 @@ object StuffHotspotLink {
         }.onFailure { done(null) }
     }
 
-    /** Join the host network and route traffic through its proxy. Returns false if the request failed to start. */
+    /** Join the host network, register this client with the host, and start the VPN internet tunnel. */
     fun join(context: Context, creds: Credentials, onStatus: (String) -> Unit): Boolean {
         val appCtx = context.applicationContext
         val cm = appCtx.getSystemService(Context.CONNECTIVITY_SERVICE) as? ConnectivityManager ?: return false
@@ -199,109 +222,192 @@ object StuffHotspotLink {
             .setNetworkSpecifier(specifier)
             .build()
         leave(appCtx)
+        activeCreds = creds
         val cb = object : ConnectivityManager.NetworkCallback() {
             override fun onAvailable(network: Network) {
-                runCatching { cm.bindProcessToNetwork(network) }
-                applyProxy(appCtx, network, creds.hostIp)
+                activeWifiNetwork = network
                 _connectedHostName.value = creds.name
+                _statusMessage.value = "Connected to ${creds.name}"
                 main.post { onStatus("Connected to ${creds.name}") }
+
+                bgExecutor.execute {
+                    val hostIp = resolveWorkingHostIp(cm, network, creds)
+                    resolvedHostIp = hostIp
+                    sendControlRequest(network, hostIp, creds.httpPort, "POST", "/_stuff/hello")
+                    startHeartbeat(network, hostIp, creds.httpPort)
+                    main.post {
+                        if (activeWifiNetwork == network) {
+                            startOrRequestVpn(appCtx, network, hostIp, creds)
+                        }
+                    }
+                }
             }
 
             override fun onLost(network: Network) {
-                clearProxy(appCtx)
+                stopHeartbeat()
+                stopVpn(appCtx)
+                activeWifiNetwork = null
                 _connectedHostName.value = null
-                runCatching { cm.bindProcessToNetwork(null) }
+                _pendingVpnConsent.value = null
+                _statusMessage.value = "Disconnected"
                 main.post { onStatus("Disconnected from ${creds.name}") }
             }
 
             override fun onUnavailable() {
+                activeWifiNetwork = null
                 _connectedHostName.value = null
+                _statusMessage.value = "Could not join ${creds.name}"
                 main.post { onStatus("Could not join ${creds.name}") }
             }
         }
         activeWifiCallback = cb
         return runCatching {
             cm.requestNetwork(request, cb)
+            _statusMessage.value = "Connecting to ${creds.name}…"
             main.post { onStatus("Connecting to ${creds.name}…") }
             true
         }.getOrDefault(false)
     }
 
+    fun onVpnConsentResult(context: Context, granted: Boolean) {
+        val appCtx = context.applicationContext
+        _pendingVpnConsent.value = null
+        val net = activeWifiNetwork ?: return
+        val creds = activeCreds ?: return
+        val ip = resolvedHostIp.ifBlank { creds.hostIp }
+        if (granted && ip.isNotBlank()) {
+            startVpnService(appCtx, net, ip, creds)
+        } else {
+            _statusMessage.value = "Connected without VPN internet"
+        }
+    }
+
     fun leave(context: Context) {
         val appCtx = context.applicationContext
+        val net = activeWifiNetwork
+        val ip = resolvedHostIp
+        val port = activeCreds?.httpPort ?: 8080
+        stopHeartbeat()
+        if (net != null && ip.isNotBlank()) {
+            bgExecutor.execute {
+                sendControlRequest(net, ip, port, "POST", "/_stuff/bye")
+            }
+        }
+        stopVpn(appCtx)
         val cm = appCtx.getSystemService(Context.CONNECTIVITY_SERVICE) as? ConnectivityManager
         activeWifiCallback?.let { cb ->
             runCatching { cm?.unregisterNetworkCallback(cb) }
         }
         activeWifiCallback = null
+        activeWifiNetwork = null
+        activeCreds = null
+        resolvedHostIp = ""
         _connectedHostName.value = null
-        clearProxy(appCtx)
-        runCatching { cm?.bindProcessToNetwork(null) }
+        _pendingVpnConsent.value = null
+        _statusMessage.value = null
     }
 
-    private fun applyProxy(context: Context, network: Network, hostIp: String) {
-        val cm = context.getSystemService(Context.CONNECTIVITY_SERVICE) as? ConnectivityManager ?: return
-        val ip = hostIp.ifBlank {
-            cm.getLinkProperties(network)?.routes
-                ?.firstOrNull { it.isDefaultRoute }?.gateway?.hostAddress.orEmpty()
-        }
-        if (ip.isBlank()) return
-        val proxy = "$ip:8080"
-        if (Settings.System.canWrite(context)) {
-            val wrote = runCatching {
-                Settings.Global.putString(context.contentResolver, Settings.Global.HTTP_PROXY, proxy)
-            }.getOrDefault(false)
-            if (wrote) {
-                proxyApplied = true
-                return
-            }
-        }
-        if (runShizukuShell("settings put global http_proxy $proxy")) {
-            proxyAppliedViaShizuku = true
-            return
-        }
-        main.post {
-            runCatching {
-                val clip = context.getSystemService(Context.CLIPBOARD_SERVICE) as? android.content.ClipboardManager
-                clip?.setPrimaryClip(android.content.ClipData.newPlainText("Stuff Hotspot Proxy", proxy))
-            }
-            Toast.makeText(
-                context,
-                "Connected. Copied proxy $proxy; set it in Wi-Fi settings for internet",
-                Toast.LENGTH_LONG
-            ).show()
+    private fun startOrRequestVpn(appCtx: Context, network: Network, hostIp: String, creds: Credentials) {
+        if (hostIp.isBlank()) return
+        val prep = runCatching { VpnService.prepare(appCtx) }.getOrNull()
+        if (prep == null) {
+            startVpnService(appCtx, network, hostIp, creds)
+        } else {
+            _pendingVpnConsent.value = prep
         }
     }
 
-    private fun clearProxy(context: Context) {
-        if (proxyApplied && Settings.System.canWrite(context)) {
-            runCatching {
-                Settings.Global.putString(context.contentResolver, Settings.Global.HTTP_PROXY, null)
-            }
-            proxyApplied = false
+    private fun startVpnService(appCtx: Context, network: Network, hostIp: String, creds: Credentials) {
+        HotspotClientVpnService.activeConfig = HotspotClientVpnService.TunnelConfig(
+            wifiNetwork = network,
+            hostIp = hostIp,
+            httpPort = creds.httpPort,
+            socksPort = creds.socksPort,
+            dnsPort = creds.dnsPort
+        )
+        HotspotClientVpnService.onRevokedCallback = {
+            _statusMessage.value = "VPN stopped"
         }
-        if (proxyAppliedViaShizuku) {
-            runShizukuShell("settings delete global http_proxy")
-            proxyAppliedViaShizuku = false
+        val intent = Intent(appCtx, HotspotClientVpnService::class.java).apply {
+            action = HotspotClientVpnService.ACTION_START
+        }
+        runCatching { appCtx.startService(intent) }
+    }
+
+    private fun stopVpn(appCtx: Context) {
+        HotspotClientVpnService.activeConfig = null
+        runCatching {
+            appCtx.startService(
+                Intent(appCtx, HotspotClientVpnService::class.java).apply {
+                    action = HotspotClientVpnService.ACTION_STOP
+                }
+            )
         }
     }
 
-    private fun runShizukuShell(command: String): Boolean {
+    private fun resolveWorkingHostIp(cm: ConnectivityManager, network: Network, creds: Credentials): String {
+        val candidates = linkedSetOf<String>()
+        val lp = runCatching { cm.getLinkProperties(network) }.getOrNull()
+        lp?.dhcpServerAddress?.hostAddress?.takeIf { it.isNotBlank() && it != "0.0.0.0" }?.let { candidates.add(it) }
+        lp?.routes?.forEach { route ->
+            val gw = route.gateway?.hostAddress?.takeIf { it.isNotBlank() && it != "0.0.0.0" }
+            if (gw != null) candidates.add(gw)
+        }
+        lp?.linkAddresses?.firstOrNull { it.address is Inet4Address }?.address?.hostAddress?.let { local ->
+            val octets = local.split('.')
+            if (octets.size == 4) {
+                candidates.add("${octets[0]}.${octets[1]}.${octets[2]}.1")
+            }
+        }
+        creds.hostIp.trim().takeIf { it.isNotBlank() && it != "0.0.0.0" }?.let { candidates.add(it) }
+        candidates.add("192.168.43.1")
+
+        for (candidate in candidates) {
+            if (probeHostPort(network, candidate, creds.httpPort)) {
+                return candidate
+            }
+        }
+        return candidates.firstOrNull().orEmpty()
+    }
+
+    private fun probeHostPort(network: Network, hostIp: String, port: Int): Boolean {
         return runCatching {
-            val cls = Class.forName("rikka.shizuku.Shizuku")
-            val ping = cls.getMethod("pingBinder").invoke(null) as? Boolean ?: false
-            if (!ping) return false
-            val perm = cls.getMethod("checkSelfPermission").invoke(null) as? Int ?: -1
-            if (perm != android.content.pm.PackageManager.PERMISSION_GRANTED) return false
-            val newProcess = cls.getDeclaredMethod(
-                "newProcess",
-                Array<String>::class.java,
-                Array<String>::class.java,
-                String::class.java
-            ).apply { isAccessible = true }
-            val process = newProcess.invoke(null, arrayOf("sh", "-c", command), null, null) as Process
-            process.waitFor() == 0
+            network.socketFactory.createSocket().use { sock ->
+                sock.connect(InetSocketAddress(hostIp, port), 1500)
+                true
+            }
         }.getOrDefault(false)
     }
 
+    private fun startHeartbeat(network: Network, hostIp: String, port: Int) {
+        stopHeartbeat()
+        if (hostIp.isBlank()) return
+        heartbeatFuture = bgExecutor.scheduleWithFixedDelay({
+            sendControlRequest(network, hostIp, port, "GET", "/_stuff/ping")
+        }, 12, 12, TimeUnit.SECONDS)
+    }
+
+    private fun stopHeartbeat() {
+        heartbeatFuture?.cancel(true)
+        heartbeatFuture = null
+    }
+
+    private fun sendControlRequest(network: Network, hostIp: String, port: Int, method: String, path: String) {
+        if (hostIp.isBlank()) return
+        runCatching {
+            network.socketFactory.createSocket().use { sock ->
+                sock.soTimeout = 2500
+                sock.connect(InetSocketAddress(hostIp, port), 2000)
+                val deviceName = Build.MODEL?.takeIf { it.isNotBlank() } ?: "Stuff Phone"
+                val req = "$method $path HTTP/1.1\r\n" +
+                    "Host: $hostIp:$port\r\n" +
+                    "X-Stuff-Device: $deviceName\r\n" +
+                    "Connection: close\r\n\r\n"
+                val out = sock.getOutputStream()
+                out.write(req.toByteArray(Charsets.UTF_8))
+                out.flush()
+                sock.getInputStream().read(ByteArray(256))
+            }
+        }
+    }
 }

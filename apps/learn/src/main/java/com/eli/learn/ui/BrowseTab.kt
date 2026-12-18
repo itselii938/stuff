@@ -1,10 +1,12 @@
 package com.eli.learn.ui
 
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material3.FilterChip
@@ -55,23 +57,17 @@ fun LazyListScope.browseTabItems(
     }
 
     item(key = "browse_filters") {
-        Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-            BrowseFilter.entries.take(4).forEach { f ->
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .horizontalScroll(rememberScrollState()),
+            horizontalArrangement = Arrangement.spacedBy(6.dp)
+        ) {
+            BrowseFilter.entries.forEach { f ->
                 FilterChip(
                     selected = filter == f,
                     onClick = { onFilterChange(f) },
-                    label = { Text(f.label, maxLines = 1) }
-                )
-            }
-        }
-    }
-    item(key = "browse_filters_2") {
-        Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-            BrowseFilter.entries.drop(4).forEach { f ->
-                FilterChip(
-                    selected = filter == f,
-                    onClick = { onFilterChange(f) },
-                    label = { Text(f.label, maxLines = 1) }
+                    label = { Text(f.label, maxLines = 1, softWrap = false) }
                 )
             }
         }

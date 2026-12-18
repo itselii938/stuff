@@ -1,7 +1,9 @@
 package com.eli.learn.ui
 
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -9,6 +11,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.Book
@@ -51,21 +54,26 @@ fun LazyListScope.decksTabItems(
     onNewCardClick: () -> Unit
 ) {
     item(key = "lang_filter") {
-        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .horizontalScroll(rememberScrollState()),
+            horizontalArrangement = Arrangement.spacedBy(8.dp)
+        ) {
             FilterChip(
                 selected = prefs.activeLang == "zh",
                 onClick = { onSelectLang("zh") },
-                label = { Text("Mandarin HSK") }
+                label = { Text("Mandarin HSK", maxLines = 1, softWrap = false) }
             )
             FilterChip(
                 selected = prefs.activeLang == "ko",
                 onClick = { onSelectLang("ko") },
-                label = { Text("Korean TOPIK") }
+                label = { Text("Korean TOPIK", maxLines = 1, softWrap = false) }
             )
             FilterChip(
                 selected = prefs.activeLang == "custom",
                 onClick = { onSelectLang("custom") },
-                label = { Text("Custom") }
+                label = { Text("Custom", maxLines = 1, softWrap = false) }
             )
         }
     }
@@ -168,18 +176,20 @@ fun LazyListScope.decksTabItems(
             OutlinedButton(
                 onClick = onImportClick,
                 shape = StuffRadii.pillShape,
+                contentPadding = PaddingValues(horizontal = 12.dp, vertical = 10.dp),
                 modifier = Modifier.weight(1f)
             ) {
                 Icon(Icons.Rounded.FileUpload, contentDescription = null)
-                Text("Import .apkg / CSV", modifier = Modifier.padding(start = 6.dp), maxLines = 1)
+                Text("Import deck", modifier = Modifier.padding(start = 6.dp), maxLines = 1, softWrap = false)
             }
             OutlinedButton(
                 onClick = onNewCardClick,
                 shape = StuffRadii.pillShape,
+                contentPadding = PaddingValues(horizontal = 12.dp, vertical = 10.dp),
                 modifier = Modifier.weight(1f)
             ) {
                 Icon(Icons.Rounded.Add, contentDescription = null)
-                Text("New card", modifier = Modifier.padding(start = 6.dp), maxLines = 1)
+                Text("New card", modifier = Modifier.padding(start = 6.dp), maxLines = 1, softWrap = false)
             }
         }
     }

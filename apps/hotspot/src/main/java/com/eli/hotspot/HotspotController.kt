@@ -2,36 +2,33 @@ package com.eli.hotspot
 
 import android.Manifest
 import android.bluetooth.BluetoothDevice
+import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
+import android.content.IntentFilter
 import android.content.pm.PackageManager
 import android.graphics.Bitmap
 import android.graphics.Canvas
 import android.graphics.Color
 import android.graphics.Paint
-import android.net.ConnectivityManager
-import android.net.Network
-import android.net.NetworkCapabilities
-import android.net.NetworkRequest
-import android.net.Uri
-import android.net.wifi.WifiNetworkSpecifier
-import android.provider.Settings
 import android.util.Log
 import android.widget.Toast
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import androidx.core.content.ContextCompat
 import androidx.lifecycle.lifecycleScope
 import com.google.zxing.BarcodeFormat
 import com.google.zxing.EncodeHintType
 import com.google.zxing.qrcode.QRCodeWriter
+import com.yilai.stuff.core.StuffHotspotLink
+import com.yilai.stuff.core.hotspot.HotspotNfcCodec
+import com.yilai.stuff.core.hotspot.HotspotNfcPayload
+import com.yilai.stuff.core.hotspot.HotspotNfcReader
 import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.collectLatest
-import kotlinx.coroutines.flow.debounce
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
-import kotlin.time.Duration.Companion.milliseconds
 
 /** Everything the hotspot screen draws, in one snapshot. */
 data class HotspotUiState(
@@ -42,11 +39,15 @@ data class HotspotUiState(
     val passphrase: String = "",
     val ip: String = "",
     val clients: Int = 0,
+    val connectedClients: List<String> = emptyList(),
     val nearbyName: String? = null,
     val scanning: Boolean = false,
     val joining: Boolean = false,
+    val connectedHost: String? = null,
+    val vpnActive: Boolean = false,
+    val nfcReady: Boolean = false,
+    val nfcStatus: String? = null,
     val qr: Bitmap? = null,
-    val instructions: String = "",
     val error: String? = null,
     val permissionsMissing: Boolean = false,
     val joinRetry: JoinRetry? = null
@@ -56,14 +57,12 @@ data class HotspotUiState(
 data class JoinRetry(val displayName: String)
 
 /**
- * All of the hotspot's behaviour, pulled out of the activity so the screen can be Compose and the
- * activity can stay a host. Nothing here knows about views.
+ * Hotspot controller shared by the standalone Hotspot screen and Settings -> Connections.
  */
 class HotspotController(
     private val activity: androidx.activity.ComponentActivity,
     private val permissionRequester: ((Array<String>) -> Unit)? = null
 ) {
-
     var state by mutableStateOf(HotspotUiState())
         private set
     var identityName by mutableStateOf(HotspotIdentity.name(activity))
@@ -74,32 +73,35 @@ class HotspotController(
     private var hotspotService: HotspotForegroundService? = null
     private var isBound = false
     private val bleManager = BleManager(activity)
-    private val clientCountFlow = MutableStateFlow(0)
     private var nearbyDevice: BluetoothDevice? = null
-    private var activeWifiCallback: ConnectivityManager.NetworkCallback? = null
-    private var proxyApplied = false
     private var pendingJoin: PendingJoin? = null
+    private var nfcReceiverRegistered = false
 
     private class PendingJoin(
-        val ssid: String,
-        val realPass: String,
-        val hostIp: String,
-        val displayName: String,
+        val creds: StuffHotspotLink.Credentials,
         val friendlyPass: String
     )
+
+    private val nfcSharedReceiver = object : BroadcastReceiver() {
+        override fun onReceive(context: Context?, intent: Intent?) {
+            state = state.copy(nfcStatus = "Shared over NFC")
+        }
+    }
 
     private val serviceListener = object : HotspotForegroundService.ServiceListener {
         override fun onHotspotStatusChanged(running: Boolean, info: HotspotManager.HotspotInfo?) {
             activity.runOnUiThread { render(running, info) }
         }
 
-        override fun onClientCountChanged(count: Int) {
-            clientCountFlow.value = count
+        override fun onClientsChanged(count: Int, names: List<String>) {
+            activity.runOnUiThread {
+                state = state.copy(clients = count, connectedClients = names)
+            }
         }
 
         override fun onError(error: Int) {
             activity.runOnUiThread {
-                state = state.copy(running = false, starting = false, error = "Hotspot could not start.")
+                state = state.copy(running = false, starting = false, error = "Hotspot failed to start")
             }
         }
     }
@@ -109,40 +111,57 @@ class HotspotController(
             if (!isBound) return
             val binder = service as? HotspotForegroundService.LocalBinder
             if (binder == null) {
-                state = state.copy(loading = false, error = "Could not reach the hotspot service.")
+                state = state.copy(loading = false, error = "Hotspot service unavailable")
                 return
             }
             val s = binder.getService()
             hotspotService = s
             s.listener = serviceListener
             render(s.isServiceRunning, s.hotspotInfo)
-            state = state.copy(clients = s.getActiveClientCount())
+            state = state.copy(
+                clients = s.getActiveClientCount(),
+                connectedClients = s.getConnectedClientNames()
+            )
             refreshPermissions()
         }
 
         override fun onServiceDisconnected(name: android.content.ComponentName?) {
             hotspotService = null
-            state = state.copy(running = false, starting = false)
+            state = state.copy(running = false, starting = false, connectedClients = emptyList(), clients = 0)
         }
     }
 
     init {
         activity.lifecycleScope.launch {
-            @OptIn(kotlinx.coroutines.FlowPreview::class)
-            clientCountFlow.debounce(300.milliseconds).collectLatest { count ->
-                state = state.copy(clients = count)
+            StuffHotspotLink.connectedHostName.collectLatest { host ->
+                state = state.copy(connectedHost = host, joining = false)
+            }
+        }
+        activity.lifecycleScope.launch {
+            StuffHotspotLink.vpnActive.collectLatest { active ->
+                state = state.copy(vpnActive = active)
+            }
+        }
+        activity.lifecycleScope.launch {
+            StuffHotspotLink.statusMessage.collectLatest { msg ->
+                if (msg != null && msg.startsWith("Could not")) {
+                    state = state.copy(joining = false, error = msg)
+                }
             }
         }
     }
 
     fun onStart() {
         refreshPermissions()
+        state = state.copy(nfcReady = HotspotNfcReader.isNfcEnabled(activity))
+        registerNfcReceiver()
         bindService()
     }
 
     fun onStop() {
         bleManager.stopDiscovery()
         if (state.scanning) state = state.copy(scanning = false)
+        unregisterNfcReceiver()
         if (isBound) {
             hotspotService?.listener = null
             runCatching { activity.unbindService(connection) }
@@ -152,13 +171,31 @@ class HotspotController(
     }
 
     fun onDestroy() {
+        unregisterNfcReceiver()
         if (isBound) {
             hotspotService?.listener = null
             runCatching { activity.unbindService(connection) }
             isBound = false
             hotspotService = null
         }
-        clearHotspotProxy()
+    }
+
+    private fun registerNfcReceiver() {
+        if (nfcReceiverRegistered) return
+        val filter = IntentFilter(HotspotNfcCodec.ACTION_NFC_SHARED)
+        ContextCompat.registerReceiver(
+            activity,
+            nfcSharedReceiver,
+            filter,
+            ContextCompat.RECEIVER_NOT_EXPORTED
+        )
+        nfcReceiverRegistered = true
+    }
+
+    private fun unregisterNfcReceiver() {
+        if (!nfcReceiverRegistered) return
+        runCatching { activity.unregisterReceiver(nfcSharedReceiver) }
+        nfcReceiverRegistered = false
     }
 
     private fun bindService() {
@@ -170,7 +207,7 @@ class HotspotController(
         if (ok) {
             isBound = true
         } else {
-            state = state.copy(loading = false, error = "Could not reach the hotspot service.")
+            state = state.copy(loading = false, error = "Hotspot service unavailable")
         }
     }
 
@@ -188,14 +225,14 @@ class HotspotController(
         HotspotIdentity.save(activity, name, pass)
         identityName = HotspotIdentity.name(activity)
         identityPass = HotspotIdentity.password(activity)
-        Toast.makeText(activity, "Stuff hotspot identity saved", Toast.LENGTH_SHORT).show()
+        Toast.makeText(activity, "Saved", Toast.LENGTH_SHORT).show()
     }
 
     fun setToggle(on: Boolean) {
         if (on) {
             if (state.running || state.starting) return
             if (hotspotService?.isServiceRunning == true) return
-            state = state.copy(error = null)
+            state = state.copy(error = null, nfcStatus = null)
             checkPermissionsAndStart()
         } else {
             if (!state.running) return
@@ -245,7 +282,6 @@ class HotspotController(
         }
     }
 
-    /** Result of the OS permission dialog that the Stuff permission dialog hands off to. */
     fun onRequestPermissionsResult(requestCode: Int, grantResults: IntArray) {
         if (requestCode != REQUEST_CODE_PERMISSIONS) return
         if (grantResults.isNotEmpty() && grantResults.all { it == PackageManager.PERMISSION_GRANTED }) {
@@ -262,25 +298,40 @@ class HotspotController(
             intent.action = HotspotForegroundService.ACTION_START
             state = state.copy(starting = true, error = null)
             runCatching { activity.startForegroundService(intent) }.onFailure {
-                state = state.copy(starting = false, error = "Hotspot could not start.")
+                state = state.copy(starting = false, error = "Hotspot failed to start")
             }
         } else {
             intent.action = HotspotForegroundService.ACTION_STOP
-            state = state.copy(running = false, starting = false)
+            state = state.copy(running = false, starting = false, connectedClients = emptyList(), clients = 0)
             runCatching { activity.startService(intent) }
         }
+    }
+
+    fun onNfcPayload(payload: HotspotNfcPayload) {
+        if (state.running || state.starting) return
+        state = state.copy(joining = true, error = null, nfcStatus = "Joining ${payload.name}…")
+        val creds = StuffHotspotLink.Credentials(
+            ssid = payload.ssid,
+            passphrase = payload.passphrase,
+            hostIp = payload.hostIp,
+            name = payload.name,
+            httpPort = payload.httpPort,
+            socksPort = payload.socksPort,
+            dnsPort = payload.dnsPort
+        )
+        joinWithCredentials(creds, friendlyPass = "", allowRetry = true)
     }
 
     fun joinNearby(password: String) {
         val device = nearbyDevice ?: return
         if (state.joining) return
-        state = state.copy(joining = true, joinRetry = null)
+        state = state.copy(joining = true, joinRetry = null, error = null)
         val requested = runCatching {
             bleManager.requestConnection(device, password) { result ->
                 activity.runOnUiThread {
                     if (result == null) {
                         state = state.copy(joining = false)
-                        Toast.makeText(activity, "Wrong password or host unavailable", Toast.LENGTH_SHORT).show()
+                        Toast.makeText(activity, "Wrong password", Toast.LENGTH_SHORT).show()
                         return@runOnUiThread
                     }
                     val parts = result.split("|")
@@ -290,7 +341,13 @@ class HotspotController(
                         val hostIp = parts.getOrNull(2)?.trim().orEmpty()
                         val friendlyName = parts.getOrNull(3)?.trim().orEmpty().ifBlank { ssid }
                         val friendlyPass = parts.getOrNull(4)?.trim().orEmpty()
-                        joinStuffHotspotWifi(ssid, realPass, hostIp, friendlyName, friendlyPass)
+                        val creds = StuffHotspotLink.Credentials(
+                            ssid = ssid,
+                            passphrase = realPass,
+                            hostIp = hostIp,
+                            name = friendlyName
+                        )
+                        joinWithCredentials(creds, friendlyPass, allowRetry = true)
                     } else {
                         state = state.copy(joining = false)
                     }
@@ -299,23 +356,55 @@ class HotspotController(
         }.isSuccess
         if (!requested) {
             state = state.copy(joining = false)
-            Toast.makeText(activity, "Wrong password or host unavailable", Toast.LENGTH_SHORT).show()
+            Toast.makeText(activity, "Host unavailable", Toast.LENGTH_SHORT).show()
         }
     }
 
-    /** The password typed into the manual join dialog after an auto-join attempt failed. */
     fun submitJoinPassword(entered: String) {
         val join = pendingJoin ?: return
         val password = entered.trim()
-        val actual = if (join.friendlyPass.isNotBlank() && password == join.friendlyPass) join.realPass else password
+        val actual = if (join.friendlyPass.isNotBlank() && password == join.friendlyPass) {
+            join.creds.passphrase
+        } else {
+            password
+        }
         pendingJoin = null
         state = state.copy(joinRetry = null, joining = true)
-        joinStuffHotspotWifi(join.ssid, actual, join.hostIp, join.displayName, join.friendlyPass, allowRetry = false)
+        joinWithCredentials(join.creds.copy(passphrase = actual), join.friendlyPass, allowRetry = false)
     }
 
     fun dismissJoinRetry() {
         pendingJoin = null
         state = state.copy(joinRetry = null)
+    }
+
+    fun disconnectClient() {
+        StuffHotspotLink.leave(activity)
+        state = state.copy(connectedHost = null, vpnActive = false, nfcStatus = null)
+    }
+
+    private fun joinWithCredentials(
+        creds: StuffHotspotLink.Credentials,
+        friendlyPass: String,
+        allowRetry: Boolean
+    ) {
+        val started = StuffHotspotLink.join(activity, creds) { status ->
+            if (status.startsWith("Connected")) {
+                state = state.copy(joining = false, nfcStatus = null)
+            } else if (status.startsWith("Could not")) {
+                state = state.copy(joining = false, nfcStatus = null)
+                if (allowRetry) {
+                    pendingJoin = PendingJoin(creds, friendlyPass)
+                    state = state.copy(joinRetry = JoinRetry(creds.name))
+                } else {
+                    ClipboardGuard.copyPassword(activity, "Hotspot Password", creds.passphrase)
+                    Toast.makeText(activity, "Connection failed. Password copied.", Toast.LENGTH_SHORT).show()
+                }
+            }
+        }
+        if (!started) {
+            state = state.copy(joining = false, error = "Could not connect")
+        }
     }
 
     private fun render(running: Boolean, info: HotspotManager.HotspotInfo?) {
@@ -329,8 +418,7 @@ class HotspotController(
                 error = null,
                 ssid = info.ssid,
                 passphrase = info.passphrase,
-                ip = info.ipAddress,
-                instructions = instructionsFor(info.ssid, info.ipAddress)
+                ip = info.ipAddress
             )
             generateQRCode(info.ssid, info.passphrase)
         } else if (running) {
@@ -343,8 +431,9 @@ class HotspotController(
                 ssid = "",
                 passphrase = "",
                 ip = "",
-                qr = null,
-                instructions = ""
+                clients = 0,
+                connectedClients = emptyList(),
+                qr = null
             )
             startBleDiscovery()
         }
@@ -354,9 +443,7 @@ class HotspotController(
         if (!bleManager.isBluetoothSupported()) return
         if (!hasBluetoothPermissions()) return
         bleManager.listener = object : BleManager.BleListener {
-            override fun onConnectionRequest(device: BluetoothDevice, onResult: (Boolean) -> Unit) {
-                // host side
-            }
+            override fun onConnectionRequest(device: BluetoothDevice, onResult: (Boolean) -> Unit) = Unit
 
             override fun onHostFound(device: BluetoothDevice, ssid: String?) {
                 activity.runOnUiThread {
@@ -387,128 +474,6 @@ class HotspotController(
                 "hotspot",
                 Manifest.permission.BLUETOOTH_ADVERTISE
             )
-
-    private fun instructionsFor(ssid: String, ip: String): String {
-        val displayIp = if (ip == "0.0.0.0") "waiting for an IP address" else ip
-        return """
-            Android / iOS:
-            1. Connect to Wi-Fi '$ssid'
-            2. Wi-Fi settings, Proxy, Manual
-            3. Host $displayIp, port 8080
-
-            Windows / macOS:
-            1. Network settings, Proxy
-            2. Protocol SOCKS5
-            3. Server $displayIp, port 1080
-
-            If the internet does not work, check that mobile data is on.
-        """.trimIndent()
-    }
-
-    private fun joinStuffHotspotWifi(
-        ssid: String,
-        passphrase: String,
-        hostIp: String = "",
-        displayName: String = ssid,
-        friendlyPass: String = "",
-        allowRetry: Boolean = true
-    ) {
-        val cm = activity.getSystemService(Context.CONNECTIVITY_SERVICE) as? ConnectivityManager
-        if (cm == null) {
-            state = state.copy(joining = false)
-            return
-        }
-        val specifier = WifiNetworkSpecifier.Builder()
-            .setSsid(ssid)
-            .setWpa2Passphrase(passphrase)
-            .build()
-        val request = NetworkRequest.Builder()
-            .addTransportType(NetworkCapabilities.TRANSPORT_WIFI)
-            .setNetworkSpecifier(specifier)
-            .build()
-        activeWifiCallback?.let { runCatching { cm.unregisterNetworkCallback(it) } }
-        val cb = object : ConnectivityManager.NetworkCallback() {
-            override fun onAvailable(network: Network) {
-                cm.bindProcessToNetwork(network)
-                applyHotspotProxy(network, hostIp)
-                activity.runOnUiThread {
-                    state = state.copy(joining = false)
-                    Toast.makeText(activity, "Connected to $displayName.", Toast.LENGTH_LONG).show()
-                }
-            }
-
-            override fun onLost(network: Network) {
-                clearHotspotProxy()
-                runCatching { cm.bindProcessToNetwork(null) }
-            }
-
-            override fun onUnavailable() {
-                activity.runOnUiThread {
-                    state = state.copy(joining = false)
-                    if (allowRetry) {
-                        pendingJoin = PendingJoin(ssid, passphrase, hostIp, displayName, friendlyPass)
-                        state = state.copy(joinRetry = JoinRetry(displayName))
-                    } else {
-                        ClipboardGuard.copyPassword(activity, "Hotspot Password", passphrase)
-                        Toast.makeText(
-                            activity,
-                            "Could not auto-join $displayName. Password copied.",
-                            Toast.LENGTH_LONG
-                        ).show()
-                    }
-                }
-            }
-        }
-        activeWifiCallback = cb
-        runCatching {
-            cm.requestNetwork(request, cb)
-        }.onFailure {
-            state = state.copy(joining = false)
-            Toast.makeText(activity, "Could not connect to $displayName.", Toast.LENGTH_LONG).show()
-        }
-    }
-
-    /**
-     * LocalOnlyHotspot has no NAT, so the joining phone reaches the internet through the host's
-     * proxy. Set the system HTTP proxy while connected and clear it on disconnect.
-     */
-    private fun applyHotspotProxy(network: Network, hostIp: String) {
-        val cm = activity.getSystemService(Context.CONNECTIVITY_SERVICE) as? ConnectivityManager ?: return
-        val ip = hostIp.ifBlank {
-            cm.getLinkProperties(network)?.routes
-                ?.firstOrNull { it.isDefaultRoute }?.gateway?.hostAddress.orEmpty()
-        }
-        if (ip.isBlank()) return
-        if (!Settings.System.canWrite(activity)) {
-            runCatching {
-                activity.startActivity(
-                    Intent(
-                        Settings.ACTION_MANAGE_WRITE_SETTINGS,
-                        Uri.parse("package:${activity.packageName}")
-                    ).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-                )
-            }
-            Toast.makeText(
-                activity,
-                "Allow modifying system settings to set the proxy",
-                Toast.LENGTH_LONG
-            ).show()
-            return
-        }
-        runCatching {
-            Settings.Global.putString(activity.contentResolver, Settings.Global.HTTP_PROXY, "$ip:8080")
-            proxyApplied = true
-        }
-    }
-
-    private fun clearHotspotProxy() {
-        if (proxyApplied && Settings.System.canWrite(activity)) {
-            runCatching {
-                Settings.Global.putString(activity.contentResolver, Settings.Global.HTTP_PROXY, null)
-            }
-            proxyApplied = false
-        }
-    }
 
     private fun generateQRCode(ssid: String, pass: String) {
         activity.lifecycleScope.launch(Dispatchers.Default) {

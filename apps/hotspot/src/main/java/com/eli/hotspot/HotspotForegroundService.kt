@@ -7,7 +7,14 @@ import android.content.pm.ServiceInfo
 import android.os.Binder
 import android.os.IBinder
 import androidx.core.app.NotificationCompat
+import com.yilai.stuff.core.hotspot.HotspotActiveSession
+import com.yilai.stuff.core.hotspot.HotspotNfcPayload
+import java.io.File
 import java.util.concurrent.ConcurrentHashMap
+import java.util.concurrent.Executors
+import java.util.concurrent.ScheduledExecutorService
+import java.util.concurrent.ScheduledFuture
+import java.util.concurrent.TimeUnit
 
 class HotspotForegroundService : Service() {
     override fun attachBaseContext(newBase: android.content.Context) {
@@ -15,9 +22,14 @@ class HotspotForegroundService : Service() {
     }
 
     private lateinit var hotspotManager: HotspotManager
+    private lateinit var upstreamResolver: UpstreamNetworkResolver
+    private lateinit var clientRegistry: HotspotClientRegistry
     private lateinit var socksProxyServer: ProxyServer
     private lateinit var httpProxyServer: HttpProxyServer
+    private lateinit var hostDnsServer: HostDnsServer
     private lateinit var bleManager: BleManager
+    private val monitorExecutor: ScheduledExecutorService = Executors.newSingleThreadScheduledExecutor()
+    private var monitorFuture: ScheduledFuture<*>? = null
     private val binder = LocalBinder()
 
     var hotspotInfo: HotspotManager.HotspotInfo? = null
@@ -27,7 +39,7 @@ class HotspotForegroundService : Service() {
 
     interface ServiceListener {
         fun onHotspotStatusChanged(running: Boolean, info: HotspotManager.HotspotInfo?)
-        fun onClientCountChanged(count: Int)
+        fun onClientsChanged(count: Int, names: List<String>)
         fun onError(error: Int)
     }
 
@@ -41,23 +53,24 @@ class HotspotForegroundService : Service() {
         super.onCreate()
         hotspotManager = HotspotManager(this)
         bleManager = BleManager(this)
-        
-        socksProxyServer = ProxyServer(1080)
-        httpProxyServer = HttpProxyServer(8080)
-
-        val proxyListener = object : ProxyServer.OnClientCountChangeListener, HttpProxyServer.OnClientCountChangeListener {
-            override fun onClientCountChanged(count: Int) {
-                val clients = getActiveClientCount()
+        upstreamResolver = UpstreamNetworkResolver(this)
+        clientRegistry = HotspotClientRegistry { count, names ->
+            if (isServiceRunning) {
                 updateNotification()
-                listener?.onClientCountChanged(clients)
-                if (isServiceRunning) {
-                    publishHotspotCapsule(clients)
-                }
+                publishHotspotCapsule(count)
             }
+            listener?.onClientsChanged(count, names)
         }
-        
-        socksProxyServer.listener = proxyListener
-        httpProxyServer.listener = proxyListener
+
+        socksProxyServer = ProxyServer(1080, upstreamResolver, clientRegistry)
+        httpProxyServer = HttpProxyServer(
+            port = 8080,
+            upstream = upstreamResolver,
+            registry = clientRegistry,
+            hostNameProvider = { HotspotIdentity.name(this).ifBlank { "Stuff" } },
+            hostIpProvider = { hotspotInfo?.ipAddress.orEmpty() }
+        )
+        hostDnsServer = HostDnsServer(5353, upstreamResolver, clientRegistry)
 
         bleManager.listener = object : BleManager.BleListener {
             override fun onConnectionRequest(device: BluetoothDevice, onResult: (Boolean) -> Unit) {
@@ -162,7 +175,18 @@ class HotspotForegroundService : Service() {
                 hotspotInfo = info
                 socksProxyServer.start()
                 httpProxyServer.start()
+                hostDnsServer.start()
                 bleManager.startAdvertising(info)
+                HotspotActiveSession.set(
+                    this@HotspotForegroundService,
+                    HotspotNfcPayload(
+                        ssid = info.ssid,
+                        passphrase = info.passphrase,
+                        hostIp = info.ipAddress,
+                        name = HotspotIdentity.name(this@HotspotForegroundService).ifBlank { info.ssid }
+                    )
+                )
+                startClientMonitor()
                 updateNotification()
                 listener?.onHotspotStatusChanged(true, info)
             }
@@ -170,9 +194,13 @@ class HotspotForegroundService : Service() {
             override fun onStopped() {
                 isServiceRunning = false
                 hotspotInfo = null
+                stopClientMonitor()
+                clientRegistry.clear()
+                HotspotActiveSession.clear(this@HotspotForegroundService)
                 publishHotspotState(false)
                 socksProxyServer.stop()
                 httpProxyServer.stop()
+                hostDnsServer.stop()
                 bleManager.stopAdvertising()
                 runCatching { stopForeground(STOP_FOREGROUND_REMOVE) }
                 listener?.onHotspotStatusChanged(false, null)
@@ -188,15 +216,52 @@ class HotspotForegroundService : Service() {
     }
 
     private fun stopHotspotAndProxy() {
+        stopClientMonitor()
         hotspotManager.stopHotspot()
         socksProxyServer.stop()
         httpProxyServer.stop()
+        hostDnsServer.stop()
         bleManager.stopAdvertising()
+        clientRegistry.clear()
+        HotspotActiveSession.clear(this)
         isServiceRunning = false
         hotspotInfo = null
         publishHotspotState(false)
         runCatching { stopForeground(STOP_FOREGROUND_REMOVE) }
         listener?.onHotspotStatusChanged(false, null)
+    }
+
+    private fun startClientMonitor() {
+        stopClientMonitor()
+        monitorFuture = monitorExecutor.scheduleWithFixedDelay({
+            clientRegistry.pruneStale()
+            val arpPeers = readSoftApArpPeers()
+            if (arpPeers.isNotEmpty()) {
+                clientRegistry.syncArpPeers(arpPeers)
+            }
+        }, 4, 5, TimeUnit.SECONDS)
+    }
+
+    private fun stopClientMonitor() {
+        monitorFuture?.cancel(true)
+        monitorFuture = null
+    }
+
+    private fun readSoftApArpPeers(): Set<String> {
+        val hostIp = hotspotInfo?.ipAddress.orEmpty()
+        val prefix = hostIp.substringBeforeLast('.', "")
+        if (prefix.isBlank()) return emptySet()
+        return runCatching {
+            val file = File("/proc/net/arp")
+            if (!file.canRead()) return emptySet()
+            file.readLines().drop(1).mapNotNull { line ->
+                val cols = line.trim().split(Regex("\\s+"))
+                if (cols.size < 4) return@mapNotNull null
+                val ip = cols[0]
+                val flags = cols[2]
+                if (flags != "0x0" && ip.startsWith("$prefix.") && ip != hostIp) ip else null
+            }.toSet()
+        }.getOrDefault(emptySet())
     }
 
     private fun publishHotspotState(running: Boolean) {
@@ -297,10 +362,13 @@ class HotspotForegroundService : Service() {
 
     override fun onDestroy() {
         stopHotspotAndProxy()
+        monitorExecutor.shutdownNow()
         super.onDestroy()
     }
 
-    fun getActiveClientCount(): Int = socksProxyServer.getActiveClientCount() + httpProxyServer.getActiveClientCount()
+    fun getActiveClientCount(): Int = clientRegistry.count()
+
+    fun getConnectedClientNames(): List<String> = clientRegistry.clientNames()
 
     companion object {
         const val ACTION_START = "com.yilai.hotspot.START"

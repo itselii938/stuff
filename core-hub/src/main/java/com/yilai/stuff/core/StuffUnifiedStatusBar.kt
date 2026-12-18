@@ -36,6 +36,9 @@ import android.telephony.TelephonyDisplayInfo
 import android.telephony.TelephonyManager
 import android.widget.Toast
 import androidx.activity.compose.BackHandler
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
+import com.yilai.stuff.core.hotspot.HotspotNfcReader
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.spring
@@ -2544,10 +2547,49 @@ private fun StuffHotspotNearbyCard() {
     var passText by remember { mutableStateOf("") }
     var busy by remember { mutableStateOf(false) }
     val connectedName by StuffHotspotLink.connectedHostName.collectAsState()
+    val vpnActive by StuffHotspotLink.vpnActive.collectAsState()
+    val pendingConsent by StuffHotspotLink.pendingVpnConsent.collectAsState()
     var errorText by remember { mutableStateOf<String?>(null) }
 
-    DisposableEffect(Unit) {
-        onDispose { StuffHotspotLink.stopScan(context) }
+    val activity = context as? Activity
+    val vpnConsentLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.StartActivityForResult()
+    ) { result ->
+        StuffHotspotLink.onVpnConsentResult(context, result.resultCode == Activity.RESULT_OK)
+    }
+    LaunchedEffect(pendingConsent) {
+        val intent = pendingConsent ?: return@LaunchedEffect
+        runCatching { vpnConsentLauncher.launch(intent) }
+    }
+
+    DisposableEffect(activity, connectedName) {
+        if (activity != null && connectedName == null) {
+            HotspotNfcReader.enable(
+                activity = activity,
+                onPayload = { payload ->
+                    busy = true
+                    errorText = null
+                    val creds = StuffHotspotLink.Credentials(
+                        ssid = payload.ssid,
+                        passphrase = payload.passphrase,
+                        hostIp = payload.hostIp,
+                        name = payload.name,
+                        httpPort = payload.httpPort,
+                        socksPort = payload.socksPort,
+                        dnsPort = payload.dnsPort
+                    )
+                    StuffHotspotLink.join(context, creds) { status ->
+                        busy = false
+                        if (status.startsWith("Could not")) errorText = status
+                    }
+                },
+                onError = { err -> errorText = err }
+            )
+        }
+        onDispose {
+            StuffHotspotLink.stopScan(context)
+            if (activity != null) HotspotNfcReader.disable(activity)
+        }
     }
 
     fun beginScan() {
@@ -2642,9 +2684,11 @@ private fun StuffHotspotNearbyCard() {
                     )
                     Text(
                         text = when {
-                            connectedName != null -> "Internet through the host phone"
+                            connectedName != null && vpnActive -> "Internet active"
+                            connectedName != null -> "Setting up internet…"
                             busy -> "Connecting…"
                             scanning -> "Looking nearby…"
+                            HotspotNfcReader.isNfcEnabled(context) -> "Tap via NFC or find nearby"
                             else -> "Join a nearby Stuff phone"
                         },
                         style = MaterialTheme.typography.bodySmall,

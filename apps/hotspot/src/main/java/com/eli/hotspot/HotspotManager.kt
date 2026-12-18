@@ -7,6 +7,7 @@ import android.os.Build
 import android.os.Handler
 import android.os.Looper
 import android.util.Log
+import java.net.Inet4Address
 import java.net.NetworkInterface
 
 class HotspotManager(private val context: Context) {
@@ -39,14 +40,14 @@ class HotspotManager(private val context: Context) {
                     super.onStarted(reservation)
                     this@HotspotManager.reservation = reservation
 
-                    val info = extractHotspotInfo(reservation)
-                    if (info != null) {
-                        callback.onStarted(info)
-                    } else {
+                    val base = extractHotspotInfo(reservation)
+                    if (base == null) {
                         reservation.close()
                         this@HotspotManager.reservation = null
                         callback.onError(-1)
+                        return
                     }
+                    awaitInterfaceIpAndNotify(base, callback)
                 }
 
                 override fun onStopped() {
@@ -85,35 +86,61 @@ class HotspotManager(private val context: Context) {
             ssid = ssid.substring(1, ssid.length - 1)
         }
 
-        val ip = getHotspotIpAddress() ?: "0.0.0.0"
-        
+        val ip = getHotspotIpAddress() ?: "192.168.43.1"
+
         return if (ssid.isNotEmpty()) HotspotInfo(ssid, passphrase, ip) else null
+    }
+
+    private fun awaitInterfaceIpAndNotify(base: HotspotInfo, callback: HotspotCallback) {
+        val main = Handler(Looper.getMainLooper())
+        Thread({
+            var resolved: String? = null
+            for (attempt in 0 until 16) {
+                if (reservation == null) return@Thread
+                val ip = getSoftApInterfaceIp()
+                if (ip != null) {
+                    resolved = ip
+                    break
+                }
+                Thread.sleep(150)
+            }
+            val finalIp = resolved ?: getHotspotIpAddress() ?: "192.168.43.1"
+            main.post {
+                if (reservation != null) {
+                    callback.onStarted(base.copy(ipAddress = finalIp))
+                }
+            }
+        }, "HotspotIpWaiter").start()
+    }
+
+    private fun getSoftApInterfaceIp(): String? {
+        return runCatching {
+            val hotspotPatterns = listOf("ap", "softap", "swlan", "wigig", "wlan1", "wlan2", "tether")
+            val interfaces = NetworkInterface.getNetworkInterfaces()?.toList().orEmpty()
+            for (iface in interfaces) {
+                if (!iface.isUp || iface.isLoopback) continue
+                val name = iface.name.lowercase()
+                if (hotspotPatterns.any { name.contains(it) }) {
+                    val ip = extractIpFromInterface(iface)
+                    if (ip != null) return ip
+                }
+            }
+            null
+        }.getOrNull()
     }
 
     private fun getHotspotIpAddress(): String? {
         try {
-            val interfaces = NetworkInterface.getNetworkInterfaces()
-            val interfaceList = interfaces.toList()
-            
-            // Priority 1: Known hotspot interface patterns
-            val hotspotPatterns = listOf("ap", "softap", "swlan", "wigig")
-            val hotspotInterfaces = interfaceList.filter { iface ->
-                val name = iface.name.lowercase()
-                hotspotPatterns.any { name.contains(it) } && iface.isUp && !iface.isLoopback
-            }
+            getSoftApInterfaceIp()?.let { return it }
+            val interfaceList = NetworkInterface.getNetworkInterfaces()?.toList().orEmpty()
 
-            for (iface in hotspotInterfaces) {
-                val ip = extractIpFromInterface(iface)
-                if (ip != null) return ip
-            }
-
-            // Priority 2: Any non-loopback interface with private IP range
+            // Priority 2: Any non-loopback non-wlan0 interface with private IPv4
             for (iface in interfaceList) {
-                if (iface.isLoopback || !iface.isUp) continue
+                if (iface.isLoopback || !iface.isUp || iface.name.equals("wlan0", ignoreCase = true)) continue
                 val ip = extractIpFromInterface(iface)
                 if (ip != null) return ip
             }
-            
+
             // Priority 3: Common Android defaults as fallback
             return "192.168.43.1"
         } catch (e: Exception) {
@@ -126,10 +153,8 @@ class HotspotManager(private val context: Context) {
         val addresses = iface.inetAddresses
         while (addresses.hasMoreElements()) {
             val addr = addresses.nextElement()
-            if (addr.isLoopbackAddress || addr.isLinkLocalAddress) continue
-            val ip = addr.hostAddress ?: ""
-            // Remove IPv6 scope ID if present
-            val cleanIp = ip.split('%')[0]
+            if (addr !is Inet4Address || addr.isLoopbackAddress || addr.isLinkLocalAddress) continue
+            val cleanIp = addr.hostAddress?.split('%')?.get(0) ?: continue
             if (addr.isSiteLocalAddress) {
                 return cleanIp
             }

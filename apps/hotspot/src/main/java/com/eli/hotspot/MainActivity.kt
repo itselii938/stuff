@@ -29,7 +29,9 @@ open class MainActivity : ComponentActivity() {
                     onRetry = controller::retry,
                     onJoinNearby = controller::joinNearby,
                     onRetryJoin = controller::submitJoinPassword,
-                    onDismissJoinRetry = controller::dismissJoinRetry
+                    onDismissJoinRetry = controller::dismissJoinRetry,
+                    onNfcPayload = controller::onNfcPayload,
+                    onDisconnectClient = controller::disconnectClient
                 )
             }
         }

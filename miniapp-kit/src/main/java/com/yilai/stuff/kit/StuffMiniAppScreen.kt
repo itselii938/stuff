@@ -16,6 +16,8 @@ import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.foundation.background
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
@@ -113,7 +115,9 @@ fun StuffMiniAppScreen(
     ) { sourceModifier ->
         LazyColumn(
             state = listState,
-            modifier = sourceModifier.fillMaxSize(),
+            modifier = sourceModifier
+                .fillMaxSize()
+                .background(MaterialTheme.colorScheme.background),
             contentPadding = PaddingValues(
                 start = StuffSpace.gutter,
                 end = StuffSpace.gutter,

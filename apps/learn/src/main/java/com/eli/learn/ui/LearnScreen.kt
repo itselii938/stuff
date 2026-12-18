@@ -6,13 +6,7 @@ import android.speech.tts.TextToSpeech
 import android.widget.Toast
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
-import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.navigationBarsPadding
-import androidx.compose.foundation.layout.padding
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.BarChart
 import androidx.compose.material.icons.rounded.CollectionsBookmark
@@ -27,10 +21,8 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.unit.dp
 import com.eli.learn.data.LearnRepoState
 import com.eli.learn.data.LearnRepository
 import com.eli.learn.domain.LearnCard
@@ -178,113 +170,17 @@ fun LearnScreen(
         LearnRepoState.Ready -> StuffScreenState.Ready
     }
 
-    Box(modifier = Modifier.fillMaxSize()) {
-        StuffMiniAppScreen(
-            title = "Learn",
-            subtitle = activeDeck?.let { "${it.title} · ${it.dueCount + it.learningCount} due" } ?: "SRS Decks",
-            actions = {
-                StuffGlassIconButton(
-                    icon = Icons.Rounded.Settings,
-                    contentDescription = "Study settings",
-                    onClick = { showSettings = true }
-                )
-            },
-            state = screenState
-        ) {
-            if (ttsOffline) {
-                item(key = "tts_offline") {
-                    StuffOfflineBanner("Offline TTS voice missing for this language; install speech data in Android settings.")
-                }
-            }
-            importDeniedMessage?.let { msg ->
-                item(key = "import_denied") {
-                    StuffStateView(
-                        state = StuffScreenState.Denied(
-                            message = msg,
-                            onGrant = { importLauncher.launch(arrayOf("*/*")) }
-                        ),
-                        modifier = Modifier.fillMaxWidth(),
-                        compact = true
-                    )
-                }
-            }
-
-            when (selectedTab) {
-                LearnNavTab.DECKS.id -> decksTabItems(
-                    decks = decks,
-                    prefs = prefs,
-                    stats = stats,
-                    onSelectLang = { lang ->
-                        val nextDeck = when (lang) {
-                            "custom" -> decks.firstOrNull { !it.isBuiltIn }?.id ?: prefs.activeDeckId
-                            "ko" -> if (prefs.activeDeckId.startsWith("ko_")) prefs.activeDeckId else "ko_topik_1"
-                            else -> if (prefs.activeDeckId.startsWith("zh_")) prefs.activeDeckId else "zh_hsk_1"
-                        }
-                        repository.updatePrefs { it.copy(activeLang = lang, activeDeckId = nextDeck) }
-                    },
-                    onStudyDeck = { deck ->
-                        repository.updatePrefs { it.copy(activeDeckId = deck.id) }
-                        selectedTab = LearnNavTab.STUDY.id
-                        onTabChanged(selectedTab)
-                    },
-                    onUnlockDeck = { id -> repository.unlockDeck(id) },
-                    onImportClick = { importLauncher.launch(arrayOf("*/*")) },
-                    onNewCardClick = { showNewCardDialog = true }
-                )
-
-                LearnNavTab.STUDY.id -> studyTabItems(
-                    deckTitle = activeDeck?.title ?: "Deck",
-                    queue = queue,
-                    pool = deckPool,
-                    progressMap = progressMap,
-                    prefs = prefs,
-                    singleCharHints = singleCharHints,
-                    studyMode = studyMode,
-                    canUndo = canUndo,
-                    onModeChange = { studyMode = it },
-                    onPlayAudio = ::playAudio,
-                    onRate = repository::reviewCard,
-                    onUndo = repository::undoLastReview,
-                    onBury = repository::buryCardToday,
-                    onSuspend = repository::toggleSuspend,
-                    onMuteImmersion = { word ->
-                        StuffImmersionStore.toggleMutedWord(context, word)
-                        Toast.makeText(context, "Muted '$word' from UI immersion", Toast.LENGTH_SHORT).show()
-                    },
-                    onEditCard = { card -> editingCard = card },
-                    onOpenDecks = {
-                        selectedTab = LearnNavTab.DECKS.id
-                        onTabChanged(selectedTab)
-                    }
-                )
-
-                LearnNavTab.BROWSE.id -> browseTabItems(
-                    cards = cards,
-                    progressMap = progressMap,
-                    query = browseQuery,
-                    filter = browseFilter,
-                    onQueryChange = { browseQuery = it },
-                    onFilterChange = { browseFilter = it },
-                    onCardClick = { card -> editingCard = card }
-                )
-
-                LearnNavTab.STATS.id -> statsTabItems(
-                    stats = stats,
-                    decks = decks
-                )
-            }
-
-            item(key = "nav_spacer") {
-                Spacer(Modifier.height(76.dp))
-            }
-        }
-
-        Box(
-            modifier = Modifier
-                .align(Alignment.BottomCenter)
-                .navigationBarsPadding()
-                .padding(bottom = 12.dp)
-        ) {
+    StuffMiniAppScreen(
+        title = "Learn",
+        subtitle = activeDeck?.let { "${it.title} · ${queue.size} left" } ?: "SRS Decks",
+        actions = {
+            StuffGlassIconButton(
+                icon = Icons.Rounded.Settings,
+                contentDescription = "Study settings",
+                onClick = { showSettings = true }
+            )
+        },
+        bottomBar = {
             StuffFloatingNavBar(
                 tabs = navTabs,
                 selectedId = selectedTab,
@@ -292,6 +188,90 @@ fun LearnScreen(
                     selectedTab = tab
                     onTabChanged(tab)
                 }
+            )
+        },
+        state = screenState
+    ) {
+        if (ttsOffline) {
+            item(key = "tts_offline") {
+                StuffOfflineBanner("Offline TTS voice missing for this language; install speech data in Android settings.")
+            }
+        }
+        importDeniedMessage?.let { msg ->
+            item(key = "import_denied") {
+                StuffStateView(
+                    state = StuffScreenState.Denied(
+                        message = msg,
+                        onGrant = { importLauncher.launch(arrayOf("*/*")) }
+                    ),
+                    modifier = Modifier.fillMaxWidth(),
+                    compact = true
+                )
+            }
+        }
+
+        when (selectedTab) {
+            LearnNavTab.DECKS.id -> decksTabItems(
+                decks = decks,
+                prefs = prefs,
+                stats = stats,
+                onSelectLang = { lang ->
+                    val nextDeck = when (lang) {
+                        "custom" -> decks.firstOrNull { !it.isBuiltIn }?.id ?: prefs.activeDeckId
+                        "ko" -> if (prefs.activeDeckId.startsWith("ko_")) prefs.activeDeckId else "ko_topik_1"
+                        else -> if (prefs.activeDeckId.startsWith("zh_")) prefs.activeDeckId else "zh_hsk_1"
+                    }
+                    repository.updatePrefs { it.copy(activeLang = lang, activeDeckId = nextDeck) }
+                },
+                onStudyDeck = { deck ->
+                    repository.updatePrefs { it.copy(activeDeckId = deck.id) }
+                    selectedTab = LearnNavTab.STUDY.id
+                    onTabChanged(selectedTab)
+                },
+                onUnlockDeck = { id -> repository.unlockDeck(id) },
+                onImportClick = { importLauncher.launch(arrayOf("*/*")) },
+                onNewCardClick = { showNewCardDialog = true }
+            )
+
+            LearnNavTab.STUDY.id -> studyTabItems(
+                deckTitle = activeDeck?.title ?: "Deck",
+                queue = queue,
+                pool = deckPool,
+                progressMap = progressMap,
+                prefs = prefs,
+                singleCharHints = singleCharHints,
+                studyMode = studyMode,
+                canUndo = canUndo,
+                onModeChange = { studyMode = it },
+                onPlayAudio = ::playAudio,
+                onRate = repository::reviewCard,
+                onUndo = repository::undoLastReview,
+                onBury = repository::buryCardToday,
+                onSuspend = repository::toggleSuspend,
+                onMuteImmersion = { word ->
+                    StuffImmersionStore.toggleMutedWord(context, word)
+                    Toast.makeText(context, "Muted '$word' from UI immersion", Toast.LENGTH_SHORT).show()
+                },
+                onEditCard = { card -> editingCard = card },
+                onOpenDecks = {
+                    selectedTab = LearnNavTab.DECKS.id
+                    onTabChanged(selectedTab)
+                }
+            )
+
+            LearnNavTab.BROWSE.id -> browseTabItems(
+                cards = cards,
+                progressMap = progressMap,
+                query = browseQuery,
+                filter = browseFilter,
+                onQueryChange = { browseQuery = it },
+                onFilterChange = { browseFilter = it },
+                onCardClick = { card -> editingCard = card }
+            )
+
+            LearnNavTab.STATS.id -> statsTabItems(
+                stats = stats,
+                decks = decks
             )
         }
     }
