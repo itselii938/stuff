@@ -74,6 +74,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -356,29 +357,21 @@ fun StuffSuperHubDrawer(
     val context = LocalContext.current
     var windowOffset by remember { mutableStateOf(Offset(0f, anchorOffsetY)) }
     var hubQuery by remember { mutableStateOf("") }
-    val filteredItems = remember(items, hubQuery) {
-        val q = hubQuery.trim().lowercase()
-        if (q.isEmpty()) items else items.filter {
-            it.title.lowercase().contains(q) ||
-                it.text.lowercase().contains(q) ||
-                (it.uriString?.lowercase()?.contains(q) == true) ||
-                it.sourceAppId.lowercase().contains(q)
-        }
-    }
-    // Typing here opens another mini-app without leaving whatever is on screen, so it matches app
-    // names only. Staged items keep their own filter for when the field is empty.
-    val appHits = remember(hubQuery) {
-        val q = hubQuery.trim().lowercase()
-        if (q.isEmpty()) emptyList()
-        else MiniAppRegistry.drawerApps()
-            .filter { it.name.lowercase().contains(q) || it.id.lowercase().contains(q) }
-            .sortedWith(compareBy({ !it.name.lowercase().startsWith(q) }, { it.name.lowercase() }))
+    val disabledIds by StuffHubPrefs.stateFlow.collectAsState()
+    val appHits = remember(hubQuery, disabledIds.disabledAppIds) {
+        StuffSuperHubSearch.rankMiniApps(
+            apps = MiniAppRegistry.drawerApps(),
+            disabledIds = MiniAppRegistry.effectiveDisabledIds(disabledIds.disabledAppIds),
+            query = hubQuery
+        )
     }
     val searching = hubQuery.isNotBlank()
 
     LaunchedEffect(visible) {
         if (visible) {
             windowOffset = Offset(0f, anchorOffsetY)
+        } else {
+            hubQuery = ""
         }
     }
 
@@ -538,6 +531,17 @@ fun StuffSuperHubDrawer(
                                 value = hubQuery,
                                 onValueChange = { hubQuery = it },
                                 singleLine = true,
+                                keyboardOptions = androidx.compose.foundation.text.KeyboardOptions(
+                                    imeAction = androidx.compose.ui.text.input.ImeAction.Search
+                                ),
+                                keyboardActions = androidx.compose.foundation.text.KeyboardActions(
+                                    onSearch = {
+                                        appHits.firstOrNull()?.let { first ->
+                                            onDismiss()
+                                            MiniAppWindowLauncher.launch(context, first.id)
+                                        }
+                                    }
+                                ),
                                 textStyle = MaterialTheme.typography.labelMedium.copy(color = Color.White),
                                 cursorBrush = SolidColor(Color.White),
                                 modifier = Modifier.fillMaxWidth()
@@ -556,20 +560,7 @@ fun StuffSuperHubDrawer(
                     }
 
                     if (searching) {
-                        if (appHits.isEmpty()) {
-                            Box(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .height(90.dp),
-                                contentAlignment = Alignment.Center
-                            ) {
-                                Text(
-                                    text = "No app matches",
-                                    style = MaterialTheme.typography.bodySmall,
-                                    color = Color.White.copy(alpha = 0.72f)
-                                )
-                            }
-                        } else {
+                        if (appHits.isNotEmpty()) {
                             LazyColumn(
                                 modifier = Modifier
                                     .fillMaxWidth()
@@ -627,19 +618,6 @@ fun StuffSuperHubDrawer(
                                 )
                             }
                         }
-                    } else if (filteredItems.isEmpty()) {
-                        Box(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .height(90.dp),
-                            contentAlignment = Alignment.Center
-                        ) {
-                            Text(
-                                text = "No staged items match",
-                                style = MaterialTheme.typography.bodySmall,
-                                color = Color.White.copy(alpha = 0.72f)
-                            )
-                        }
                     } else {
                         LazyColumn(
                             modifier = Modifier
@@ -647,7 +625,7 @@ fun StuffSuperHubDrawer(
                                 .weight(1f, fill = false),
                             verticalArrangement = Arrangement.spacedBy(8.dp)
                         ) {
-                            items(filteredItems, key = { it.id }) { item ->
+                            items(items, key = { it.id }) { item ->
                                 SuperHubItemCard(
                                     item = item,
                                     onCopy = {
@@ -848,4 +826,32 @@ private fun SuperHubItemCard(
                 }
             }
         }
+}
+
+object StuffSuperHubSearch {
+    fun rankMiniApps(
+        apps: List<MiniAppSpec>,
+        disabledIds: Set<String>,
+        query: String,
+    ): List<MiniAppSpec> {
+        val q = query.trim().lowercase()
+        if (q.isEmpty()) return emptyList()
+        return apps.asSequence()
+            .filter { it.id !in disabledIds }
+            .mapNotNull { app ->
+                val name = app.name.lowercase()
+                val id = app.id.lowercase()
+                val tier = when {
+                    name == q || id == q -> 0
+                    name.startsWith(q) || id.startsWith(q) -> 1
+                    name.split(' ', '-', '_').any { it.startsWith(q) } -> 2
+                    name.contains(q) || id.contains(q) -> 3
+                    else -> null
+                } ?: return@mapNotNull null
+                tier to app
+            }
+            .sortedWith(compareBy<Pair<Int, MiniAppSpec>>({ it.first }, { it.second.name.lowercase() }))
+            .map { it.second }
+            .toList()
+    }
 }

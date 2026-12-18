@@ -160,7 +160,7 @@ fun StuffMiniAppHeader(
             }
             Column(modifier = Modifier.weight(1f)) {
                 Text(
-                    text = title,
+                    text = com.yilai.stuff.core.rememberImmersed(title),
                     style = StuffType.title,
                     color = MaterialTheme.colorScheme.onBackground,
                     maxLines = 1,
@@ -168,7 +168,7 @@ fun StuffMiniAppHeader(
                 )
                 if (!subtitle.isNullOrBlank()) {
                     Text(
-                        text = subtitle,
+                        text = com.yilai.stuff.core.rememberImmersed(subtitle),
                         style = StuffType.label,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                         maxLines = 1,

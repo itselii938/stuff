@@ -742,6 +742,26 @@ class LauncherViewModel(context: Context) : ViewModel() {
         }
     }
 
+    fun resizeWidget(widgetId: String, colSpan: Int, rowSpan: Int) {
+        viewModelScope.launch {
+            val ok = repository.resizeWidget(
+                widgetId = widgetId,
+                colSpan = colSpan,
+                rowSpan = rowSpan,
+                columns = WIDGET_COLUMNS,
+                rows = WIDGET_ROWS,
+                iconColumns = HOME_COLUMNS
+            )
+            if (!ok) {
+                android.widget.Toast.makeText(
+                    appContext,
+                    "Not enough free grid space to resize",
+                    android.widget.Toast.LENGTH_SHORT
+                ).show()
+            }
+        }
+    }
+
     fun removeAppWidget(appWidgetId: Int) {
         viewModelScope.launch { repository.removeWidget("aw:$appWidgetId") }
         com.yilai.minios.AppWidgetBridge.deleteId(appContext, appWidgetId)

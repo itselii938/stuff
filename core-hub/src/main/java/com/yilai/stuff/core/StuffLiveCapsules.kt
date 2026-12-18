@@ -35,6 +35,9 @@ data class StuffLiveCapsule(
     val iconKey: String = "default",
     val accentArgb: Long = 0xFF4F8BFF,
     val progress: Float? = null,
+    val durationMs: Long? = null,
+    val positionMs: Long? = null,
+    val positionUpdatedAtMs: Long? = null,
     val chronometerBaseMs: Long? = null,
     val chronometerCountDown: Boolean = false,
     val isRunning: Boolean = true,
@@ -46,6 +49,7 @@ object StuffLiveCapsuleStore {
     const val ACTION_CAPSULES_CHANGED = "com.yilai.stuff.action.CAPSULES_CHANGED"
     private const val FILE_NAME = "stuff_live_capsules.json"
     private const val STALE_MS = 6L * 60L * 60L * 1000L
+    private const val CHRONO_STALE_MS = 12L * 60L * 60L * 1000L
 
     @Synchronized
     fun readAll(context: Context): List<StuffLiveCapsule> {
@@ -58,9 +62,7 @@ object StuffLiveCapsuleStore {
                 for (i in 0 until arr.length()) {
                     val obj = arr.optJSONObject(i) ?: continue
                     val capsule = decodeCapsule(obj)
-                    if (capsule.chronometerBaseMs == null && now - capsule.updatedAtMs > STALE_MS) {
-                        continue
-                    }
+                    if (isExpired(capsule, now)) continue
                     add(capsule)
                 }
             }.sortedWith(
@@ -68,6 +70,15 @@ object StuffLiveCapsuleStore {
                     .thenByDescending { it.updatedAtMs }
             )
         }.getOrDefault(emptyList())
+    }
+
+    internal fun isExpired(capsule: StuffLiveCapsule, nowMs: Long): Boolean {
+        val age = nowMs - capsule.updatedAtMs
+        return if (capsule.chronometerBaseMs != null) {
+            !capsule.isRunning && age > CHRONO_STALE_MS
+        } else {
+            age > STALE_MS
+        }
     }
 
     @Synchronized
@@ -161,6 +172,9 @@ object StuffLiveCapsuleStore {
         put("iconKey", c.iconKey)
         put("accentArgb", c.accentArgb)
         if (c.progress != null) put("progress", c.progress.toDouble())
+        if (c.durationMs != null) put("durationMs", c.durationMs)
+        if (c.positionMs != null) put("positionMs", c.positionMs)
+        if (c.positionUpdatedAtMs != null) put("positionUpdatedAtMs", c.positionUpdatedAtMs)
         if (c.chronometerBaseMs != null) put("chronometerBaseMs", c.chronometerBaseMs)
         put("chronometerCountDown", c.chronometerCountDown)
         put("isRunning", c.isRunning)
@@ -226,11 +240,41 @@ object StuffLiveCapsuleStore {
             iconKey = obj.optString("iconKey", "default"),
             accentArgb = obj.optLong("accentArgb", 0xFF4F8BFF),
             progress = if (obj.has("progress")) obj.optDouble("progress").toFloat() else null,
+            durationMs = if (obj.has("durationMs")) obj.optLong("durationMs") else null,
+            positionMs = if (obj.has("positionMs")) obj.optLong("positionMs") else null,
+            positionUpdatedAtMs = if (obj.has("positionUpdatedAtMs")) obj.optLong("positionUpdatedAtMs") else null,
             chronometerBaseMs = if (obj.has("chronometerBaseMs")) obj.optLong("chronometerBaseMs") else null,
             chronometerCountDown = obj.optBoolean("chronometerCountDown", false),
             isRunning = obj.optBoolean("isRunning", true),
             actions = actions,
             updatedAtMs = obj.optLong("updatedAtMs", System.currentTimeMillis())
         )
+    }
+}
+
+object StuffLiveCapsuleProgress {
+    fun effectivePositionMs(capsule: StuffLiveCapsule, nowMs: Long): Long? {
+        val dur = capsule.durationMs?.takeIf { it > 0L } ?: return capsule.positionMs
+        val pos = capsule.positionMs ?: return null
+        if (!capsule.isRunning) return pos.coerceIn(0L, dur)
+        val base = capsule.positionUpdatedAtMs ?: capsule.updatedAtMs
+        return (pos + (nowMs - base).coerceAtLeast(0L)).coerceIn(0L, dur)
+    }
+
+    fun effectiveProgress(capsule: StuffLiveCapsule, nowMs: Long): Float? {
+        val dur = capsule.durationMs?.takeIf { it > 0L }
+        if (capsule.chronometerBaseMs != null && capsule.chronometerCountDown && dur != null) {
+            val remaining = if (!capsule.isRunning) {
+                capsule.chronometerBaseMs.coerceAtLeast(0L)
+            } else {
+                (capsule.chronometerBaseMs - nowMs).coerceAtLeast(0L)
+            }
+            return (remaining.toFloat() / dur.toFloat()).coerceIn(0f, 1f)
+        }
+        val pos = effectivePositionMs(capsule, nowMs)
+        if (pos != null && dur != null) {
+            return (pos.toFloat() / dur.toFloat()).coerceIn(0f, 1f)
+        }
+        return capsule.progress?.coerceIn(0f, 1f)
     }
 }

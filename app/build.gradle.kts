@@ -144,6 +144,7 @@ dependencies {
     implementation(project(":app-keyboard"))
     implementation(project(":app-appstore"))
     implementation(project(":app-sms"))
+    implementation(project(":app-learn"))
     implementation(project(":app-notes"))
     implementation(project(":app-lock"))
     implementation(project(":app-music"))

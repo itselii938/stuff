@@ -112,39 +112,14 @@ fun MainLayout(
     val isDrawerExpanded by remember {
         derivedStateOf { drawerProgress > 0.5f }
     }
-    // Backdrop for the drawer's Liquid Glass sheet. Only captured while the drawer is
-    // actually on screen, so a closed drawer costs nothing on the GPU.
+    // Backdrop for the drawer's Liquid Glass sheet. Permanently attached to wallpaper + HomeScreen
+    // so dragging the drawer open refracts the real wallpaper without first-frame tree swaps.
     val homeHazeState = dev.chrisbanes.haze.rememberHazeState()
 
     CompositionLocalProvider(LocalDragController provides dragController) {
-        StuffGlassHost(
-            modifier = modifier.fillMaxSize()
-        ) { glassSource ->
         BoxWithConstraints(
-            modifier = glassSource.fillMaxSize()
+            modifier = modifier.fillMaxSize()
         ) {
-            val wallpaperUri = settings.wallpaperUri
-            Box(
-                Modifier
-                    .fillMaxSize()
-                    .background(MaterialTheme.colorScheme.background)
-            )
-            if (hubState.pathTracedUi) {
-                com.yilai.stuff.core.StuffPathTracedBackground(modifier = Modifier.fillMaxSize())
-            } else if (settings.useParticlesWallpaper) {
-                HomeParticlesWallpaper(
-                    touchState = particlesTouch,
-                    active = quickPanelProgress < 0.05f && !isDrawerExpanded
-                )
-            } else if (wallpaperUri != null) {
-                AsyncImage(
-                    model = wallpaperUri.toUri(),
-                    contentDescription = null,
-                    contentScale = ContentScale.Crop,
-                    modifier = Modifier.fillMaxSize()
-                )
-            }
-
             val screenHeightPx = with(density) { maxHeight.toPx() }.coerceAtLeast(1f)
             val screenWidthPx = with(density) { maxWidth.toPx() }.coerceAtLeast(1f)
             LaunchedEffect(screenHeightPx) {
@@ -400,7 +375,11 @@ fun MainLayout(
                                 if (gestureZone == 0) {
                                     gestureZone = if (dragAmount > 0f) 1 else -1
                                 }
-                                if (hubState.unifiedStatusBarEnabled && gestureZone == 1 && sheetOffset.value >= 0f) {
+                                if (gestureZone == 1 && sheetOffset.value >= 0f) {
+                                    if (!hubState.unifiedStatusBarEnabled) {
+                                        gestureZone = 0
+                                        return@detectVerticalDragGestures
+                                    }
                                     if (!trackingUnifiedShade) {
                                         trackingUnifiedShade = true
                                         com.yilai.stuff.core.StuffOsShell.startShadeDrag(
@@ -456,11 +435,30 @@ fun MainLayout(
                 Box(
                     modifier = Modifier
                         .fillMaxSize()
-                        .then(
-                            if (drawerProgress > 0f) Modifier.hazeSource(homeHazeState)
-                            else Modifier
-                        )
+                        .hazeSource(homeHazeState)
                 ) {
+                    val wallpaperUri = settings.wallpaperUri
+                    Box(
+                        Modifier
+                            .fillMaxSize()
+                            .background(MaterialTheme.colorScheme.background)
+                    )
+                    if (hubState.pathTracedUi) {
+                        com.yilai.stuff.core.StuffPathTracedBackground(modifier = Modifier.fillMaxSize())
+                    } else if (settings.useParticlesWallpaper) {
+                        HomeParticlesWallpaper(
+                            touchState = particlesTouch,
+                            active = quickPanelProgress < 0.05f && !isDrawerExpanded
+                        )
+                    } else if (wallpaperUri != null) {
+                        AsyncImage(
+                            model = wallpaperUri.toUri(),
+                            contentDescription = null,
+                            contentScale = ContentScale.Crop,
+                            modifier = Modifier.fillMaxSize()
+                        )
+                    }
+
                     HomeScreen(
                         viewModel = viewModel,
                         onLongPressBackground = onOpenSettings,
@@ -490,7 +488,7 @@ fun MainLayout(
                         viewModel = viewModel,
                         isExpanded = isDrawerExpanded,
                         isSearchFocused = isSearchFocused,
-                        hazeState = if (drawerProgress > 0f) homeHazeState else null,
+                        hazeState = homeHazeState,
                         onAppClick = {
                             scope.launch {
                                 isSearchFocused = false
@@ -510,7 +508,6 @@ fun MainLayout(
                     )
                 }
             }
-        }
         }
     }
 }

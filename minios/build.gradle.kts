@@ -23,6 +23,8 @@ android {
 
 dependencies {
     implementation(project(":core-hub"))
+    implementation(project(":miniapp-kit"))
+    implementation(project(":app-hotspot"))
     implementation(libs.androidx.core.ktx)
     implementation(libs.zxing.core)
     implementation(libs.androidx.appcompat)
@@ -40,4 +42,5 @@ dependencies {
     implementation(libs.androidx.biometric)
     implementation(libs.coil.compose)
     implementation(libs.kotlinx.coroutines.android)
+    testImplementation(libs.junit)
 }

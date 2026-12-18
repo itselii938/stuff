@@ -73,7 +73,7 @@ fun StuffListRow(
         }
         Column(modifier = Modifier.weight(1f)) {
             Text(
-                text = title,
+                text = com.yilai.stuff.core.rememberImmersed(title),
                 style = StuffType.body,
                 fontWeight = FontWeight.Medium,
                 color = if (selected) MaterialTheme.colorScheme.primary
@@ -83,7 +83,7 @@ fun StuffListRow(
             )
             if (!subtitle.isNullOrBlank()) {
                 Text(
-                    text = subtitle,
+                    text = com.yilai.stuff.core.rememberImmersed(subtitle),
                     style = StuffType.secondary,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     maxLines = 1,

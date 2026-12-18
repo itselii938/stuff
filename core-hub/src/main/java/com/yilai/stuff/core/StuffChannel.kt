@@ -26,6 +26,9 @@ interface StuffChannel {
     /** Does this build collect and upload usage reports. */
     val reportsUsage: Boolean
 
+    /** Does this build show a once-per-minor What's New screen (stable only). */
+    val showsWhatsNew: Boolean get() = false
+
     /** Called once from Application.onCreate, before anything else of ours. */
     fun install(context: Context) {}
 
@@ -148,5 +151,18 @@ object StuffChannels {
         override val sourceLabel: String = "F-Droid"
         override val offersSelfUpdate: Boolean = false
         override val reportsUsage: Boolean = false
+        override val showsWhatsNew: Boolean = true
+    }
+}
+
+object StuffVersionUtil {
+    fun minorKey(versionName: String): String {
+        val base = versionName.substringBefore('-').trim()
+        val parts = base.split('.')
+        return when {
+            parts.size >= 2 -> "${parts[0]}.${parts[1]}"
+            parts.size == 1 && parts[0].isNotBlank() -> parts[0]
+            else -> base
+        }
     }
 }

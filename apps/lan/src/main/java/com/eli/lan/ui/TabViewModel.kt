@@ -67,6 +67,7 @@ class TabViewModel(
     val tabs: List<TabModel> get() = _tabs
 
     val selectedTabIndex = mutableIntStateOf(0)
+    private val savedStateHandle = androidx.lifecycle.SavedStateHandle()
     val currentTab: TabModel? get() = _tabs.getOrNull(selectedTabIndex.intValue)
 
     // Fullscreen HTML5 video state
@@ -159,6 +160,7 @@ class TabViewModel(
     fun selectTab(index: Int) {
         if (index in _tabs.indices) {
             selectedTabIndex.intValue = index
+            savedStateHandle["selected_tab_index"] = index
             val tab = _tabs[index]
             webViewPool.touchTab(tab.id)
             persistTabs()

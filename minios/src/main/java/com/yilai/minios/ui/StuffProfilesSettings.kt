@@ -408,7 +408,7 @@ internal fun StuffProfilesSettingsContent(
                                                     activeProfile.id,
                                                     activeProfile.inactivityAction,
                                                     ms,
-                                                    activeProfile.inactivityScope,
+                                                    if (ms == 0L) StuffInactivityScope.BACKGROUND_ONLY else activeProfile.inactivityScope,
                                                 )
                                             }
                                             refreshTick++
@@ -422,10 +422,16 @@ internal fun StuffProfilesSettingsContent(
                                 StuffInactivityScope.BACKGROUND_ONLY to "When leaving Stuff",
                                 StuffInactivityScope.ANY_IDLE to "Any inactivity",
                             )
+                            val effectiveScope = if (activeProfile.inactivityTimeoutMs == 0L) {
+                                StuffInactivityScope.BACKGROUND_ONLY
+                            } else {
+                                activeProfile.inactivityScope
+                            }
                             SingleChoiceSegmentedButtonRow(modifier = Modifier.fillMaxWidth()) {
                                 scopes.forEachIndexed { idx, (scope, label) ->
                                     SegmentedButton(
-                                        selected = activeProfile.inactivityScope == scope,
+                                        selected = effectiveScope == scope,
+                                        enabled = !(scope == StuffInactivityScope.ANY_IDLE && activeProfile.inactivityTimeoutMs == 0L),
                                         onClick = {
                                             StuffProfileRegistry.update(context) {
                                                 StuffProfilePolicy.setInactivityPolicy(

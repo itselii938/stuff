@@ -351,42 +351,44 @@ fun StuffOnboardingScreen(onComplete: () -> Unit) {
                     )
                 }
 
-                item {
-                    Card(
-                        shape = RoundedCornerShape(20.dp),
-                        colors = CardDefaults.cardColors(
-                            containerColor = MaterialTheme.colorScheme.surfaceContainerLow
-                        )
-                    ) {
-                        Column(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .padding(16.dp),
-                            verticalArrangement = Arrangement.spacedBy(10.dp)
-                        ) {
-                            Text("Usage insights", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
-                            Text(
-                                "Weekly summary of opens and crashes. Anonymous.",
-                                style = MaterialTheme.typography.bodySmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                if (com.yilai.stuff.core.StuffChannels.current.reportsUsage) {
+                    item {
+                        Card(
+                            shape = RoundedCornerShape(20.dp),
+                            colors = CardDefaults.cardColors(
+                                containerColor = MaterialTheme.colorScheme.surfaceContainerLow
                             )
-                            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                                if (telemetryOptIn) {
-                                    Button(onClick = { telemetryOptIn = true }, shape = RoundedCornerShape(20.dp)) {
-                                        Text("Share anonymously", fontWeight = FontWeight.Bold)
+                        ) {
+                            Column(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(16.dp),
+                                verticalArrangement = Arrangement.spacedBy(10.dp)
+                            ) {
+                                Text("Usage insights", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
+                                Text(
+                                    "Weekly summary of opens and crashes. Anonymous.",
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                    if (telemetryOptIn) {
+                                        Button(onClick = { telemetryOptIn = true }, shape = RoundedCornerShape(20.dp)) {
+                                            Text("Share anonymously", fontWeight = FontWeight.Bold)
+                                        }
+                                    } else {
+                                        OutlinedButton(onClick = { telemetryOptIn = true }, shape = RoundedCornerShape(20.dp)) {
+                                            Text("Share anonymously", fontWeight = FontWeight.Bold)
+                                        }
                                     }
-                                } else {
-                                    OutlinedButton(onClick = { telemetryOptIn = true }, shape = RoundedCornerShape(20.dp)) {
-                                        Text("Share anonymously", fontWeight = FontWeight.Bold)
-                                    }
-                                }
-                                if (!telemetryOptIn) {
-                                    Button(onClick = { telemetryOptIn = false }, shape = RoundedCornerShape(20.dp)) {
-                                        Text("Keep local", fontWeight = FontWeight.Bold)
-                                    }
-                                } else {
-                                    OutlinedButton(onClick = { telemetryOptIn = false }, shape = RoundedCornerShape(20.dp)) {
-                                        Text("Keep local")
+                                    if (!telemetryOptIn) {
+                                        Button(onClick = { telemetryOptIn = false }, shape = RoundedCornerShape(20.dp)) {
+                                            Text("Keep local", fontWeight = FontWeight.Bold)
+                                        }
+                                    } else {
+                                        OutlinedButton(onClick = { telemetryOptIn = false }, shape = RoundedCornerShape(20.dp)) {
+                                            Text("Keep local")
+                                        }
                                     }
                                 }
                             }
@@ -399,6 +401,13 @@ fun StuffOnboardingScreen(onComplete: () -> Unit) {
         // Floats over the list instead of sitting on a bar at the bottom.
         Button(
             onClick = {
+                val versionName = runCatching {
+                    context.packageManager.getPackageInfo(context.packageName, 0).versionName.orEmpty()
+                }.getOrDefault("")
+                val minor = com.yilai.stuff.core.StuffVersionUtil.minorKey(versionName)
+                if (minor.isNotBlank()) {
+                    StuffHubPrefs.setLastSeenMinor(context, minor)
+                }
                 StuffHubPrefs.setOnboardingDone(context, true)
                 com.yilai.stuff.core.StuffChannels.current.setUsageOptedIn(context, telemetryOptIn)
                 onComplete()
@@ -512,6 +521,11 @@ private val searchableSettingsCatalog = listOf(
         sectionName = SettingsSection.ABOUT.name,
         title = "About Stuff",
         keywords = "about version build github"
+    ),
+    StuffSettingsSearchEntry(
+        sectionName = SettingsSection.ABOUT.name,
+        title = "Stuff manual",
+        keywords = "manual guide help docs handbook instructions how to"
     )
 )
 
@@ -544,7 +558,7 @@ private object SettingsDeepIndex {
         SettingsSection.PERMISSIONS to "permission broker accessibility keyboard notifications camera microphone location contacts sms storage granted denied allow",
         SettingsSection.CLEANUP to "storage cleanup cache clear legacy standalone duplicates remove uninstall free space miniapp permissions",
         SettingsSection.PRIVACY to "privacy policy data telemetry local anonymous collection consent",
-        SettingsSection.ABOUT to "about version build package github repository source mini apps developer options tap seven",
+        SettingsSection.ABOUT to "about version build package github repository source mini apps developer options tap seven manual guide help",
         SettingsSection.DEVELOPER to "developer options process isolation ota server url host wake log debug advanced",
         SettingsSection.SUPERHUB to "superhub edge tray staging handle left right side floating"
     )
@@ -568,11 +582,90 @@ private data class SettingsCategoryEntry(
 
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
 @Composable
+fun StuffWhatsNewScreen(
+    versionName: String,
+    onContinue: () -> Unit
+) {
+    val minor = remember(versionName) { com.yilai.stuff.core.StuffVersionUtil.minorKey(versionName) }
+    val highlights = remember {
+        listOf(
+            "Boot chain & Profiles" to "Separate Admin, Standard, and Guest spaces with PIN lock and scoped recovery.",
+            "Dynamic Island & Shade" to "Cutout-wrapping pill with live controls, plus 1:1 shade dismiss from anywhere.",
+            "Third-Party Widgets" to "Resize, move, configure, and pick widgets directly on Home.",
+            "Learn & Sideloading" to "New Learn miniapp with UI word immersion, plus sandboxed sideloaded miniapps."
+        )
+    }
+    Surface(
+        modifier = Modifier.fillMaxSize(),
+        color = MaterialTheme.colorScheme.background
+    ) {
+        Box(
+            modifier = Modifier
+                .fillMaxSize()
+                .windowInsetsPadding(androidx.compose.foundation.layout.WindowInsets.statusBars)
+        ) {
+            LazyColumn(
+                modifier = Modifier.fillMaxSize(),
+                contentPadding = PaddingValues(start = 20.dp, end = 20.dp, top = 28.dp, bottom = 104.dp),
+                verticalArrangement = Arrangement.spacedBy(14.dp)
+            ) {
+                item {
+                    Text(
+                        text = "What's new in ${minor.ifBlank { versionName }}",
+                        style = MaterialTheme.typography.headlineMedium,
+                        fontWeight = FontWeight.Bold
+                    )
+                }
+                item {
+                    Text(
+                        text = "Highlights from this release.",
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
+                items(highlights.size) { index ->
+                    val (title, body) = highlights[index]
+                    Card(
+                        shape = RoundedCornerShape(20.dp),
+                        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow)
+                    ) {
+                        Column(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(16.dp),
+                            verticalArrangement = Arrangement.spacedBy(4.dp)
+                        ) {
+                            Text(title, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
+                            Text(body, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        }
+                    }
+                }
+            }
+            Button(
+                onClick = onContinue,
+                modifier = Modifier
+                    .align(Alignment.BottomCenter)
+                    .navigationBarsPadding()
+                    .padding(horizontal = 20.dp, vertical = 16.dp)
+                    .fillMaxWidth()
+                    .height(56.dp),
+                shape = RoundedCornerShape(28.dp)
+            ) {
+                Text("Continue", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+            }
+        }
+    }
+}
+
+@OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
+@Composable
 fun StuffHubSettingsScreen(
     viewModel: LauncherViewModel,
     onBack: () -> Unit,
     initialSection: String? = null,
-    initialManual: Boolean = false
+    initialManual: Boolean = false,
+    initialManualAnchor: String? = null,
+    intentNonce: Int = 0
 ) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
@@ -652,16 +745,18 @@ fun StuffHubSettingsScreen(
 
     var activeSectionName by rememberSaveable { mutableStateOf(SettingsSection.MAIN.name) }
     var manualOpen by rememberSaveable { mutableStateOf(initialManual) }
+    var manualAnchor by rememberSaveable { mutableStateOf(initialManualAnchor) }
     var backupOpen by rememberSaveable { mutableStateOf(false) }
-    LaunchedEffect(initialSection) {
+    LaunchedEffect(initialSection, intentNonce) {
         if (!initialSection.isNullOrBlank()) {
             val parsed = runCatching { SettingsSection.valueOf(initialSection) }.getOrNull()
             if (parsed != null) activeSectionName = parsed.name
         }
     }
-    LaunchedEffect(initialManual) {
+    LaunchedEffect(initialManual, initialManualAnchor, intentNonce) {
         if (initialManual) {
             activeSectionName = SettingsSection.ABOUT.name
+            manualAnchor = initialManualAnchor
             manualOpen = true
         }
     }
@@ -712,103 +807,12 @@ fun StuffHubSettingsScreen(
         }
     }
 
-    // Third-party home widgets: pick a provider, bind (system confirmation if needed),
-    // run the provider's configure screen, then place it on the home grid.
     var showWidgetPicker by remember { mutableStateOf(false) }
-    // The id is kept in AppWidgetBridge (process scoped) because the settings activity can be
-    // destroyed and recreated while the system bind dialog is in front, which used to drop the
-    // whole result and leave a bound widget that never reached the home screen.
-    fun widgetResultId(result: androidx.activity.result.ActivityResult): Int {
-        val fromIntent = result.data
-            ?.getIntExtra(android.appwidget.AppWidgetManager.EXTRA_APPWIDGET_ID, -1) ?: -1
-        return if (fromIntent >= 0) fromIntent else com.yilai.minios.AppWidgetBridge.pendingAddId
-    }
-    val widgetConfigureLauncher = rememberLauncherForActivityResult(
-        contract = ActivityResultContracts.StartActivityForResult()
-    ) { result ->
-        val id = widgetResultId(result)
-        com.yilai.minios.AppWidgetBridge.pendingAddId = -1
-        if (result.resultCode == android.app.Activity.RESULT_OK && id >= 0) {
-            viewModel.addAppWidget(id)
-        } else if (id >= 0) {
-            com.yilai.minios.AppWidgetBridge.deleteId(context, id)
-        }
-    }
-    val widgetBindLauncher = rememberLauncherForActivityResult(
-        contract = ActivityResultContracts.StartActivityForResult()
-    ) { result ->
-        val id = widgetResultId(result)
-        if (result.resultCode == android.app.Activity.RESULT_OK && id >= 0) {
-            com.yilai.minios.AppWidgetBridge.pendingAddId = id
-            val configure = com.yilai.minios.AppWidgetBridge.configureIntent(context, id)
-            if (configure != null) widgetConfigureLauncher.launch(configure)
-            else {
-                com.yilai.minios.AppWidgetBridge.pendingAddId = -1
-                viewModel.addAppWidget(id)
-            }
-        } else if (id >= 0) {
-            com.yilai.minios.AppWidgetBridge.pendingAddId = -1
-            com.yilai.minios.AppWidgetBridge.deleteId(context, id)
-        }
-    }
-
-    fun startAddWidget(provider: android.content.ComponentName) {
-        showWidgetPicker = false
-        val id = com.yilai.minios.AppWidgetBridge.allocateId(context)
-        com.yilai.minios.AppWidgetBridge.pendingAddId = id
-        val allowed = com.yilai.minios.AppWidgetBridge.bindAllowed(context, id, provider)
-        val configure = com.yilai.minios.AppWidgetBridge.configureIntent(context, id)
-        if (allowed) {
-            if (configure != null) widgetConfigureLauncher.launch(configure)
-            else {
-                com.yilai.minios.AppWidgetBridge.pendingAddId = -1
-                viewModel.addAppWidget(id)
-            }
-        } else {
-            widgetBindLauncher.launch(com.yilai.minios.AppWidgetBridge.bindIntent(id, provider))
-        }
-    }
-
-    if (showWidgetPicker) {
-        val providers = remember {
-            com.yilai.minios.AppWidgetBridge.installedProviders(context)
-        }
-        AlertDialog(
-            onDismissRequest = { showWidgetPicker = false },
-            title = { Text("Add widget") },
-            text = {
-                androidx.compose.foundation.lazy.LazyColumn(
-                    modifier = Modifier.heightIn(max = 420.dp)
-                ) {
-                    items(providers.size) { index ->
-                        val info = providers[index]
-                        val label = info.loadLabel(context.packageManager).toString()
-                            .ifBlank { info.provider.shortClassName }
-                        val appLabel = runCatching {
-                            context.packageManager.getApplicationLabel(
-                                context.packageManager.getApplicationInfo(info.provider.packageName, 0)
-                            ).toString()
-                        }.getOrDefault(info.provider.packageName)
-                        Row(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .clickable { startAddWidget(info.provider) }
-                                .padding(vertical = 10.dp),
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            Column(Modifier.weight(1f)) {
-                                Text(label, style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.Medium)
-                                Text(appLabel, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                            }
-                        }
-                    }
-                }
-            },
-            confirmButton = {
-                TextButton(onClick = { showWidgetPicker = false }) { Text("Close") }
-            }
-        )
-    }
+    StuffWidgetPickerHost(
+        visible = showWidgetPicker,
+        viewModel = viewModel,
+        onDismiss = { showWidgetPicker = false }
+    )
 
     val listState = androidx.compose.foundation.lazy.rememberLazyListState(
         initialFirstVisibleItemIndex = viewModel.settingsScrollIndex,
@@ -1564,81 +1568,15 @@ fun StuffHubSettingsScreen(
                     }
 
                     SettingsSection.CONNECTIONS -> {
+                        val hostActivity = context as? androidx.activity.ComponentActivity
                         LazyColumn(
                             modifier = Modifier.fillMaxSize(),
                             contentPadding = sectionPadding,
                             verticalArrangement = Arrangement.spacedBy(16.dp)
                         ) {
-                            item {
-                                Card(
-                                    shape = RoundedCornerShape(20.dp),
-                                    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow)
-                                ) {
-                                    Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
-                                        Text("Hotspot", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
-                                        var hotspotRunning by remember {
-                                            mutableStateOf(
-                                                runCatching {
-                                                    java.io.File(context.filesDir, "stuff_hotspot_state.txt").readText().trim() == "1"
-                                                }.getOrDefault(false)
-                                            )
-                                        }
-                                        DisposableEffect(context) {
-                                            val receiver = object : android.content.BroadcastReceiver() {
-                                                override fun onReceive(ctx: Context?, intent: Intent?) {
-                                                    if (intent?.action == "com.yilai.hotspot.STATE_CHANGED") {
-                                                        hotspotRunning = intent.getBooleanExtra("running", false)
-                                                    }
-                                                }
-                                            }
-                                            runCatching {
-                                                context.registerReceiver(
-                                                    receiver,
-                                                    android.content.IntentFilter("com.yilai.hotspot.STATE_CHANGED"),
-                                                    Context.RECEIVER_NOT_EXPORTED
-                                                )
-                                            }
-                                            onDispose { runCatching { context.unregisterReceiver(receiver) } }
-                                        }
-                                        Row(
-                                            modifier = Modifier.fillMaxWidth(),
-                                            verticalAlignment = Alignment.CenterVertically
-                                        ) {
-                                            Column(Modifier.weight(1f)) {
-                                                Text("Wi-Fi Hotspot & Proxy", style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.Medium)
-                                                Text(
-                                                    if (hotspotRunning) "Running, sharing internet through the Stuff proxy"
-                                                    else "Off. Other Stuff phones see your friendly name and password.",
-                                                    style = MaterialTheme.typography.bodySmall,
-                                                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                                                )
-                                            }
-                                            Spacer(Modifier.width(12.dp))
-                                            Switch(
-                                                checked = hotspotRunning,
-                                                onCheckedChange = { on ->
-                                                    val serviceIntent = Intent().setClassName(
-                                                        context.packageName,
-                                                        "com.eli.hotspot.HotspotForegroundService"
-                                                    ).apply {
-                                                        action = if (on) "com.yilai.hotspot.START" else "com.yilai.hotspot.STOP"
-                                                    }
-                                                    runCatching {
-                                                        if (on) androidx.core.content.ContextCompat.startForegroundService(context, serviceIntent)
-                                                        else context.startService(serviceIntent)
-                                                    }
-                                                }
-                                            )
-                                        }
-                                        OutlinedButton(onClick = {
-                                            com.yilai.stuff.core.MiniAppWindowLauncher.launch(context, "hotspot")
-                                        }) { Text("Open Hotspot app") }
-                                        Text(
-                                            "Name, password and proxy are in the Hotspot app.",
-                                            style = MaterialTheme.typography.bodySmall,
-                                            color = MaterialTheme.colorScheme.onSurfaceVariant
-                                        )
-                                    }
+                            if (hostActivity != null) {
+                                item {
+                                    com.eli.hotspot.HotspotConnectionsPanel(activity = hostActivity)
                                 }
                             }
                             item {
@@ -2291,6 +2229,13 @@ fun StuffHubSettingsScreen(
                             item { StuffStorageCard() }
 
                             item {
+                                com.yilai.minios.sideload.StuffSideloadSettingsCard(
+                                    defaultIconRes = com.yilai.stuff.core.MiniAppRegistry.byId("settings")?.iconRes ?: 0,
+                                    onAppsChanged = { viewModel.refreshApps() }
+                                )
+                            }
+
+                            item {
                                 Card(
                                     shape = RoundedCornerShape(20.dp),
                                     colors = CardDefaults.cardColors(
@@ -2502,7 +2447,22 @@ fun StuffHubSettingsScreen(
                         if (manualOpen) {
                             StuffManualContent(
                                 contentPadding = sectionPadding,
-                                onClose = { manualOpen = false }
+                                initialAnchor = manualAnchor,
+                                onDeepLink = { target ->
+                                    if (target.startsWith("stuff://settings/")) {
+                                        val sec = target.removePrefix("stuff://settings/")
+                                        val parsed = runCatching { SettingsSection.valueOf(sec) }.getOrNull()
+                                        if (parsed != null) {
+                                            manualOpen = false
+                                            manualAnchor = null
+                                            activeSectionName = parsed.name
+                                        }
+                                    }
+                                },
+                                onClose = {
+                                    manualOpen = false
+                                    manualAnchor = null
+                                }
                             )
                         } else {
                         LazyColumn(
@@ -2733,7 +2693,85 @@ fun StuffHubSettingsScreen(
                                                     com.yilai.stuff.core.StuffHubPrefs.setPathLight(context, lx, ly, lz)
                                                 },
                                                 valueRange = 0.15f..0.85f
+                                            )
+                                            val motionMode by com.yilai.stuff.core.StuffUiScene.motionMode.collectAsState()
+                                            val sceneLights by com.yilai.stuff.core.StuffUiScene.lights.collectAsState()
+                                            Text("Light motion", style = MaterialTheme.typography.titleSmall)
+                                            androidx.compose.foundation.layout.FlowRow(
+                                                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                                            ) {
+                                                com.yilai.stuff.core.StuffLightMotionMode.entries.forEach { mode ->
+                                                    FilterChip(
+                                                        selected = motionMode == mode,
+                                                        onClick = { com.yilai.stuff.core.StuffUiScene.setMotionMode(mode) },
+                                                        label = { Text(mode.label) }
+                                                    )
+                                                }
+                                            }
+                                            Text("Light sources", style = MaterialTheme.typography.titleSmall)
+                                            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                                FilterChip(
+                                                    selected = sceneLights.size == 1,
+                                                    onClick = {
+                                                        com.yilai.stuff.core.StuffUiScene.setLights(
+                                                            listOf(com.yilai.stuff.core.StuffLightSpec(lx, ly, lz))
+                                                        )
+                                                    },
+                                                    label = { Text("1 Key") }
                                                 )
+                                                FilterChip(
+                                                    selected = sceneLights.size == 2,
+                                                    onClick = {
+                                                        com.yilai.stuff.core.StuffUiScene.setLights(
+                                                            listOf(
+                                                                com.yilai.stuff.core.StuffLightSpec(lx, ly, lz),
+                                                                com.yilai.stuff.core.StuffLightSpec(0.82f, 0.78f, 0.42f, r = 0.65f, g = 0.90f, b = 1.45f, radius = 0.08f)
+                                                            )
+                                                        )
+                                                    },
+                                                    label = { Text("2 Key+Rim") }
+                                                )
+                                                FilterChip(
+                                                    selected = sceneLights.size == 3,
+                                                    onClick = {
+                                                        com.yilai.stuff.core.StuffUiScene.setLights(
+                                                            listOf(
+                                                                com.yilai.stuff.core.StuffLightSpec(lx, ly, lz),
+                                                                com.yilai.stuff.core.StuffLightSpec(0.82f, 0.78f, 0.42f, r = 0.65f, g = 0.90f, b = 1.45f, radius = 0.08f),
+                                                                com.yilai.stuff.core.StuffLightSpec(0.18f, 0.80f, 0.36f, r = 1.25f, g = 0.70f, b = 0.95f, radius = 0.07f)
+                                                            )
+                                                        )
+                                                    },
+                                                    label = { Text("3 Studio") }
+                                                )
+                                            }
+                                            var benchRunning by remember { mutableStateOf(false) }
+                                            var benchResult by remember { mutableStateOf<com.yilai.stuff.core.PathTracerBenchmarkResult?>(null) }
+                                            val benchScope = rememberCoroutineScope()
+                                            Row(
+                                                verticalAlignment = Alignment.CenterVertically,
+                                                horizontalArrangement = Arrangement.spacedBy(12.dp)
+                                            ) {
+                                                OutlinedButton(
+                                                    enabled = !benchRunning,
+                                                    onClick = {
+                                                        benchRunning = true
+                                                        benchScope.launch {
+                                                            benchResult = com.yilai.stuff.core.runPathTracerBenchmark()
+                                                            benchRunning = false
+                                                        }
+                                                    }
+                                                ) {
+                                                    Text(if (benchRunning) "Benchmarking..." else "Run benchmark (2 / 4 / 8 spp)")
+                                                }
+                                            }
+                                            benchResult?.let { r ->
+                                                Text(
+                                                    "Result (${r.width}x${r.height}): 2 spp ${r.ms2Spp} ms/frame | 4 spp ${r.ms4Spp} ms/frame | 8 spp ${r.ms8Spp} ms/frame",
+                                                    style = MaterialTheme.typography.bodySmall,
+                                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                                )
+                                            }
                                         }
                                     }
                                     }

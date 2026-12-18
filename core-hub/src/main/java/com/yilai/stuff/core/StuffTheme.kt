@@ -294,7 +294,11 @@ fun StuffThemeRoot(content: @Composable () -> Unit) {
     }
     StuffSystemBarController(unifiedEnabled = hubState.unifiedStatusBarEnabled)
 
-    val capsules = if (hubState.unifiedStatusBarEnabled) rememberLiveCapsules(context) else emptyList()
+    val capsules = if (hubState.unifiedStatusBarEnabled || hubState.dynamicIslandEnabled) {
+        rememberLiveCapsules(context)
+    } else {
+        emptyList()
+    }
     val notifications = if (hubState.unifiedStatusBarEnabled) rememberStuffNotifications(context) else emptyList()
     val superHubItems = if (hubState.superHubEnabled) rememberSuperHubItems(context) else emptyList()
     val scope = rememberCoroutineScope()
@@ -377,6 +381,9 @@ fun StuffThemeRoot(content: @Composable () -> Unit) {
                             revealProgress = shadeProgress.value,
                             initialPage = shadeInitialPage,
                             notifications = notifications,
+                            onDragFractionDelta = { deltaFrac ->
+                                StuffOsShell.dragShadeBy(deltaFrac)
+                            },
                             onDragDelta = { deltaPx ->
                                 StuffOsShell.dragShadeBy(deltaPx * StuffOsShell.SHADE_DRAG_MULTIPLIER / screenHeightPx)
                             },

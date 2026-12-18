@@ -28,7 +28,8 @@ class SmsViewModel(
     application: Application,
     val repository: SmsRepository,
     val smsGateway: SmsGateway,
-    val localStateStore: SmsLocalStateStore
+    val localStateStore: SmsLocalStateStore,
+    private val savedStateHandle: androidx.lifecycle.SavedStateHandle = androidx.lifecycle.SavedStateHandle()
 ) : AndroidViewModel(application) {
 
     private val _uiState = MutableStateFlow(SmsUiState())
@@ -319,6 +320,7 @@ class SmsViewModel(
         initialBody: String,
         initialAttachments: List<DraftAttachment>
     ) {
+        if (threadId != null) savedStateHandle["selected_thread_id"] = threadId
         flushPendingDraft()
         val convo = threadId?.let { tid ->
             _uiState.value.conversations.firstOrNull { it.threadId == tid }

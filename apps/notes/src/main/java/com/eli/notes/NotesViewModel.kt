@@ -82,7 +82,8 @@ class NotesViewModel(
     private val ioDispatcher: CoroutineDispatcher = Dispatchers.IO,
     private val autoSaveDebounceMs: Long = 300L,
     private val clock: () -> Long = System::currentTimeMillis,
-    private val scopeOverride: CoroutineScope? = null
+    private val scopeOverride: CoroutineScope? = null,
+    private val savedStateHandle: androidx.lifecycle.SavedStateHandle = androidx.lifecycle.SavedStateHandle()
 ) : ViewModel() {
 
     private val workScope: CoroutineScope
@@ -279,6 +280,7 @@ class NotesViewModel(
 
     fun openNote(noteId: String) {
         val note = _uiState.value.allNotes.firstOrNull { it.id == noteId } ?: return
+        savedStateHandle["active_note_id"] = noteId
         _uiState.update {
             it.copy(
                 activeEditor = EditorState(

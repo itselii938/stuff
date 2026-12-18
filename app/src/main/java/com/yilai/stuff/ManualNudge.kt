@@ -27,11 +27,21 @@ internal object ManualNudge {
         val app = context.applicationContext
         val prefs = app.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
         if (prefs.getBoolean(KEY_SHOWN, false)) return
-        prefs.edit().putBoolean(KEY_SHOWN, true).apply()
         Handler(Looper.getMainLooper()).postDelayed({ post(app) }, DELAY_MS)
     }
 
     private fun post(context: Context) {
+        val prefs = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+        if (prefs.getBoolean(KEY_SHOWN, false)) return
+        if (!com.yilai.stuff.core.StuffHubPrefs.stateFlow.value.onboardingDone) return
+        if (android.os.Build.VERSION.SDK_INT >= 33 &&
+            androidx.core.content.ContextCompat.checkSelfPermission(
+                context,
+                android.Manifest.permission.POST_NOTIFICATIONS
+            ) != android.content.pm.PackageManager.PERMISSION_GRANTED
+        ) {
+            return
+        }
         runCatching {
             val manager = context.getSystemService(NotificationManager::class.java) ?: return
             if (manager.getNotificationChannel(CHANNEL_ID) == null) {
@@ -62,6 +72,7 @@ internal object ManualNudge {
                 .setAutoCancel(true)
                 .build()
             NotificationManagerCompat.from(context).notify(NOTIFICATION_ID, notification)
+            prefs.edit().putBoolean(KEY_SHOWN, true).apply()
         }
     }
 }

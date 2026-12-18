@@ -92,7 +92,8 @@ These are agreed, ordered work, not open questions. None of them are allowed to 
    an out-of-memory in the assistant takes the home screen with it.
 3. Permission enforcement in miniOS gets real teeth. Android permissions stay per-APK; what miniOS
    can actually enforce is its own brokered access, its own data, and what each mini-app is shown.
-4. `SIDELOADED` gets its loader, signature checks and install flow.
+4. `SIDELOADED` ships a hybrid tier: sandboxed `.stuffapp` web bundles running in pooled `:iso_sideload_0..3` WebView processes (`SideloadHostActivity`) with strict `shouldInterceptRequest` file jailing, CSP headers, and a capability-gated `window.Stuff` bridge (`storage`, `theme`, `haptics`, `clipboard`, `capsule`, `ai`, `immersion`), plus wrapped external Android APKs with pinned signing-certificate SHA-256 verification. Both live per-profile under `profiles/<id>/sideloaded/` (blocked for Guest) and appear in `MiniAppRegistry` as `MiniAppRole.SIDELOADED`.
+5. Hotspot hosting, identity, QR sharing, and BLE nearby join live in `Settings -> Connections` (`HotspotConnectionsPanel`) with `HotspotForegroundService` running in the main process (no standalone drawer app or `:iso_hotspot`).
 
 ## On the SystemUI + OneUI Home + Play Services + Android system comparison
 

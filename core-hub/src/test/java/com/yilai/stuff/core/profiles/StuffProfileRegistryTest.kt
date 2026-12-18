@@ -213,4 +213,41 @@ class StuffProfileRegistryTest {
         val legacyParsed = StuffActiveSession.fromJson(legacyJson)
         assertEquals(1_000L, legacyParsed.unlockedAtMs)
     }
+
+    @Test
+    fun inactivityPolicy_immediateNeverLocksWhileForegroundOrUnbackgrounded() {
+        val immediateAnyIdle = StuffProfile(
+            id = StuffProfileIds.DEFAULT,
+            name = "Owner",
+            role = StuffProfileRole.ADMIN,
+            hasPin = true,
+            inactivityAction = StuffInactivityAction.LOCK,
+            inactivityTimeoutMs = 0L,
+            inactivityScope = StuffInactivityScope.ANY_IDLE,
+        )
+        val foregroundSession = StuffActiveSession(
+            activeProfileId = StuffProfileIds.DEFAULT,
+            sessionId = "s4",
+            state = StuffSessionState.ACTIVE,
+            startedAtMs = 1_000L,
+            unlockedAtMs = 10_000L,
+            lastActivityMs = 10_000L,
+            backgroundedAtMs = 0L,
+        )
+        // Even well past grace window, zero-timeout must NOT lock while foreground or unbackgrounded.
+        assertEquals(
+            StuffInactivityAction.OFF,
+            StuffInactivityPolicy.evaluate(immediateAnyIdle, foregroundSession, isAnyForeground = true, nowMs = 60_000L),
+        )
+        assertEquals(
+            StuffInactivityAction.OFF,
+            StuffInactivityPolicy.evaluate(immediateAnyIdle, foregroundSession, isAnyForeground = false, nowMs = 60_000L),
+        )
+        // Real background after unlock + grace DOES lock.
+        val realBgSession = foregroundSession.copy(backgroundedAtMs = 15_000L)
+        assertEquals(
+            StuffInactivityAction.LOCK,
+            StuffInactivityPolicy.evaluate(immediateAnyIdle, realBgSession, isAnyForeground = false, nowMs = 15_000L),
+        )
+    }
 }

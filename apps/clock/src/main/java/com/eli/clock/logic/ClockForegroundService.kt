@@ -102,6 +102,8 @@ class ClockForegroundService : Service() {
         }
 
         if (isTimerActive) {
+            val totalDurationMs = TimerManager.initialTime.value.takeIf { it > 0L }
+            val timerProgress = totalDurationMs?.let { (timerRemaining.toFloat() / it.toFloat()).coerceIn(0f, 1f) }
             com.yilai.stuff.core.StuffLiveCapsuleStore.upsert(
                 this,
                 com.yilai.stuff.core.StuffLiveCapsule(
@@ -112,6 +114,8 @@ class ClockForegroundService : Service() {
                     subtitle = if (isTimerRunning) "Counting down" else "Paused",
                     iconKey = "timer",
                     accentArgb = 0xFFF59E0B,
+                    progress = timerProgress,
+                    durationMs = totalDurationMs,
                     chronometerBaseMs = if (isTimerRunning) System.currentTimeMillis() + timerRemaining else timerRemaining,
                     chronometerCountDown = true,
                     isRunning = isTimerRunning,

@@ -56,6 +56,7 @@ import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.gestures.detectDragGestures
+import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.gestures.detectVerticalDragGestures
 import androidx.compose.foundation.interaction.MutableInteractionSource
@@ -71,8 +72,13 @@ import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.runtime.collectAsState
+import kotlin.math.abs
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
@@ -85,6 +91,7 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.runtime.collectAsState
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.VolumeOff
 import androidx.compose.material.icons.automirrored.rounded.VolumeUp
@@ -149,6 +156,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
@@ -814,46 +822,41 @@ fun StuffUnifiedStatusBar(
 
 
 /**
- * A fade that belongs to the element above it, not to the bar. It is drawn as a capsule whose
- * top corners follow the pill and whose bottom corners are half the width, so the bloom ends in
- * a curve instead of a hard edge, and the space between elements stays completely clear.
+ * Soft feathered fade behind each status bar cluster: expands horizontally and vertically with
+ * bleed and uses a radial falloff inside a rounded rect so there are no hard side edges.
  */
-private fun Modifier.statusElementFade(color: Color): Modifier = drawBehind {
-    val above = 10.dp.toPx()
-    val below = 20.dp.toPx()
+private fun Modifier.statusElementFade(color: Color): Modifier = drawWithCache {
+    val bleedX = 14.dp.toPx()
+    val above = 12.dp.toPx()
+    val below = 18.dp.toPx()
+    val left = -bleedX
     val top = -above
+    val drawWidth = size.width + bleedX * 2f
     val drawHeight = size.height + above + below
-    val drawWidth = size.width
-    val topRadius = 14.dp.toPx().coerceAtMost(drawWidth / 2f)
-    val bottomRadius = minOf(drawWidth, drawHeight) / 2f
-    drawIntoCanvas { canvas ->
-        val path = Path().apply {
-            addRoundRect(
-                RoundRect(
-                    Rect(0f, top, drawWidth, top + drawHeight),
-                    topLeft = CornerRadius(topRadius),
-                    topRight = CornerRadius(topRadius),
-                    bottomRight = CornerRadius(bottomRadius),
-                    bottomLeft = CornerRadius(bottomRadius)
-                )
+    val cornerRadius = minOf(drawWidth, drawHeight) * 0.45f
+    val path = Path().apply {
+        addRoundRect(
+            RoundRect(
+                Rect(left, top, left + drawWidth, top + drawHeight),
+                topLeft = CornerRadius(cornerRadius),
+                topRight = CornerRadius(cornerRadius),
+                bottomRight = CornerRadius(cornerRadius),
+                bottomLeft = CornerRadius(cornerRadius)
             )
-        }
-        canvas.save()
-        canvas.clipPath(path)
-        drawRect(
-            brush = Brush.verticalGradient(
-                colors = listOf(
-                    color.copy(alpha = 0.96f),
-                    color.copy(alpha = 0.78f),
-                    color.copy(alpha = 0f)
-                ),
-                startY = top,
-                endY = top + drawHeight
-            ),
-            topLeft = Offset(0f, top),
-            size = Size(drawWidth, drawHeight)
         )
-        canvas.restore()
+    }
+    val featherColor = Color.Black
+    val center = Offset(size.width / 2f, size.height * 0.35f)
+    val radius = maxOf(drawWidth, drawHeight) * 0.62f
+    val brush = Brush.radialGradient(
+        0.0f to featherColor.copy(alpha = 0.52f),
+        0.55f to featherColor.copy(alpha = 0.28f),
+        1.0f to Color.Transparent,
+        center = center,
+        radius = radius.coerceAtLeast(1f)
+    )
+    onDrawBehind {
+        drawPath(path = path, brush = brush)
     }
 }
 
@@ -1091,6 +1094,8 @@ fun StuffLiveDeckOverlay(
                 Column(
                     modifier = Modifier
                         .fillMaxWidth()
+                        .imePadding()
+                        .verticalScroll(rememberScrollState())
                         .padding(16.dp),
                     verticalArrangement = Arrangement.spacedBy(12.dp)
                 ) {
@@ -1121,9 +1126,28 @@ fun StuffLiveDeckOverlay(
                         capsules.forEach { capsule ->
                             val accent = Color(capsule.accentArgb)
                             val timerText = formatCapsuleTimer(capsule, nowMs)
+                            val liveProgress = StuffLiveCapsuleProgress.effectiveProgress(capsule, nowMs)
+                            var swipeOffsetX by remember(capsule.id) { mutableFloatStateOf(0f) }
+                            val dismissPx = with(androidx.compose.ui.platform.LocalDensity.current) { 110.dp.toPx() }
                             StuffLiquidGlassSurface(
                                 modifier = Modifier
                                     .fillMaxWidth()
+                                    .offset { IntOffset(swipeOffsetX.roundToInt(), 0) }
+                                    .pointerInput(capsule.id) {
+                                        detectHorizontalDragGestures(
+                                            onHorizontalDrag = { change, dragAmount ->
+                                                change.consume()
+                                                swipeOffsetX += dragAmount
+                                            },
+                                            onDragEnd = {
+                                                if (abs(swipeOffsetX) > dismissPx) {
+                                                    StuffLiveCapsuleStore.remove(context, capsule.id)
+                                                }
+                                                swipeOffsetX = 0f
+                                            },
+                                            onDragCancel = { swipeOffsetX = 0f }
+                                        )
+                                    }
                                     .clickable {
                                         onDismiss()
                                         if (capsule.appId.isNotBlank()) {
@@ -1162,7 +1186,7 @@ fun StuffLiveDeckOverlay(
                                                     modifier = Modifier.size(17.dp)
                                                 )
                                             }
-                                            capsule.progress?.let { p ->
+                                            liveProgress?.let { p ->
                                                 Canvas(modifier = Modifier.size(36.dp)) {
                                                     drawArc(
                                                         color = Color.White.copy(alpha = 0.16f),
@@ -1310,15 +1334,22 @@ fun StuffSplitShadeOverlay(
     revealProgress: Float,
     initialPage: Int,
     notifications: List<StuffNotificationItem>,
+    onDragFractionDelta: ((Float) -> Unit)? = null,
     onDragDelta: (Float) -> Unit,
     onDragEnd: (Float) -> Unit,
     onDismiss: () -> Unit
 ) {
     if (revealProgress <= 0.005f) return
 
-    val context = LocalContext.current
     val pagerState = rememberPagerState(initialPage = initialPage.coerceIn(0, 1)) { 2 }
     var screenHeightPx by remember { mutableFloatStateOf(2400f) }
+    val handleDrag: (Float) -> Unit = { dy ->
+        if (onDragFractionDelta != null) {
+            onDragFractionDelta(dy / screenHeightPx.coerceAtLeast(1f))
+        } else {
+            onDragDelta(dy)
+        }
+    }
 
     BackHandler(enabled = revealProgress > 0.25f) { onDismiss() }
 
@@ -1339,6 +1370,7 @@ fun StuffSplitShadeOverlay(
     ) {
         HorizontalPager(
             state = pagerState,
+            userScrollEnabled = revealProgress >= 0.99f,
             modifier = Modifier
                 .fillMaxSize()
                 .graphicsLayer {
@@ -1350,7 +1382,7 @@ fun StuffSplitShadeOverlay(
                 NotificationCenterPage(
                     notifications = notifications,
                     revealProgress = revealProgress,
-                    onDragDelta = onDragDelta,
+                    onDragDelta = handleDrag,
                     onDragEnd = onDragEnd,
                     onDismiss = onDismiss
                 )
@@ -1358,11 +1390,41 @@ fun StuffSplitShadeOverlay(
                 ControlCenterPage(
                     isVisible = revealProgress > 0.35f && pagerState.currentPage == 1,
                     revealProgress = revealProgress,
-                    onDragDelta = onDragDelta,
+                    onDragDelta = handleDrag,
                     onDragEnd = onDragEnd,
                     onDismiss = onDismiss
                 )
             }
+        }
+
+        // Bottom grab handle: always dismisses 1:1 from the bottom regardless of list scroll.
+        Box(
+            modifier = Modifier
+                .align(Alignment.BottomCenter)
+                .fillMaxWidth()
+                .height(28.dp)
+                .pointerInput(Unit) {
+                    var lastDelta = 0f
+                    detectVerticalDragGestures(
+                        onDragStart = { lastDelta = 0f },
+                        onVerticalDrag = { change, dragAmount ->
+                            change.consume()
+                            lastDelta = dragAmount
+                            handleDrag(dragAmount)
+                        },
+                        onDragEnd = { onDragEnd(lastDelta) },
+                        onDragCancel = { onDragEnd(lastDelta) }
+                    )
+                },
+            contentAlignment = Alignment.Center
+        ) {
+            Box(
+                modifier = Modifier
+                    .width(40.dp)
+                    .height(4.dp)
+                    .clip(RoundedCornerShape(50))
+                    .background(Color.White.copy(alpha = 0.35f * revealProgress.coerceIn(0f, 1f)))
+            )
         }
     }
 }
@@ -1376,7 +1438,17 @@ private fun NotificationCenterPage(
     onDismiss: () -> Unit
 ) {
     val context = LocalContext.current
-    val hasAccess = remember { StuffNotificationStore.hasNotificationAccess(context) }
+    var hasAccess by remember { mutableStateOf(StuffNotificationStore.hasNotificationAccess(context)) }
+    val lifecycleOwner = androidx.lifecycle.compose.LocalLifecycleOwner.current
+    DisposableEffect(lifecycleOwner, context) {
+        val observer = androidx.lifecycle.LifecycleEventObserver { _, event ->
+            if (event == androidx.lifecycle.Lifecycle.Event.ON_RESUME) {
+                hasAccess = StuffNotificationStore.hasNotificationAccess(context)
+            }
+        }
+        lifecycleOwner.lifecycle.addObserver(observer)
+        onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
+    }
     val listState = rememberLazyListState()
     val currentReveal by rememberUpdatedState(revealProgress)
     var lastUpDelta by remember { mutableFloatStateOf(0f) }
@@ -1478,7 +1550,21 @@ private fun NotificationCenterPage(
         verticalArrangement = Arrangement.spacedBy(10.dp)
     ) {
         Row(
-            modifier = Modifier.fillMaxWidth(),
+            modifier = Modifier
+                .fillMaxWidth()
+                .pointerInput(Unit) {
+                    var lastDelta = 0f
+                    detectVerticalDragGestures(
+                        onDragStart = { lastDelta = 0f },
+                        onVerticalDrag = { change, dragAmount ->
+                            change.consume()
+                            lastDelta = dragAmount
+                            onDragDelta(dragAmount)
+                        },
+                        onDragEnd = { onDragEnd(lastDelta) },
+                        onDragCancel = { onDragEnd(lastDelta) }
+                    )
+                },
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.SpaceBetween
         ) {
@@ -1576,8 +1662,29 @@ private fun NotificationCenterPage(
                         }
                     }
                     items(groupItems, key = { it.id }) { item ->
+                        var notifOffsetX by remember(item.id) { mutableFloatStateOf(0f) }
+                        val dismissPx = with(androidx.compose.ui.platform.LocalDensity.current) { 110.dp.toPx() }
                         Surface(
-                            modifier = Modifier.fillMaxWidth(),
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .offset { IntOffset(notifOffsetX.roundToInt(), 0) }
+                                .pointerInput(item.id) {
+                                    detectHorizontalDragGestures(
+                                        onHorizontalDrag = { change, dragAmount ->
+                                            if (abs(notifOffsetX + dragAmount) > 18f) {
+                                                change.consume()
+                                            }
+                                            notifOffsetX += dragAmount
+                                        },
+                                        onDragEnd = {
+                                            if (abs(notifOffsetX) > dismissPx) {
+                                                StuffNotificationStore.dismiss(context, item)
+                                            }
+                                            notifOffsetX = 0f
+                                        },
+                                        onDragCancel = { notifOffsetX = 0f }
+                                    )
+                                },
                             shape = RoundedCornerShape(18.dp),
                             color = Color.White.copy(alpha = 0.10f)
                         ) {
@@ -1874,7 +1981,14 @@ private fun ControlCenterPage(
             },
             onLongClick = {
                 onDismiss()
-                StuffHandoffs.openMiniApp(context, "hotspot")
+                runCatching {
+                    val intent = Intent().apply {
+                        component = ComponentName(context.packageName, "com.yilai.minios.StuffSettingsActivity")
+                        putExtra("com.yilai.minios.EXTRA_INITIAL_SECTION", "CONNECTIONS")
+                        addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                    }
+                    context.startActivity(intent)
+                }
             }
         ),
         "torch" to OsQuickTileSpec(
@@ -2070,6 +2184,19 @@ private fun ControlCenterPage(
         Row(
             modifier = Modifier
                 .fillMaxWidth()
+                .pointerInput(Unit) {
+                    var lastDelta = 0f
+                    detectVerticalDragGestures(
+                        onDragStart = { lastDelta = 0f },
+                        onVerticalDrag = { change, dragAmount ->
+                            change.consume()
+                            lastDelta = dragAmount
+                            onDragDelta(dragAmount)
+                        },
+                        onDragEnd = { onDragEnd(lastDelta) },
+                        onDragCancel = { onDragEnd(lastDelta) }
+                    )
+                }
                 .padding(horizontal = 4.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
@@ -2416,7 +2543,7 @@ private fun StuffHotspotNearbyCard() {
     var selected by remember { mutableStateOf<StuffHotspotLink.Host?>(null) }
     var passText by remember { mutableStateOf("") }
     var busy by remember { mutableStateOf(false) }
-    var connectedName by remember { mutableStateOf<String?>(null) }
+    val connectedName by StuffHotspotLink.connectedHostName.collectAsState()
     var errorText by remember { mutableStateOf<String?>(null) }
 
     DisposableEffect(Unit) {
@@ -2474,7 +2601,6 @@ private fun StuffHotspotNearbyCard() {
                 StuffHotspotLink.join(context, creds) { status ->
                     busy = false
                     if (status.startsWith("Connected")) {
-                        connectedName = creds.name
                         selected = null
                         passText = ""
                         errorText = null
@@ -2529,7 +2655,6 @@ private fun StuffHotspotNearbyCard() {
                 when {
                     connectedName != null -> TextButton(onClick = {
                         StuffHotspotLink.leave(context)
-                        connectedName = null
                     }) { Text("Leave", color = Color.White.copy(alpha = 0.8f)) }
                     busy || scanning -> CircularProgressIndicator(
                         modifier = Modifier.size(18.dp),
@@ -2800,7 +2925,7 @@ private fun OsHorizontalGlassSlider(
                     }
                 }
                 .pointerInput(Unit) {
-                    detectDragGestures { change, _ ->
+                    detectHorizontalDragGestures { change, _ ->
                         change.consume()
                         onValueChange((change.position.x / size.width.toFloat()).coerceIn(0f, 1f))
                     }

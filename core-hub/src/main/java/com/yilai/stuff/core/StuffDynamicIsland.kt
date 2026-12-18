@@ -1,13 +1,14 @@
 package com.yilai.stuff.core
 
 import android.content.BroadcastReceiver
+import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
 import android.content.IntentFilter
-import android.graphics.Rect
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.animateContentSize
 import androidx.compose.animation.core.spring
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -24,6 +25,7 @@ import androidx.compose.foundation.layout.displayCutout
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -32,7 +34,6 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.ChevronRight
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.GraphicEq
 import androidx.compose.material.icons.rounded.Pause
@@ -41,14 +42,18 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Slider
+import androidx.compose.material3.SliderDefaults
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableLongStateOf
+import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -58,6 +63,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
@@ -66,14 +72,20 @@ import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import kotlinx.coroutines.delay
+import java.util.Locale
+import kotlin.math.roundToInt
 
 /**
  * Dynamic Island: wraps the physical top-center camera cutout in one seamless black shape.
  * Collapsed splits icon left and live status right around the cutout hole; expanded pushes all
  * content cleanly below the cutout and renders tailored controls per capsule type.
+ *
+ * Tap collapsed to expand; long-press collapsed or expanded card to open the owning app;
+ * swipe up, tap outside, or press Back to collapse.
  */
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
@@ -144,9 +156,11 @@ fun StuffDynamicIsland(
     var replyText by remember { mutableStateOf("") }
     var nowMs by remember { mutableLongStateOf(System.currentTimeMillis()) }
 
-    val hasTickingTimer = activeCapsules.any { it.chronometerBaseMs != null && it.isRunning }
-    LaunchedEffect(hasTickingTimer, expanded, activeCapsules.size) {
-        if (!hasTickingTimer) return@LaunchedEffect
+    val hasLiveTicker = activeCapsules.any {
+        it.isRunning && (it.chronometerBaseMs != null || (it.durationMs != null && it.positionMs != null))
+    }
+    LaunchedEffect(hasLiveTicker, expanded, activeCapsules.size) {
+        if (!hasLiveTicker) return@LaunchedEffect
         while (true) {
             nowMs = System.currentTimeMillis()
             delay(1_000L)
@@ -235,6 +249,7 @@ fun StuffDynamicIsland(
                             capsule = active,
                             accent = accent,
                             timerText = timerText,
+                            nowMs = nowMs,
                         )
                     }
                 }
@@ -247,10 +262,17 @@ fun StuffDynamicIsland(
                         color = Color.Black,
                         modifier = Modifier
                             .size(layout.collapsedHeightDp.dp)
-                            .clickable {
-                                selectedIndex = secondaryIndex
-                                expanded = true
-                            },
+                            .combinedClickable(
+                                onClick = {
+                                    selectedIndex = secondaryIndex
+                                    expanded = true
+                                },
+                                onLongClick = {
+                                    if (secondary.appId.isNotBlank()) {
+                                        MiniAppWindowLauncher.launch(context, secondary.appId)
+                                    }
+                                },
+                            ),
                     ) {
                         Box(contentAlignment = Alignment.Center) {
                             Icon(
@@ -267,8 +289,11 @@ fun StuffDynamicIsland(
         return
     }
 
+    var dragOffsetY by remember(active.id) { mutableFloatStateOf(0f) }
+    val collapseThresholdPx = with(density) { 48.dp.toPx() }
     val collapse: () -> Unit = {
         expanded = false
+        dragOffsetY = 0f
         replyingCapsuleId = null
         replyText = ""
     }
@@ -293,31 +318,41 @@ fun StuffDynamicIsland(
             modifier = Modifier
                 .align(Alignment.TopCenter)
                 .padding(top = layout.anchorTopDp.dp, start = 12.dp, end = 12.dp)
+                .offset { IntOffset(0, dragOffsetY.roundToInt()) }
                 .fillMaxWidth()
                 .widthIn(max = 380.dp)
                 .animateContentSize(spring(dampingRatio = 0.82f, stiffness = 400f))
-                .clickable(
+                .combinedClickable(
                     interactionSource = remember { MutableInteractionSource() },
                     indication = null,
                     onClick = {},
+                    onLongClick = {
+                        if (active.appId.isNotBlank()) {
+                            collapse()
+                            MiniAppWindowLauncher.launch(context, active.appId)
+                        }
+                    },
                 )
-                .pointerInput(Unit) {
-                    var totalDrag = 0f
+                .pointerInput(collapseThresholdPx) {
                     var lastDelta = 0f
                     detectVerticalDragGestures(
                         onDragStart = {
-                            totalDrag = 0f
+                            dragOffsetY = 0f
                             lastDelta = 0f
                         },
-                        onVerticalDrag = { _, dragAmount ->
-                            totalDrag += dragAmount
+                        onVerticalDrag = { change, dragAmount ->
+                            change.consume()
+                            dragOffsetY = (dragOffsetY + dragAmount).coerceIn(-collapseThresholdPx * 2.2f, 20f)
                             lastDelta = dragAmount
                         },
                         onDragEnd = {
-                            if (totalDrag < -90f || lastDelta < -20f) {
+                            if (dragOffsetY < -collapseThresholdPx || lastDelta < -14f) {
                                 collapse()
+                            } else {
+                                dragOffsetY = 0f
                             }
                         },
+                        onDragCancel = { dragOffsetY = 0f },
                     )
                 },
         ) {
@@ -375,17 +410,25 @@ fun StuffDynamicIsland(
                     }
                 }
 
-                // Header row: icon + title/subtitle + open/dismiss
+                // Header row (long-press anywhere on card or tap header opens the owning app)
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
                         .clip(RoundedCornerShape(16.dp))
-                        .clickable {
-                            collapse()
-                            if (active.appId.isNotBlank()) {
-                                MiniAppWindowLauncher.launch(context, active.appId)
-                            }
-                        }
+                        .combinedClickable(
+                            onClick = {
+                                if (active.appId.isNotBlank()) {
+                                    collapse()
+                                    MiniAppWindowLauncher.launch(context, active.appId)
+                                }
+                            },
+                            onLongClick = {
+                                if (active.appId.isNotBlank()) {
+                                    collapse()
+                                    MiniAppWindowLauncher.launch(context, active.appId)
+                                }
+                            },
+                        )
                         .padding(vertical = 2.dp),
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(12.dp),
@@ -427,10 +470,14 @@ fun StuffDynamicIsland(
                         IconButton(
                             onClick = {
                                 StuffLiveCapsuleStore.remove(context, active.id)
-                                if (capsules == null) {
-                                    localCapsules = StuffLiveCapsuleStore.readAll(context)
+                                val remainingCount = if (capsules == null) {
+                                    val updated = StuffLiveCapsuleStore.readAll(context)
+                                    localCapsules = updated
+                                    updated.size
+                                } else {
+                                    activeCapsules.count { it.id != active.id }
                                 }
-                                if (activeCapsules.size <= 1) collapse()
+                                if (remainingCount == 0) collapse()
                             },
                             modifier = Modifier.size(28.dp),
                         ) {
@@ -441,13 +488,6 @@ fun StuffDynamicIsland(
                                 modifier = Modifier.size(16.dp),
                             )
                         }
-                    } else {
-                        Icon(
-                            imageVector = Icons.Rounded.ChevronRight,
-                            contentDescription = "Open",
-                            tint = Color.White.copy(alpha = 0.45f),
-                            modifier = Modifier.size(18.dp),
-                        )
                     }
                 }
 
@@ -457,15 +497,22 @@ fun StuffDynamicIsland(
                     capsule = active,
                     accent = accent,
                     timerText = timerText,
+                    nowMs = nowMs,
                     isReplying = replyingCapsuleId == active.id,
                     replyText = replyText,
                     onReplyTextChange = { replyText = it },
                     onStartReply = { replyingCapsuleId = active.id },
                     onActionInvoked = { removes ->
-                        if (removes && capsules == null) {
-                            localCapsules = StuffLiveCapsuleStore.readAll(context)
+                        val remainingCount = if (removes && capsules == null) {
+                            val updated = StuffLiveCapsuleStore.readAll(context)
+                            localCapsules = updated
+                            updated.size
+                        } else if (removes) {
+                            activeCapsules.count { it.id != active.id }
+                        } else {
+                            activeCapsules.size
                         }
-                        if (removes && activeCapsules.size <= 1) {
+                        if (removes && remainingCount == 0) {
                             collapse()
                         }
                         replyingCapsuleId = null
@@ -482,7 +529,9 @@ private fun CollapsedRightWing(
     capsule: StuffLiveCapsule,
     accent: Color,
     timerText: String?,
+    nowMs: Long,
 ) {
+    val progress = StuffLiveCapsuleProgress.effectiveProgress(capsule, nowMs)
     when {
         timerText != null -> {
             Text(
@@ -502,9 +551,9 @@ private fun CollapsedRightWing(
                 modifier = Modifier.size(15.dp),
             )
         }
-        capsule.progress != null -> {
+        progress != null -> {
             Text(
-                text = "${(capsule.progress.coerceIn(0f, 1f) * 100).toInt()}%",
+                text = "${(progress * 100).toInt()}%",
                 fontSize = 12.sp,
                 fontWeight = FontWeight.SemiBold,
                 color = accent,
@@ -514,10 +563,11 @@ private fun CollapsedRightWing(
         }
         capsule.appId == "hotspot" -> {
             Text(
-                text = capsule.badgeText.ifBlank { "On" },
+                text = capsule.badgeText.ifBlank { "0" },
                 fontSize = 11.sp,
                 fontWeight = FontWeight.SemiBold,
                 color = accent,
+                style = TextStyle(fontFeatureSettings = "tnum"),
                 maxLines = 1,
             )
         }
@@ -550,12 +600,14 @@ private fun CollapsedRightWing(
     }
 }
 
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun ExpandedCapsuleControls(
     context: Context,
     capsule: StuffLiveCapsule,
     accent: Color,
     timerText: String?,
+    nowMs: Long,
     isReplying: Boolean,
     replyText: String,
     onReplyTextChange: (String) -> Unit,
@@ -575,18 +627,64 @@ private fun ExpandedCapsuleControls(
 
     when {
         capsule.appId == "music" -> {
-            if (capsule.progress != null) {
-                LinearProgressIndicator(
-                    progress = { capsule.progress.coerceIn(0f, 1f) },
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .height(4.dp)
-                        .clip(RoundedCornerShape(50)),
-                    color = accent,
-                    trackColor = Color.White.copy(alpha = 0.16f),
-                    strokeCap = StrokeCap.Round,
-                    drawStopIndicator = {},
-                )
+            val liveProgress = StuffLiveCapsuleProgress.effectiveProgress(capsule, nowMs)
+            val durMs = capsule.durationMs?.takeIf { it > 0L }
+            val posMs = StuffLiveCapsuleProgress.effectivePositionMs(capsule, nowMs)
+            var scrubbing by remember(capsule.id) { mutableStateOf(false) }
+            var scrubFraction by remember(capsule.id) { mutableFloatStateOf(liveProgress ?: 0f) }
+            val shownFraction = if (scrubbing) scrubFraction else (liveProgress ?: 0f)
+
+            if (liveProgress != null || durMs != null) {
+                Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                    Slider(
+                        value = shownFraction.coerceIn(0f, 1f),
+                        onValueChange = {
+                            scrubbing = true
+                            scrubFraction = it
+                        },
+                        onValueChangeFinished = {
+                            scrubbing = false
+                            if (durMs != null) {
+                                val targetMs = (scrubFraction.coerceIn(0f, 1f) * durMs).toLong()
+                                runCatching {
+                                    val seekIntent = Intent("com.eli.music.ACTION_SEEK_TO").apply {
+                                        component = ComponentName(context.packageName, "com.eli.music.MusicPlaybackService")
+                                        putExtra("seek_position_ms", targetMs)
+                                    }
+                                    context.startService(seekIntent)
+                                }
+                            }
+                        },
+                        colors = SliderDefaults.colors(
+                            thumbColor = Color.White,
+                            activeTrackColor = accent,
+                            inactiveTrackColor = Color.White.copy(alpha = 0.16f),
+                        ),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(26.dp),
+                    )
+                    if (durMs != null) {
+                        val displayPos = if (scrubbing) (scrubFraction.coerceIn(0f, 1f) * durMs).toLong() else (posMs ?: 0L)
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                        ) {
+                            Text(
+                                text = formatDurationMs(displayPos),
+                                fontSize = 10.sp,
+                                color = Color.White.copy(alpha = 0.6f),
+                                style = TextStyle(fontFeatureSettings = "tnum"),
+                            )
+                            Text(
+                                text = formatDurationMs(durMs),
+                                fontSize = 10.sp,
+                                color = Color.White.copy(alpha = 0.6f),
+                                style = TextStyle(fontFeatureSettings = "tnum"),
+                            )
+                        }
+                    }
+                }
             }
             if (buttonActions.isNotEmpty()) {
                 Row(
@@ -618,18 +716,50 @@ private fun ExpandedCapsuleControls(
         }
 
         timerText != null -> {
+            val ringProgress = StuffLiveCapsuleProgress.effectiveProgress(capsule, nowMs)
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.SpaceBetween,
             ) {
-                Text(
-                    text = timerText,
-                    fontSize = 30.sp,
-                    fontWeight = FontWeight.SemiBold,
-                    color = if (capsule.isRunning) accent else Color.White,
-                    style = TextStyle(fontFeatureSettings = "tnum"),
-                )
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(12.dp),
+                ) {
+                    if (ringProgress != null) {
+                        Box(modifier = Modifier.size(44.dp), contentAlignment = Alignment.Center) {
+                            Canvas(modifier = Modifier.fillMaxSize()) {
+                                drawArc(
+                                    color = Color.White.copy(alpha = 0.16f),
+                                    startAngle = -90f,
+                                    sweepAngle = 360f,
+                                    useCenter = false,
+                                    style = Stroke(width = 3.5.dp.toPx()),
+                                )
+                                drawArc(
+                                    color = accent,
+                                    startAngle = -90f,
+                                    sweepAngle = 360f * ringProgress.coerceIn(0f, 1f),
+                                    useCenter = false,
+                                    style = Stroke(width = 3.5.dp.toPx(), cap = StrokeCap.Round),
+                                )
+                            }
+                            Icon(
+                                imageVector = capsuleIcon(capsule.iconKey),
+                                contentDescription = null,
+                                tint = accent,
+                                modifier = Modifier.size(18.dp),
+                            )
+                        }
+                    }
+                    Text(
+                        text = timerText,
+                        fontSize = 30.sp,
+                        fontWeight = FontWeight.SemiBold,
+                        color = if (capsule.isRunning) accent else Color.White,
+                        style = TextStyle(fontFeatureSettings = "tnum"),
+                    )
+                }
                 Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                     buttonActions.take(3).forEach { action ->
                         val isPrimary = action.iconKey == "play" || action.iconKey == "pause"
@@ -645,6 +775,53 @@ private fun ExpandedCapsuleControls(
                                     imageVector = capsuleActionIcon(action.iconKey),
                                     contentDescription = action.label,
                                     tint = if (isPrimary) Color.Black else Color.White,
+                                    modifier = Modifier.size(20.dp),
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+        }
+
+        capsule.appId == "hotspot" -> {
+            val count = capsule.badgeText.toIntOrNull() ?: 0
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.SpaceBetween,
+            ) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    Text(
+                        text = "$count",
+                        fontSize = 28.sp,
+                        fontWeight = FontWeight.SemiBold,
+                        color = accent,
+                        style = TextStyle(fontFeatureSettings = "tnum"),
+                    )
+                    Text(
+                        text = if (count == 1) "client connected" else "clients connected",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = Color.White.copy(alpha = 0.72f),
+                    )
+                }
+                Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                    buttonActions.take(2).forEach { action ->
+                        Surface(
+                            shape = CircleShape,
+                            color = Color.White.copy(alpha = 0.14f),
+                            modifier = Modifier
+                                .size(42.dp)
+                                .clickable { fireAction(action) },
+                        ) {
+                            Box(contentAlignment = Alignment.Center) {
+                                Icon(
+                                    imageVector = capsuleActionIcon(action.iconKey),
+                                    contentDescription = action.label,
+                                    tint = Color.White,
                                     modifier = Modifier.size(20.dp),
                                 )
                             }
@@ -706,59 +883,39 @@ private fun ExpandedCapsuleControls(
             } else {
                 Row(
                     modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    horizontalArrangement = Arrangement.spacedBy(10.dp),
+                    verticalAlignment = Alignment.CenterVertically,
                 ) {
                     Surface(
-                        shape = RoundedCornerShape(50),
+                        shape = CircleShape,
                         color = accent.copy(alpha = 0.22f),
                         modifier = Modifier
-                            .weight(1f)
-                            .height(36.dp)
+                            .size(40.dp)
                             .clickable { onStartReply() },
                     ) {
-                        Row(
-                            modifier = Modifier.padding(horizontal = 12.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(6.dp, Alignment.CenterHorizontally),
-                        ) {
+                        Box(contentAlignment = Alignment.Center) {
                             Icon(
                                 imageVector = capsuleActionIcon(inputAction.iconKey),
-                                contentDescription = null,
+                                contentDescription = inputAction.label,
                                 tint = accent,
-                                modifier = Modifier.size(16.dp),
-                            )
-                            Text(
-                                text = inputAction.label,
-                                fontSize = 12.sp,
-                                fontWeight = FontWeight.Medium,
-                                color = Color.White,
+                                modifier = Modifier.size(19.dp),
                             )
                         }
                     }
                     buttonActions.take(2).forEach { action ->
                         Surface(
-                            shape = RoundedCornerShape(50),
-                            color = Color.White.copy(alpha = 0.12f),
+                            shape = CircleShape,
+                            color = Color.White.copy(alpha = 0.14f),
                             modifier = Modifier
-                                .height(36.dp)
+                                .size(40.dp)
                                 .clickable { fireAction(action) },
                         ) {
-                            Row(
-                                modifier = Modifier.padding(horizontal = 14.dp),
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(6.dp),
-                            ) {
+                            Box(contentAlignment = Alignment.Center) {
                                 Icon(
                                     imageVector = capsuleActionIcon(action.iconKey),
-                                    contentDescription = null,
+                                    contentDescription = action.label,
                                     tint = Color.White,
-                                    modifier = Modifier.size(16.dp),
-                                )
-                                Text(
-                                    text = action.label,
-                                    fontSize = 12.sp,
-                                    fontWeight = FontWeight.Medium,
-                                    color = Color.White,
+                                    modifier = Modifier.size(19.dp),
                                 )
                             }
                         }
@@ -768,9 +925,10 @@ private fun ExpandedCapsuleControls(
         }
 
         else -> {
-            if (capsule.progress != null) {
+            val progress = StuffLiveCapsuleProgress.effectiveProgress(capsule, nowMs)
+            if (progress != null) {
                 LinearProgressIndicator(
-                    progress = { capsule.progress.coerceIn(0f, 1f) },
+                    progress = { progress },
                     modifier = Modifier
                         .fillMaxWidth()
                         .height(4.dp)
@@ -784,32 +942,22 @@ private fun ExpandedCapsuleControls(
             if (buttonActions.isNotEmpty()) {
                 Row(
                     modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    horizontalArrangement = Arrangement.spacedBy(10.dp),
                 ) {
                     buttonActions.take(3).forEach { action ->
                         Surface(
-                            shape = RoundedCornerShape(50),
-                            color = Color.White.copy(alpha = 0.12f),
+                            shape = CircleShape,
+                            color = Color.White.copy(alpha = 0.14f),
                             modifier = Modifier
-                                .height(36.dp)
+                                .size(40.dp)
                                 .clickable { fireAction(action) },
                         ) {
-                            Row(
-                                modifier = Modifier.padding(horizontal = 14.dp),
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(6.dp),
-                            ) {
+                            Box(contentAlignment = Alignment.Center) {
                                 Icon(
                                     imageVector = capsuleActionIcon(action.iconKey),
-                                    contentDescription = null,
-                                    tint = accent,
-                                    modifier = Modifier.size(16.dp),
-                                )
-                                Text(
-                                    text = action.label,
-                                    fontSize = 12.sp,
-                                    fontWeight = FontWeight.Medium,
-                                    color = Color.White,
+                                    contentDescription = action.label,
+                                    tint = Color.White,
+                                    modifier = Modifier.size(19.dp),
                                 )
                             }
                         }
@@ -818,4 +966,11 @@ private fun ExpandedCapsuleControls(
             }
         }
     }
+}
+
+private fun formatDurationMs(ms: Long): String {
+    val totalSec = (ms.coerceAtLeast(0L)) / 1000L
+    val mins = totalSec / 60L
+    val secs = totalSec % 60L
+    return String.format(Locale.UK, "%d:%02d", mins, secs)
 }

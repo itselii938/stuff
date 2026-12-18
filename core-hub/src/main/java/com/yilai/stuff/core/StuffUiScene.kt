@@ -7,6 +7,9 @@ import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.layout.findRootCoordinates
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.positionInRoot
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
 
 /**
  * One light-castable surface in the traced scene. Coordinates are normalised to the root
@@ -23,13 +26,31 @@ data class StuffSlabSpec(
     val color: Int = 0xFF23242B.toInt()
 )
 
+data class StuffLightSpec(
+    val x: Float = 0.35f,
+    val y: Float = 0.25f,
+    val z: Float = 0.52f,
+    val r: Float = 1.55f,
+    val g: Float = 1.34f,
+    val b: Float = 1.05f,
+    val radius: Float = 0.065f
+)
+
+enum class StuffLightMotionMode(val label: String) {
+    STATIC("Static"),
+    TOUCH_FOLLOW("Touch follow"),
+    TILT_GYRO("Tilt gyro"),
+    ORBIT("Orbit")
+}
+
 /**
  * Screen-space registry of the home UI's visible surfaces. Real elements push their normalised
  * bounds here through [uiSlab] and the path tracer lifts those rects into floating slabs, so the
  * actual UI is the content of the traced scene instead of a made-up demo.
  */
 object StuffUiScene {
-    const val MAX_SLABS = 12
+    const val MAX_SLABS = 32
+    const val MAX_LIGHTS = 3
 
     private class Slot {
         var id: String = ""
@@ -42,6 +63,30 @@ object StuffUiScene {
     @Volatile
     var version: Int = 0
         private set
+
+    private val _motionMode = MutableStateFlow(StuffLightMotionMode.STATIC)
+    val motionMode: StateFlow<StuffLightMotionMode> = _motionMode.asStateFlow()
+
+    private val _lights = MutableStateFlow(listOf(StuffLightSpec()))
+    val lights: StateFlow<List<StuffLightSpec>> = _lights.asStateFlow()
+
+    private val _touchTarget = MutableStateFlow<Pair<Float, Float>?>(null)
+    val touchTarget: StateFlow<Pair<Float, Float>?> = _touchTarget.asStateFlow()
+
+    fun setMotionMode(mode: StuffLightMotionMode) {
+        _motionMode.value = mode
+        version++
+    }
+
+    fun setLights(newLights: List<StuffLightSpec>) {
+        val clamped = newLights.take(MAX_LIGHTS).ifEmpty { listOf(StuffLightSpec()) }
+        _lights.value = clamped
+        version++
+    }
+
+    fun setTouchLight(x: Float, y: Float) {
+        _touchTarget.value = x.coerceIn(0.05f, 0.95f) to y.coerceIn(0.05f, 0.95f)
+    }
 
     fun submit(id: String, rect: Rect, glass: Boolean, color: Color, height: Float, corner: Float) {
         // Off-screen rects (neighbouring pager pages) must not eat slab slots.
@@ -64,7 +109,8 @@ object StuffUiScene {
             }
             val s = slots[idx].spec
             if (s.x0 != spec.x0 || s.y0 != spec.y0 || s.x1 != spec.x1 || s.y1 != spec.y1 ||
-                s.glass != spec.glass || s.color != spec.color || s.height != spec.height
+                s.glass != spec.glass || s.color != spec.color || s.height != spec.height ||
+                s.corner != spec.corner
             ) {
                 slots[idx].spec = spec
                 version++

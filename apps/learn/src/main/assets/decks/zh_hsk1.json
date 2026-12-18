@@ -1,0 +1,18 @@
+[
+  {"id":"zh_1","lang":"zh","front":"你好","reading":"ni hao","back":"hello","example":"你好，今天怎么样？"},
+  {"id":"zh_2","lang":"zh","front":"谢谢","reading":"xie xie","back":"thanks","example":"谢谢你的帮助。"},
+  {"id":"zh_3","lang":"zh","front":"水","reading":"shui","back":"water","example":"请给我一杯水。"},
+  {"id":"zh_4","lang":"zh","front":"朋友","reading":"peng you","back":"friend","example":"他是我的好朋友。"},
+  {"id":"zh_5","lang":"zh","front":"时间","reading":"shi jian","back":"time","example":"现在没有时间。"},
+  {"id":"zh_6","lang":"zh","front":"今天","reading":"jin tian","back":"today","example":"今天天气很好。"},
+  {"id":"zh_7","lang":"zh","front":"明天","reading":"ming tian","back":"tomorrow","example":"明天见！"},
+  {"id":"zh_8","lang":"zh","front":"学习","reading":"xue xi","back":"learn","example":"我每天学习中文。"},
+  {"id":"zh_9","lang":"zh","front":"手机","reading":"shou ji","back":"phone","example":"我的手机在哪里？"},
+  {"id":"zh_10","lang":"zh","front":"声音","reading":"sheng yin","back":"sound","example":"声音太小了。"},
+  {"id":"zh_11","lang":"zh","front":"网络","reading":"wang luo","back":"network","example":"网络连接很快。"},
+  {"id":"zh_12","lang":"zh","front":"设置","reading":"she zhi","back":"settings","example":"打开系统设置。"},
+  {"id":"zh_13","lang":"zh","front":"搜索","reading":"sou suo","back":"search","example":"点击这里搜索。"},
+  {"id":"zh_14","lang":"zh","front":"文件","reading":"wen jian","back":"files","example":"保存这个文件。"},
+  {"id":"zh_15","lang":"zh","front":"笔记","reading":"bi ji","back":"notes","example":"写一条新笔记。"},
+  {"id":"zh_16","lang":"zh","front":"消息","reading":"xiao xi","back":"messages","example":"你有一条新消息。"}
+]

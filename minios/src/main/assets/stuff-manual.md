@@ -1,69 +1,51 @@
 # Stuff manual
 
-## First run
+## First run {#first-run}
 
 Stuff asks for optional permissions on the way in. Skip all of them if you like: tap Enter Stuff and nothing gets sent anywhere.
 
-Usage insights start off. Turn them on there, or later in Settings, if you want the weekly crash and open summary to go out.
+On builds with usage insights, reporting starts off. Turn it on during setup or later in [Settings](stuff://settings/PRIVACY) if you want anonymous weekly crash and open summaries to go out.
 
-## Getting around
+## Getting around {#navigation}
 
 Home has several pages. Swipe sideways to move between them.
 
-Drag an icon to move it. Drop it on the dock to keep it on every page.
+Drag an icon to move it. Drop it on the dock to keep it on every page. Drop one icon on top of another to make a folder. Hold a folder to rename it.
 
-Drop one icon on top of another to make a folder. Hold a folder to rename it.
+Pull down from the top for the shade, or pull up from the bottom for all apps. Drag up anywhere on the shade past halfway (or flick up) to close it 1:1 with your finger. The shade has two pages: Notifications first, Controls second. [Appearance & shell](stuff://settings/APPEARANCE)
 
-Pull down on Home for the shade. Pull up for all apps. Both are one sheet, so the same drag closes whichever is open.
+The full search lives in all apps. It searches miniapps, SuperHub items, notes, files, settings, math, and web/AI fallbacks. SuperHub's edge drawer has its own quick miniapp launcher search. [Search settings](stuff://settings/SEARCH_SETTINGS)
 
-The shade has two pages. Notifications first, controls second.
+## Coming back {#resume}
 
-The full search is in all apps. It matches app names and evaluates sums.
+When Resume where you left off is enabled, your first Back press pops immediately with zero delay. Two quick Back presses inside 350ms from a sub-screen park the task in the background so reopening lands on the same screen. A single Back on the root screen exits cleanly. [Home & search](stuff://settings/HOME_DOCK)
 
-## Coming back
+## Dynamic Island and live activities {#island}
 
-Apps stay in memory. Switch away and back, and it opens where you left it.
+Music, timers, voice recordings, messages, and hotspot status show in the Dynamic Island around the top camera cutout. Tap the pill to expand interactive controls (scrubber, timer ring, inline reply, live hotspot count). Long-press to jump straight into the owning app; swipe up, tap outside, or press Back to collapse. [Appearance & shell](stuff://settings/APPEARANCE)
 
-## Live activities
+## Profiles, lock, and recovery {#profiles}
 
-Music, timers, calls, and directions show as a capsule at the top while they run.
+Stuff supports Admin, Standard, and Guest profiles inside one install. Each profile keeps its own files, databases, preferences, and Keystore/DEK vault keys. Guest data is wiped on log out.
 
-Turn on Dynamic Island to gather them into one pill at the cutout. When nothing is live, the pill can match the cutout or stay as a pill, your pick.
+If a profile breaks during startup, Stuff opens the recovery screen scoped to that profile so you can undo the last change or switch to another healthy profile. [Profiles](stuff://settings/PROFILES)
 
-## Widgets
+## Connections and hotspot {#hotspot}
 
-Add a widget from Settings, under Home and search. Pick one and it lands on the first free spot.
+Local hotspot hosting, QR sharing, nearby host discovery, and proxy details live inside [Connections](stuff://settings/CONNECTIONS). Start the hotspot there or from the quick panel tile.
 
-A widget needs two rows of clear space. If every page is full, Stuff adds a page for it.
+## Widgets {#widgets}
 
-Drag a widget to move it.
+Add third-party Android widgets from Home (long-press empty space) or [Home & search](stuff://settings/HOME_DOCK). Long-press any placed widget on Home to resize its grid span, move it, reconfigure it, or remove it.
 
-## Camera
+## Learn and word immersion {#learn}
 
-Tap the viewfinder to focus. Slide the exposure pill to brighten or darken.
+Open Learn to practice Mandarin (HSK) and Korean (Hangul) with Flashcards, Quiz, and Listening modes. Turn on UI word immersion inside Learn to replace words you have learned across Stuff's menus and supported miniapps, while keeping PIN pads and vaults untouched.
 
-Tap 0.6x, 1x, or 2x to change lens. Pinch to zoom between them.
+## Sideloading {#sideloading}
 
-Flash and timer sit at the top. The ratio button switches between 4:3 and 16:9.
+Install sandboxed `.stuffapp` web bundles or wrap installed Android apps as `SIDELOADED` miniapps from [Storage & apps](stuff://settings/CLEANUP). Sandboxed bundles run in isolated `:iso_sideload_*` processes with capability-gated APIs; unsigned bundles show a SHA-256 fingerprint warning before install.
 
-## ShallowFind
+## What stays on your phone {#privacy}
 
-ShallowFind is the assistant. Ask it to set an alarm, find a photo, open a mini app, or answer a question.
-
-It can remember the things you tell it. What it keeps stays on the phone, and you can read or clear it in Settings.
-
-Attach a photo or a file with the plus button. Photos go to a vision model, so it can describe or read what is in them. Text files are read as text. Anything else it cannot open, and it will say so rather than guess.
-
-Chats belong to your account, so the same conversations are there when you sign in on another device.
-
-## Settings
-
-Settings is in the app list. Home and search options live under Home and search.
-
-## What stays on your phone
-
-Your apps, files, and settings stay on the device.
-
-Nothing leaves the device unless you opt in. That goes for crash reports too.
-
-Updates are the one thing the app fetches. It checks for a new version and installs it when you accept.
+Your apps, files, notes, passwords, authenticator seeds, and profile data stay on the device. Nothing leaves unless you opt in to usage reports, send an AI prompt to ShallowFind cloud, or approve a sideloaded app's network/AI capability. [Privacy policy](stuff://settings/PRIVACY)

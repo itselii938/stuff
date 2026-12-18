@@ -20,6 +20,21 @@ object MiniAppWindowLauncher {
             Toast.makeText(context, "${spec.name} is disabled", Toast.LENGTH_SHORT).show()
             return false
         }
+        if (spec.role == MiniAppRole.SIDELOADED && spec.sideloadKind == com.yilai.stuff.core.sideload.StuffSideloadManifest.KIND_APK) {
+            val pkg = spec.sideloadPackage ?: return false
+            val actualCert = com.yilai.stuff.core.sideload.StuffSideloadVerifier.installedApkCertSha256(context, pkg)
+            if (spec.sideloadCertSha256 != null && actualCert != spec.sideloadCertSha256) {
+                Toast.makeText(context, "${spec.name} signing certificate changed; launch blocked", Toast.LENGTH_LONG).show()
+                return false
+            }
+            val launchIntent = context.packageManager.getLaunchIntentForPackage(pkg)
+                ?.apply { addFlags(Intent.FLAG_ACTIVITY_NEW_TASK) }
+            if (launchIntent == null) {
+                Toast.makeText(context, "${spec.name} is not installed", Toast.LENGTH_SHORT).show()
+                return false
+            }
+            return runCatching { context.startActivity(launchIntent); true }.getOrDefault(false)
+        }
         val isolated = StuffHubPrefs.isIsolated(context, appId)
         val targetClass = if (isolated) spec.isolatedActivityClass else spec.mainActivityClass
         // Opened on purpose, so whatever it did last time stops counting against it.
@@ -27,6 +42,13 @@ object MiniAppWindowLauncher {
         val intent = Intent().apply {
             component = ComponentName(context.packageName, targetClass)
             addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+            if (spec.role == MiniAppRole.SIDELOADED) {
+                putExtra("sideload_app_id", spec.id)
+                putExtra("sideload_app_name", spec.name)
+                putExtra("sideload_root_dir", spec.sideloadRootDir.orEmpty())
+                putExtra("sideload_entry", spec.sideloadEntry ?: "index.html")
+                putStringArrayListExtra("sideload_caps", ArrayList(spec.sideloadCapabilities))
+            }
             extras?.invoke(this)
         }
         return try {
@@ -91,10 +113,8 @@ class StuffTaskBrandingCallback : Application.ActivityLifecycleCallbacks {
             val original = activity.window.callback
             activity.window.callback = object : Window.Callback by original {
                 override fun dispatchKeyEvent(event: KeyEvent): Boolean {
-                    if (event.keyCode == KeyEvent.KEYCODE_BACK) {
-                        if (event.action == KeyEvent.ACTION_UP) {
-                            StuffResume.pressBack(activity, component.onBackPressedDispatcher)
-                        }
+                    if (event.keyCode == KeyEvent.KEYCODE_BACK && event.action == KeyEvent.ACTION_UP && !event.isLongPress) {
+                        StuffResume.pressBack(activity, component.onBackPressedDispatcher)
                         return true
                     }
                     return original.dispatchKeyEvent(event)

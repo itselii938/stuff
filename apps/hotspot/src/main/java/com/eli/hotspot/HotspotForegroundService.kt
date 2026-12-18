@@ -47,8 +47,12 @@ class HotspotForegroundService : Service() {
 
         val proxyListener = object : ProxyServer.OnClientCountChangeListener, HttpProxyServer.OnClientCountChangeListener {
             override fun onClientCountChanged(count: Int) {
+                val clients = getActiveClientCount()
                 updateNotification()
-                listener?.onClientCountChanged(getActiveClientCount())
+                listener?.onClientCountChanged(clients)
+                if (isServiceRunning) {
+                    publishHotspotCapsule(clients)
+                }
             }
         }
         
@@ -208,32 +212,36 @@ class HotspotForegroundService : Service() {
             sendBroadcast(broadcast)
         }
         if (running) {
-            val clients = getActiveClientCount()
-            com.yilai.stuff.core.StuffLiveCapsuleStore.upsert(
-                this,
-                com.yilai.stuff.core.StuffLiveCapsule(
-                    id = "hotspot",
-                    appId = "hotspot",
-                    priority = 30,
-                    title = "Hotspot",
-                    subtitle = clientSummary(clients),
-                    badgeText = "ON",
-                    iconKey = "hotspot",
-                    accentArgb = 0xFF2DD4BF,
-                    actions = listOf(
-                        com.yilai.stuff.core.StuffCapsuleAction(
-                            id = "hotspot_stop",
-                            label = "Stop",
-                            iconKey = "stop",
-                            serviceClass = HotspotForegroundService::class.java.name,
-                            action = ACTION_STOP
-                        )
-                    )
-                )
-            )
+            publishHotspotCapsule(getActiveClientCount())
         } else {
             com.yilai.stuff.core.StuffLiveCapsuleStore.remove(this, "hotspot")
         }
+    }
+
+    private fun publishHotspotCapsule(clients: Int) {
+        val name = HotspotIdentity.name(this).ifBlank { "Hotspot" }
+        com.yilai.stuff.core.StuffLiveCapsuleStore.upsert(
+            this,
+            com.yilai.stuff.core.StuffLiveCapsule(
+                id = "hotspot",
+                appId = "hotspot",
+                priority = 30,
+                title = name,
+                subtitle = clientSummary(clients),
+                badgeText = "$clients",
+                iconKey = "hotspot",
+                accentArgb = 0xFF2DD4BF,
+                actions = listOf(
+                    com.yilai.stuff.core.StuffCapsuleAction(
+                        id = "hotspot_stop",
+                        label = "Stop",
+                        iconKey = "stop",
+                        serviceClass = HotspotForegroundService::class.java.name,
+                        action = ACTION_STOP
+                    )
+                )
+            )
+        )
     }
 
     private fun createNotificationChannel() {

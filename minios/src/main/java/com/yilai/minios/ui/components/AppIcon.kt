@@ -117,14 +117,23 @@ fun AppIcon(
                 Button(
                     onClick = {
                         showUninstallDialog = false
-                        val intent = Intent(Intent.ACTION_DELETE).apply {
-                            data = Uri.fromParts("package", app.packageName, null)
-                            app.userHandle?.let { putExtra(Intent.EXTRA_USER, it) }
-                        }
-                        try {
-                            context.startActivity(intent)
-                        } catch (_: ActivityNotFoundException) {
-                            Toast.makeText(context, "Unable to open uninstaller", Toast.LENGTH_SHORT).show()
+                        val isSideloaded = com.yilai.stuff.core.MiniAppRegistry.byId(app.appId)?.role ==
+                            com.yilai.stuff.core.MiniAppRole.SIDELOADED
+                        if (isSideloaded) {
+                            com.yilai.stuff.core.sideload.StuffSideloadStore.uninstall(context, app.appId)
+                            val fallbackIcon = com.yilai.stuff.core.MiniAppRegistry.byId("settings")?.iconRes ?: 0
+                            com.yilai.stuff.core.MiniAppRegistry.syncSideloaded(context, fallbackIcon)
+                            Toast.makeText(context, "Uninstalled ${app.label}", Toast.LENGTH_SHORT).show()
+                        } else {
+                            val intent = Intent(Intent.ACTION_DELETE).apply {
+                                data = Uri.fromParts("package", app.packageName, null)
+                                app.userHandle?.let { putExtra(Intent.EXTRA_USER, it) }
+                            }
+                            try {
+                                context.startActivity(intent)
+                            } catch (_: ActivityNotFoundException) {
+                                Toast.makeText(context, "Unable to open uninstaller", Toast.LENGTH_SHORT).show()
+                            }
                         }
                     },
                     shape = RoundedCornerShape(24.dp),
@@ -305,7 +314,10 @@ fun AppIcon(
                         }
                     )
                 }
-                if (app.isUninstallable) {
+                val canUninstall = app.isUninstallable ||
+                    com.yilai.stuff.core.MiniAppRegistry.byId(app.appId)?.role ==
+                    com.yilai.stuff.core.MiniAppRole.SIDELOADED
+                if (canUninstall) {
                     DropdownMenuItem(
                         text = { Text("Uninstall", color = Color.Red) },
                         onClick = {

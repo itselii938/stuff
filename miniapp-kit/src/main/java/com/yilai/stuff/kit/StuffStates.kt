@@ -82,7 +82,7 @@ fun StuffStateView(
         ) {
             Column(Modifier.weight(1f)) {
                 Text(
-                    text = state.message,
+                    text = com.yilai.stuff.core.rememberImmersed(state.message),
                     style = StuffType.secondary,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
@@ -139,7 +139,7 @@ fun StuffStateView(
         )
         Spacer(Modifier.height(StuffSpace.gap))
         Text(
-            text = message,
+            text = com.yilai.stuff.core.rememberImmersed(message),
             style = StuffType.secondary,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
             textAlign = TextAlign.Center
@@ -195,7 +195,7 @@ fun StuffOfflineBanner(message: String, modifier: Modifier = Modifier) {
                 .background(MaterialTheme.colorScheme.tertiary)
         )
         Text(
-            text = message,
+            text = com.yilai.stuff.core.rememberImmersed(message),
             style = StuffType.label,
             color = MaterialTheme.colorScheme.onSurfaceVariant
         )

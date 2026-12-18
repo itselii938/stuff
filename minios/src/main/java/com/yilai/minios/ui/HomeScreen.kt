@@ -118,6 +118,9 @@ fun HomeScreen(
     val dragController = LocalDragController.current
 
     var showPinChallenge by remember { mutableStateOf(false) }
+    var showWidgetPicker by remember { mutableStateOf(false) }
+    var selectedWidgetForMenu by remember { mutableStateOf<com.yilai.minios.data.WidgetPosition?>(null) }
+    var resizingWidget by remember { mutableStateOf<com.yilai.minios.data.WidgetPosition?>(null) }
     var openFolderId by remember { mutableStateOf<String?>(null) }
     var openFolderInRenameMode by remember { mutableStateOf(false) }
 
@@ -191,6 +194,20 @@ fun HomeScreen(
     Box(
         modifier = modifier
             .fillMaxSize()
+            .pointerInput(Unit) {
+                awaitPointerEventScope {
+                    while (true) {
+                        val event = awaitPointerEvent(androidx.compose.ui.input.pointer.PointerEventPass.Initial)
+                        val p = event.changes.firstOrNull()?.position
+                        if (p != null && size.width > 0 && size.height > 0) {
+                            com.yilai.stuff.core.StuffUiScene.setTouchLight(
+                                p.x / size.width.toFloat(),
+                                p.y / size.height.toFloat()
+                            )
+                        }
+                    }
+                }
+            }
             .pointerInput(settings.isHighSecurityMode) {
                 detectTapGestures(
                     onDoubleTap = {
@@ -205,6 +222,8 @@ fun HomeScreen(
                     onLongPress = {
                         if (settings.isHighSecurityMode) {
                             triggerHighSecurityUnlock()
+                        } else {
+                            showWidgetPicker = true
                         }
                     }
                 )
@@ -340,6 +359,17 @@ fun HomeScreen(
                                             ),
                                         contentAlignment = Alignment.Center
                                     ) {
+                                        Box(
+                                            Modifier
+                                                .fillMaxSize()
+                                                .padding(horizontal = 12.dp, vertical = 14.dp)
+                                                .uiSlab(
+                                                    "icon:$pageIndex:${app.uniqueKey}",
+                                                    color = Color(0xFF2B2D38),
+                                                    height = 0.010f,
+                                                    corner = 0.025f
+                                                )
+                                        )
                                         AppIcon(
                                             app = app,
                                             iconShape = settings.iconShape,
@@ -417,7 +447,8 @@ fun HomeScreen(
                                 pageIndex = pageIndex,
                                 cellWidth = pageWidth / LauncherViewModel.WIDGET_COLUMNS,
                                 cellHeight = contentHeight / LauncherViewModel.WIDGET_ROWS,
-                                settings = settings
+                                settings = settings,
+                                onWidgetLongPress = { pos -> selectedWidgetForMenu = pos }
                             )
                             }
                             }
@@ -595,6 +626,111 @@ fun HomeScreen(
                     viewModel.setHighSecurityMode(false)
                 },
                 onCancel = { showPinChallenge = false }
+            )
+        }
+
+        StuffWidgetPickerHost(
+            visible = showWidgetPicker,
+            viewModel = viewModel,
+            onDismiss = { showWidgetPicker = false }
+        )
+
+        selectedWidgetForMenu?.let { pos ->
+            val widgetId = pos.id.removePrefix("aw:").toIntOrNull()
+            val label = remember(pos.id) {
+                widgetId?.let { com.yilai.minios.AppWidgetBridge.widgetLabel(context, it) } ?: "Widget"
+            }
+            val hasConfigure = remember(pos.id) {
+                widgetId != null && com.yilai.minios.AppWidgetBridge.configureIntent(context, widgetId) != null
+            }
+            androidx.compose.material3.AlertDialog(
+                onDismissRequest = { selectedWidgetForMenu = null },
+                title = { Text(label) },
+                text = {
+                    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        androidx.compose.material3.TextButton(
+                            onClick = {
+                                selectedWidgetForMenu = null
+                                resizingWidget = pos
+                            },
+                            modifier = Modifier.fillMaxWidth()
+                        ) { Text("Resize") }
+                        if (hasConfigure && widgetId != null) {
+                            androidx.compose.material3.TextButton(
+                                onClick = {
+                                    selectedWidgetForMenu = null
+                                    val activity = context as? android.app.Activity
+                                    val configure = com.yilai.minios.AppWidgetBridge.configureIntent(context, widgetId)
+                                    val launched = configure != null && runCatching {
+                                        context.startActivity(configure)
+                                        true
+                                    }.getOrDefault(false)
+                                    if (!launched && activity != null) {
+                                        com.yilai.minios.AppWidgetBridge.launchConfigure(activity, widgetId, 4413)
+                                    }
+                                },
+                                modifier = Modifier.fillMaxWidth()
+                            ) { Text("Configure") }
+                        }
+                        androidx.compose.material3.TextButton(
+                            onClick = {
+                                selectedWidgetForMenu = null
+                                if (widgetId != null) viewModel.removeAppWidget(widgetId)
+                            },
+                            modifier = Modifier.fillMaxWidth()
+                        ) { Text("Remove", color = MaterialTheme.colorScheme.error) }
+                    }
+                },
+                confirmButton = {
+                    androidx.compose.material3.TextButton(onClick = { selectedWidgetForMenu = null }) {
+                        Text("Close")
+                    }
+                }
+            )
+        }
+
+        resizingWidget?.let { pos ->
+            val initialSpan = com.yilai.minios.data.StuffWidgetGridPolicy.effectiveSpan(pos)
+            var colSpan by remember(pos.id) { mutableStateOf(initialSpan.first) }
+            var rowSpan by remember(pos.id) { mutableStateOf(initialSpan.second) }
+            androidx.compose.material3.AlertDialog(
+                onDismissRequest = { resizingWidget = null },
+                title = { Text("Resize widget") },
+                text = {
+                    Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                        Text("Width (columns)", style = MaterialTheme.typography.labelMedium)
+                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            (1..LauncherViewModel.WIDGET_COLUMNS).forEach { w ->
+                                androidx.compose.material3.FilterChip(
+                                    selected = colSpan == w,
+                                    onClick = { colSpan = w },
+                                    label = { Text("${w}x") }
+                                )
+                            }
+                        }
+                        Text("Height (rows)", style = MaterialTheme.typography.labelMedium)
+                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            (1..LauncherViewModel.WIDGET_ROWS).forEach { h ->
+                                androidx.compose.material3.FilterChip(
+                                    selected = rowSpan == h,
+                                    onClick = { rowSpan = h },
+                                    label = { Text("${h}r") }
+                                )
+                            }
+                        }
+                    }
+                },
+                confirmButton = {
+                    androidx.compose.material3.TextButton(
+                        onClick = {
+                            viewModel.resizeWidget(pos.id, colSpan, rowSpan)
+                            resizingWidget = null
+                        }
+                    ) { Text("Apply") }
+                },
+                dismissButton = {
+                    androidx.compose.material3.TextButton(onClick = { resizingWidget = null }) { Text("Cancel") }
+                }
             )
         }
     }
@@ -853,7 +989,8 @@ private fun AppWidgetLayer(
     pageIndex: Int,
     cellWidth: androidx.compose.ui.unit.Dp,
     cellHeight: androidx.compose.ui.unit.Dp,
-    settings: com.yilai.minios.data.LauncherSettings
+    settings: com.yilai.minios.data.LauncherSettings,
+    onWidgetLongPress: (com.yilai.minios.data.WidgetPosition) -> Unit
 ) {
     val context = LocalContext.current
     val dragController = LocalDragController.current
@@ -863,16 +1000,35 @@ private fun AppWidgetLayer(
     widgets.forEach { pos ->
         val appWidgetId = pos.id.removePrefix("aw:").toIntOrNull() ?: return@forEach
         key(pos.id) {
-            val row = pos.row.coerceIn(0, LauncherViewModel.WIDGET_ROWS - 2)
+            val (colSpan, rowSpan) = com.yilai.minios.data.StuffWidgetGridPolicy.effectiveSpan(pos)
+            val col = pos.col.coerceIn(0, (LauncherViewModel.WIDGET_COLUMNS - colSpan).coerceAtLeast(0))
+            val row = pos.row.coerceIn(0, (LauncherViewModel.WIDGET_ROWS - rowSpan).coerceAtLeast(0))
+            val widthDp = cellWidth * colSpan
+            val heightDp = cellHeight * rowSpan
             val isDragging = dragController?.activeInstanceKey == "widget_${pos.id}"
             val payload = remember(pos.id) { DragPayload.HomeWidget(pos.id) }
             val hostView = remember(appWidgetId) {
-                com.yilai.minios.AppWidgetBridge.createView(context, appWidgetId)
+                com.yilai.minios.AppWidgetBridge.createView(
+                    context = context,
+                    appWidgetId = appWidgetId,
+                    widthDp = widthDp.value,
+                    heightDp = heightDp.value
+                )
+            }
+            DisposableEffect(hostView, pos) {
+                val stuffHost = hostView as? com.yilai.minios.StuffAppWidgetHostView
+                stuffHost?.onLongPress = { onWidgetLongPress(pos) }
+                onDispose { stuffHost?.onLongPress = null }
+            }
+            LaunchedEffect(hostView, widthDp, heightDp) {
+                if (hostView != null) {
+                    com.yilai.minios.AppWidgetBridge.updateSize(hostView, widthDp.value, heightDp.value)
+                }
             }
             Box(
                 modifier = Modifier
-                    .size(cellWidth * 2, cellHeight * 2)
-                    .offset(x = 0.dp, y = cellHeight * row)
+                    .size(widthDp, heightDp)
+                    .offset(x = cellWidth * col, y = cellHeight * row)
                     .padding(4.dp)
                     .graphicsLayer {
                         alpha = if (isDragging) 0.45f else 1f

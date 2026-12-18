@@ -46,6 +46,7 @@ data class StuffHubState(
     val glassDarkness: Float = 0.58f,
     val glassBlurDp: Float = 20f,
     val onboardingDone: Boolean = false,
+    val lastSeenMinor: String = "",
     val devOptionsUnlocked: Boolean = false,
     val animDurationScale: Float = 1f,
     val openLinksInBrowser: Boolean = false,
@@ -118,25 +119,48 @@ class StuffHubProvider : ContentProvider() {
             return File(filesDir, "stuff_hub_state.json")
         }
 
+    private val bgHandler = android.os.Handler(android.os.Looper.getMainLooper())
+    private val bgLock = Any()
+    private var pendingBackgroundRunnable: Runnable? = null
+
     override fun onCreate(): Boolean = true
 
     override fun call(method: String, arg: String?, extras: Bundle?): Bundle {
         if (method == METHOD_SET_FOREGROUND_COUNT) {
             val proc = arg ?: ""
             val count = extras?.getInt(KEY_COUNT, 0) ?: 0
-            val wasForeground = foregroundCountsByProcess.values.any { it > 0 }
-            if (count <= 0) {
-                foregroundCountsByProcess.remove(proc)
-            } else {
-                foregroundCountsByProcess[proc] = count
-            }
-            val nowForeground = foregroundCountsByProcess.values.any { it > 0 }
-            context?.let { ctx ->
-                if (wasForeground && !nowForeground) {
-                    com.yilai.stuff.core.profiles.StuffSessionStore.recordBackground(ctx)
-                } else if (!wasForeground && nowForeground) {
-                    com.yilai.stuff.core.profiles.StuffSessionStore.recordForeground(ctx)
+            val ctx = context?.applicationContext
+            var shouldRecordForeground = false
+            var nowForeground = false
+            synchronized(bgLock) {
+                val wasForeground = foregroundCountsByProcess.values.any { it > 0 }
+                if (count <= 0) {
+                    foregroundCountsByProcess.remove(proc)
+                } else {
+                    foregroundCountsByProcess[proc] = count
                 }
+                nowForeground = foregroundCountsByProcess.values.any { it > 0 }
+                if (nowForeground) {
+                    pendingBackgroundRunnable?.let { bgHandler.removeCallbacks(it) }
+                    pendingBackgroundRunnable = null
+                    shouldRecordForeground = !wasForeground
+                } else if (wasForeground && ctx != null) {
+                    pendingBackgroundRunnable?.let { bgHandler.removeCallbacks(it) }
+                    val runnable = Runnable {
+                        val stillBackgrounded = synchronized(bgLock) {
+                            pendingBackgroundRunnable = null
+                            foregroundCountsByProcess.values.none { it > 0 }
+                        }
+                        if (stillBackgrounded) {
+                            com.yilai.stuff.core.profiles.StuffSessionStore.recordBackground(ctx)
+                        }
+                    }
+                    pendingBackgroundRunnable = runnable
+                    bgHandler.postDelayed(runnable, BACKGROUND_DEBOUNCE_MS)
+                }
+            }
+            if (shouldRecordForeground && ctx != null) {
+                com.yilai.stuff.core.profiles.StuffSessionStore.recordForeground(ctx)
             }
             return Bundle().apply {
                 putBoolean(KEY_BOOL, nowForeground)
@@ -198,6 +222,10 @@ class StuffHubProvider : ContentProvider() {
                 METHOD_SET_ONBOARDING_DONE -> {
                     val done = extras?.getBoolean(KEY_BOOL, true) ?: true
                     current.copy(onboardingDone = done)
+                }
+                METHOD_SET_LAST_SEEN_MINOR -> {
+                    val minor = extras?.getString(KEY_MINOR).orEmpty()
+                    current.copy(lastSeenMinor = minor)
                 }
                 METHOD_SET_GLASS -> {
                     val darkness = extras?.getFloat(KEY_GLASS_DARKNESS, current.glassDarkness)
@@ -442,6 +470,8 @@ class StuffHubProvider : ContentProvider() {
         const val METHOD_SET_PERMISSION = "set_permission"
         const val METHOD_SET_THEME = "set_theme"
         const val METHOD_SET_ONBOARDING_DONE = "set_onboarding_done"
+        const val METHOD_SET_LAST_SEEN_MINOR = "set_last_seen_minor"
+        const val KEY_MINOR = "minor"
         const val METHOD_SET_GLASS = "set_glass"
         const val METHOD_SET_PALETTE = "set_palette"
         const val METHOD_SET_ACCENT = "set_accent"
@@ -480,6 +510,7 @@ class StuffHubProvider : ContentProvider() {
         const val KEY_ACCOUNT_DISPLAY_NAME = "account_display_name"
         const val METHOD_SET_FOREGROUND_COUNT = "set_foreground_count"
         const val METHOD_IS_ANY_FOREGROUND = "is_any_foreground"
+        private const val BACKGROUND_DEBOUNCE_MS = 1_200L
         const val KEY_JSON = "json"
         const val KEY_BOOL = "bool"
         const val KEY_FLOAT = "float"
@@ -518,6 +549,7 @@ class StuffHubProvider : ContentProvider() {
             root.put("glassDarkness", state.glassDarkness.toDouble())
             root.put("glassBlurDp", state.glassBlurDp.toDouble())
             root.put("onboardingDone", state.onboardingDone)
+            root.put("lastSeenMinor", state.lastSeenMinor)
             root.put("devOptionsUnlocked", state.devOptionsUnlocked)
             root.put("animDurationScale", state.animDurationScale.toDouble())
             root.put("openLinksInBrowser", state.openLinksInBrowser)
@@ -653,6 +685,7 @@ class StuffHubProvider : ContentProvider() {
                 glassDarkness = root.optDouble("glassDarkness", 0.58).toFloat().coerceIn(0.15f, 0.90f),
                 glassBlurDp = root.optDouble("glassBlurDp", 20.0).toFloat().let { if (it == 14f) 20f else it }.coerceIn(0f, 30f),
                 onboardingDone = root.optBoolean("onboardingDone", false),
+                lastSeenMinor = root.optString("lastSeenMinor", ""),
                 devOptionsUnlocked = root.optBoolean("devOptionsUnlocked", false),
                 animDurationScale = root.optDouble("animDurationScale", 1.0).toFloat().coerceIn(0.25f, 2f),
                 openLinksInBrowser = root.optBoolean("openLinksInBrowser", false),
@@ -792,7 +825,11 @@ object StuffHubPrefs {
      * it. A refused write changes nothing and returns the state as it was, so a rogue caller cannot
      * tell the difference between "applied" and "ignored" beyond the value staying put.
      */
-    private fun allowedToChangeMiniOs(): Boolean = StuffMiniOsPolicy.canChangeHere()
+    private fun allowedToChangeMiniOs(): Boolean {
+        val proc = runCatching { android.app.Application.getProcessName() }.getOrDefault("")
+        if (proc.contains(":iso_sideload_")) return false
+        return StuffMiniOsPolicy.canChangeHere()
+    }
 
     fun setTheme(context: Context, mode: StuffThemeMode, dynamicColor: Boolean) {
         if (!allowedToChangeMiniOs()) return
@@ -913,6 +950,17 @@ object StuffHubPrefs {
             context.contentResolver.call(
                 providerUri(context), StuffHubProvider.METHOD_SET_RESUME_RESTORE, null, extras
             )
+        }.getOrNull()
+        bundle?.getString(StuffHubProvider.KEY_JSON)?.let {
+            runCatching { StuffHubProvider.decodeState(it) }.getOrNull()?.let { s -> _state.value = s }
+        }
+    }
+
+    fun setLastSeenMinor(context: Context, minor: String) {
+        if (!allowedToChangeMiniOs()) return
+        val extras = Bundle().apply { putString(StuffHubProvider.KEY_MINOR, minor) }
+        val bundle = runCatching {
+            context.contentResolver.call(providerUri(context), StuffHubProvider.METHOD_SET_LAST_SEEN_MINOR, null, extras)
         }.getOrNull()
         bundle?.getString(StuffHubProvider.KEY_JSON)?.let {
             runCatching { StuffHubProvider.decodeState(it) }.getOrNull()?.let { s -> _state.value = s }

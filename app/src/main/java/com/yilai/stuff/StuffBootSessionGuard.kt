@@ -3,6 +3,9 @@ package com.yilai.stuff
 import android.app.Activity
 import android.app.Application
 import android.os.Bundle
+import android.view.KeyEvent
+import android.view.MotionEvent
+import android.view.Window
 import com.yilai.minios.StuffRecoveryActivity
 import com.yilai.minios.boot.StuffBootActivity
 import com.yilai.minios.recovery.StuffRecoveryEnvActivity
@@ -28,6 +31,12 @@ class StuffBootSessionGuard : Application.ActivityLifecycleCallbacks {
         if (session.isLocked) {
             activity.finish()
             StuffSessionSupervisor.launchBoot(activity, StuffSessionSupervisor.MODE_LOCK)
+            return
+        }
+        val win = activity.window
+        val existing = win?.callback
+        if (existing != null && existing !is InteractionWindowCallback) {
+            win.callback = InteractionWindowCallback(activity, existing)
         }
     }
 
@@ -41,6 +50,22 @@ class StuffBootSessionGuard : Application.ActivityLifecycleCallbacks {
         }
         if (StuffSessionSupervisor.checkInactivityOnResume(activity)) {
             return
+        }
+        StuffSessionStore.recordInteraction(activity)
+    }
+
+    private class InteractionWindowCallback(
+        private val activity: Activity,
+        private val delegate: Window.Callback,
+    ) : Window.Callback by delegate {
+        override fun dispatchTouchEvent(event: MotionEvent?): Boolean {
+            StuffSessionStore.recordInteraction(activity)
+            return delegate.dispatchTouchEvent(event)
+        }
+
+        override fun dispatchKeyEvent(event: KeyEvent?): Boolean {
+            StuffSessionStore.recordInteraction(activity)
+            return delegate.dispatchKeyEvent(event)
         }
     }
 

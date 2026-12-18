@@ -317,27 +317,27 @@ fun AppDrawer(
             }
         }
     ) { glassSource ->
+        val imeBottomDp = WindowInsets.ime.asPaddingValues().calculateBottomPadding()
+        val sheetBackdropInput = remember(hazeState) {
+            hazeState?.let {
+                dev.chrisbanes.haze.HazeInput.Sources(
+                    state = it,
+                    selection = dev.chrisbanes.haze.HazeSourceSelection.All
+                )
+            }
+        }
         Box(
             modifier = Modifier
                 .fillMaxSize()
-                .windowInsetsPadding(WindowInsets.ime)
                 .then(glassSource)
         ) {
-            // The sheet itself: Liquid Glass refracting the home screen behind the drawer.
-            // Null hazeState (drawer closed) falls back to the opaque surface, which is off-screen.
-            // Explicit Sources(All) input: this sheet sits inside the drawer's own hazeSource, so
-            // the default "sources behind the nearest ancestor" selection would find nothing.
+            // The sheet itself: Liquid Glass refracting the home screen + wallpaper behind the drawer.
             StuffLiquidGlassSurface(
                 modifier = Modifier.fillMaxSize(),
                 shape = RoundedCornerShape(topStart = 30.dp, topEnd = 30.dp),
                 variant = StuffGlassVariant.SHEET,
                 hazeState = hazeState,
-                input = hazeState?.let {
-                    dev.chrisbanes.haze.HazeInput.Sources(
-                        state = it,
-                        selection = dev.chrisbanes.haze.HazeSourceSelection.All
-                    )
-                }
+                input = sheetBackdropInput
             ) {}
 
             if (searchQuery.isNotBlank()) {
@@ -347,7 +347,7 @@ fun AppDrawer(
                         start = 16.dp,
                         end = 16.dp,
                         top = topInset + 16.dp,
-                        bottom = if (imeVisible) 84.dp else bottomInset + 84.dp
+                        bottom = (if (imeVisible) imeBottomDp else bottomInset) + 84.dp
                     ),
                     verticalArrangement = Arrangement.spacedBy(6.dp, Alignment.Bottom),
                     modifier = Modifier.fillMaxSize()
@@ -991,7 +991,7 @@ private fun rememberGlobalNoteMatches(context: Context, query: String): List<Pai
     val q = query.trim()
     if (q.length < 2) return emptyList()
     return remember(q) {
-        val file = java.io.File(context.filesDir, "notes_data.json")
+        val file = java.io.File(context.filesDir, "notes/notes_store.json")
         if (!file.exists()) return@remember emptyList()
         runCatching {
             val root = org.json.JSONObject(file.readText())

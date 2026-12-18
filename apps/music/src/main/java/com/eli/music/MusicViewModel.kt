@@ -83,7 +83,10 @@ data class MusicUiState(
  * backing out of Music keeps the queue, the player and the notification alive. The activity scoped
  * model this replaced was cleared on finish, which killed the song the first time you left.
  */
-class MusicViewModel(application: Application) : AndroidViewModel(application) {
+class MusicViewModel(
+    application: Application,
+    private val savedStateHandle: androidx.lifecycle.SavedStateHandle = androidx.lifecycle.SavedStateHandle()
+) : AndroidViewModel(application) {
 
     companion object {
         @Volatile
@@ -161,6 +164,10 @@ class MusicViewModel(application: Application) : AndroidViewModel(application) {
                 MusicPlaybackService.ACTION_PLAY_PAUSE -> togglePlayPause()
                 MusicPlaybackService.ACTION_NEXT -> skipNext()
                 MusicPlaybackService.ACTION_PREV -> skipPrevious()
+                MusicPlaybackService.ACTION_SEEK_TO -> {
+                    val posMs = intent.getLongExtra(MusicPlaybackService.EXTRA_SEEK_POSITION_MS, -1L)
+                    if (posMs >= 0L) seekTo(posMs)
+                }
                 MusicPlaybackService.ACTION_STOP -> stopPlayback()
             }
         }

@@ -59,7 +59,10 @@ data class JoinRetry(val displayName: String)
  * All of the hotspot's behaviour, pulled out of the activity so the screen can be Compose and the
  * activity can stay a host. Nothing here knows about views.
  */
-class HotspotController(private val activity: MainActivity) {
+class HotspotController(
+    private val activity: androidx.activity.ComponentActivity,
+    private val permissionRequester: ((Array<String>) -> Unit)? = null
+) {
 
     var state by mutableStateOf(HotspotUiState())
         private set
@@ -225,6 +228,8 @@ class HotspotController(private val activity: MainActivity) {
         }
         if (missing.isEmpty()) {
             toggleHotspot(true)
+        } else if (permissionRequester != null) {
+            permissionRequester.invoke(missing.toTypedArray())
         } else {
             com.yilai.stuff.core.requestStuffPermissionsDialog(
                 activity = activity,

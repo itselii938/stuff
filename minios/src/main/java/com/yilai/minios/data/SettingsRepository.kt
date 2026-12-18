@@ -84,8 +84,39 @@ data class WidgetPosition(
     val id: String,
     val col: Int,
     val row: Int,
-    val page: Int = 0
+    val page: Int = 0,
+    val colSpan: Int = 2,
+    val rowSpan: Int = 2,
 )
+
+object StuffWidgetGridPolicy {
+    fun effectiveSpan(pos: WidgetPosition): Pair<Int, Int> =
+        if (pos.id.startsWith("aw:")) pos.colSpan.coerceIn(1, 2) to pos.rowSpan.coerceIn(1, 4)
+        else 1 to 1
+
+    fun iconCellsForWidget(
+        id: String,
+        col: Int,
+        row: Int,
+        colSpan: Int,
+        rowSpan: Int,
+        widgetColumns: Int = 2,
+        iconColumns: Int = 4,
+    ): Set<Pair<Int, Int>> {
+        val effColSpan = if (id.startsWith("aw:")) colSpan.coerceIn(1, widgetColumns) else 1
+        val effRowSpan = if (id.startsWith("aw:")) rowSpan.coerceIn(1, 4) else 1
+        val spanPerCol = (iconColumns / widgetColumns).coerceAtLeast(1)
+        return buildSet {
+            for (wc in col until (col + effColSpan).coerceAtMost(widgetColumns)) {
+                for (wr in row until (row + effRowSpan)) {
+                    for (dx in 0 until spanPerCol) {
+                        add((wc * spanPerCol + dx) to wr)
+                    }
+                }
+            }
+        }
+    }
+}
 
 data class PinnedApp(
     val packageName: String,
@@ -458,13 +489,16 @@ class SettingsRepository(private val context: Context) {
             .toSet()
     }
 
-    /** Widget-grid cells a widget covers. Third-party widgets are 2 columns x 2 rows. */
-    private fun widgetFootprint(id: String, col: Int, row: Int, columns: Int): Set<Pair<Int, Int>> =
-        if (id.startsWith("aw:")) {
-            (0 until columns).flatMap { cx -> listOf(cx to row, cx to (row + 1)) }.toSet()
-        } else {
-            setOf(col to row)
-        }
+    /** Icon-grid cells a widget covers. */
+    private fun widgetFootprint(
+        id: String,
+        col: Int,
+        row: Int,
+        colSpan: Int = if (id.startsWith("aw:")) 2 else 1,
+        rowSpan: Int = if (id.startsWith("aw:")) 2 else 1,
+        columns: Int = 2,
+        iconColumns: Int = 4
+    ): Set<Pair<Int, Int>> = StuffWidgetGridPolicy.iconCellsForWidget(id, col, row, colSpan, rowSpan, columns, iconColumns)
 
     /**
      * Place a freshly added third-party widget at the first free two-row band. The widget spans
@@ -500,10 +534,10 @@ class SettingsRepository(private val context: Context) {
             fun blockedRows(targetPage: Int): Set<Int> {
                 val rows = mutableSetOf<Int>()
                 current.filter { it.page == targetPage }.forEach { w ->
-                    rows += w.row
-                    if (w.id.startsWith("aw:")) rows += w.row + 1
+                    val (_, rSpan) = StuffWidgetGridPolicy.effectiveSpan(w)
+                    for (dr in 0 until rSpan) rows += w.row + dr
                 }
-                visibleIds.filter { id -> current.none { p -> p.id == id && p.page == targetPage } }
+                visibleIds.filter { id -> current.none { p -> p.id == id } }
                     .forEach { id ->
                         defaults[id]?.let { (_, r, p) -> if (p == targetPage) rows += r }
                     }
@@ -549,24 +583,25 @@ class SettingsRepository(private val context: Context) {
         page: Int = 0
     ) {
         context.dataStore.edit { preferences ->
-            val isThirdParty = widgetId.startsWith("aw:")
-            val targetCol = col.coerceIn(0, columns - 1)
-            val targetRow = row.coerceIn(0, if (isThirdParty) rows - 2 else rows - 1)
-            val targetPage = page.coerceIn(0, 5)
-            val span = (iconColumns / columns).coerceAtLeast(1)
-            val covered = widgetFootprint(widgetId, targetCol, targetRow, columns)
-                .flatMap { (wc, wr) -> (0 until span).map { dx -> wc * span + dx to wr } }
-                .toSet()
-            val foldersNow = decodeFolders(preferences[FOLDERS].orEmpty())
-            // Never park a widget on a folder on the same page; the folder would be buried underneath it.
-            if (foldersNow.any { it.page == targetPage && (it.col to it.row) in covered }) return@edit
             val current = decodeWidgetPositions(preferences[WIDGET_POSITIONS].orEmpty())
             val storedById = current.associateBy { it.id }
+            val existing = storedById[widgetId]
+            val isThirdParty = widgetId.startsWith("aw:")
+            val colSpan = if (isThirdParty) (existing?.colSpan ?: 2).coerceIn(1, columns) else 1
+            val rowSpan = if (isThirdParty) (existing?.rowSpan ?: 2).coerceIn(1, rows) else 1
+            val targetCol = col.coerceIn(0, (columns - colSpan).coerceAtLeast(0))
+            val targetRow = row.coerceIn(0, (rows - rowSpan).coerceAtLeast(0))
+            val targetPage = page.coerceIn(0, 5)
+            val covered = widgetFootprint(widgetId, targetCol, targetRow, colSpan, rowSpan, columns, iconColumns)
+            val foldersNow = decodeFolders(preferences[FOLDERS].orEmpty())
+            if (foldersNow.any { it.page == targetPage && (it.col to it.row) in covered }) return@edit
+            val pinnedNow = decodePinnedApps(preferences[PINNED_APPS].orEmpty())
+            if (pinnedNow.any { it.page == targetPage && (it.col to it.row) in covered }) return@edit
             val defaults = mapOf(
-                "weather" to Triple(0, 3, 0),
-                "music" to Triple(1, 3, 0),
-                "calendar" to Triple(0, 4, 0),
-                "notes" to Triple(1, 4, 0)
+                "weather" to WidgetPosition("weather", 0, 3, 0, 1, 1),
+                "music" to WidgetPosition("music", 1, 3, 0, 1, 1),
+                "calendar" to WidgetPosition("calendar", 0, 4, 0, 1, 1),
+                "notes" to WidgetPosition("notes", 1, 4, 0, 1, 1)
             )
             val visibleIds = buildSet {
                 if (preferences[SHOW_WEATHER_WIDGET] ?: true) add("weather")
@@ -575,14 +610,13 @@ class SettingsRepository(private val context: Context) {
                 if (preferences[SHOW_NOTES_WIDGET] ?: true) add("notes")
                 current.filter { it.page == targetPage }.forEach { add(it.id) }
             }
-            // Never stack a widget on top of another visible widget on the same page.
             val occupiedByOtherWidget = visibleIds
                 .filter { it != widgetId }
                 .any { otherId ->
-                    val otherPos = storedById[otherId]?.let { Triple(it.col, it.row, it.page) }
-                        ?: defaults[otherId] ?: return@any false
-                    if (otherPos.third != targetPage) return@any false
-                    widgetFootprint(otherId, otherPos.first, otherPos.second, columns)
+                    val otherPos = storedById[otherId] ?: defaults[otherId] ?: return@any false
+                    if (otherPos.page != targetPage) return@any false
+                    val (oColSpan, oRowSpan) = StuffWidgetGridPolicy.effectiveSpan(otherPos)
+                    widgetFootprint(otherId, otherPos.col, otherPos.row, oColSpan, oRowSpan, columns, iconColumns)
                         .any { it in covered }
                 }
             if (occupiedByOtherWidget) return@edit
@@ -591,7 +625,9 @@ class SettingsRepository(private val context: Context) {
                 id = widgetId,
                 col = targetCol,
                 row = targetRow,
-                page = targetPage
+                page = targetPage,
+                colSpan = colSpan,
+                rowSpan = rowSpan
             )
             preferences[WIDGET_POSITIONS] = encodeWidgetPositions(next)
             val existingPages = preferences[HOME_PAGE_COUNT] ?: 1
@@ -599,6 +635,64 @@ class SettingsRepository(private val context: Context) {
                 preferences[HOME_PAGE_COUNT] = (targetPage + 1).coerceIn(1, 6)
             }
         }
+    }
+
+    suspend fun resizeWidget(
+        widgetId: String,
+        colSpan: Int,
+        rowSpan: Int,
+        columns: Int = 2,
+        rows: Int = 5,
+        iconColumns: Int = 4,
+    ): Boolean {
+        if (!widgetId.startsWith("aw:")) return false
+        var resized = false
+        context.dataStore.edit { preferences ->
+            val current = decodeWidgetPositions(preferences[WIDGET_POSITIONS].orEmpty())
+            val storedById = current.associateBy { it.id }
+            val existing = storedById[widgetId] ?: return@edit
+            val newColSpan = colSpan.coerceIn(1, columns)
+            val newRowSpan = rowSpan.coerceIn(1, rows.coerceAtLeast(1))
+            val adjustedCol = existing.col.coerceIn(0, (columns - newColSpan).coerceAtLeast(0))
+            val adjustedRow = existing.row.coerceIn(0, (rows - newRowSpan).coerceAtLeast(0))
+            val covered = widgetFootprint(widgetId, adjustedCol, adjustedRow, newColSpan, newRowSpan, columns, iconColumns)
+            val foldersNow = decodeFolders(preferences[FOLDERS].orEmpty())
+            if (foldersNow.any { it.page == existing.page && (it.col to it.row) in covered }) return@edit
+            val pinnedNow = decodePinnedApps(preferences[PINNED_APPS].orEmpty())
+            if (pinnedNow.any { it.page == existing.page && (it.col to it.row) in covered }) return@edit
+            val defaults = mapOf(
+                "weather" to WidgetPosition("weather", 0, 3, 0, 1, 1),
+                "music" to WidgetPosition("music", 1, 3, 0, 1, 1),
+                "calendar" to WidgetPosition("calendar", 0, 4, 0, 1, 1),
+                "notes" to WidgetPosition("notes", 1, 4, 0, 1, 1)
+            )
+            val visibleIds = buildSet {
+                if (preferences[SHOW_WEATHER_WIDGET] ?: true) add("weather")
+                if (preferences[SHOW_MUSIC_WIDGET] ?: true) add("music")
+                if (preferences[SHOW_CALENDAR_WIDGET] ?: true) add("calendar")
+                if (preferences[SHOW_NOTES_WIDGET] ?: true) add("notes")
+                current.filter { it.page == existing.page }.forEach { add(it.id) }
+            }
+            val occupied = visibleIds
+                .filter { it != widgetId }
+                .any { otherId ->
+                    val otherPos = storedById[otherId] ?: defaults[otherId] ?: return@any false
+                    if (otherPos.page != existing.page) return@any false
+                    val (oColSpan, oRowSpan) = StuffWidgetGridPolicy.effectiveSpan(otherPos)
+                    widgetFootprint(otherId, otherPos.col, otherPos.row, oColSpan, oRowSpan, columns, iconColumns)
+                        .any { it in covered }
+                }
+            if (occupied) return@edit
+            val next = current.filterNot { it.id == widgetId } + existing.copy(
+                col = adjustedCol,
+                row = adjustedRow,
+                colSpan = newColSpan,
+                rowSpan = newRowSpan
+            )
+            preferences[WIDGET_POSITIONS] = encodeWidgetPositions(next)
+            resized = true
+        }
+        return resized
     }
 
     suspend fun setDevOptionsUnlocked(unlocked: Boolean) {
@@ -878,6 +972,8 @@ class SettingsRepository(private val context: Context) {
                         .put("col", pos.col)
                         .put("row", pos.row)
                         .put("page", pos.page)
+                        .put("colSpan", pos.colSpan)
+                        .put("rowSpan", pos.rowSpan)
                 )
             }
             return array.toString()
@@ -891,7 +987,15 @@ class SettingsRepository(private val context: Context) {
                     val obj = array.optJSONObject(i) ?: return@mapNotNull null
                     val id = obj.optString("id")
                     if (id.isBlank()) return@mapNotNull null
-                    WidgetPosition(id, obj.optInt("col", 0), obj.optInt("row", 0), obj.optInt("page", 0))
+                    val defSpan = if (id.startsWith("aw:")) 2 else 1
+                    WidgetPosition(
+                        id = id,
+                        col = obj.optInt("col", 0),
+                        row = obj.optInt("row", 0),
+                        page = obj.optInt("page", 0),
+                        colSpan = obj.optInt("colSpan", defSpan).coerceIn(1, 4),
+                        rowSpan = obj.optInt("rowSpan", defSpan).coerceIn(1, 4)
+                    )
                 }
             }.getOrDefault(emptyList())
         }

@@ -25,36 +25,21 @@ import java.io.File
  */
 object StuffResume {
 
-    private const val HOLD_MS = 400L
+    private const val DOUBLE_BACK_WINDOW_MS = 350L
     private const val TTL_MS = 24L * 60L * 60L * 1_000L
     private const val DIR = "resume"
 
     private val lastBackAt = HashMap<String, Long>()
-
-    /** Screen state as it was before the first press popped it, waiting for a second press. */
-    private val earlySnapshot = HashMap<String, Bundle>()
-
-    // onSaveInstanceState is protected, but it is the only way to pull Compose saveable state out
-    // of a live activity. Called on the activity instance so the ComponentActivity override runs.
-    private val saveStateMethod = runCatching {
-        Activity::class.java
-            .getDeclaredMethod("onSaveInstanceState", Bundle::class.java)
-            .apply { isAccessible = true }
-    }.getOrNull()
+    private val lastBackWasRoot = HashMap<String, Boolean>()
 
     // ComponentActivity keeps its registry controller private and the registry itself no longer
-    // exposes a save hook, so the controller is fetched by type. The field name changed between
-    // activity versions (mSavedStateRegistryController -> savedStateRegistryController), so the
-    // lookup walks the hierarchy for whatever field holds one rather than trusting a name.
-    // performSave only walks the registered providers; it does not move the activity's lifecycle the
-    // way onSaveInstanceState does, which is why the snapshot can be taken while the screen is live.
+    // exposes a save hook, so the controller is fetched by type.
     private val controllerFields = HashMap<Class<*>, java.lang.reflect.Field?>()
 
     private fun controllerFieldOf(cls: Class<*>): java.lang.reflect.Field? {
         controllerFields[cls]?.let { return it }
         var c: Class<*>? = cls
         while (c != null) {
-            // Matched by value type rather than field name: release builds rename private fields.
             val found = c.declaredFields.firstOrNull { f ->
                 SavedStateRegistryController::class.java.isAssignableFrom(f.type)
             }
@@ -69,6 +54,11 @@ object StuffResume {
         return null
     }
 
+    fun keyFor(activity: Activity): String {
+        val cls = activity.javaClass.name
+        return MiniAppRegistry.byActivityClass(cls)?.id ?: cls
+    }
+
     fun enabled(context: Context): Boolean = StuffHubPrefs.stateFlow.value.resumeWhereYouLeftOff
 
     /** Called from an activity's onCreate. Falls back to the stored bundle when the system has none. */
@@ -76,59 +66,74 @@ object StuffResume {
     fun inject(activity: Activity, savedInstanceState: Bundle?): Bundle? {
         if (savedInstanceState != null) return savedInstanceState
         if (!enabled(activity)) return null
-        val cls = activity.javaClass.name
-        // An app that has died twice in a row does not get its screen handed back: what it would
-        // restore is the screen it died on. It opens clean until someone opens it on purpose.
-        val appId = MiniAppRegistry.byActivityClass(cls)?.id
+        val key = keyFor(activity)
+        val appId = MiniAppRegistry.byActivityClass(activity.javaClass.name)?.id
         if (appId != null && StuffAppHealth.isOffender(activity, appId)) {
             clear(activity)
             return null
         }
-        return consume(activity, cls)
+        return consume(activity, key)
     }
 
     /**
-     * One back press inside a mini-app. It always goes through straight away. A second press inside
-     * the window parks the task on the current screen instead of finishing it.
-     *
-     * The snapshot is written to disk on the first press, not only on the park. A single back that
-     * finishes the mini-app is the common exit, so waiting for a second press to persist meant most
-     * exits never left anything to resume to. Captured before the pop so it holds the screen the user
-     * was on, not the one the back revealed.
+     * Pure double-back state decision (unit-testable on JVM).
+     * First press always pops immediately. A second press within [DOUBLE_BACK_WINDOW_MS] after a
+     * non-root pop parks the task instead of exiting.
      */
-    fun pressBack(activity: Activity, dispatcher: OnBackPressedDispatcher) {
+    internal fun decideBackAction(
+        nowMs: Long,
+        lastPressMs: Long,
+        previousWasRoot: Boolean,
+        isTaskRoot: Boolean,
+    ): BackAction {
+        if (!previousWasRoot && lastPressMs > 0L && nowMs - lastPressMs <= DOUBLE_BACK_WINDOW_MS) {
+            return BackAction.PARK_TASK
+        }
+        return if (isTaskRoot) BackAction.POP_ROOT else BackAction.POP_SUBSCREEN
+    }
+
+    internal enum class BackAction { POP_ROOT, POP_SUBSCREEN, PARK_TASK }
+
+    /**
+     * Handles a Back press inside a miniapp:
+     * - First Back always pops straight through (zero delay).
+     * - A rapid second Back after a non-root pop is swallowed and parks the task via `moveTaskToBack(true)`,
+     *   keeping live ViewModels intact and saving state for post-kill recreation.
+     * - Single Back on the root exits cleanly without writing stale state.
+     */
+    fun pressBack(activity: Activity, dispatcher: OnBackPressedDispatcher, popDirectly: () -> Unit = { dispatcher.onBackPressed() }) {
         if (!enabled(activity)) {
-            dispatcher.onBackPressed()
+            popDirectly()
             return
         }
-        val cls = activity.javaClass.name
+        val key = keyFor(activity)
         val now = System.currentTimeMillis()
-        val last = lastBackAt[cls] ?: 0L
-        if (now - last <= HOLD_MS) {
-            lastBackAt.remove(cls)
-            // Write the snapshot from before the first press, so coming back lands on the screen
-            // the user was on. Saveable state only: the registry dumps what the screen and its
-            // navigation graph declared, without moving the activity's lifecycle.
-            val early = earlySnapshot.remove(cls) ?: snapshot(activity)
-            save(activity, cls, confirmed = true, state = early)
-            activity.moveTaskToBack(true)
-            return
+        val last = lastBackAt[key] ?: 0L
+        val prevWasRoot = lastBackWasRoot[key] ?: true
+        when (decideBackAction(now, last, prevWasRoot, activity.isTaskRoot && !dispatcher.hasEnabledCallbacks())) {
+            BackAction.PARK_TASK -> {
+                lastBackAt.remove(key)
+                lastBackWasRoot.remove(key)
+                val snap = snapshot(activity)
+                save(activity, key, state = snap)
+                activity.moveTaskToBack(true)
+            }
+            BackAction.POP_ROOT -> {
+                lastBackAt.remove(key)
+                lastBackWasRoot.remove(key)
+                clear(activity)
+                popDirectly()
+            }
+            BackAction.POP_SUBSCREEN -> {
+                lastBackAt[key] = now
+                lastBackWasRoot[key] = false
+                popDirectly()
+            }
         }
-        earlySnapshot.remove(cls)
-        val snap = snapshot(activity)
-        if (snap != null) earlySnapshot[cls] = snap
-        // Save regardless of whether the lightweight snapshot worked: if the registry reflection
-        // came up empty, save() falls back to onSaveInstanceState so an exit still leaves something
-        // to resume to.
-        save(activity, cls, confirmed = true, state = snap)
-        lastBackAt[cls] = now
-        dispatcher.onBackPressed()
     }
 
     /**
-     * Dumps the saveable state of the live screen without touching the activity's lifecycle. The
-     * registry is the same thing Activity.onSaveInstanceState reads from, so the result restores
-     * through the normal onCreate path.
+     * Dumps the saveable state of the live screen without touching the activity's lifecycle.
      */
     private fun snapshot(activity: Activity): Bundle? {
         val field = controllerFieldOf(activity.javaClass) ?: return null
@@ -143,22 +148,17 @@ object StuffResume {
     /** Leaving through home or recents already gives us the real saved state. */
     fun saveFromSystem(activity: Activity, state: Bundle) {
         if (!enabled(activity)) return
-        save(activity, activity.javaClass.name, confirmed = true, state = state)
+        save(activity, keyFor(activity), state = state)
     }
 
     fun clear(activity: Activity) {
-        fileFor(activity, activity.javaClass.name)?.delete()
+        fileFor(activity, keyFor(activity))?.delete()
     }
 
-    private fun save(activity: Activity, cls: String, confirmed: Boolean, state: Bundle? = null) {
-        val bundle = state ?: run {
-            val captured = Bundle()
-            val ok = runCatching { saveStateMethod?.invoke(activity, captured) }.isSuccess
-            if (!ok) return
-            captured
-        }
+    private fun save(activity: Activity, key: String, state: Bundle? = null) {
+        val bundle = state ?: return
         if (bundle.isEmpty) return
-        val file = fileFor(activity, cls, create = true) ?: return
+        val file = fileFor(activity, key, create = true) ?: return
         runCatching {
             val parcel = Parcel.obtain()
             try {
@@ -166,17 +166,15 @@ object StuffResume {
                 val bytes = parcel.marshall()
                 if (bytes.size > 2_000_000) return
                 file.writeBytes(bytes)
-                file.setLastModified(
-                    if (confirmed) System.currentTimeMillis() + 1L else System.currentTimeMillis()
-                )
+                file.setLastModified(System.currentTimeMillis())
             } finally {
                 parcel.recycle()
             }
         }
     }
 
-    private fun consume(activity: Activity, cls: String): Bundle? {
-        val file = fileFor(activity, cls) ?: return null
+    private fun consume(activity: Activity, key: String): Bundle? {
+        val file = fileFor(activity, key) ?: return null
         if (!file.exists()) return null
         val age = System.currentTimeMillis() - file.lastModified()
         if (age > TTL_MS) {
@@ -194,18 +192,17 @@ object StuffResume {
                 parcel.recycle()
             }
         }.getOrNull()
-        // Fragment state names classes from whichever build wrote it; handing that to a fresh
-        // activity from another build throws. Screen state lives in the view registry key instead.
         bundle?.remove("android:fragments")
         file.delete()
         return bundle
     }
 
-    private fun fileFor(context: Context, cls: String, create: Boolean = false): File? {
+    private fun fileFor(context: Context, key: String, create: Boolean = false): File? {
         val ctx = context.applicationContext
         val dir = File(ctx.filesDir, DIR)
         if (create) dir.mkdirs()
         if (!dir.exists()) return null
-        return File(dir, cls.hashCode().toString() + ".bin")
+        val safeKey = key.replace(Regex("[^a-zA-Z0-9._-]"), "_")
+        return File(dir, "$safeKey.bin")
     }
 }

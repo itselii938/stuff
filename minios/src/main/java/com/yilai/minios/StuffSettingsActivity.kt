@@ -28,10 +28,13 @@ open class StuffSettingsActivity : FragmentActivity() {
     companion object {
         const val EXTRA_INITIAL_SECTION = "com.yilai.minios.EXTRA_INITIAL_SECTION"
         const val EXTRA_OPEN_MANUAL = "com.yilai.minios.EXTRA_OPEN_MANUAL"
+        const val EXTRA_MANUAL_ANCHOR = "com.yilai.minios.EXTRA_MANUAL_ANCHOR"
     }
 
     private var initialSectionState by mutableStateOf<String?>(null)
     private var openManualState by mutableStateOf(false)
+    private var manualAnchorState by mutableStateOf<String?>(null)
+    private var intentNonceState by androidx.compose.runtime.mutableIntStateOf(0)
 
     private val viewModel: LauncherViewModel by viewModels {
         object : ViewModelProvider.Factory {
@@ -56,6 +59,7 @@ open class StuffSettingsActivity : FragmentActivity() {
         viewModel.loadApps()
         initialSectionState = intent.getStringExtra(EXTRA_INITIAL_SECTION)
         openManualState = intent.getBooleanExtra(EXTRA_OPEN_MANUAL, false)
+        manualAnchorState = intent.getStringExtra(EXTRA_MANUAL_ANCHOR)
 
         setContent {
             BackHandler {
@@ -66,7 +70,9 @@ open class StuffSettingsActivity : FragmentActivity() {
                     viewModel = viewModel,
                     onBack = { moveTaskToBack(true) },
                     initialSection = initialSectionState,
-                    initialManual = openManualState
+                    initialManual = openManualState,
+                    initialManualAnchor = manualAnchorState,
+                    intentNonce = intentNonceState
                 )
             }
         }
@@ -77,6 +83,8 @@ open class StuffSettingsActivity : FragmentActivity() {
         setIntent(intent)
         initialSectionState = intent.getStringExtra(EXTRA_INITIAL_SECTION)
         openManualState = intent.getBooleanExtra(EXTRA_OPEN_MANUAL, false)
+        manualAnchorState = intent.getStringExtra(EXTRA_MANUAL_ANCHOR)
+        intentNonceState++
     }
 
     override fun onResume() {

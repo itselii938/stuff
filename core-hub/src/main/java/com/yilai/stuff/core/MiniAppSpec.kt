@@ -136,10 +136,20 @@ data class MiniAppSpec(
      * revoking one takes it away from the app that asked and from no other. Declaring is only half:
      * the data is gated at the read, in [StuffCapabilities.readCrashes].
      */
-    val capabilities: List<StuffCapability> = emptyList()
+    val capabilities: List<StuffCapability> = emptyList(),
+    val sideloadKind: String? = null,
+    val sideloadPackage: String? = null,
+    val sideloadCertSha256: String? = null,
+    val sideloadRootDir: String? = null,
+    val sideloadEntry: String? = null,
+    val sideloadSlot: Int = 0,
+    val sideloadCapabilities: Set<String> = emptySet()
 )
 
 object MiniAppRegistry {
+    @Volatile
+    private var _builtinApps: List<MiniAppSpec> = emptyList()
+
     @Volatile
     private var _apps: List<MiniAppSpec> = emptyList()
 
@@ -151,7 +161,16 @@ object MiniAppRegistry {
             "more than one app claims controlsMiniOs: " +
                 apps.filter { it.controlsMiniOs }.joinToString { it.id }
         }
-        _apps = apps.toList()
+        _builtinApps = apps.toList()
+        _apps = _builtinApps
+    }
+
+    fun syncSideloaded(context: android.content.Context, defaultIconRes: Int) {
+        val builtinIds = _builtinApps.mapTo(mutableSetOf()) { it.id }
+        val extra = com.yilai.stuff.core.sideload.StuffSideloadStore
+            .toMiniAppSpecs(context, defaultIconRes)
+            .filter { it.id !in builtinIds }
+        _apps = _builtinApps + extra
     }
 
     fun byId(id: String): MiniAppSpec? = _apps.firstOrNull { it.id == id }
@@ -160,14 +179,18 @@ object MiniAppRegistry {
     fun miniOsController(): MiniAppSpec? = _apps.firstOrNull { it.controlsMiniOs }
 
     /** Mini-apps the user may disable, freeze or hide. */
-    fun userFacingApps(): List<MiniAppSpec> = _apps.filter { it.role == MiniAppRole.USER }
+    fun userFacingApps(): List<MiniAppSpec> =
+        _apps.filter { it.role == MiniAppRole.USER || it.role == MiniAppRole.SIDELOADED }
 
     /** Everything the drawer is allowed to show. The OS layer is never in it. */
     fun drawerApps(): List<MiniAppSpec> = _apps.filter { it.role != MiniAppRole.OS }
 
     /** Only these can actually be turned off. A stored id for anything else is ignored. */
     fun effectiveDisabledIds(disabled: Set<String>): Set<String> =
-        disabled.filterTo(mutableSetOf()) { id -> byId(id)?.role == MiniAppRole.USER }
+        disabled.filterTo(mutableSetOf()) { id ->
+            val r = byId(id)?.role
+            r == MiniAppRole.USER || r == MiniAppRole.SIDELOADED
+        }
 
     fun byActivityClass(className: String): MiniAppSpec? =
         _apps.firstOrNull { it.mainActivityClass == className || it.isolatedActivityClass == className }

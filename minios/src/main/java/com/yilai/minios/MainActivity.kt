@@ -144,9 +144,28 @@ open class MainActivity : FragmentActivity() {
             LauncherTheme(
                 darkTheme = StuffThemeHelper.isDarkTheme()
             ) {
+                val versionInfo = androidx.compose.runtime.remember {
+                    runCatching {
+                        packageManager.getPackageInfo(packageName, 0).versionName.orEmpty()
+                    }.getOrDefault("")
+                }
+                val currentMinor = androidx.compose.runtime.remember(versionInfo) {
+                    com.yilai.stuff.core.StuffVersionUtil.minorKey(versionInfo)
+                }
+                val showWhatsNew = com.yilai.stuff.core.StuffChannels.current.showsWhatsNew &&
+                    currentMinor.isNotBlank() &&
+                    hubState.lastSeenMinor != currentMinor
                 if (!hubState.onboardingDone) {
                     StuffOnboardingScreen(
                         onComplete = { StuffHubPrefs.refresh(this) }
+                    )
+                } else if (showWhatsNew) {
+                    com.yilai.minios.ui.StuffWhatsNewScreen(
+                        versionName = versionInfo,
+                        onContinue = {
+                            StuffHubPrefs.setLastSeenMinor(appContext, currentMinor)
+                            StuffHubPrefs.refresh(this)
+                        }
                     )
                 } else {
                     LauncherApp(

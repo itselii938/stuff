@@ -48,7 +48,7 @@ fun StuffSectionLabel(
     modifier: Modifier = Modifier
 ) {
     androidx.compose.material3.Text(
-        text = text.uppercase(),
+        text = com.yilai.stuff.core.rememberImmersed(text).uppercase(),
         style = StuffType.label,
         color = MaterialTheme.colorScheme.onSurfaceVariant,
         modifier = modifier.padding(top = StuffSpace.gapTight)

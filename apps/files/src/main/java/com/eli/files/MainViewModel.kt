@@ -15,12 +15,15 @@ import kotlinx.coroutines.withContext
 import java.io.File
 import android.os.Environment
 
-class MainViewModel(application: Application) : AndroidViewModel(application) {
+class MainViewModel(
+    application: Application,
+    private val savedStateHandle: androidx.lifecycle.SavedStateHandle = androidx.lifecycle.SavedStateHandle()
+) : AndroidViewModel(application) {
     private val idManager = IdManager(application)
 
     var userId by mutableStateOf(idManager.getUserId())
     var selectedFileUri by mutableStateOf<Uri?>(null)
-    var selectedFileName by mutableStateOf<String?>(null)
+    var selectedFileName by mutableStateOf<String?>(savedStateHandle["selected_file_name"])
     var selectedFileBytes by mutableStateOf<ByteArray?>(null)
     
     var peers by mutableStateOf<List<WifiP2pDevice>>(emptyList())

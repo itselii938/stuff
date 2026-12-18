@@ -256,17 +256,13 @@ class StuffApplication : ScreenTimeApp(), Configuration.Provider {
                     permissionGroups = listOf(StuffPermissionGroup.NEARBY_BLUETOOTH, StuffPermissionGroup.MEDIA)
                 ),
                 MiniAppSpec(
-                    id = "hotspot",
-                    name = "Hotspot",
+                    id = "learn",
+                    name = "Learn",
                     defaultFolder = "Utilities",
-                    mainActivityClass = "com.eli.hotspot.MainActivity",
-                    isolatedActivityClass = "com.yilai.stuff.HotspotIsolatedActivity",
-                    iconRes = com.eli.hotspot.R.mipmap.ic_miniapp_hotspot,
-                    permissionGroups = listOf(
-                        StuffPermissionGroup.LOCATION,
-                        StuffPermissionGroup.NEARBY_BLUETOOTH,
-                        StuffPermissionGroup.NOTIFICATIONS
-                    )
+                    mainActivityClass = "com.eli.learn.MainActivity",
+                    isolatedActivityClass = "com.yilai.stuff.LearnIsolatedActivity",
+                    iconRes = com.eli.learn.R.drawable.ic_miniapp_learn,
+                    permissionGroups = emptyList()
                 ),
                 MiniAppSpec(
                     id = "pao",
@@ -533,5 +529,7 @@ class StuffApplication : ScreenTimeApp(), Configuration.Provider {
                 )
             )
         )
+        MiniAppRegistry.syncSideloaded(this, com.eli.appstore.R.mipmap.ic_miniapp_appstore)
+        com.yilai.stuff.core.StuffImmersionStore.load(this)
     }
 }

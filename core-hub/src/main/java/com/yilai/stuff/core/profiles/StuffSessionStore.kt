@@ -45,6 +45,9 @@ object StuffSessionStore {
     private const val FILE_NAME = "active_session.json"
     private const val LOCK_FILE_NAME = "active_session.lock"
     internal const val POST_UNLOCK_GRACE_MS = 2_500L
+    @Volatile
+    private var lastInteractionHintMs: Long = 0L
+    private val interactionExecutor = java.util.concurrent.Executors.newSingleThreadExecutor()
 
     fun file(context: Context): File = File(StuffSystemContext.systemDir(context), FILE_NAME)
 
@@ -82,6 +85,7 @@ object StuffSessionStore {
                 backgroundedAtMs = 0L,
             )
             saveLocked(file(context), session)
+            lastInteractionHintMs = nowMs
             session
         }
 
@@ -106,10 +110,12 @@ object StuffSessionStore {
                 backgroundedAtMs = 0L,
             )
             saveLocked(f, next)
+            lastInteractionHintMs = nowMs
             next
         }
 
     fun clearSession(context: Context) = StuffFileLock.withLock(lockFile(context)) {
+        lastInteractionHintMs = 0L
         saveLocked(file(context), StuffActiveSession())
     }
 
@@ -118,6 +124,7 @@ object StuffSessionStore {
             val f = file(context)
             val cur = readUnlocked(f)
             if (!cur.isLoggedIn) return@withLock
+            lastInteractionHintMs = nowMs
             saveLocked(f, cur.copy(lastActivityMs = nowMs, backgroundedAtMs = 0L))
         }
 
@@ -132,15 +139,23 @@ object StuffSessionStore {
             }
         }
 
-    fun recordInteraction(context: Context, nowMs: Long = System.currentTimeMillis()) =
-        StuffFileLock.withLock(lockFile(context)) {
-            val f = file(context)
-            val cur = readUnlocked(f)
-            if (!cur.isUnlocked) return@withLock
-            if (nowMs - cur.lastActivityMs >= 5_000L) {
-                saveLocked(f, cur.copy(lastActivityMs = nowMs))
+    fun recordInteraction(context: Context, nowMs: Long = System.currentTimeMillis()) {
+        if (nowMs - lastInteractionHintMs < 5_000L) return
+        lastInteractionHintMs = nowMs
+        val appCtx = context.applicationContext ?: context
+        interactionExecutor.execute {
+            runCatching {
+                StuffFileLock.withLock(lockFile(appCtx)) {
+                    val f = file(appCtx)
+                    val cur = readUnlocked(f)
+                    if (!cur.isUnlocked) return@withLock
+                    if (nowMs - cur.lastActivityMs >= 5_000L) {
+                        saveLocked(f, cur.copy(lastActivityMs = nowMs))
+                    }
+                }
             }
         }
+    }
 
     private fun saveLocked(target: File, session: StuffActiveSession) {
         target.parentFile?.mkdirs()
@@ -368,6 +383,15 @@ object StuffInactivityPolicy {
         // Locking requires a PIN; if none is set, fall back to OFF rather than a dead lock screen.
         if (profile.inactivityAction == StuffInactivityAction.LOCK && !profile.hasPin) {
             return StuffInactivityAction.OFF
+        }
+        // "Immediately" (0ms) only means immediately upon leaving Stuff, never while actively
+        // foregrounded or during intra-Stuff activity transitions where backgroundedAtMs == 0.
+        if (profile.inactivityTimeoutMs <= 0L) {
+            if (isAnyForeground) return StuffInactivityAction.OFF
+            if (session.backgroundedAtMs <= 0L || session.backgroundedAtMs <= session.unlockedAtMs) {
+                return StuffInactivityAction.OFF
+            }
+            return profile.inactivityAction
         }
         val referenceMs = when (profile.inactivityScope) {
             StuffInactivityScope.BACKGROUND_ONLY -> {

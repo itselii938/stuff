@@ -80,6 +80,24 @@ class MusicPlaybackService : Service() {
             ACTION_PLAY_PAUSE -> dispatchControl(act, onActionPlayPause)
             ACTION_NEXT -> dispatchControl(act, onActionNext)
             ACTION_PREV -> dispatchControl(act, onActionPrev)
+            ACTION_SEEK_TO -> {
+                val posMs = intent.getLongExtra(EXTRA_SEEK_POSITION_MS, -1L)
+                if (posMs >= 0L) {
+                    if (onActionSeekTo != null) {
+                        onActionSeekTo?.invoke(posMs)
+                    } else {
+                        runCatching {
+                            sendBroadcast(
+                                Intent(BROADCAST_CONTROL).apply {
+                                    setPackage(packageName)
+                                    putExtra(EXTRA_CONTROL_ACTION, ACTION_SEEK_TO)
+                                    putExtra(EXTRA_SEEK_POSITION_MS, posMs)
+                                }
+                            )
+                        }
+                    }
+                }
+            }
             ACTION_STOP -> {
                 dispatchControl(act, onActionStop)
                 com.yilai.stuff.core.StuffLiveCapsuleStore.remove(this, "music")
@@ -232,6 +250,9 @@ class MusicPlaybackService : Service() {
                 iconKey = "music",
                 accentArgb = 0xFF34D399,
                 progress = if (durationMs > 0L) (positionMs.toFloat() / durationMs).coerceIn(0f, 1f) else null,
+                durationMs = durationMs.takeIf { it > 0L },
+                positionMs = positionMs.takeIf { durationMs > 0L },
+                positionUpdatedAtMs = System.currentTimeMillis(),
                 isRunning = isPlaying,
                 actions = listOf(
                     com.yilai.stuff.core.StuffCapsuleAction(
@@ -312,8 +333,10 @@ class MusicPlaybackService : Service() {
         const val ACTION_PLAY_PAUSE = "com.eli.music.ACTION_PLAY_PAUSE"
         const val ACTION_NEXT = "com.eli.music.ACTION_NEXT"
         const val ACTION_PREV = "com.eli.music.ACTION_PREV"
+        const val ACTION_SEEK_TO = "com.eli.music.ACTION_SEEK_TO"
         const val ACTION_STOP = "com.eli.music.ACTION_STOP"
         const val BROADCAST_CONTROL = "com.eli.music.BROADCAST_CONTROL"
         const val EXTRA_CONTROL_ACTION = "control_action"
+        const val EXTRA_SEEK_POSITION_MS = "seek_position_ms"
     }
 }

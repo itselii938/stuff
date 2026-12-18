@@ -22,6 +22,9 @@ import android.os.Handler
 import android.os.Looper
 import android.provider.Settings
 import android.widget.Toast
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
 import java.util.UUID
 
 /**
@@ -40,6 +43,10 @@ object StuffHotspotLink {
     private var scanCallback: ScanCallback? = null
     private var activeWifiCallback: ConnectivityManager.NetworkCallback? = null
     private var proxyApplied = false
+    private var proxyAppliedViaShizuku = false
+
+    private val _connectedHostName = MutableStateFlow<String?>(null)
+    val connectedHostName: StateFlow<String?> = _connectedHostName.asStateFlow()
 
     data class Host(val device: BluetoothDevice, val name: String)
     data class Credentials(val ssid: String, val passphrase: String, val hostIp: String, val name: String)
@@ -196,16 +203,19 @@ object StuffHotspotLink {
             override fun onAvailable(network: Network) {
                 runCatching { cm.bindProcessToNetwork(network) }
                 applyProxy(appCtx, network, creds.hostIp)
+                _connectedHostName.value = creds.name
                 main.post { onStatus("Connected to ${creds.name}") }
             }
 
             override fun onLost(network: Network) {
                 clearProxy(appCtx)
+                _connectedHostName.value = null
                 runCatching { cm.bindProcessToNetwork(null) }
                 main.post { onStatus("Disconnected from ${creds.name}") }
             }
 
             override fun onUnavailable() {
+                _connectedHostName.value = null
                 main.post { onStatus("Could not join ${creds.name}") }
             }
         }
@@ -224,6 +234,7 @@ object StuffHotspotLink {
             runCatching { cm?.unregisterNetworkCallback(cb) }
         }
         activeWifiCallback = null
+        _connectedHostName.value = null
         clearProxy(appCtx)
         runCatching { cm?.bindProcessToNetwork(null) }
     }
@@ -235,19 +246,30 @@ object StuffHotspotLink {
                 ?.firstOrNull { it.isDefaultRoute }?.gateway?.hostAddress.orEmpty()
         }
         if (ip.isBlank()) return
-        if (!Settings.System.canWrite(context)) {
-            main.post {
-                Toast.makeText(
-                    context,
-                    "Connected. Set proxy $ip:8080 in Wi-Fi settings for internet",
-                    Toast.LENGTH_LONG
-                ).show()
+        val proxy = "$ip:8080"
+        if (Settings.System.canWrite(context)) {
+            val wrote = runCatching {
+                Settings.Global.putString(context.contentResolver, Settings.Global.HTTP_PROXY, proxy)
+            }.getOrDefault(false)
+            if (wrote) {
+                proxyApplied = true
+                return
             }
+        }
+        if (runShizukuShell("settings put global http_proxy $proxy")) {
+            proxyAppliedViaShizuku = true
             return
         }
-        runCatching {
-            Settings.Global.putString(context.contentResolver, Settings.Global.HTTP_PROXY, "$ip:8080")
-            proxyApplied = true
+        main.post {
+            runCatching {
+                val clip = context.getSystemService(Context.CLIPBOARD_SERVICE) as? android.content.ClipboardManager
+                clip?.setPrimaryClip(android.content.ClipData.newPlainText("Stuff Hotspot Proxy", proxy))
+            }
+            Toast.makeText(
+                context,
+                "Connected. Copied proxy $proxy; set it in Wi-Fi settings for internet",
+                Toast.LENGTH_LONG
+            ).show()
         }
     }
 
@@ -258,6 +280,28 @@ object StuffHotspotLink {
             }
             proxyApplied = false
         }
+        if (proxyAppliedViaShizuku) {
+            runShizukuShell("settings delete global http_proxy")
+            proxyAppliedViaShizuku = false
+        }
+    }
+
+    private fun runShizukuShell(command: String): Boolean {
+        return runCatching {
+            val cls = Class.forName("rikka.shizuku.Shizuku")
+            val ping = cls.getMethod("pingBinder").invoke(null) as? Boolean ?: false
+            if (!ping) return false
+            val perm = cls.getMethod("checkSelfPermission").invoke(null) as? Int ?: -1
+            if (perm != android.content.pm.PackageManager.PERMISSION_GRANTED) return false
+            val newProcess = cls.getDeclaredMethod(
+                "newProcess",
+                Array<String>::class.java,
+                Array<String>::class.java,
+                String::class.java
+            ).apply { isAccessible = true }
+            val process = newProcess.invoke(null, arrayOf("sh", "-c", command), null, null) as Process
+            process.waitFor() == 0
+        }.getOrDefault(false)
     }
 
 }

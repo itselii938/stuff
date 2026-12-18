@@ -96,11 +96,11 @@ object StuffEdgeFade {
         }
 
         private fun applyInsets(insets: WindowInsetsCompat) {
+            val statusBar = insets.getInsets(WindowInsetsCompat.Type.statusBars()).top
             val navigationBar = insets.getInsets(WindowInsetsCompat.Type.navigationBars()).bottom
-            // The top edge belongs to the unified status bar, which fades only under its own
-            // element clusters. A decor-level top fade would paint a full-width band over it.
-            topHeightPx = 0f
-            bottomHeightPx = if (navigationBar > 0) navigationBar + 12f * density else 0f
+            val unifiedOn = StuffHubPrefs.stateFlow.value.unifiedStatusBarEnabled
+            topHeightPx = if (!unifiedOn && statusBar > 0) statusBar + 10f * density else 0f
+            bottomHeightPx = if (navigationBar > 0) navigationBar + 8f * density else 0f
             tintColor = if (isDarkTheme()) DARK_BG else LIGHT_BG
             dirty = true
             invalidate()
@@ -168,7 +168,7 @@ object StuffEdgeFade {
         }
 
         companion object {
-            private val DARK_BG = Color.rgb(10, 10, 11)      // #0A0A0B
+            private val DARK_BG = Color.rgb(0, 0, 0)          // #000000 OLED
             private val LIGHT_BG = Color.rgb(246, 247, 251)  // #F6F7FB
         }
     }
