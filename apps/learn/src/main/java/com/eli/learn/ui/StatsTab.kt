@@ -10,10 +10,13 @@ import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
@@ -24,36 +27,43 @@ import com.yilai.stuff.kit.StuffSectionLabel
 import com.yilai.stuff.kit.StuffSpace
 import com.yilai.stuff.kit.StuffType
 
+private val tabular = TextStyle(fontFeatureSettings = "tnum")
+
 fun LazyListScope.statsTabItems(
     stats: LearnStatsSnapshot,
     decks: List<LearnDeck>
 ) {
+    item(key = "stats_overview_hdr") {
+        StuffSectionLabel("Overview")
+    }
     item(key = "stats_overview") {
         StuffCard {
-            Text("OVERVIEW", style = StuffType.label, color = MaterialTheme.colorScheme.onSurfaceVariant)
             Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                StatCell("Streak", "${stats.streakDays}d")
-                StatCell("Today", "${stats.todayReviews}")
-                StatCell("Retention", "${stats.retentionPercent}%")
-                StatCell("Mature", "${stats.matureCount}")
+                StatCell("Streak", "${stats.streakDays}d", Modifier.weight(1f))
+                StatCell("Today", "${stats.todayReviews}", Modifier.weight(1f))
+                StatCell("Retention", "${stats.retentionPercent}%", Modifier.weight(1f))
+                StatCell("Mature", "${stats.matureCount}", Modifier.weight(1f))
             }
             Text(
-                "New ${stats.newCount} · Learning ${stats.learningCount} · Young ${stats.youngCount} · Leeches ${stats.leechCount}",
-                style = StuffType.secondary.merge(TextStyle(fontFeatureSettings = "tnum")),
+                text = "New ${stats.newCount} · Learning ${stats.learningCount} · Young ${stats.youngCount} · Leeches ${stats.leechCount}",
+                style = StuffType.secondary.merge(tabular),
                 color = MaterialTheme.colorScheme.onSurfaceVariant
             )
         }
     }
 
+    item(key = "stats_heatmap_hdr") {
+        StuffSectionLabel("Last 12 weeks")
+    }
     item(key = "stats_heatmap") {
         val accent = MaterialTheme.colorScheme.primary
         val emptyColor = MaterialTheme.colorScheme.surfaceContainerHigh
         StuffCard {
-            Text("12-WEEK ACTIVITY", style = StuffType.label, color = MaterialTheme.colorScheme.onSurfaceVariant)
             Canvas(
                 modifier = Modifier
                     .fillMaxWidth()
                     .height(92.dp)
+                    .semantics { contentDescription = "Review activity for the last 12 weeks" }
             ) {
                 val cols = 12
                 val rows = 7
@@ -98,8 +108,8 @@ fun LazyListScope.statsTabItems(
                     ) {
                         Text(deck.title, style = StuffType.secondary, fontWeight = FontWeight.Medium)
                         Text(
-                            "${deck.knownCount}/${deck.totalCount} ($pct%)",
-                            style = StuffType.label.merge(TextStyle(fontFeatureSettings = "tnum")),
+                            text = "${deck.knownCount}/${deck.totalCount} ($pct%)",
+                            style = StuffType.label.merge(tabular),
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
                     }
@@ -117,15 +127,19 @@ fun LazyListScope.statsTabItems(
     }
 }
 
-@androidx.compose.runtime.Composable
-private fun StatCell(label: String, value: String) {
-    Column {
+@Composable
+private fun StatCell(label: String, value: String, modifier: Modifier = Modifier) {
+    Column(modifier = modifier) {
         Text(
-            value,
-            style = StuffType.title.merge(TextStyle(fontFeatureSettings = "tnum")),
+            text = value,
+            style = StuffType.title.merge(tabular),
             fontWeight = FontWeight.SemiBold,
             color = MaterialTheme.colorScheme.primary
         )
-        Text(label, style = StuffType.label, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        Text(
+            text = label,
+            style = StuffType.label,
+            color = MaterialTheme.colorScheme.onSurfaceVariant
+        )
     }
 }

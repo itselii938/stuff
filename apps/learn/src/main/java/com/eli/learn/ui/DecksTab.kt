@@ -1,6 +1,5 @@
 package com.eli.learn.ui
 
-import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
@@ -8,19 +7,18 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyListScope
-import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.Book
+import androidx.compose.material.icons.rounded.CollectionsBookmark
 import androidx.compose.material.icons.rounded.FileUpload
 import androidx.compose.material.icons.rounded.Lock
 import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
-import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
@@ -31,20 +29,26 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.TextStyle
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.eli.learn.domain.LearnDeck
 import com.eli.learn.domain.LearnPrefs
 import com.eli.learn.domain.LearnStatsSnapshot
+import com.yilai.stuff.core.StuffFloatingPillRow
+import com.yilai.stuff.core.StuffGlassSegmentTab
 import com.yilai.stuff.core.StuffRadii
 import com.yilai.stuff.kit.StuffCard
 import com.yilai.stuff.kit.StuffListRow
 import com.yilai.stuff.kit.StuffSectionLabel
 import com.yilai.stuff.kit.StuffSpace
+import com.yilai.stuff.kit.StuffStateView
 import com.yilai.stuff.kit.StuffType
+import com.yilai.stuff.kit.StuffScreenState
+
+private val tabular = TextStyle(fontFeatureSettings = "tnum")
 
 fun LazyListScope.decksTabItems(
     decks: List<LearnDeck>,
+    activeDeck: LearnDeck?,
     prefs: LearnPrefs,
     stats: LearnStatsSnapshot,
     onSelectLang: (String) -> Unit,
@@ -54,61 +58,56 @@ fun LazyListScope.decksTabItems(
     onNewCardClick: () -> Unit
 ) {
     item(key = "lang_filter") {
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .horizontalScroll(rememberScrollState()),
-            horizontalArrangement = Arrangement.spacedBy(8.dp)
-        ) {
-            FilterChip(
+        StuffFloatingPillRow {
+            StuffGlassSegmentTab(
+                label = "Mandarin HSK",
                 selected = prefs.activeLang == "zh",
-                onClick = { onSelectLang("zh") },
-                label = { Text("Mandarin HSK", maxLines = 1, softWrap = false) }
+                onClick = { onSelectLang("zh") }
             )
-            FilterChip(
+            StuffGlassSegmentTab(
+                label = "Korean TOPIK",
                 selected = prefs.activeLang == "ko",
-                onClick = { onSelectLang("ko") },
-                label = { Text("Korean TOPIK", maxLines = 1, softWrap = false) }
+                onClick = { onSelectLang("ko") }
             )
-            FilterChip(
+            StuffGlassSegmentTab(
+                label = "Custom",
                 selected = prefs.activeLang == "custom",
-                onClick = { onSelectLang("custom") },
-                label = { Text("Custom", maxLines = 1, softWrap = false) }
+                onClick = { onSelectLang("custom") }
             )
         }
     }
 
-    val visibleDecks = when (prefs.activeLang) {
-        "custom" -> decks.filter { !it.isBuiltIn }
-        else -> decks.filter { it.isBuiltIn && it.lang == prefs.activeLang }
+    val visibleDecks = if (prefs.activeLang == "custom") {
+        decks.filter { !it.isBuiltIn }
+    } else {
+        decks.filter { it.isBuiltIn && it.lang == prefs.activeLang }
     }
-    val activeDeck = decks.firstOrNull { it.id == prefs.activeDeckId } ?: visibleDecks.firstOrNull()
 
-    item(key = "today_summary") {
-        StuffCard {
-            Text("TODAY'S QUEUE", style = StuffType.label, color = MaterialTheme.colorScheme.onSurfaceVariant)
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Column {
-                    Text(
-                        activeDeck?.title ?: "Select a deck",
-                        style = StuffType.title,
-                        color = MaterialTheme.colorScheme.onSurface
-                    )
-                    Text(
-                        if (activeDeck != null) {
-                            "${activeDeck.newCount} new · ${activeDeck.learningCount} learning · ${activeDeck.dueCount} due"
-                        } else {
-                            "Import an .apkg, CSV, or JSON deck"
-                        },
-                        style = StuffType.secondary.merge(TextStyle(fontFeatureSettings = "tnum")),
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
-                }
-                if (activeDeck != null) {
+    if (activeDeck != null) {
+        item(key = "today_header") {
+            StuffSectionLabel("Today's queue")
+        }
+        item(key = "today_summary") {
+            val goal = (prefs.dailyNewLimit + 20).coerceAtLeast(1)
+            val frac = (stats.todayReviews.toFloat() / goal.toFloat()).coerceIn(0f, 1f)
+            StuffCard {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(StuffSpace.gapTight),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text(
+                            activeDeck.title,
+                            style = StuffType.title,
+                            color = MaterialTheme.colorScheme.onSurface
+                        )
+                        Text(
+                            "${activeDeck.newCount} new · ${activeDeck.learningCount} learning · ${activeDeck.dueCount} due",
+                            style = StuffType.secondary.merge(tabular),
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
                     Button(
                         onClick = { onStudyDeck(activeDeck) },
                         shape = StuffRadii.pillShape,
@@ -118,50 +117,47 @@ fun LazyListScope.decksTabItems(
                         )
                     ) {
                         Icon(Icons.Rounded.PlayArrow, contentDescription = null)
-                        Text("Study", modifier = Modifier.padding(start = 4.dp))
+                        Spacer(Modifier.width(4.dp))
+                        Text("Study")
                     }
                 }
-            }
-            val goal = (prefs.dailyNewLimit + 20).coerceAtLeast(1)
-            val frac = (stats.todayReviews.toFloat() / goal.toFloat()).coerceIn(0f, 1f)
-            LinearProgressIndicator(
-                progress = { frac },
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .height(6.dp),
-                color = MaterialTheme.colorScheme.primary,
-                trackColor = MaterialTheme.colorScheme.surfaceContainerHigh
-            )
-            Text(
-                "${stats.todayReviews} reviewed today · ${stats.streakDays}d streak",
-                style = StuffType.label.merge(TextStyle(fontFeatureSettings = "tnum")),
-                color = MaterialTheme.colorScheme.onSurfaceVariant
-            )
-        }
-    }
-
-    item(key = "decks_header") {
-        StuffSectionLabel(
-            if (prefs.activeLang == "custom") "Imported & custom decks" else "Levels (80% known unlocks next)"
-        )
-    }
-
-    if (visibleDecks.isEmpty()) {
-        item(key = "no_custom_decks") {
-            StuffCard {
-                Text("No custom decks yet", style = StuffType.body, fontWeight = FontWeight.Medium)
+                LinearProgressIndicator(
+                    progress = { frac },
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(6.dp),
+                    color = MaterialTheme.colorScheme.primary,
+                    trackColor = MaterialTheme.colorScheme.surfaceContainerHigh
+                )
                 Text(
-                    "Import an Anki .apkg package (with audio), CSV, TSV, or JSON deck, or create cards manually.",
-                    style = StuffType.secondary,
+                    "${stats.todayReviews} / $goal reviewed today · ${stats.streakDays} day streak",
+                    style = StuffType.label.merge(tabular),
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
             }
         }
+    }
+
+    item(key = "decks_header") {
+        StuffSectionLabel(if (prefs.activeLang == "custom") "Imported and custom decks" else "Levels")
+    }
+
+    if (visibleDecks.isEmpty()) {
+        item(key = "no_decks") {
+            StuffStateView(
+                state = StuffScreenState.Empty(
+                    glyph = Icons.Rounded.CollectionsBookmark,
+                    message = if (prefs.activeLang == "custom") "No custom decks yet." else "No decks in this language."
+                ),
+                modifier = Modifier.fillMaxWidth()
+            )
+        }
     } else {
-        items(visibleDecks, key = { it.id }) { deck ->
+        itemsIndexed(visibleDecks, key = { _, deck -> deck.id }) { index, deck ->
             DeckRow(
                 deck = deck,
-                isActive = deck.id == prefs.activeDeckId,
+                previousTitle = visibleDecks.getOrNull(index - 1)?.title,
+                isActive = deck.id == activeDeck?.id,
                 onStudy = { onStudyDeck(deck) },
                 onUnlock = { onUnlockDeck(deck.id) }
             )
@@ -180,7 +176,8 @@ fun LazyListScope.decksTabItems(
                 modifier = Modifier.weight(1f)
             ) {
                 Icon(Icons.Rounded.FileUpload, contentDescription = null)
-                Text("Import deck", modifier = Modifier.padding(start = 6.dp), maxLines = 1, softWrap = false)
+                Spacer(Modifier.width(6.dp))
+                Text("Import deck", maxLines = 1, softWrap = false)
             }
             OutlinedButton(
                 onClick = onNewCardClick,
@@ -189,7 +186,8 @@ fun LazyListScope.decksTabItems(
                 modifier = Modifier.weight(1f)
             ) {
                 Icon(Icons.Rounded.Add, contentDescription = null)
-                Text("New card", modifier = Modifier.padding(start = 6.dp), maxLines = 1, softWrap = false)
+                Spacer(Modifier.width(6.dp))
+                Text("New card", maxLines = 1, softWrap = false)
             }
         }
     }
@@ -198,6 +196,7 @@ fun LazyListScope.decksTabItems(
 @Composable
 private fun DeckRow(
     deck: LearnDeck,
+    previousTitle: String?,
     isActive: Boolean,
     onStudy: () -> Unit,
     onUnlock: () -> Unit
@@ -205,8 +204,10 @@ private fun DeckRow(
     val pct = (deck.masteryFraction * 100f).toInt()
     val subtitle = if (deck.isUnlocked) {
         "${deck.knownCount}/${deck.totalCount} known ($pct%) · ${deck.dueCount} due · ${deck.newCount} new"
+    } else if (previousTitle != null) {
+        "Locked until $previousTitle reaches 80%"
     } else {
-        "Locked until previous level reaches 80% (${deck.totalCount} words)"
+        "Locked until the previous level reaches 80%"
     }
     StuffListRow(
         title = deck.title,
@@ -216,7 +217,7 @@ private fun DeckRow(
             Icon(
                 imageVector = if (deck.isUnlocked) Icons.Rounded.Book else Icons.Rounded.Lock,
                 contentDescription = null,
-                tint = if (isActive) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant
+                tint = if (deck.isUnlocked) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant
             )
         },
         trailing = {
@@ -227,7 +228,7 @@ private fun DeckRow(
             } else {
                 Text(
                     "$pct%",
-                    style = StuffType.secondary.merge(TextStyle(fontFeatureSettings = "tnum")),
+                    style = StuffType.secondary.merge(tabular),
                     color = MaterialTheme.colorScheme.primary
                 )
             }

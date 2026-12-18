@@ -1,30 +1,27 @@
 package com.eli.learn.ui
 
-import androidx.compose.foundation.horizontalScroll
-import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.rememberScrollState
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Search
-import androidx.compose.material3.FilterChip
-import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.TextStyle
-import androidx.compose.ui.unit.dp
 import com.eli.learn.domain.CardProgress
 import com.eli.learn.domain.CardState
 import com.eli.learn.domain.LearnCard
-import com.yilai.stuff.core.StuffRadii
+import com.yilai.stuff.core.StuffFloatingPillRow
+import com.yilai.stuff.core.StuffGlassSegmentTab
 import com.yilai.stuff.kit.StuffListRow
 import com.yilai.stuff.kit.StuffScreenState
 import com.yilai.stuff.kit.StuffStateView
 import com.yilai.stuff.kit.StuffType
+
+private const val BROWSE_PAGE_SIZE = 150
+
+private val tabular = TextStyle(fontFeatureSettings = "tnum")
 
 enum class BrowseFilter(val label: String) {
     ALL("All"),
@@ -40,41 +37,23 @@ fun LazyListScope.browseTabItems(
     progressMap: Map<String, CardProgress>,
     query: String,
     filter: BrowseFilter,
-    onQueryChange: (String) -> Unit,
     onFilterChange: (BrowseFilter) -> Unit,
     onCardClick: (LearnCard) -> Unit
 ) {
-    item(key = "browse_search") {
-        OutlinedTextField(
-            value = query,
-            onValueChange = onQueryChange,
-            placeholder = { Text("Search word, reading, meaning") },
-            leadingIcon = { Icon(Icons.Rounded.Search, contentDescription = null) },
-            singleLine = true,
-            shape = StuffRadii.smallShape,
-            modifier = Modifier.fillMaxWidth()
-        )
-    }
-
     item(key = "browse_filters") {
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .horizontalScroll(rememberScrollState()),
-            horizontalArrangement = Arrangement.spacedBy(6.dp)
-        ) {
+        StuffFloatingPillRow {
             BrowseFilter.entries.forEach { f ->
-                FilterChip(
+                StuffGlassSegmentTab(
+                    label = f.label,
                     selected = filter == f,
-                    onClick = { onFilterChange(f) },
-                    label = { Text(f.label, maxLines = 1, softWrap = false) }
+                    onClick = { onFilterChange(f) }
                 )
             }
         }
     }
 
     val q = query.trim().lowercase()
-    val filtered = cards.asSequence()
+    val matches = cards.asSequence()
         .filter { card ->
             val p = progressMap[card.id]
             val matchesFilter = when (filter) {
@@ -91,46 +70,59 @@ fun LazyListScope.browseTabItems(
                 card.back.lowercase().contains(q) ||
                 card.reading.lowercase().contains(q)
         }
-        .take(150)
         .toList()
 
-    if (filtered.isEmpty()) {
+    if (matches.isEmpty()) {
         item(key = "browse_empty") {
             StuffStateView(
                 state = StuffScreenState.Empty(
                     glyph = Icons.Rounded.Search,
-                    message = "No matching cards."
+                    message = if (q.isNotEmpty()) "No cards match your search." else "No cards in this list."
                 ),
                 modifier = Modifier.fillMaxWidth()
             )
         }
-    } else {
-        items(filtered, key = { it.id }) { card ->
-            val p = progressMap[card.id]
-            val badge = when {
-                p == null || p.state == CardState.NEW -> "New"
-                p.suspended -> "Suspended"
-                p.isLeech -> "Leech"
-                p.isKnown -> "${p.stabilityDays.toInt()}d"
-                else -> "Learning"
+        return
+    }
+
+    items(matches.take(BROWSE_PAGE_SIZE), key = { it.id }) { card ->
+        val p = progressMap[card.id]
+        val badge = when {
+            p == null || p.state == CardState.NEW -> "New"
+            p.suspended -> "Suspended"
+            p.isLeech -> "Leech"
+            p.isKnown -> "Known ${p.stabilityDays.toInt()}d"
+            else -> "Learning"
+        }
+        val sub = buildString {
+            if (card.lang != "ko" && card.reading.isNotBlank()) {
+                append(card.reading).append(" · ")
             }
-            val sub = buildString {
-                if (card.lang != "ko" && card.reading.isNotBlank()) {
-                    append(card.reading).append(" · ")
-                }
-                append(card.back)
-            }
-            StuffListRow(
-                title = card.front,
-                subtitle = sub,
-                trailing = {
-                    Text(
-                        badge,
-                        style = StuffType.label.merge(TextStyle(fontFeatureSettings = "tnum")),
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
-                },
-                onClick = { onCardClick(card) }
+            append(card.back)
+        }
+        StuffListRow(
+            title = card.front,
+            subtitle = sub,
+            trailing = {
+                Text(
+                    text = badge,
+                    style = StuffType.label.merge(tabular),
+                    color = if (p != null && p.isKnown && !p.suspended) {
+                        MaterialTheme.colorScheme.primary
+                    } else {
+                        MaterialTheme.colorScheme.onSurfaceVariant
+                    }
+                )
+            },
+            onClick = { onCardClick(card) }
+        )
+    }
+    if (matches.size > BROWSE_PAGE_SIZE) {
+        item(key = "browse_limit") {
+            Text(
+                text = "First $BROWSE_PAGE_SIZE of ${matches.size} cards. Narrow the search to see the rest.",
+                style = StuffType.secondary,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
             )
         }
     }

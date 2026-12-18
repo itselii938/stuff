@@ -23,9 +23,11 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalFocusManager
 import com.eli.learn.data.LearnRepoState
 import com.eli.learn.data.LearnRepository
 import com.eli.learn.domain.LearnCard
+import com.eli.learn.domain.LearnDeck
 import com.eli.learn.domain.StudyMode
 import com.yilai.stuff.core.StuffFloatingNavBar
 import com.yilai.stuff.core.StuffGlassIconButton
@@ -34,6 +36,7 @@ import com.yilai.stuff.core.StuffNavTab
 import com.yilai.stuff.kit.StuffMiniAppScreen
 import com.yilai.stuff.kit.StuffOfflineBanner
 import com.yilai.stuff.kit.StuffScreenState
+import com.yilai.stuff.kit.StuffSearchSpec
 import com.yilai.stuff.kit.StuffStateView
 import kotlinx.coroutines.launch
 import java.io.File
@@ -54,6 +57,7 @@ fun LearnScreen(
 ) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
+    val focusManager = LocalFocusManager.current
     val loadState by repository.loadState.collectAsState()
     val decks by repository.decks.collectAsState()
     val cards by repository.cards.collectAsState()
@@ -138,7 +142,10 @@ fun LearnScreen(
             val lang = if (prefs.activeLang == "ko") "ko" else "zh"
             repository.importDeckStream(stream, fileName, lang)
                 .onSuccess { count ->
-                    Toast.makeText(context, "Imported $count cards", Toast.LENGTH_SHORT).show()
+                    // The imported deck only shows under the Custom tab, so land the user there.
+                    repository.updatePrefs { it.copy(activeLang = "custom") }
+                    val cardsLabel = if (count == 1) "1 card" else "$count cards"
+                    Toast.makeText(context, "Imported $cardsLabel", Toast.LENGTH_SHORT).show()
                 }
                 .onFailure { err ->
                     Toast.makeText(context, err.message ?: "Import failed", Toast.LENGTH_LONG).show()
@@ -157,6 +164,14 @@ fun LearnScreen(
 
     val activeDeck = decks.firstOrNull { it.id == prefs.activeDeckId } ?: decks.firstOrNull()
     val activeDeckId = activeDeck?.id ?: "zh_hsk_1"
+    val decksTabDeck: LearnDeck? = remember(decks, prefs.activeLang, prefs.activeDeckId) {
+        val visible = if (prefs.activeLang == "custom") {
+            decks.filter { !it.isBuiltIn }
+        } else {
+            decks.filter { it.isBuiltIn && it.lang == prefs.activeLang }
+        }
+        visible.firstOrNull { it.id == prefs.activeDeckId } ?: visible.firstOrNull()
+    }
     val queue = remember(cards, progressMap, prefs, activeDeckId) {
         repository.studyQueueForDeck(activeDeckId)
     }
@@ -170,9 +185,27 @@ fun LearnScreen(
         LearnRepoState.Ready -> StuffScreenState.Ready
     }
 
+    val subtitle: String? = if (loadState != LearnRepoState.Ready) null else when (selectedTab) {
+        LearnNavTab.DECKS.id -> decksTabDeck?.title
+            ?: if (prefs.activeLang == "custom") "No custom decks" else "No decks yet"
+        LearnNavTab.STUDY.id -> activeDeck?.let { "${it.title} · ${queue.size} left" } ?: "No deck selected"
+        LearnNavTab.BROWSE.id -> if (cards.isEmpty()) "No cards yet" else "${cards.size} cards"
+        else -> if (stats.streakDays > 0) "${stats.streakDays} day streak" else "No streak yet"
+    }
+    val browseSearch = if (selectedTab == LearnNavTab.BROWSE.id) {
+        StuffSearchSpec(
+            query = browseQuery,
+            onQueryChange = { browseQuery = it },
+            placeholder = "Search cards"
+        )
+    } else {
+        null
+    }
+
     StuffMiniAppScreen(
         title = "Learn",
-        subtitle = activeDeck?.let { "${it.title} · ${queue.size} left" } ?: "SRS Decks",
+        subtitle = subtitle,
+        search = browseSearch,
         actions = {
             StuffGlassIconButton(
                 icon = Icons.Rounded.Settings,
@@ -185,6 +218,7 @@ fun LearnScreen(
                 tabs = navTabs,
                 selectedId = selectedTab,
                 onSelect = { tab ->
+                    if (tab != LearnNavTab.BROWSE.id) focusManager.clearFocus()
                     selectedTab = tab
                     onTabChanged(tab)
                 }
@@ -194,7 +228,7 @@ fun LearnScreen(
     ) {
         if (ttsOffline) {
             item(key = "tts_offline") {
-                StuffOfflineBanner("Offline TTS voice missing for this language; install speech data in Android settings.")
+                StuffOfflineBanner("No speech voice installed. Add one in Android text to speech settings.")
             }
         }
         importDeniedMessage?.let { msg ->
@@ -213,6 +247,7 @@ fun LearnScreen(
         when (selectedTab) {
             LearnNavTab.DECKS.id -> decksTabItems(
                 decks = decks,
+                activeDeck = decksTabDeck,
                 prefs = prefs,
                 stats = stats,
                 onSelectLang = { lang ->
@@ -250,7 +285,7 @@ fun LearnScreen(
                 onSuspend = repository::toggleSuspend,
                 onMuteImmersion = { word ->
                     StuffImmersionStore.toggleMutedWord(context, word)
-                    Toast.makeText(context, "Muted '$word' from UI immersion", Toast.LENGTH_SHORT).show()
+                    Toast.makeText(context, "Muted $word in UI word immersion", Toast.LENGTH_SHORT).show()
                 },
                 onEditCard = { card -> editingCard = card },
                 onOpenDecks = {
@@ -264,7 +299,6 @@ fun LearnScreen(
                 progressMap = progressMap,
                 query = browseQuery,
                 filter = browseFilter,
-                onQueryChange = { browseQuery = it },
                 onFilterChange = { browseFilter = it },
                 onCardClick = { card -> editingCard = card }
             )
@@ -277,7 +311,7 @@ fun LearnScreen(
     }
 
     if (showSettings) {
-        LearnSettingsDialog(
+        LearnSettingsSheet(
             prefs = prefs,
             onUpdatePrefs = repository::updatePrefs,
             onDismiss = { showSettings = false }
@@ -286,7 +320,7 @@ fun LearnScreen(
 
     if (showNewCardDialog || editingCard != null) {
         val target = editingCard
-        CardEditorDialog(
+        CardEditorSheet(
             initialCard = target,
             initialProgress = target?.let { progressMap[it.id] },
             defaultLang = prefs.activeLang,

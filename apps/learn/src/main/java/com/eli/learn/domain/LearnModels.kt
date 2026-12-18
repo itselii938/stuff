@@ -16,7 +16,7 @@ enum class ReviewQuality(val score: Int, val label: String) {
 
 enum class PinyinDisplayMode(val label: String) {
     ALL_WORDS("All words"),
-    NEW_AND_LEARNING("New & learning"),
+    NEW_AND_LEARNING("New and learning"),
     REVEAL_ONLY("Reveal only")
 }
 
