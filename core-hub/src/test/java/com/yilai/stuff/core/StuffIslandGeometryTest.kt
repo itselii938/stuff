@@ -56,4 +56,33 @@ class StuffIslandGeometryTest {
             value += 0.5f
         }
     }
+
+    @Test
+    fun resolveLayoutWithCutoutKeepsExpandedContentBelowCutout() {
+        val cutout = StuffIslandCutout(topDp = 12f, bottomDp = 40f, widthDp = 28f)
+        val layout = StuffIslandGeometry.resolveLayout(cutout, nudgeDp = 0f)
+        assertTrue(layout.anchorTopDp >= 0f)
+        assertTrue(layout.cutoutGapWidthDp > cutout.widthDp)
+        assertTrue(layout.anchorTopDp + layout.expandedContentTopDp > cutout.bottomDp)
+    }
+
+    @Test
+    fun resolveLayoutWithoutCutoutHasZeroGapAndSafePadding() {
+        val layout = StuffIslandGeometry.resolveLayout(StuffIslandCutout(), nudgeDp = 0f)
+        assertEquals(0f, layout.cutoutGapWidthDp, 0f)
+        assertTrue(layout.anchorTopDp >= 0f)
+        assertTrue(layout.expandedContentTopDp >= 12f)
+    }
+
+    @Test
+    fun resolveLayoutClampsNanAndExtremeNudge() {
+        val cutout = StuffIslandCutout(topDp = 10f, bottomDp = 38f, widthDp = 24f)
+        val nanLayout = StuffIslandGeometry.resolveLayout(cutout, nudgeDp = Float.NaN)
+        assertTrue(nanLayout.anchorTopDp.isFinite() && nanLayout.anchorTopDp >= 0f)
+        assertTrue(nanLayout.expandedContentTopDp >= 16f)
+
+        val extremeLayout = StuffIslandGeometry.resolveLayout(cutout, nudgeDp = -999f)
+        assertTrue(extremeLayout.anchorTopDp >= 0f)
+        assertTrue(extremeLayout.anchorTopDp + extremeLayout.expandedContentTopDp > cutout.bottomDp)
+    }
 }

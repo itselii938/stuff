@@ -1438,18 +1438,21 @@ fun StuffHubSettingsScreen(
                                             )
                                         }
                                         if (hubState.dynamicIslandEnabled) {
-                                            var islandY by remember { mutableFloatStateOf(hubState.dynamicIslandOffsetY) }
-                                            var islandW by remember { mutableFloatStateOf(hubState.dynamicIslandWidthScale) }
-                                            var islandH by remember { mutableFloatStateOf(hubState.dynamicIslandHeightDp) }
+                                            var islandY by remember {
+                                                mutableFloatStateOf(
+                                                    hubState.dynamicIslandOffsetY.coerceIn(
+                                                        com.yilai.stuff.core.StuffIslandGeometry.NUDGE_RANGE.start,
+                                                        com.yilai.stuff.core.StuffIslandGeometry.NUDGE_RANGE.endInclusive
+                                                    )
+                                                )
+                                            }
                                             LaunchedEffect(Unit) {
-                                                androidx.compose.runtime.snapshotFlow {
-                                                    Triple(islandY, islandW, islandH)
-                                                }
+                                                androidx.compose.runtime.snapshotFlow { islandY }
                                                     .distinctUntilChanged()
                                                     .sample(90)
                                                     .distinctUntilChanged()
-                                                    .collect { (y, w, h) ->
-                                                        StuffHubPrefs.setDynamicIslandGeometry(context, y, w, h)
+                                                    .collect { y ->
+                                                        StuffHubPrefs.setDynamicIslandGeometry(context, y, 1f, 34f)
                                                     }
                                             }
                                             Text("Idle look", style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.Medium)
@@ -1460,7 +1463,7 @@ fun StuffHubSettingsScreen(
                                                 FilterChip(
                                                     selected = !hubState.dynamicIslandIdlePill,
                                                     onClick = { StuffHubPrefs.setDynamicIslandIdlePill(context, false) },
-                                                    label = { Text("Cutout") }
+                                                    label = { Text("Hidden") }
                                                 )
                                                 FilterChip(
                                                     selected = hubState.dynamicIslandIdlePill,
@@ -1468,38 +1471,33 @@ fun StuffHubSettingsScreen(
                                                     label = { Text("Pill") }
                                                 )
                                             }
-                                            Text("Size and fit", style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.Medium)
+                                            Row(
+                                                modifier = Modifier.fillMaxWidth(),
+                                                verticalAlignment = Alignment.CenterVertically,
+                                                horizontalArrangement = Arrangement.SpaceBetween
+                                            ) {
+                                                Text("Vertical nudge", style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.Medium)
+                                                if (kotlin.math.abs(islandY) > 0.25f) {
+                                                    TextButton(onClick = {
+                                                        islandY = 0f
+                                                        StuffHubPrefs.setDynamicIslandGeometry(context, 0f, 1f, 34f)
+                                                    }) {
+                                                        Text("Reset")
+                                                    }
+                                                }
+                                            }
                                             Text(
-                                                "Down for fit, width and height to shape it. Wide and tall makes a pill.",
+                                                "Wraps the camera cutout automatically. Nudge slightly if your device reports it off.",
                                                 style = MaterialTheme.typography.bodySmall,
                                                 color = MaterialTheme.colorScheme.onSurfaceVariant
                                             )
-                                            Text("Down", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                                             Slider(
                                                 value = islandY,
                                                 onValueChange = { islandY = it },
                                                 onValueChangeFinished = {
-                                                    StuffHubPrefs.setDynamicIslandGeometry(context, islandY, islandW, islandH)
+                                                    StuffHubPrefs.setDynamicIslandGeometry(context, islandY, 1f, 34f)
                                                 },
-                                                valueRange = com.yilai.stuff.core.StuffIslandGeometry.OFFSET_RANGE
-                                            )
-                                            Text("Width", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                                            Slider(
-                                                value = islandW,
-                                                onValueChange = { islandW = it },
-                                                onValueChangeFinished = {
-                                                    StuffHubPrefs.setDynamicIslandGeometry(context, islandY, islandW, islandH)
-                                                },
-                                                valueRange = com.yilai.stuff.core.StuffIslandGeometry.WIDTH_RANGE
-                                            )
-                                            Text("Height", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                                            Slider(
-                                                value = islandH,
-                                                onValueChange = { islandH = it },
-                                                onValueChangeFinished = {
-                                                    StuffHubPrefs.setDynamicIslandGeometry(context, islandY, islandW, islandH)
-                                                },
-                                                valueRange = com.yilai.stuff.core.StuffIslandGeometry.HEIGHT_RANGE
+                                                valueRange = com.yilai.stuff.core.StuffIslandGeometry.NUDGE_RANGE
                                             )
                                         }
                                         HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.4f))

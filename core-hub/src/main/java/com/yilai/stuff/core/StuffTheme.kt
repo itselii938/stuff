@@ -438,7 +438,8 @@ fun StuffThemeRoot(content: @Composable () -> Unit) {
                                 widthScale = hubState.dynamicIslandWidthScale,
                                 heightDp = hubState.dynamicIslandHeightDp
                             ),
-                            idlePill = hubState.dynamicIslandIdlePill
+                            idlePill = hubState.dynamicIslandIdlePill,
+                            capsules = capsules
                         )
                     }
                 }

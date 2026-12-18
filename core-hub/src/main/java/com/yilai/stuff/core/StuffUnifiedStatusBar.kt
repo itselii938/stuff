@@ -2988,7 +2988,7 @@ private fun formatCapsuleCompactText(capsule: StuffLiveCapsule, nowMs: Long): St
     }
 }
 
-private fun formatCapsuleTimer(capsule: StuffLiveCapsule, nowMs: Long): String? {
+internal fun formatCapsuleTimer(capsule: StuffLiveCapsule, nowMs: Long): String? {
     val base = capsule.chronometerBaseMs ?: return null
     val ms = if (!capsule.isRunning) {
         base.coerceAtLeast(0L)
@@ -2998,12 +2998,17 @@ private fun formatCapsuleTimer(capsule: StuffLiveCapsule, nowMs: Long): String? 
         (nowMs - base).coerceAtLeast(0L)
     }
     val totalSec = ms / 1000L
-    val mins = totalSec / 60L
+    val hours = totalSec / 3600L
+    val mins = (totalSec % 3600L) / 60L
     val secs = totalSec % 60L
-    return String.format(Locale.UK, "%d:%02d", mins, secs)
+    return if (hours > 0L) {
+        String.format(Locale.UK, "%d:%02d:%02d", hours, mins, secs)
+    } else {
+        String.format(Locale.UK, "%d:%02d", mins, secs)
+    }
 }
 
-private fun capsuleIcon(key: String): ImageVector = when (key) {
+internal fun capsuleIcon(key: String): ImageVector = when (key) {
     "music" -> Icons.Rounded.MusicNote
     "timer" -> Icons.Rounded.HourglassTop
     "stopwatch" -> Icons.Rounded.Timer
@@ -3014,7 +3019,7 @@ private fun capsuleIcon(key: String): ImageVector = when (key) {
     else -> Icons.Rounded.Notifications
 }
 
-private fun capsuleActionIcon(key: String): ImageVector = when (key) {
+internal fun capsuleActionIcon(key: String): ImageVector = when (key) {
     "play" -> Icons.Rounded.PlayArrow
     "pause" -> Icons.Rounded.Pause
     "next" -> Icons.Rounded.SkipNext

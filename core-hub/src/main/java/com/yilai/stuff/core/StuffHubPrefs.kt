@@ -57,7 +57,7 @@ data class StuffHubState(
     val dynamicIslandOffsetY: Float = 0f,
     val dynamicIslandWidthScale: Float = 1f,
     val dynamicIslandHeightDp: Float = 34f,
-    val dynamicIslandIdlePill: Boolean = true,
+    val dynamicIslandIdlePill: Boolean = false,
     val resumeWhereYouLeftOff: Boolean = false,
     val unifiedStatusBarEnabled: Boolean = true,
     val superHubEnabled: Boolean = true,
@@ -661,7 +661,7 @@ class StuffHubProvider : ContentProvider() {
                 pathLightY = root.optDouble("pathLightY", 0.18).toFloat().coerceIn(0f, 1f),
                 pathLightZ = root.optDouble("pathLightZ", 0.40).toFloat().coerceIn(0.12f, 0.85f),
                 dynamicIslandEnabled = root.optBoolean("dynamicIslandEnabled", true),
-                dynamicIslandIdlePill = root.optBoolean("dynamicIslandIdlePill", true),
+                dynamicIslandIdlePill = root.optBoolean("dynamicIslandIdlePill", false),
                 dynamicIslandOffsetY = root.optDouble("dynamicIslandOffsetY", 0.0).toFloat()
                     .sanitized(0f, StuffIslandGeometry.OFFSET_RANGE.start, StuffIslandGeometry.OFFSET_RANGE.endInclusive),
                 dynamicIslandWidthScale = root.optDouble("dynamicIslandWidthScale", 1.0).toFloat()
