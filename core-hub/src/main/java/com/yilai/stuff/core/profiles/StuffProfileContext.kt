@@ -24,7 +24,7 @@ object StuffStoragePolicy {
         "stuff_crash_sent",
     )
 
-    /** Profile files that miniapps cannot open directly; miniOS and Hub own them. */
+    /** Profile files the per-app ACL blocks on wrapped appId-tagged calls; miniOS and Hub own them. */
     private val MINIOS_ONLY_FILES: Set<String> = setOf(
         "stuff_hub_state.json",
         "stuff_hub_state.json.tmp",
@@ -111,8 +111,12 @@ object StuffStoragePolicy {
  * Activities, and Services.
  *
  * Routes files, databases (Room/SQLite), DataStore, caches, and SharedPreferences into
- * `<rawDataDir>/profiles/<profileId>/` (and `p_<profileId>__<name>` for prefs) while enforcing
- * canonical path jails and per-app ACLs.
+ * `<rawDataDir>/profiles/<profileId>/` (and `p_<profileId>__<name>` for prefs) with canonical
+ * path jails on openFileInput, openFileOutput, deleteFile and getDatabasePath.
+ *
+ * The per-app ACL runs only on those wrapped calls. All miniapps share the app UID, so code that
+ * reads `File(context.filesDir, ...)` directly still reaches the other shared files in the
+ * profile; this is a profile boundary, not per-app isolation.
  */
 class StuffProfileContext(
     base: Context,

@@ -81,6 +81,48 @@ between Android and the mini-apps, and it owns all of the following.
 `minios` is shell activity code, and as of item 2 of the 1.7 list it is the module that owns it. It
 is part of miniOS, not a layer of its own. The module split is packaging, not architecture.
 
+## SIDELOADED apps
+
+Sideloaded apps live per profile under `profiles/<id>/sideloaded/` and are blocked for Guest. They
+appear in `MiniAppRegistry` as `MiniAppRole.SIDELOADED`.
+
+**Web bundles (`.stuffapp`).** A zip of at most 24 MB with a `manifest.json` and an entry file.
+Extraction is jailed to the app's own directory. At runtime the files are served only from
+`https://stuff.local/` through `shouldInterceptRequest` with a canonical-path jail and a CSP
+header, inside `SideloadHostActivity` in the pooled `:iso_sideload_0..3` processes. The manifest's
+`capabilities` list is filtered against a fixed set, and each `window.Stuff` method checks its
+capability before doing anything:
+
+| capability | bridge methods |
+|---|---|
+| `theme` | `getTheme()` |
+| `haptics` | `haptic()` |
+| `storage` | `storageGet(key)`, `storageSet(key, value)` |
+| `clipboard` | `copyText(text)` |
+| `capsule` | `postCapsule(title, subtitle)` |
+| `immersion` | `immerse(text)` |
+
+Any other name in `capabilities` is dropped when the manifest is parsed. There is no `ai`
+capability: the bridge has no AI method.
+
+Trust policy as implemented today:
+
+- **Unsigned bundles install and run.** A missing signature shows a warning in the install dialog
+  and does not block install.
+- **A signature covers the entry file's bytes only.** When `signature` and `publicKey` are both
+  present, `StuffSideloadStore.installWebBundle` checks the Ed25519 signature against the bytes
+  of the entry file. The zip and the other extracted files are not covered.
+- **The check is recorded, not enforced.** The result is stored as `signatureVerified` in
+  `.stuff_record.json`. The install succeeds whether the check passed or failed, and the launch
+  path does not read or require the flag.
+
+Whole-bundle signing and enforcing `signatureVerified` at launch are follow-ups, not current
+behaviour.
+
+**Wrapped Android apps.** `wrapInstalledApk` records the package name and the SHA-256 of the
+app's signing certificate at wrap time. Launch re-reads the installed certificate and blocks with
+a toast when it no longer matches.
+
 ## Ownership that moves after 1.6 ships
 
 These are agreed, ordered work, not open questions. None of them are allowed to land mid-merge.
@@ -92,7 +134,7 @@ These are agreed, ordered work, not open questions. None of them are allowed to 
    an out-of-memory in the assistant takes the home screen with it.
 3. Permission enforcement in miniOS gets real teeth. Android permissions stay per-APK; what miniOS
    can actually enforce is its own brokered access, its own data, and what each mini-app is shown.
-4. `SIDELOADED` ships a hybrid tier: sandboxed `.stuffapp` web bundles running in pooled `:iso_sideload_0..3` WebView processes (`SideloadHostActivity`) with strict `shouldInterceptRequest` file jailing, CSP headers, and a capability-gated `window.Stuff` bridge (`storage`, `theme`, `haptics`, `clipboard`, `capsule`, `ai`, `immersion`), plus wrapped external Android APKs with pinned signing-certificate SHA-256 verification. Both live per-profile under `profiles/<id>/sideloaded/` (blocked for Guest) and appear in `MiniAppRegistry` as `MiniAppRole.SIDELOADED`.
+4. `SIDELOADED` ships a hybrid tier: sandboxed `.stuffapp` web bundles running in pooled `:iso_sideload_0..3` WebView processes (`SideloadHostActivity`) with strict `shouldInterceptRequest` file jailing, CSP headers, and a capability-gated `window.Stuff` bridge (`storage`, `theme`, `haptics`, `clipboard`, `capsule`, `immersion`), plus wrapped external Android APKs with pinned signing-certificate SHA-256 verification. Both live per-profile under `profiles/<id>/sideloaded/` (blocked for Guest) and appear in `MiniAppRegistry` as `MiniAppRole.SIDELOADED`. See SIDELOADED apps below for the trust policy as implemented.
 5. Hotspot hosting, identity, QR sharing, and BLE nearby join live in `Settings -> Connections` (`HotspotConnectionsPanel`) with `HotspotForegroundService` running in the main process (no standalone drawer app or `:iso_hotspot`).
 
 ## On the SystemUI + OneUI Home + Play Services + Android system comparison
@@ -118,7 +160,7 @@ The boot sequence maps onto the Apple Silicon / macOS boot chain inside a single
 1. **Early Init (`Boot ROM / LLB`)**: `BetaChannelProvider` (`initOrder=100`), then `StuffBootGuardProvider` (`initOrder=50`), then `StuffHubProvider`. Providers are created before `Application.onCreate` in `initOrder` order, so the crash handler and gate exist first.
 2. **Preboot and `loginwindow` (`:boot` process)**: `StuffLauncherActivity` (extending `StuffBootActivity`) runs in `android:process=":boot"` with zero `StuffHubProvider`, zero `StuffMiniOs`, zero Haze, and zero miniapps. On first boot after upgrade, `StuffLegacyMigrator` atomically moves legacy data into `profiles/default/` and cleans up any stale `profiles/guest/` directory. If only one unlocked persistent profile exists and Guest is off, `:boot` hands off immediately; otherwise it renders the profile picker or PIN lock screen using Stuff's custom `StuffPinPad`.
 3. **Profiles and storage boundary (`gui/<uid>`)**: Stuff runs its own single-APK multi-profile model (`ADMIN`, `STANDARD`, `GUEST`), one active profile at a time:
-   - `StuffProfileContext` (`ContextWrapper` injected at `Application.attachBaseContext`, miniapp `MainActivity.attachBaseContext`, and services) routes `filesDir`, `databases`, `cacheDir`, `noBackupFilesDir`, DataStore, and `SharedPreferences` (`p_<profileId>__*`) into `profiles/<profileId>/`, enforcing canonical path jails and per-app ACLs (`StuffStoragePolicy`).
+   - `StuffProfileContext` (`ContextWrapper` injected at `Application.attachBaseContext`, miniapp `MainActivity.attachBaseContext`, and services) routes `filesDir`, `databases`, `cacheDir`, `noBackupFilesDir`, DataStore, and `SharedPreferences` (`p_<profileId>__*`) into `profiles/<profileId>/`, with canonical path jails on `openFileInput`, `openFileOutput`, `deleteFile` and `getDatabasePath`, plus a small per-app ACL (`StuffStoragePolicy`) on those wrapped calls for miniOS-only files and vault files owned by another app. This is a profile boundary, not per-app filesystem isolation: preinstalled miniapps share the app UID, the ACL only runs on the wrapped calls, and `File(context.filesDir, ...)` reaches shared profile files directly.
    - `VaultCrypto` uses per-profile Android Keystore aliases (`stuff_vault_master_v1` preserved for `default`, `stuff_vault_v1_<id>` for others) plus an optional PIN-wrapped session DEK held only in RAM and transferred via the same-UID `:boot` `StuffSessionKeyService`, zeroed on log out or switch.
    - **Lock** keeps session processes alive behind `:boot` lock mode; **Log out** tears down main + `:iso_*` + `:worker` + `:ai`, zeroes the DEK, clears `active_session.json`, and deletes Guest storage if outgoing was Guest.
    - Android device-shared providers (SMS, Phone, Contacts, Calendar, shared Media) are gated per profile by `allowDeviceSharedData` in `StuffPermissionBroker` (off by default for new Standard profiles, always off for Guest).

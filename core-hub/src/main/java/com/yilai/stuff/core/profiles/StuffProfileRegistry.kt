@@ -55,7 +55,8 @@ object StuffProfileAuth {
 
     /**
      * Verifies [pin] in constant time and unwraps the profile DEK if present.
-     * Returns null when verification fails. Caller is responsible for zeroing the returned ByteArray.
+     * Returns null when verification fails or the wrapped DEK is missing or unreadable; a PIN
+     * profile without a usable wrapped DEK cannot unlock. Caller zeroes the returned ByteArray.
      */
     fun verifyAndUnwrap(profile: StuffProfile, pin: String): ByteArray? {
         if (!profile.hasPin) return ByteArray(0)
@@ -68,7 +69,7 @@ object StuffProfileAuth {
         actual.fill(0)
         if (!match) return null
 
-        val wrappedB64 = profile.wrappedDekB64 ?: return ByteArray(0)
+        val wrappedB64 = profile.wrappedDekB64?.takeIf { it.isNotBlank() } ?: return null
         val wrapped = runCatching { Base64.getDecoder().decode(wrappedB64) }.getOrNull() ?: return null
         val kek = deriveKey(pin, salt, "wrap")
         return try {

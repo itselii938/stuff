@@ -16,13 +16,30 @@ class StuffSideloadManifestTest {
               "version": "1.2.0",
               "kind": "web",
               "entry": "app/index.html",
-              "capabilities": ["storage", "theme", "root_shell", "haptics"]
+              "capabilities": ["storage", "theme", "haptics", "clipboard", "capsule", "ai", "immersion", "root_shell"]
             }
         """.trimIndent()
         val parsed = StuffSideloadManifest.parse(raw)
         assertNotNull(parsed)
         assertEquals("demo.pad", parsed!!.id)
-        assertEquals(setOf("storage", "theme", "haptics"), parsed.capabilities)
+        assertEquals(
+            setOf("storage", "theme", "haptics", "clipboard", "capsule", "immersion"),
+            parsed.capabilities,
+        )
+    }
+
+    @Test
+    fun `ai capability is rejected because the bridge has no ai method`() {
+        val raw = """
+            {
+              "id": "demo.ai",
+              "name": "Demo AI",
+              "capabilities": ["ai"]
+            }
+        """.trimIndent()
+        val parsed = StuffSideloadManifest.parse(raw)
+        assertNotNull(parsed)
+        assertEquals(emptySet<String>(), parsed!!.capabilities)
     }
 
     @Test

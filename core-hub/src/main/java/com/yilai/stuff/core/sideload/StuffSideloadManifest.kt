@@ -35,8 +35,9 @@ data class StuffSideloadManifest(
         const val KIND_WEB = "web"
         const val KIND_APK = "apk"
         private val ID_REGEX = Regex("^[a-z0-9][a-z0-9._-]{1,40}$")
+        // Must match the methods StuffSideloadJsBridge actually implements in SideloadHostActivity.
         val ALLOWED_CAPABILITIES = setOf(
-            "storage", "theme", "haptics", "clipboard", "capsule", "ai", "immersion"
+            "storage", "theme", "haptics", "clipboard", "capsule", "immersion"
         )
 
         fun isValidId(id: String): Boolean = ID_REGEX.matches(id)

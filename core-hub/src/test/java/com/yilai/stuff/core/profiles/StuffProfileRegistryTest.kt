@@ -93,6 +93,43 @@ class StuffProfileRegistryTest {
     }
 
     @Test
+    fun pinProfileWithMissingOrCorruptWrappedDekFailsClosed() {
+        val base = StuffProfileRegistryState.defaultState("Eli")
+        val (withPin, createdDek) = StuffProfilePolicy.setPin(base, StuffProfileIds.DEFAULT, "24680")
+        val valid = withPin.byId(StuffProfileIds.DEFAULT)!!
+
+        // A matching pin hash is not enough. Without a usable wrapped DEK the profile stays locked.
+        val missingWrapped = valid.copy(wrappedDekB64 = null)
+        assertNull(StuffProfileAuth.verifyAndUnwrap(missingWrapped, "24680"))
+        assertFalse(StuffProfileAuth.verifyOnly(missingWrapped, "24680"))
+
+        val blankWrapped = valid.copy(wrappedDekB64 = "   ")
+        assertNull(StuffProfileAuth.verifyAndUnwrap(blankWrapped, "24680"))
+
+        val corruptWrapped = valid.copy(wrappedDekB64 = "bm90LWEtZGVr")
+        assertNull(StuffProfileAuth.verifyAndUnwrap(corruptWrapped, "24680"))
+
+        val unwrapped = StuffProfileAuth.verifyAndUnwrap(valid, "24680")
+        assertArrayEquals(createdDek, unwrapped)
+        createdDek.fill(0)
+        unwrapped?.fill(0)
+    }
+
+    @Test
+    fun noPinProfileStillVerifiesWithoutWrappedDek() {
+        val profile = StuffProfile(
+            id = "p_open",
+            name = "Open",
+            role = StuffProfileRole.STANDARD,
+            hasPin = false,
+        )
+        val dek = StuffProfileAuth.verifyAndUnwrap(profile, "")
+        assertNotNull(dek)
+        assertEquals(0, dek!!.size)
+        assertTrue(StuffProfileAuth.verifyOnly(profile, ""))
+    }
+
+    @Test
     fun guestProfileInvariantsAreAlwaysEnforced() {
         val state = StuffProfileRegistryState.defaultState("Eli").copy(guestEnabled = true)
         val guest = state.byId(StuffProfileIds.GUEST)

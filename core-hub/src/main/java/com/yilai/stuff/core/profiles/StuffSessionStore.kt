@@ -451,6 +451,7 @@ object StuffSessionSupervisor {
      * closes non-boot tasks, kills main + `:iso_*` + `:worker` + `:ai`, zeroes DEK,
      * clears active session, and deletes Guest storage if outgoing profile was Guest.
      */
+    @Suppress("DEPRECATION")
     fun terminateActiveSession(context: Context) {
         val prev = StuffSessionStore.read(context)
         val prevId = prev.activeProfileId
@@ -465,18 +466,31 @@ object StuffSessionSupervisor {
 
         runCatching {
             val am = context.getSystemService(Context.ACTIVITY_SERVICE) as? ActivityManager ?: return@runCatching
+            // A START_STICKY service (worker daemon, run tracking, navigation) is relaunched by the
+            // system as soon as its process dies. Stop own services first, leaving :boot and
+            // :recovery alone, so the kill below sticks instead of respawning the session.
+            am.getRunningServices(Int.MAX_VALUE).orEmpty()
+                .filter { it.uid == Process.myUid() }
+                .filter { it.process != bootProc && it.process != recoveryProc }
+                .mapNotNull { it.service }
+                .forEach { component -> runCatching { context.stopService(Intent().setComponent(component)) } }
+
             am.appTasks.orEmpty().forEach { task ->
                 val baseCmp = runCatching { task.taskInfo?.baseActivity?.className }.getOrNull()
                 if (baseCmp != BOOT_ACTIVITY_CLASS && baseCmp != "com.yilai.minios.boot.StuffBootActivity") {
                     runCatching { task.finishAndRemoveTask() }
                 }
             }
-            am.runningAppProcesses.orEmpty().forEach { proc ->
-                if (proc.pid == myPid) return@forEach
-                val name = proc.processName.orEmpty()
+
+            val targets = LinkedHashMap<Int, String>()
+            am.runningAppProcesses.orEmpty().forEach { proc -> targets[proc.pid] = proc.processName.orEmpty() }
+            // runningAppProcesses can come back empty or partial. Fill the gaps from /proc.
+            currentUidProcesses().forEach { (pid, name) -> if (targets[pid] == null) targets[pid] = name }
+            targets.forEach { (pid, name) ->
+                if (pid == myPid) return@forEach
                 if (name == bootProc || name == recoveryProc) return@forEach
                 if (name == pkg || name.startsWith("$pkg:")) {
-                    runCatching { Process.killProcess(proc.pid) }
+                    runCatching { Process.killProcess(pid) }
                 }
             }
         }
@@ -484,6 +498,25 @@ object StuffSessionSupervisor {
         if (prevId == StuffProfileIds.GUEST) {
             StuffStorage.deleteProfileStorage(context, StuffProfileIds.GUEST)
         }
+    }
+
+    /** Pids and process names owned by this app's UID, read from /proc. */
+    private fun currentUidProcesses(): Map<Int, String> {
+        val out = LinkedHashMap<Int, String>()
+        val myUid = Process.myUid()
+        val dirs = runCatching { File("/proc").listFiles() }.getOrNull() ?: return out
+        dirs.forEach { dir ->
+            val pid = dir.name.toIntOrNull() ?: return@forEach
+            val status = runCatching { File(dir, "status").readLines() }.getOrNull() ?: return@forEach
+            val uid = status.firstOrNull { it.startsWith("Uid:") }
+                ?.removePrefix("Uid:")?.trim()?.split(Regex("\\s+"))?.firstOrNull()?.toIntOrNull()
+            if (uid != myUid) return@forEach
+            val cmd = runCatching {
+                File(dir, "cmdline").readBytes().toString(Charsets.UTF_8).trim('\u0000', ' ')
+            }.getOrNull().orEmpty()
+            if (cmd.isNotEmpty()) out[pid] = cmd
+        }
+        return out
     }
 
     fun launchBoot(context: Context, mode: String = MODE_BOOT, targetProfileId: String? = null) {
