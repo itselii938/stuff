@@ -9,6 +9,7 @@ import androidx.activity.viewModels
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.setValue
 import androidx.compose.runtime.withFrameNanos
 import androidx.fragment.app.FragmentActivity
 import androidx.lifecycle.ViewModel
@@ -38,6 +39,8 @@ open class MainActivity : FragmentActivity() {
         super.attachBaseContext(com.yilai.stuff.core.profiles.StuffProfileContext.wrap(newBase, null))
     }
 
+
+    private var homeResetNonce by androidx.compose.runtime.mutableIntStateOf(0)
 
     private val viewModel: LauncherViewModel by viewModels {
         object : ViewModelProvider.Factory {
@@ -173,7 +176,8 @@ open class MainActivity : FragmentActivity() {
                         isDefaultLauncher = true,
                         isAccessibilityEnabled = false,
                         isNotificationAccessEnabled = false,
-                        onRequestDefault = {}
+                        onRequestDefault = {},
+                        homeNonce = homeResetNonce
                     )
                 }
             }
@@ -186,6 +190,12 @@ open class MainActivity : FragmentActivity() {
         // After the shell exists, not before: a dialog offered while the window is still being
         // built is a dialog some devices drop on the floor.
         window.decorView.post { offerToUndoRecovery() }
+    }
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        setIntent(intent)
+        homeResetNonce++
     }
 
     override fun onResume() {

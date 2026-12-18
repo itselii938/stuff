@@ -194,7 +194,7 @@ open class StuffBootActivity : FragmentActivity() {
                     return false
                 }
                 StuffBootGate.markBootHealthy(this)
-                StuffSessionSupervisor.bringSessionToFrontOrLaunch(this)
+                StuffSessionSupervisor.launchShell(this, clearTask = false)
                 finish()
                 return true
             }

@@ -143,18 +143,57 @@ fun CollectionScreen(
     onMediaClick: (Int) -> Unit
 ) {
     val all by viewModel.mediaItems.collectAsState()
+    val selectedIds by viewModel.selectedIds.collectAsState()
+    val selectionMode by viewModel.selectionMode.collectAsState()
     val items = all.filter(filter)
+    val selectedInCollection = remember(items, selectedIds) {
+        items.filter { it.id in selectedIds }
+    }
     val context = LocalContext.current
     val imageLoader = remember(context) { createVideoAwareImageLoader(context) }
     val topInset = WindowInsets.statusBars.asPaddingValues().calculateTopPadding()
     val bottomInset = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
 
+    androidx.activity.compose.BackHandler(enabled = selectionMode) {
+        viewModel.clearSelection()
+    }
+
     StuffGlassHost(
         modifier = Modifier.fillMaxSize(),
         overlay = {
             StuffMiniAppHeader(
-                title = title,
-                onBack = onBack,
+                title = if (selectionMode) "${selectedIds.size} selected" else title,
+                onBack = {
+                    if (selectionMode) viewModel.clearSelection() else onBack()
+                },
+                actions = {
+                    if (selectionMode && selectedInCollection.isNotEmpty()) {
+                        androidx.compose.material3.TextButton(onClick = {
+                            selectedInCollection.forEach { media ->
+                                com.yilai.stuff.core.StuffSuperHubStore.addUri(
+                                    context = context,
+                                    uriString = media.uri.toString(),
+                                    mimeType = media.mimeType,
+                                    title = media.displayName,
+                                    sourceAppId = "photos"
+                                )
+                            }
+                            android.widget.Toast.makeText(
+                                context,
+                                "Staged ${selectedInCollection.size} in SuperHub",
+                                android.widget.Toast.LENGTH_SHORT
+                            ).show()
+                            viewModel.clearSelection()
+                        }) {
+                            androidx.compose.material3.Text("SuperHub")
+                        }
+                    }
+                    androidx.compose.material3.TextButton(onClick = {
+                        if (selectionMode) viewModel.clearSelection() else viewModel.enterSelectionMode()
+                    }) {
+                        androidx.compose.material3.Text(if (selectionMode) "Done" else "Select")
+                    }
+                },
                 modifier = Modifier.align(Alignment.TopCenter)
             )
         }
@@ -180,12 +219,25 @@ fun CollectionScreen(
                 verticalArrangement = Arrangement.spacedBy(4.dp)
             ) {
                 itemsIndexed(items, key = { _, item -> item.id }) { _, item ->
+                    val isSelected = item.id in selectedIds
+                    val batch = when {
+                        selectionMode && isSelected -> selectedInCollection
+                        selectionMode && selectedInCollection.isNotEmpty() -> selectedInCollection + item
+                        else -> listOf(item)
+                    }
                     MediaGridItem(
                         item = item,
                         imageLoader = imageLoader,
+                        selectionMode = selectionMode,
+                        isSelected = isSelected,
+                        dragItems = batch,
                         onClick = {
-                            val index = all.indexOfFirst { it.id == item.id }
-                            if (index >= 0) onMediaClick(index)
+                            if (selectionMode) {
+                                viewModel.toggleSelection(item.id)
+                            } else {
+                                val index = all.indexOfFirst { it.id == item.id }
+                                if (index >= 0) onMediaClick(index)
+                            }
                         }
                     )
                 }

@@ -91,6 +91,11 @@ import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.input.key.Key
+import androidx.compose.ui.input.key.KeyEventType
+import androidx.compose.ui.input.key.key
+import androidx.compose.ui.input.key.onPreviewKeyEvent
+import androidx.compose.ui.input.key.type
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
@@ -527,24 +532,47 @@ fun StuffSuperHubDrawer(
                                     color = Color.White.copy(alpha = 0.5f)
                                 )
                             }
+                            val openTopResult = {
+                                val first = appHits.firstOrNull()
+                                if (first != null) {
+                                    onDismiss()
+                                    MiniAppWindowLauncher.launch(context, first.id)
+                                }
+                            }
                             BasicTextField(
                                 value = hubQuery,
-                                onValueChange = { hubQuery = it },
+                                onValueChange = { next ->
+                                    if (next.contains('\n')) {
+                                        hubQuery = next.replace("\n", "")
+                                        openTopResult()
+                                    } else {
+                                        hubQuery = next
+                                    }
+                                },
                                 singleLine = true,
                                 keyboardOptions = androidx.compose.foundation.text.KeyboardOptions(
                                     imeAction = androidx.compose.ui.text.input.ImeAction.Search
                                 ),
                                 keyboardActions = androidx.compose.foundation.text.KeyboardActions(
-                                    onSearch = {
-                                        appHits.firstOrNull()?.let { first ->
-                                            onDismiss()
-                                            MiniAppWindowLauncher.launch(context, first.id)
-                                        }
-                                    }
+                                    onSearch = { openTopResult() },
+                                    onDone = { openTopResult() },
+                                    onGo = { openTopResult() },
+                                    onSend = { openTopResult() }
                                 ),
                                 textStyle = MaterialTheme.typography.labelMedium.copy(color = Color.White),
                                 cursorBrush = SolidColor(Color.White),
-                                modifier = Modifier.fillMaxWidth()
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .onPreviewKeyEvent { keyEvent ->
+                                        if (keyEvent.key == Key.Enter || keyEvent.key == Key.NumPadEnter) {
+                                            if (keyEvent.type == KeyEventType.KeyUp) {
+                                                openTopResult()
+                                            }
+                                            true
+                                        } else {
+                                            false
+                                        }
+                                    }
                             )
                         }
                         if (hubQuery.isNotEmpty()) {

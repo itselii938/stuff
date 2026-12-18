@@ -41,6 +41,38 @@ class MediaViewModel(private val repository: MediaRepository) : ViewModel() {
     private val _metadata = MutableStateFlow<Map<String, String>?>(null)
     val metadata: StateFlow<Map<String, String>?> = _metadata.asStateFlow()
 
+    private val _selectedIds = MutableStateFlow<Set<Long>>(emptySet())
+    val selectedIds: StateFlow<Set<Long>> = _selectedIds.asStateFlow()
+
+    private val _selectionMode = MutableStateFlow(false)
+    val selectionMode: StateFlow<Boolean> = _selectionMode.asStateFlow()
+
+    fun enterSelectionMode(initialId: Long? = null) {
+        _selectionMode.value = true
+        if (initialId != null) {
+            _selectedIds.value = _selectedIds.value + initialId
+        }
+    }
+
+    fun toggleSelection(id: Long) {
+        _selectionMode.value = true
+        _selectedIds.value = if (id in _selectedIds.value) {
+            _selectedIds.value - id
+        } else {
+            _selectedIds.value + id
+        }
+    }
+
+    fun clearSelection() {
+        _selectionMode.value = false
+        _selectedIds.value = emptySet()
+    }
+
+    fun selectedItems(): List<MediaItem> {
+        val ids = _selectedIds.value
+        return _mediaItems.value.filter { it.id in ids }
+    }
+
     fun onPermissionResult(isGranted: Boolean) {
         _hasPermission.value = isGranted
         if (isGranted) {

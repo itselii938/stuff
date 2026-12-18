@@ -74,7 +74,8 @@ private const val FOLDER_MERGE_DWELL_MS = 550L
 fun MainLayout(
     viewModel: LauncherViewModel,
     onOpenSettings: () -> Unit,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    homeNonce: Int = 0
 ) {
     val density = LocalDensity.current
     val viewConfiguration = LocalViewConfiguration.current
@@ -94,6 +95,12 @@ fun MainLayout(
     // +screenHeightPx   -> Quick Panel fully open
     // -screenHeightPx   -> App Drawer fully open
     val sheetOffset = remember { Animatable(0f) }
+    LaunchedEffect(homeNonce) {
+        if (homeNonce > 0) {
+            isSearchFocused = false
+            sheetOffset.snapTo(0f)
+        }
+    }
     var lastScreenHeightPx by remember { mutableStateOf(1f) }
     var gestureZone by remember { mutableIntStateOf(0) } // 0=undecided, 1=QuickPanel, -1=AppDrawer
     val particlesTouch = remember { ParticlesTouchState() }

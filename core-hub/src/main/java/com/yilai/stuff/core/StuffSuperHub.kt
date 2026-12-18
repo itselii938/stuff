@@ -18,6 +18,14 @@ data class StuffSuperHubItem(
     val createdAtMs: Long = System.currentTimeMillis()
 )
 
+data class StuffSuperHubHoldEntry(
+    val text: String = "",
+    val uriString: String? = null,
+    val mimeType: String = "text/plain",
+    val title: String = "",
+    val sourceAppId: String = ""
+)
+
 object StuffSuperHubStore {
     const val ACTION_SUPERHUB_CHANGED = "com.yilai.stuff.action.SUPERHUB_CHANGED"
     private const val FILE_NAME = "stuff_superhub.json"
@@ -34,17 +42,32 @@ object StuffSuperHubStore {
         title: String = "",
         sourceAppId: String = ""
     ) {
+        beginHoldBatch(
+            context,
+            listOf(StuffSuperHubHoldEntry(text, uriString, mimeType, title, sourceAppId))
+        )
+    }
+
+    @Synchronized
+    fun beginHoldBatch(context: Context, entries: List<StuffSuperHubHoldEntry>) {
+        if (entries.isEmpty()) return
         val appCtx = context.applicationContext
         runCatching {
             val file = File(appCtx.filesDir, HOLD_FILE_NAME)
             file.parentFile?.mkdirs()
+            val arr = JSONArray()
+            entries.forEach { entry ->
+                arr.put(JSONObject().apply {
+                    put("text", entry.text)
+                    if (!entry.uriString.isNullOrBlank()) put("uriString", entry.uriString)
+                    put("mimeType", entry.mimeType)
+                    put("title", entry.title)
+                    put("sourceAppId", entry.sourceAppId)
+                })
+            }
             val obj = JSONObject().apply {
-                put("text", text)
-                if (!uriString.isNullOrBlank()) put("uriString", uriString)
-                put("mimeType", mimeType)
-                put("title", title)
-                put("sourceAppId", sourceAppId)
                 put("createdAtMs", System.currentTimeMillis())
+                put("items", arr)
             }
             file.writeText(obj.toString())
         }
@@ -69,6 +92,19 @@ object StuffSuperHubStore {
         file.delete()
         val created = obj.optLong("createdAtMs", 0L)
         if (System.currentTimeMillis() - created > HOLD_TTL_MS) return false
+        val itemsArr = obj.optJSONArray("items")
+        if (itemsArr != null) {
+            var any = false
+            for (i in 0 until itemsArr.length()) {
+                val entry = itemsArr.optJSONObject(i) ?: continue
+                if (commitHoldEntry(appCtx, entry)) any = true
+            }
+            return any
+        }
+        return commitHoldEntry(appCtx, obj)
+    }
+
+    private fun commitHoldEntry(appCtx: Context, obj: JSONObject): Boolean {
         val uriString = obj.optString("uriString").takeIf { it.isNotBlank() }
         val text = obj.optString("text")
         val mime = obj.optString("mimeType", "text/plain")

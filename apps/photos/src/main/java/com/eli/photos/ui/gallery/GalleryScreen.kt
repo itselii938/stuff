@@ -1,6 +1,7 @@
 package com.eli.photos.ui.gallery
 
 import android.content.ClipData
+import android.content.ClipDescription
 import android.content.Context
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
@@ -15,8 +16,11 @@ import android.net.Uri
 import android.os.Build
 import android.util.Size
 import android.view.View
+import android.widget.Toast
+import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.layout.*
@@ -28,6 +32,8 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Favorite
 import androidx.compose.material.icons.filled.PlayArrow
+import androidx.compose.material.icons.rounded.Check
+import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -79,10 +85,20 @@ fun PhotosTabScreen(
 ) {
     val context = LocalContext.current
     val mediaItems by viewModel.mediaItems.collectAsState()
+    val selectedIds by viewModel.selectedIds.collectAsState()
+    val selectionMode by viewModel.selectionMode.collectAsState()
     val gridState = rememberLazyGridState()
     val imageLoader = remember(context) { createVideoAwareImageLoader(context) }
     val topInset = WindowInsets.statusBars.asPaddingValues().calculateTopPadding()
     val bottomInset = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
+
+    BackHandler(enabled = selectionMode) {
+        viewModel.clearSelection()
+    }
+
+    val selectedList = remember(mediaItems, selectedIds) {
+        mediaItems.filter { it.id in selectedIds }
+    }
 
     Box(
         modifier = Modifier
@@ -112,10 +128,25 @@ fun PhotosTabScreen(
                 verticalArrangement = Arrangement.spacedBy(2.dp)
             ) {
                 itemsIndexed(mediaItems, key = { _, item -> item.id }) { index, item ->
+                    val isSelected = item.id in selectedIds
+                    val batch = when {
+                        selectionMode && isSelected -> selectedList
+                        selectionMode && selectedList.isNotEmpty() -> selectedList + item
+                        else -> listOf(item)
+                    }
                     MediaGridItem(
                         item = item,
                         imageLoader = imageLoader,
-                        onClick = { onMediaClick(index) }
+                        selectionMode = selectionMode,
+                        isSelected = isSelected,
+                        dragItems = batch,
+                        onClick = {
+                            if (selectionMode) {
+                                viewModel.toggleSelection(item.id)
+                            } else {
+                                onMediaClick(index)
+                            }
+                        }
                     )
                 }
             }
@@ -126,23 +157,98 @@ fun PhotosTabScreen(
                     photoDateLabel(mediaItems[index].dateTakenMillis, System.currentTimeMillis())
                 }
             }
-            StuffLiquidGlassSurface(
+            Row(
                 modifier = Modifier
                     .align(Alignment.TopCenter)
+                    .fillMaxWidth()
                     .statusBarsPadding()
-                    .padding(top = 14.dp),
-                shape = CircleShape,
-                elevation = 6.dp
+                    .padding(horizontal = 12.dp, vertical = 14.dp),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
             ) {
-                Text(
-                    text = label,
-                    style = MaterialTheme.typography.labelLarge,
-                    color = Color.White,
-                    fontWeight = FontWeight.SemiBold,
-                    modifier = Modifier
-                        .background(Color.Black.copy(alpha = 0.55f), CircleShape)
-                        .padding(horizontal = 16.dp, vertical = 7.dp)
-                )
+                StuffLiquidGlassSurface(
+                    shape = CircleShape,
+                    elevation = 6.dp
+                ) {
+                    Text(
+                        text = if (selectionMode) "${selectedIds.size} selected" else label,
+                        style = MaterialTheme.typography.labelLarge,
+                        color = Color.White,
+                        fontWeight = FontWeight.SemiBold,
+                        modifier = Modifier
+                            .background(Color.Black.copy(alpha = 0.55f), CircleShape)
+                            .padding(horizontal = 16.dp, vertical = 7.dp)
+                    )
+                }
+                Row(
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    if (selectionMode && selectedList.isNotEmpty()) {
+                        StuffLiquidGlassSurface(
+                            shape = CircleShape,
+                            elevation = 6.dp
+                        ) {
+                            Text(
+                                text = "SuperHub",
+                                style = MaterialTheme.typography.labelLarge,
+                                color = Color.White,
+                                fontWeight = FontWeight.SemiBold,
+                                modifier = Modifier
+                                    .background(MaterialTheme.colorScheme.primary.copy(alpha = 0.85f), CircleShape)
+                                    .clickable {
+                                        selectedList.forEach { media ->
+                                            com.yilai.stuff.core.StuffSuperHubStore.addUri(
+                                                context = context,
+                                                uriString = media.uri.toString(),
+                                                mimeType = media.mimeType,
+                                                title = media.displayName,
+                                                sourceAppId = "photos"
+                                            )
+                                        }
+                                        Toast.makeText(
+                                            context,
+                                            "Staged ${selectedList.size} in SuperHub",
+                                            Toast.LENGTH_SHORT
+                                        ).show()
+                                        viewModel.clearSelection()
+                                    }
+                                    .padding(horizontal = 14.dp, vertical = 7.dp)
+                            )
+                        }
+                    }
+                    StuffLiquidGlassSurface(
+                        shape = CircleShape,
+                        elevation = 6.dp
+                    ) {
+                        Row(
+                            modifier = Modifier
+                                .background(Color.Black.copy(alpha = 0.55f), CircleShape)
+                                .clickable {
+                                    if (selectionMode) viewModel.clearSelection()
+                                    else viewModel.enterSelectionMode()
+                                }
+                                .padding(horizontal = 14.dp, vertical = 7.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(4.dp)
+                        ) {
+                            if (selectionMode) {
+                                Icon(
+                                    imageVector = Icons.Rounded.Close,
+                                    contentDescription = "Cancel selection",
+                                    tint = Color.White,
+                                    modifier = Modifier.size(16.dp)
+                                )
+                            }
+                            Text(
+                                text = if (selectionMode) "Done" else "Select",
+                                style = MaterialTheme.typography.labelLarge,
+                                color = Color.White,
+                                fontWeight = FontWeight.SemiBold
+                            )
+                        }
+                    }
+                }
             }
         }
     }
@@ -150,6 +256,7 @@ fun PhotosTabScreen(
 
 private class SinglePhotoDragShadowBuilder(
     private val bitmap: Bitmap?,
+    private val itemCount: Int,
     private val density: Float
 ) : View.DragShadowBuilder() {
     private val sizePx = (76f * density).toInt().coerceAtLeast(64)
@@ -188,6 +295,21 @@ private class SinglePhotoDragShadowBuilder(
             radius,
             strokePaint
         )
+        if (itemCount > 1) {
+            val badgeR = 12f * density
+            val cx = sizePx - badgeR - 3f * density
+            val cy = badgeR + 3f * density
+            val badgeBg = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = 0xFF1D4ED8.toInt() }
+            canvas.drawCircle(cx, cy, badgeR, badgeBg)
+            val textPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                color = android.graphics.Color.WHITE
+                textAlign = Paint.Align.CENTER
+                textSize = 11f * density
+                isFakeBoldText = true
+            }
+            val textY = cy - (textPaint.descent() + textPaint.ascent()) / 2f
+            canvas.drawText(itemCount.toString(), cx, textY, textPaint)
+        }
     }
 }
 
@@ -195,7 +317,10 @@ private class SinglePhotoDragShadowBuilder(
 fun MediaGridItem(
     item: MediaItem,
     imageLoader: ImageLoader,
-    onClick: () -> Unit
+    onClick: () -> Unit,
+    selectionMode: Boolean = false,
+    isSelected: Boolean = false,
+    dragItems: List<MediaItem> = listOf(item)
 ) {
     val context = LocalContext.current
     val view = LocalView.current
@@ -228,15 +353,15 @@ fun MediaGridItem(
             .scale(if (isHolding) 0.94f else 1f)
             .clip(StuffRadii.smallShape)
             .then(
-                if (isHolding) {
-                    Modifier.border(2.dp, MaterialTheme.colorScheme.primary, StuffRadii.smallShape)
-                } else {
-                    Modifier
+                when {
+                    isHolding || isSelected -> Modifier.border(2.5.dp, MaterialTheme.colorScheme.primary, StuffRadii.smallShape)
+                    else -> Modifier
                 }
             )
             .background(MaterialTheme.colorScheme.surfaceContainer)
-            .pointerInput(item.uri, onClick, thumbBitmap) {
+            .pointerInput(item.uri, onClick, thumbBitmap, dragItems) {
                 val dragStartThresholdPx = with(density) { 18.dp.toPx() }
+                val batch = dragItems.ifEmpty { listOf(item) }
                 awaitEachGesture {
                     val down = awaitFirstDown(requireUnconsumed = false)
                     val longPressTimeout = viewConfiguration.longPressTimeoutMillis
@@ -265,12 +390,16 @@ fun MediaGridItem(
                     if (!cancelledOrTapped) {
                         isHolding = true
                         haptic.performHapticFeedback(HapticFeedbackType.LongPress)
-                        com.yilai.stuff.core.StuffSuperHubStore.beginHold(
+                        com.yilai.stuff.core.StuffSuperHubStore.beginHoldBatch(
                             context = context,
-                            uriString = item.uri.toString(),
-                            mimeType = item.mimeType,
-                            title = item.displayName,
-                            sourceAppId = "photos"
+                            entries = batch.map { media ->
+                                com.yilai.stuff.core.StuffSuperHubHoldEntry(
+                                    uriString = media.uri.toString(),
+                                    mimeType = media.mimeType,
+                                    title = media.displayName,
+                                    sourceAppId = "photos"
+                                )
+                            }
                         )
                         var dragStarted = false
                         while (true) {
@@ -285,9 +414,21 @@ fun MediaGridItem(
                                 if ((change.position - holdAnchor).getDistance() > dragStartThresholdPx) {
                                     dragStarted = true
                                     runCatching {
+                                        val first = batch.first()
+                                        val mimes = batch.map { it.mimeType }.distinct().toTypedArray()
+                                        val clipData = ClipData(
+                                            ClipDescription(
+                                                if (batch.size == 1) first.displayName else "${batch.size} items",
+                                                mimes
+                                            ),
+                                            ClipData.Item(first.uri)
+                                        )
+                                        for (extra in batch.drop(1)) {
+                                            clipData.addItem(context.contentResolver, ClipData.Item(extra.uri))
+                                        }
                                         view.startDragAndDrop(
-                                            ClipData.newUri(context.contentResolver, item.displayName, item.uri),
-                                            SinglePhotoDragShadowBuilder(thumbBitmap, density.density),
+                                            clipData,
+                                            SinglePhotoDragShadowBuilder(thumbBitmap, batch.size, density.density),
                                             null,
                                             View.DRAG_FLAG_GLOBAL or View.DRAG_FLAG_GLOBAL_URI_READ
                                         )
@@ -316,6 +457,34 @@ fun MediaGridItem(
             modifier = Modifier.fillMaxSize(),
             contentScale = ContentScale.Crop
         )
+
+        if (selectionMode) {
+            Box(
+                modifier = Modifier
+                    .align(Alignment.TopEnd)
+                    .padding(5.dp)
+                    .size(22.dp)
+                    .background(
+                        color = if (isSelected) MaterialTheme.colorScheme.primary else Color.Black.copy(alpha = 0.45f),
+                        shape = CircleShape
+                    )
+                    .border(
+                        width = 1.5.dp,
+                        color = Color.White,
+                        shape = CircleShape
+                    ),
+                contentAlignment = Alignment.Center
+            ) {
+                if (isSelected) {
+                    Icon(
+                        imageVector = Icons.Rounded.Check,
+                        contentDescription = "Selected",
+                        tint = Color.White,
+                        modifier = Modifier.size(14.dp)
+                    )
+                }
+            }
+        }
 
         if (item.isFavorite) {
             Box(

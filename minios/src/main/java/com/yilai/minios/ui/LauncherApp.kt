@@ -11,13 +11,15 @@ fun LauncherApp(
     isDefaultLauncher: Boolean,
     isAccessibilityEnabled: Boolean,
     isNotificationAccessEnabled: Boolean,
-    onRequestDefault: () -> Unit
+    onRequestDefault: () -> Unit,
+    homeNonce: Int = 0
 ) {
     // Settings is now its own dedicated mini-app ("settings"), so holding/double-tapping
     // empty space never opens a settings panel.
     MainLayout(
         viewModel = viewModel,
         onOpenSettings = {},
-        modifier = Modifier.fillMaxSize()
+        modifier = Modifier.fillMaxSize(),
+        homeNonce = homeNonce
     )
 }
