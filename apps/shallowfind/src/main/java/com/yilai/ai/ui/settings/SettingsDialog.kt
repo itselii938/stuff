@@ -149,39 +149,18 @@ fun SettingsDialog(
         }
     }
 
-    AlertDialog(
+    com.yilai.stuff.core.StuffPopup(
         onDismissRequest = onDismiss,
-        properties = DialogProperties(usePlatformDefaultWidth = false),
-        modifier = Modifier
-            .fillMaxWidth(0.94f)
-            .widthIn(max = 520.dp),
-        shape = StuffRadii.largeShape,
-        containerColor = MaterialTheme.colorScheme.surface,
-        title = {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                Text("Settings", style = MaterialTheme.typography.titleLarge)
-                Surface(
-                    shape = CircleShape,
-                    color = MaterialTheme.colorScheme.surfaceContainerHigh,
-                ) {
-                    Text(
-                        text = username ?: if (isLocalMode) "Local" else "Guest",
-                        style = MaterialTheme.typography.labelMedium,
-                        color = MaterialTheme.colorScheme.onSurface,
-                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp),
-                    )
-                }
+        title = "Settings (${username ?: if (isLocalMode) "Local" else "Guest"})",
+        primaryLabel = "Done",
+        onPrimaryClick = {
+            viewModel.setDeepSeekKey(keyInput)
+            if (updateUrl != (savedUpdateUrl ?: "")) {
+                viewModel.setUpdateBaseUrl(updateUrl)
             }
+            onDismiss()
         },
-        text = {
-            Column(
-                modifier = Modifier.verticalScroll(rememberScrollState()),
-                verticalArrangement = Arrangement.spacedBy(14.dp),
-            ) {
+    ) {
                 // Live transport switcher (no app restart needed).
                 Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
                     Text(
@@ -682,31 +661,26 @@ fun SettingsDialog(
                         var renameDraft by remember { mutableStateOf("") }
 
                         renameTarget?.let { targetDev ->
-                            AlertDialog(
+                            com.yilai.stuff.core.StuffPopup(
                                 onDismissRequest = { renameTarget = null },
-                                title = { Text("Rename device") },
-                                text = {
-                                    OutlinedTextField(
-                                        value = renameDraft,
-                                        onValueChange = { renameDraft = it },
-                                        label = { Text("Device nickname") },
-                                        singleLine = true,
-                                        modifier = Modifier.fillMaxWidth(),
-                                    )
+                                title = "Rename device",
+                                primaryLabel = "Save",
+                                primaryEnabled = renameDraft.isNotBlank(),
+                                onPrimaryClick = {
+                                    viewModel.renameDevice(targetDev.id, renameDraft)
+                                    renameTarget = null
                                 },
-                                confirmButton = {
-                                    Button(
-                                        enabled = renameDraft.isNotBlank(),
-                                        onClick = {
-                                            viewModel.renameDevice(targetDev.id, renameDraft)
-                                            renameTarget = null
-                                        },
-                                    ) { Text("Save") }
-                                },
-                                dismissButton = {
-                                    TextButton(onClick = { renameTarget = null }) { Text("Cancel") }
-                                },
-                            )
+                                secondaryLabel = "Cancel",
+                                onSecondaryClick = { renameTarget = null },
+                            ) {
+                                OutlinedTextField(
+                                    value = renameDraft,
+                                    onValueChange = { renameDraft = it },
+                                    label = { Text("Device nickname") },
+                                    singleLine = true,
+                                    modifier = Modifier.fillMaxWidth(),
+                                )
+                            }
                         }
 
                         displayDevices.forEach { dev ->
@@ -999,57 +973,27 @@ fun SettingsDialog(
                         onCheckedChange = { viewModel.setTextingMode(it) },
                     )
                 }
-            }
-        },
-        confirmButton = {
-            Button(
-                onClick = {
-                    viewModel.setDeepSeekKey(keyInput)
-                    if (updateUrl != (savedUpdateUrl ?: "")) {
-                        viewModel.setUpdateBaseUrl(updateUrl)
-                    }
-                    onDismiss()
-                },
-                shape = StuffRadii.mediumShape,
-            ) {
-                Text("Done")
-            }
-        },
-    )
+    }
 
     pendingDeleteEntry?.let { entry ->
-        AlertDialog(
+        val removedSize = entry.downloadedBytes.takeIf { it > 0L }
+            ?.let { DownloadValidator.formatBytes(it) }
+        com.yilai.stuff.core.StuffPopup(
             onDismissRequest = { pendingDeleteEntry = null },
-            shape = StuffRadii.largeShape,
-            title = { Text("Delete ${entry.spec.displayName}?") },
-            text = {
-                val removedSize = entry.downloadedBytes.takeIf { it > 0L }
-                    ?.let { DownloadValidator.formatBytes(it) }
-                Text(
-                    text = if (removedSize != null) {
-                        "Removes $removedSize from device storage. Local chat history stays intact."
-                    } else {
-                        "Removes ${entry.spec.displayName} from your local model list."
-                    },
-                    style = MaterialTheme.typography.bodySmall,
-                )
+            title = "Delete ${entry.spec.displayName}?",
+            message = if (removedSize != null) {
+                "Removes $removedSize from device storage. Local chat history stays intact."
+            } else {
+                "Removes ${entry.spec.displayName} from your local model list."
             },
-            dismissButton = {
-                TextButton(onClick = { pendingDeleteEntry = null }) {
-                    Text("Cancel")
-                }
+            primaryLabel = "Delete",
+            destructive = true,
+            onPrimaryClick = {
+                viewModel.deleteDownloadedModel(entry.spec.id)
+                pendingDeleteEntry = null
             },
-            confirmButton = {
-                TextButton(
-                    onClick = {
-                        viewModel.deleteDownloadedModel(entry.spec.id)
-                        pendingDeleteEntry = null
-                    },
-                    colors = ButtonDefaults.textButtonColors(contentColor = MaterialTheme.colorScheme.error),
-                ) {
-                    Text("Delete")
-                }
-            },
+            secondaryLabel = "Cancel",
+            onSecondaryClick = { pendingDeleteEntry = null },
         )
     }
 }

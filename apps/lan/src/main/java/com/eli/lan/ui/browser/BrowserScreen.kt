@@ -191,51 +191,43 @@ fun BrowserScreen(
     tabViewModel.activeJsDialog.value?.let { dialog ->
         when (dialog) {
             is JsDialogState.Alert -> {
-                AlertDialog(
+                com.yilai.stuff.core.StuffPopup(
                     onDismissRequest = dialog.onConfirm,
-                    title = { Text("JavaScript Alert") },
-                    text = { Text(dialog.message) },
-                    confirmButton = {
-                        TextButton(onClick = dialog.onConfirm) { Text("OK") }
-                    }
+                    title = "JavaScript Alert",
+                    message = dialog.message,
+                    primaryLabel = "OK",
+                    onPrimaryClick = dialog.onConfirm,
                 )
             }
             is JsDialogState.Confirm -> {
-                AlertDialog(
+                com.yilai.stuff.core.StuffPopup(
                     onDismissRequest = dialog.onCancel,
-                    title = { Text("JavaScript Confirm") },
-                    text = { Text(dialog.message) },
-                    confirmButton = {
-                        TextButton(onClick = dialog.onConfirm) { Text("OK") }
-                    },
-                    dismissButton = {
-                        TextButton(onClick = dialog.onCancel) { Text("Cancel") }
-                    }
+                    title = "JavaScript Confirm",
+                    message = dialog.message,
+                    primaryLabel = "OK",
+                    onPrimaryClick = dialog.onConfirm,
+                    secondaryLabel = "Cancel",
+                    onSecondaryClick = dialog.onCancel,
                 )
             }
             is JsDialogState.Prompt -> {
                 var input by remember { mutableStateOf(dialog.defaultValue) }
-                AlertDialog(
+                com.yilai.stuff.core.StuffPopup(
                     onDismissRequest = dialog.onCancel,
-                    title = { Text("JavaScript Prompt") },
-                    text = {
-                        Column {
-                            Text(dialog.message)
-                            Spacer(modifier = Modifier.height(8.dp))
-                            OutlinedTextField(
-                                value = input,
-                                onValueChange = { input = it },
-                                singleLine = true
-                            )
-                        }
-                    },
-                    confirmButton = {
-                        TextButton(onClick = { dialog.onConfirm(input) }) { Text("OK") }
-                    },
-                    dismissButton = {
-                        TextButton(onClick = dialog.onCancel) { Text("Cancel") }
-                    }
-                )
+                    title = "JavaScript Prompt",
+                    message = dialog.message,
+                    primaryLabel = "OK",
+                    onPrimaryClick = { dialog.onConfirm(input) },
+                    secondaryLabel = "Cancel",
+                    onSecondaryClick = dialog.onCancel,
+                ) {
+                    OutlinedTextField(
+                        value = input,
+                        onValueChange = { input = it },
+                        singleLine = true,
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                }
             }
         }
     }

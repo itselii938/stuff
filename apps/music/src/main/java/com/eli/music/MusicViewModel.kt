@@ -121,6 +121,8 @@ class MusicViewModel(
     private val serviceConnection = object : ServiceConnection {
         override fun onServiceConnected(name: ComponentName?, service: IBinder?) {
             val svc = (service as? MusicPlaybackService.LocalBinder)?.getService() ?: return
+            svc.onActionPlay = { play() }
+            svc.onActionPause = { pause() }
             svc.onActionPlayPause = { togglePlayPause() }
             svc.onActionNext = { skipNext() }
             svc.onActionPrev = { skipPrevious() }
@@ -488,6 +490,12 @@ class MusicViewModel(
         }
     }
 
+    fun play() {
+        if (!_uiState.value.isPlaying) {
+            togglePlayPause()
+        }
+    }
+
     fun togglePlayPause() {
         val player = mediaPlayer
         val state = _uiState.value
@@ -515,12 +523,20 @@ class MusicViewModel(
 
     fun pause() {
         tickerJob?.cancel()
+        val finalPos = runCatching { mediaPlayer?.currentPosition?.toLong() }.getOrNull()
         runCatching {
             if (mediaPlayer?.isPlaying == true) {
                 mediaPlayer?.pause()
             }
         }
-        _uiState.update { it.copy(isPlaying = false) }
+        _uiState.update { state ->
+            state.copy(
+                isPlaying = false,
+                positionMs = finalPos?.let {
+                    MusicNotificationProgress.clampPositionMs(it, state.durationMs)
+                } ?: state.positionMs
+            )
+        }
         syncMediaNotification()
     }
 

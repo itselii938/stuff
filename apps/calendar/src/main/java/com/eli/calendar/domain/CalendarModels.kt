@@ -15,12 +15,14 @@ data class CalendarEventItem(
     val startMillis: Long,
     val endMillis: Long,
     val remindMinutesBefore: Int = 15,
-    val isFromSystemCalendar: Boolean = false
+    val isFromSystemCalendar: Boolean = false,
+    val isAllDay: Boolean = false
 )
 
 object CalendarLogic {
 
     private val timeFmt = DateTimeFormatter.ofPattern("HH:mm", Locale.UK)
+    private val shortDateFmt = DateTimeFormatter.ofPattern("EEE d MMM", Locale.UK)
 
     fun buildMonthGridDays(month: YearMonth): List<LocalDate?> {
         val firstDay = month.atDay(1)
@@ -46,7 +48,7 @@ object CalendarLogic {
         val endOfDay = date.plusDays(1).atStartOfDay(zone).toInstant().toEpochMilli()
         return events
             .filter { it.startMillis in startOfDay until endOfDay }
-            .sortedBy { it.startMillis }
+            .sortedWith(compareByDescending<CalendarEventItem> { it.isAllDay }.thenBy { it.startMillis })
     }
 
     fun nextUpcomingEvent(
@@ -66,6 +68,30 @@ object CalendarLogic {
         val s = Instant.ofEpochMilli(startMillis).atZone(zone).toLocalTime()
         val e = Instant.ofEpochMilli(endMillis).atZone(zone).toLocalTime()
         return "${s.format(timeFmt)} to ${e.format(timeFmt)}"
+    }
+
+    fun formatEventSchedule(
+        event: CalendarEventItem,
+        zone: ZoneId = ZoneId.systemDefault()
+    ): String = if (event.isAllDay) "All day" else formatEventTimeRange(event.startMillis, event.endMillis, zone)
+
+    fun formatEventDate(
+        startMillis: Long,
+        zone: ZoneId = ZoneId.systemDefault()
+    ): String = Instant.ofEpochMilli(startMillis).atZone(zone).toLocalDate().format(shortDateFmt)
+
+    fun reminderTriggerMillis(event: CalendarEventItem): Long? {
+        if (event.remindMinutesBefore < 0) return null
+        return event.startMillis - event.remindMinutesBefore * 60_000L
+    }
+
+    fun filterEvents(events: List<CalendarEventItem>, query: String): List<CalendarEventItem> {
+        val q = query.trim()
+        if (q.isEmpty()) return emptyList()
+        return events.filter {
+            it.title.contains(q, ignoreCase = true) ||
+                it.notes.contains(q, ignoreCase = true)
+        }
     }
 
     fun combineDateAndTime(

@@ -77,5 +77,25 @@ class MilestoneAShellTests {
                 isTaskRoot = true
             )
         )
+        // Single Back directly on root pops root without parking.
+        assertEquals(
+            StuffResume.BackAction.POP_ROOT,
+            StuffResume.decideBackAction(
+                nowMs = 1_000L,
+                lastPressMs = 0L,
+                previousWasRoot = true,
+                isTaskRoot = true
+            )
+        )
+        // Second press on a nested subscreen still pops subscreen rather than parking.
+        assertEquals(
+            StuffResume.BackAction.POP_SUBSCREEN,
+            StuffResume.decideBackAction(
+                nowMs = 1_200L,
+                lastPressMs = 1_000L,
+                previousWasRoot = false,
+                isTaskRoot = false
+            )
+        )
     }
 }

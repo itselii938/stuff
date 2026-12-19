@@ -29,15 +29,28 @@ object TrackArtColors {
         return argb
     }
 
+    fun cachedArgbFromBitmap(cacheKey: String, bitmap: Bitmap?): Int? {
+        if (bitmap == null || cacheKey.isBlank()) return null
+        if (cache.containsKey(cacheKey)) return cache[cacheKey]
+        val argb = runCatching { dominantArgbFromBitmap(bitmap) }.getOrNull()
+        cache[cacheKey] = argb
+        return argb
+    }
+
     fun dominantArgb(context: Context, uriString: String): Int? {
         val bitmap = runCatching {
             context.contentResolver.openInputStream(Uri.parse(uriString)).use { stream ->
                 BitmapFactory.decodeStream(stream)
             }
         }.getOrNull() ?: return null
+        return dominantArgbFromBitmap(bitmap).also {
+            bitmap.recycle()
+        }
+    }
 
+    fun dominantArgbFromBitmap(bitmap: Bitmap): Int? {
         val small = if (bitmap.width > 48 || bitmap.height > 48) {
-            Bitmap.createScaledBitmap(bitmap, 40, 40, true).also { bitmap.recycle() }
+            Bitmap.createScaledBitmap(bitmap, 40, 40, true)
         } else bitmap
 
         val buckets = HashMap<Int, IntArray>()

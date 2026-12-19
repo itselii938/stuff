@@ -124,19 +124,18 @@ fun BinScreen(
     }
 
     confirmDelete?.let { item ->
-        AlertDialog(
+        com.yilai.stuff.core.StuffPopup(
             onDismissRequest = { confirmDelete = null },
-            title = { Text("Delete forever?") },
-            text = { Text("This cannot be undone.") },
-            confirmButton = {
-                TextButton(onClick = {
-                    confirmDelete = null
-                    viewModel.onPermanentDeleteClicked(item)
-                }) { Text("Delete forever") }
+            title = "Delete forever?",
+            message = "This cannot be undone.",
+            primaryLabel = "Delete forever",
+            destructive = true,
+            onPrimaryClick = {
+                confirmDelete = null
+                viewModel.onPermanentDeleteClicked(item)
             },
-            dismissButton = {
-                TextButton(onClick = { confirmDelete = null }) { Text("Cancel") }
-            }
+            secondaryLabel = "Cancel",
+            onSecondaryClick = { confirmDelete = null },
         )
     }
 }

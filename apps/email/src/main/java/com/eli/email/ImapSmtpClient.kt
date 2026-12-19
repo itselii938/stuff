@@ -43,6 +43,7 @@ object ImapSmtpClient {
         limit: Int = 25
     ): List<EmailMessageEntity> = withContext(Dispatchers.IO) {
         val password = VaultCrypto.decryptString(account.encryptedPassword)
+        val remoteFolder = EmailMimeHelpers.mapRemoteFolder(account.imapHost, folder)
         val socket = (SSLSocketFactory.getDefault().createSocket() as SSLSocket).apply {
             connect(InetSocketAddress(account.imapHost, account.imapPort), 12_000)
             soTimeout = 15_000
@@ -77,9 +78,18 @@ object ImapSmtpClient {
             }
 
             val selTag = nextTag()
-            writer.print("$selTag SELECT \"$folder\"\r\n")
+            val escFolder = remoteFolder.replace("\\", "\\\\").replace("\"", "\\\"")
+            writer.print("$selTag SELECT \"$escFolder\"\r\n")
             writer.flush()
             val selResp = readUntilTagged(selTag)
+            val selStatus = selResp.lastOrNull().orEmpty()
+            if (!selStatus.startsWith("$selTag OK")) {
+                val outTag = nextTag()
+                writer.print("$outTag LOGOUT\r\n"); writer.flush()
+                if (folder != "INBOX") return@withContext emptyList()
+                error("IMAP SELECT $remoteFolder failed: $selStatus")
+            }
+
             val exists = selResp.firstOrNull { it.contains(" EXISTS") }
                 ?.removePrefix("* ")?.substringBefore(" EXISTS")?.trim()?.toIntOrNull() ?: 0
             if (exists <= 0) {
@@ -90,7 +100,7 @@ object ImapSmtpClient {
 
             val startSeq = (exists - limit + 1).coerceAtLeast(1)
             val fetchTag = nextTag()
-            writer.print("$fetchTag FETCH $startSeq:$exists (UID FLAGS BODY.PEEK[HEADER.FIELDS (FROM TO SUBJECT DATE)] BODY.PEEK[TEXT]<0.4096>)\r\n")
+            writer.print("$fetchTag FETCH $startSeq:$exists (UID FLAGS BODY.PEEK[]<0.65536>)\r\n")
             writer.flush()
             val fetchLines = readUntilTagged(fetchTag)
 
@@ -98,6 +108,72 @@ object ImapSmtpClient {
             writer.print("$outTag LOGOUT\r\n"); writer.flush()
 
             parseImapFetch(account.id, folder, fetchLines)
+        }
+    }
+
+    suspend fun downloadAttachmentBytes(
+        account: EmailAccountEntity,
+        folder: String,
+        uid: Long,
+        partSection: String,
+        encoding: String
+    ): ByteArray = withContext(Dispatchers.IO) {
+        val password = VaultCrypto.decryptString(account.encryptedPassword)
+        val remoteFolder = EmailMimeHelpers.mapRemoteFolder(account.imapHost, folder)
+        val socket = (SSLSocketFactory.getDefault().createSocket() as SSLSocket).apply {
+            connect(InetSocketAddress(account.imapHost, account.imapPort), 12_000)
+            soTimeout = 20_000
+            startHandshake()
+        }
+        socket.use { sock ->
+            val reader = BufferedReader(InputStreamReader(BufferedInputStream(sock.getInputStream()), Charsets.UTF_8))
+            val writer = PrintWriter(OutputStreamWriter(BufferedOutputStream(sock.getOutputStream()), Charsets.UTF_8), true)
+            var tagNum = 1
+            fun nextTag() = "A${tagNum++}"
+            fun readUntilTagged(tag: String): List<String> {
+                val lines = mutableListOf<String>()
+                while (true) {
+                    val line = reader.readLine() ?: break
+                    lines.add(line)
+                    if (line.startsWith("$tag ")) break
+                }
+                return lines
+            }
+
+            reader.readLine()
+            val loginTag = nextTag()
+            val escUser = account.email.replace("\\", "\\\\").replace("\"", "\\\"")
+            val escPass = password.replace("\\", "\\\\").replace("\"", "\\\"")
+            writer.print("$loginTag LOGIN \"$escUser\" \"$escPass\"\r\n"); writer.flush()
+            val loginResp = readUntilTagged(loginTag)
+            if (loginResp.lastOrNull()?.startsWith("$loginTag OK") != true) {
+                error("IMAP login failed")
+            }
+
+            val selTag = nextTag()
+            val escFolder = remoteFolder.replace("\\", "\\\\").replace("\"", "\\\"")
+            writer.print("$selTag SELECT \"$escFolder\"\r\n"); writer.flush()
+            val selResp = readUntilTagged(selTag)
+            if (selResp.lastOrNull()?.startsWith("$selTag OK") != true) {
+                error("Folder not available")
+            }
+
+            val fetchTag = nextTag()
+            writer.print("$fetchTag UID FETCH $uid BODY.PEEK[$partSection]\r\n"); writer.flush()
+            val lines = readUntilTagged(fetchTag)
+            val outTag = nextTag()
+            writer.print("$outTag LOGOUT\r\n"); writer.flush()
+
+            val joined = lines.joinToString("\n")
+            val rawPart = joined.substringAfter("BODY[$partSection]", "")
+                .substringAfter("\n", "")
+                .substringBeforeLast(")", "")
+                .trim()
+            if (encoding.equals("base64", ignoreCase = true)) {
+                EmailMimeHelpers.decodeBase64Bytes(rawPart)
+            } else {
+                rawPart.toByteArray(Charsets.UTF_8)
+            }
         }
     }
 
@@ -114,17 +190,19 @@ object ImapSmtpClient {
             val uid = Regex("UID (\\d+)").find(block)?.groupValues?.get(1)?.toLongOrNull() ?: continue
             val isRead = block.contains("\\Seen", ignoreCase = true)
             val isStarred = block.contains("\\Flagged", ignoreCase = true)
-            val from = Regex("(?im)^From:\\s*(.+)$").find(block)?.groupValues?.get(1)?.trim().orEmpty()
-            val to = Regex("(?im)^To:\\s*(.+)$").find(block)?.groupValues?.get(1)?.trim().orEmpty()
-            val subject = Regex("(?im)^Subject:\\s*(.+)$").find(block)?.groupValues?.get(1)?.trim().orEmpty()
-                .ifBlank { "(No subject)" }
-            val dateStr = Regex("(?im)^Date:\\s*(.+)$").find(block)?.groupValues?.get(1)?.trim().orEmpty()
-            val bodyPart = block.substringAfter("BODY[TEXT]", "")
+            val rawPayload = block.substringAfter("BODY[]", "")
                 .substringAfter("\n", "")
                 .substringBeforeLast(")", "")
-                .replace("\r\n", "\n")
-                .trim()
-            val cleanBody = bodyPart.replace(Regex("<[^>]+>"), " ").replace(Regex("\\s+"), " ").trim()
+            val splitIdx = rawPayload.indexOf("\n\n")
+            val rawHeaders = if (splitIdx >= 0) EmailMimeHelpers.unfoldHeaders(rawPayload.substring(0, splitIdx)) else EmailMimeHelpers.unfoldHeaders(block)
+            val from = EmailMimeHelpers.decodeRfc2047(EmailMimeHelpers.extractHeader(rawHeaders, "From"))
+            val to = EmailMimeHelpers.decodeRfc2047(EmailMimeHelpers.extractHeader(rawHeaders, "To"))
+            val cc = EmailMimeHelpers.decodeRfc2047(EmailMimeHelpers.extractHeader(rawHeaders, "Cc"))
+            val subject = EmailMimeHelpers.decodeRfc2047(EmailMimeHelpers.extractHeader(rawHeaders, "Subject"))
+                .ifBlank { "(No subject)" }
+            val dateStr = EmailMimeHelpers.extractHeader(rawHeaders, "Date")
+            val parsedBody = EmailMimeHelpers.parseMimeBody(rawPayload)
+            val cleanBody = parsedBody.textBody.replace(Regex("\\s+"), " ").trim()
             val snippet = cleanBody.take(140)
             result.add(
                 EmailMessageEntity(
@@ -136,43 +214,36 @@ object ImapSmtpClient {
                     toAddr = to,
                     subject = subject,
                     snippet = snippet.ifBlank { dateStr },
-                    body = bodyPart.ifBlank { "(Empty body)" },
-                    dateMs = parseEmailDate(dateStr),
+                    body = parsedBody.textBody,
+                    dateMs = EmailMimeHelpers.parseEmailDate(dateStr),
                     isRead = isRead,
-                    isStarred = isStarred
+                    isStarred = isStarred,
+                    ccAddr = cc,
+                    attachmentsJson = EmailMimeHelpers.encodeAttachmentsJson(parsedBody.attachments)
                 )
             )
         }
         return result.sortedByDescending { it.uid }
     }
 
-    private fun parseEmailDate(raw: String): Long {
-        if (raw.isBlank()) return System.currentTimeMillis()
-        val formats = listOf(
-            "EEE, dd MMM yyyy HH:mm:ss Z",
-            "dd MMM yyyy HH:mm:ss Z",
-            "EEE, d MMM yyyy HH:mm:ss Z"
-        )
-        for (fmt in formats) {
-            runCatching {
-                return SimpleDateFormat(fmt, Locale.US).parse(raw.substringBefore(" (").trim())?.time ?: continue
-            }
-        }
-        return System.currentTimeMillis()
-    }
-
     suspend fun sendEmail(
         account: EmailAccountEntity,
         to: String,
         subject: String,
-        body: String
+        body: String,
+        cc: String = "",
+        attachments: List<OutboundAttachment> = emptyList()
     ) = withContext(Dispatchers.IO) {
         val password = VaultCrypto.decryptString(account.encryptedPassword)
         val rawSocket: Socket = if (account.smtpStartTls) {
-            Socket().apply { connect(InetSocketAddress(account.smtpHost, account.smtpPort), 12_000) }
+            Socket().apply {
+                connect(InetSocketAddress(account.smtpHost, account.smtpPort), 12_000)
+                soTimeout = 15_000
+            }
         } else {
             (SSLSocketFactory.getDefault().createSocket() as SSLSocket).apply {
                 connect(InetSocketAddress(account.smtpHost, account.smtpPort), 12_000)
+                soTimeout = 15_000
                 startHandshake()
             }
         }
@@ -202,6 +273,7 @@ object ImapSmtpClient {
                 val st = cmd("STARTTLS")
                 if (!st.startsWith("220")) error("STARTTLS failed: $st")
                 val tls = ((SSLSocketFactory.getDefault() as SSLSocketFactory).createSocket(sock, account.smtpHost, account.smtpPort, true) as SSLSocket)
+                tls.soTimeout = 15_000
                 tls.startHandshake()
                 sock = tls
                 reader = BufferedReader(InputStreamReader(sock.getInputStream(), Charsets.UTF_8))
@@ -213,21 +285,33 @@ object ImapSmtpClient {
             val authResp = cmd("AUTH PLAIN $authToken")
             if (!authResp.startsWith("235")) error("SMTP auth failed: $authResp")
 
-            val mailResp = cmd("MAIL FROM:<${account.email}>")
+            val mailResp = cmd("MAIL FROM:<${EmailMimeHelpers.sanitizeHeader(account.email)}>")
             if (!mailResp.startsWith("250")) error("MAIL FROM failed: $mailResp")
-            val rcptResp = cmd("RCPT TO:<${to.trim()}>")
-            if (!rcptResp.startsWith("250")) error("RCPT TO failed: $rcptResp")
+
+            val recipients = (to.split(',') + cc.split(','))
+                .map { EmailMimeHelpers.sanitizeHeader(it) }
+                .filter { it.contains("@") }
+                .distinct()
+            if (recipients.isEmpty()) error("At least one recipient email is required.")
+            recipients.forEach { rcpt ->
+                val rcptResp = cmd("RCPT TO:<$rcpt>")
+                if (!rcptResp.startsWith("250")) error("RCPT TO failed ($rcpt): $rcptResp")
+            }
+
             val dataResp = cmd("DATA")
             if (!dataResp.startsWith("354")) error("DATA failed: $dataResp")
 
             val rfcDate = SimpleDateFormat("EEE, dd MMM yyyy HH:mm:ss Z", Locale.US).format(Date())
-            writer.print("From: <${account.email}>\r\n")
-            writer.print("To: <${to.trim()}>\r\n")
-            writer.print("Subject: $subject\r\n")
-            writer.print("Date: $rfcDate\r\n")
-            writer.print("MIME-Version: 1.0\r\n")
-            writer.print("Content-Type: text/plain; charset=UTF-8\r\n\r\n")
-            writer.print(body.replace("\n.", "\n.."))
+            val rawMessage = EmailMimeHelpers.buildSmtpRawMessage(
+                fromEmail = account.email,
+                toEmail = to,
+                ccEmail = cc,
+                subject = subject,
+                body = body,
+                rfcDate = rfcDate,
+                attachments = attachments
+            )
+            writer.print(rawMessage)
             writer.print("\r\n.\r\n")
             writer.flush()
             val endResp = readSmtpReply()

@@ -1,27 +1,25 @@
 package com.eli.calendar.ui
 
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
-import androidx.compose.foundation.interaction.MutableInteractionSource
-import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.fillMaxHeight
-import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
-import androidx.activity.compose.BackHandler
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.OutlinedTextFieldDefaults
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -32,75 +30,86 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.text.style.TextAlign
-import com.yilai.stuff.core.StuffGlassVariant
-import com.yilai.stuff.core.StuffLiquidGlassSurface
 import androidx.compose.ui.unit.dp
 import com.eli.calendar.domain.CalendarEventItem
 import com.eli.calendar.domain.CalendarLogic
+import com.yilai.stuff.core.StuffPopupSheet
 import com.yilai.stuff.core.StuffRadii
 import com.yilai.stuff.kit.StuffSpace
 import com.yilai.stuff.kit.StuffType
 import com.yilai.stuff.kit.stuffHairline
+import java.time.Instant
 import java.time.LocalDate
+import java.time.ZoneId
 import java.time.format.DateTimeFormatter
 import java.util.Locale
 import java.util.UUID
+import kotlin.math.roundToInt
 
 private val dayLabelFormat = DateTimeFormatter.ofPattern("EEEE d MMMM", Locale.UK)
-private val hourFormat = DateTimeFormatter.ofPattern("HH:mm", Locale.UK)
+
+private val REMINDER_OPTIONS = listOf(
+    -1 to "None",
+    5 to "5 min",
+    15 to "15 min",
+    30 to "30 min",
+    60 to "1 hour"
+)
 
 @Composable
-fun NewEventSheet(
+fun EventEditorSheet(
     date: LocalDate,
+    existingEvent: CalendarEventItem? = null,
     onDismiss: () -> Unit,
-    onCreate: (CalendarEventItem) -> Unit
+    onSave: (CalendarEventItem) -> Unit
 ) {
-    var title by remember { mutableStateOf("") }
-    var notes by remember { mutableStateOf("") }
-    var startHour by remember { mutableIntStateOf(9) }
-    var durationHours by remember { mutableIntStateOf(1) }
+    val zone = remember { ZoneId.systemDefault() }
+    val eventDate = remember(existingEvent, date) {
+        if (existingEvent != null) {
+            Instant.ofEpochMilli(existingEvent.startMillis).atZone(zone).toLocalDate()
+        } else {
+            date
+        }
+    }
+    val initialStartTime = remember(existingEvent) {
+        existingEvent?.let { Instant.ofEpochMilli(it.startMillis).atZone(zone).toLocalTime() }
+    }
+    val initialDurationMin = remember(existingEvent) {
+        existingEvent?.let {
+            ((it.endMillis - it.startMillis) / 60_000L).toInt().coerceIn(15, 480)
+        } ?: 60
+    }
 
-    BackHandler { onDismiss() }
-    Box(
-        modifier = Modifier
-            .fillMaxSize()
-            .background(MaterialTheme.colorScheme.scrim.copy(alpha = 0.56f))
-            .clickable(
-                interactionSource = remember { MutableInteractionSource() },
-                indication = null,
-                onClick = onDismiss
-            ),
-        contentAlignment = Alignment.BottomCenter
-    ) {
-        StuffLiquidGlassSurface(
-            modifier = Modifier
-                .fillMaxWidth()
-                .fillMaxHeight(0.86f)
-                .clickable(
-                    interactionSource = remember { MutableInteractionSource() },
-                    indication = null,
-                    onClick = {}
-                ),
-            shape = StuffRadii.largeShape,
-            variant = StuffGlassVariant.SHEET
-        ) {
+    var title by remember(existingEvent) { mutableStateOf(existingEvent?.title.orEmpty()) }
+    var notes by remember(existingEvent) { mutableStateOf(existingEvent?.notes.orEmpty()) }
+    var isAllDay by remember(existingEvent) { mutableStateOf(existingEvent?.isAllDay ?: false) }
+    var startHour by remember(existingEvent) { mutableIntStateOf(initialStartTime?.hour ?: 9) }
+    var startMinute by remember(existingEvent) {
+        mutableIntStateOf(((initialStartTime?.minute ?: 0) / 15) * 15)
+    }
+    var durationMinutes by remember(existingEvent) { mutableIntStateOf(initialDurationMin) }
+    var remindMinutesBefore by remember(existingEvent) {
+        mutableIntStateOf(existingEvent?.remindMinutesBefore ?: 15)
+    }
+
+    StuffPopupSheet(onDismissRequest = onDismiss) {
         Column(
             modifier = Modifier
-                .fillMaxSize()
-                .verticalScroll(rememberScrollState())
+                .fillMaxWidth()
+                .heightIn(max = 560.dp)
                 .imePadding()
-                .padding(horizontal = StuffSpace.gutter)
-                .padding(top = StuffSpace.gutter, bottom = 28.dp),
+                .verticalScroll(rememberScrollState()),
             verticalArrangement = Arrangement.spacedBy(StuffSpace.gap)
         ) {
             Text(
-                text = "New event",
+                text = if (existingEvent == null) "New event" else "Edit event",
                 style = StuffType.title,
                 color = MaterialTheme.colorScheme.onSurface
             )
             Text(
-                text = date.format(dayLabelFormat),
+                text = eventDate.format(dayLabelFormat),
                 style = StuffType.secondary,
                 color = MaterialTheme.colorScheme.onSurfaceVariant
             )
@@ -128,29 +137,113 @@ fun NewEventSheet(
                 ),
                 modifier = Modifier.fillMaxWidth()
             )
-            Stepper(
-                label = "Starts",
-                value = String.format(Locale.UK, "%02d:00", startHour),
-                onMinus = { startHour = (startHour + 23) % 24 },
-                onPlus = { startHour = (startHour + 1) % 24 }
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Text(
+                    text = "All day",
+                    style = StuffType.body,
+                    color = MaterialTheme.colorScheme.onSurface,
+                    modifier = Modifier.weight(1f)
+                )
+                Switch(
+                    checked = isAllDay,
+                    onCheckedChange = { isAllDay = it }
+                )
+            }
+            if (!isAllDay) {
+                Stepper(
+                    label = "Starts",
+                    value = String.format(Locale.UK, "%02d:%02d", startHour, startMinute),
+                    onMinus = {
+                        val total = ((startHour * 60 + startMinute) - 15 + 1440) % 1440
+                        startHour = total / 60
+                        startMinute = total % 60
+                    },
+                    onPlus = {
+                        val total = ((startHour * 60 + startMinute) + 15) % 1440
+                        startHour = total / 60
+                        startMinute = total % 60
+                    }
+                )
+                val durLabel = if (durationMinutes < 60) {
+                    "$durationMinutes min"
+                } else {
+                    val hrs = durationMinutes / 60f
+                    if ((hrs * 10f).roundToInt() % 10 == 0) {
+                        val whole = hrs.roundToInt()
+                        if (whole == 1) "1 hour" else "$whole hours"
+                    } else {
+                        String.format(Locale.UK, "%.1f hr", hrs)
+                    }
+                }
+                Stepper(
+                    label = "Length",
+                    value = durLabel,
+                    onMinus = { durationMinutes = (durationMinutes - 30).coerceAtLeast(30) },
+                    onPlus = { durationMinutes = (durationMinutes + 30).coerceAtMost(480) }
+                )
+            }
+            Text(
+                text = "Reminder",
+                style = StuffType.secondary,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
             )
-            Stepper(
-                label = "Length",
-                value = if (durationHours == 1) "1 hour" else "$durationHours hours",
-                onMinus = { if (durationHours > 1) durationHours-- },
-                onPlus = { if (durationHours < 8) durationHours++ }
-            )
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .horizontalScroll(rememberScrollState()),
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                REMINDER_OPTIONS.forEach { (minutes, label) ->
+                    val selected = remindMinutesBefore == minutes
+                    Surface(
+                        shape = StuffRadii.pillShape,
+                        color = if (selected) {
+                            MaterialTheme.colorScheme.primary.copy(alpha = 0.18f)
+                        } else {
+                            MaterialTheme.colorScheme.surfaceContainerHigh
+                        },
+                        modifier = Modifier
+                            .clip(StuffRadii.pillShape)
+                            .clickable { remindMinutesBefore = minutes }
+                    ) {
+                        Text(
+                            text = label,
+                            style = MaterialTheme.typography.labelMedium,
+                            color = if (selected) {
+                                MaterialTheme.colorScheme.primary
+                            } else {
+                                MaterialTheme.colorScheme.onSurfaceVariant
+                            },
+                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp)
+                        )
+                    }
+                }
+            }
             Button(
                 onClick = {
-                    val start = CalendarLogic.combineDateAndTime(date, startHour, 0)
-                    onCreate(
+                    val start = if (isAllDay) {
+                        eventDate.atStartOfDay(zone).toInstant().toEpochMilli()
+                    } else {
+                        CalendarLogic.combineDateAndTime(eventDate, startHour, startMinute, zone)
+                    }
+                    val end = if (isAllDay) {
+                        eventDate.plusDays(1).atStartOfDay(zone).toInstant().toEpochMilli() - 1L
+                    } else {
+                        start + durationMinutes * 60_000L
+                    }
+                    onSave(
                         CalendarEventItem(
-                            id = UUID.randomUUID().toString(),
+                            id = existingEvent?.id ?: UUID.randomUUID().toString(),
                             title = title.trim(),
                             notes = notes.trim(),
                             startMillis = start,
-                            endMillis = start + durationHours * 3_600_000L,
-                            remindMinutesBefore = 15
+                            endMillis = end,
+                            remindMinutesBefore = remindMinutesBefore,
+                            isFromSystemCalendar = false,
+                            isAllDay = isAllDay
                         )
                     )
                 },
@@ -166,7 +259,6 @@ fun NewEventSheet(
             ) {
                 Text("Save event", style = StuffType.body)
             }
-        }
         }
     }
 }

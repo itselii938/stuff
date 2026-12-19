@@ -15,6 +15,24 @@ data class NoteFolder(
 )
 
 @Serializable
+enum class DrawingTool { PEN, HIGHLIGHTER }
+
+@Serializable
+data class StrokePoint(
+    val x: Float,
+    val y: Float
+)
+
+@Serializable
+data class DrawingStroke(
+    val id: String,
+    val tool: DrawingTool = DrawingTool.PEN,
+    val colorArgb: Long = 0xFF17181A,
+    val widthDp: Float = 4f,
+    val points: List<StrokePoint> = emptyList()
+)
+
+@Serializable
 data class NoteItem(
     val id: String,
     val title: String = "",
@@ -22,7 +40,8 @@ data class NoteItem(
     val folderId: String? = null, // null == Unfiled
     val isPinned: Boolean = false,
     val createdAt: Long,
-    val updatedAt: Long
+    val updatedAt: Long,
+    val strokes: List<DrawingStroke> = emptyList()
 )
 
 @Serializable

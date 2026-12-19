@@ -4,6 +4,7 @@ import com.yilai.stuff.core.StuffRadii
 import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
+import android.provider.ContactsContract
 import android.telephony.PhoneNumberUtils
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -16,9 +17,11 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.Close
+import androidx.compose.material.icons.rounded.OpenInNew
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.layout.height
@@ -43,7 +46,6 @@ import androidx.compose.material.icons.rounded.Person
 import androidx.compose.material.icons.rounded.PersonAdd
 import androidx.compose.material.icons.rounded.Star
 import androidx.compose.material.icons.rounded.StarBorder
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -52,13 +54,11 @@ import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
-import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -292,20 +292,17 @@ fun CallDetailBottomSheet(
     onViewContact: (PhoneContact) -> Unit,
     onDeleteEntries: (List<Long>) -> Unit
 ) {
-    val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
     val primary = cluster.primary
     val title = matchedContact?.displayName ?: primary.cachedName ?: formatPhoneNumberNice(primary.number).ifBlank { "Unknown" }
     val formattedNum = formatPhoneNumberNice(primary.number)
 
-    ModalBottomSheet(
+    com.yilai.stuff.core.StuffPopupSheet(
         onDismissRequest = onDismiss,
-        sheetState = sheetState
     ) {
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(horizontal = 20.dp)
-                .padding(bottom = 28.dp)
+                .padding(bottom = 8.dp)
         ) {
             Row(
                 verticalAlignment = Alignment.CenterVertically,
@@ -458,19 +455,18 @@ fun ContactDetailBottomSheet(
     onEmail: (String) -> Unit,
     onToggleFavorite: (PhoneContact) -> Unit,
     onEdit: (PhoneContact) -> Unit,
-    onDeleteRequest: (PhoneContact) -> Unit
+    onDeleteRequest: (PhoneContact) -> Unit,
+    onCopyField: (label: String, value: String) -> Unit = { _, v -> onCopyNumber(v) },
+    onOpenWebsite: (String) -> Unit = {}
 ) {
-    val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
-
-    ModalBottomSheet(
+    com.yilai.stuff.core.StuffPopupSheet(
         onDismissRequest = onDismiss,
-        sheetState = sheetState
     ) {
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(horizontal = 20.dp)
-                .padding(bottom = 28.dp)
+                .verticalScroll(rememberScrollState())
+                .padding(bottom = 8.dp)
         ) {
             Row(
                 verticalAlignment = Alignment.CenterVertically,
@@ -490,6 +486,20 @@ fun ContactDetailBottomSheet(
                         maxLines = 2,
                         overflow = TextOverflow.Ellipsis
                     )
+                    if (contact.nickname.isNotBlank()) {
+                        Text(
+                            text = contact.nickname,
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
+                    if (contact.organizationSummary.isNotBlank()) {
+                        Text(
+                            text = contact.organizationSummary,
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
                     if (contact.isFavorite) {
                         Text(
                             text = "Favourite contact",
@@ -517,68 +527,18 @@ fun ContactDetailBottomSheet(
             HorizontalDivider()
             Spacer(Modifier.height(12.dp))
 
-            Text(
-                text = "Phone numbers",
-                style = MaterialTheme.typography.labelLarge,
-                color = MaterialTheme.colorScheme.primary
-            )
-            Spacer(Modifier.height(8.dp))
-
-            contact.numbers.forEach { num ->
-                Surface(
-                    shape = StuffRadii.mediumShape,
-                    color = MaterialTheme.colorScheme.surfaceContainerLow,
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(vertical = 4.dp)
-                ) {
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp)
-                    ) {
-                        Column(modifier = Modifier.weight(1f)) {
-                            Text(
-                                text = formatPhoneNumberNice(num),
-                                style = MaterialTheme.typography.bodyLarge,
-                                fontWeight = FontWeight.Medium
-                            )
-                            Text(
-                                text = "Mobile",
-                                style = MaterialTheme.typography.bodySmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant
-                            )
-                        }
-                        IconButton(onClick = { onCopyNumber(num) }) {
-                            Icon(Icons.Rounded.ContentCopy, contentDescription = "Copy number")
-                        }
-                        IconButton(onClick = {
-                            onDismiss()
-                            onMessage(num)
-                        }) {
-                            Icon(Icons.AutoMirrored.Filled.Message, contentDescription = "Message")
-                        }
-                        FilledTonalButton(
-                            onClick = {
-                                onDismiss()
-                                onCall(num)
-                            },
-                            contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp)
-                        ) {
-                            Icon(Icons.Rounded.Call, contentDescription = "Call", modifier = Modifier.size(16.dp))
-                        }
-                    }
-                }
+            val phonesToShow = contact.labeledPhones.ifEmpty {
+                contact.numbers.map { ContactFieldValue(it, "Mobile", ContactsContract.CommonDataKinds.Phone.TYPE_MOBILE) }
             }
-
-            if (contact.emails.isNotEmpty()) {
-                Spacer(Modifier.height(12.dp))
+            if (phonesToShow.isNotEmpty()) {
                 Text(
-                    text = "Email",
+                    text = "Phone numbers",
                     style = MaterialTheme.typography.labelLarge,
                     color = MaterialTheme.colorScheme.primary
                 )
                 Spacer(Modifier.height(8.dp))
-                contact.emails.forEach { addr ->
+
+                phonesToShow.forEach { field ->
                     Surface(
                         shape = StuffRadii.mediumShape,
                         color = MaterialTheme.colorScheme.surfaceContainerLow,
@@ -590,20 +550,171 @@ fun ContactDetailBottomSheet(
                             verticalAlignment = Alignment.CenterVertically,
                             modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp)
                         ) {
-                            Text(
-                                text = addr,
-                                style = MaterialTheme.typography.bodyLarge,
-                                fontWeight = FontWeight.Medium,
-                                modifier = Modifier.weight(1f)
-                            )
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text(
+                                    text = formatPhoneNumberNice(field.value),
+                                    style = MaterialTheme.typography.bodyLarge,
+                                    fontWeight = FontWeight.Medium
+                                )
+                                Text(
+                                    text = field.label.ifBlank { "Mobile" },
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                            }
+                            IconButton(onClick = { onCopyNumber(field.value) }) {
+                                Icon(Icons.Rounded.ContentCopy, contentDescription = "Copy number")
+                            }
+                            IconButton(onClick = {
+                                onDismiss()
+                                onMessage(field.value)
+                            }) {
+                                Icon(Icons.AutoMirrored.Filled.Message, contentDescription = "Message")
+                            }
                             FilledTonalButton(
                                 onClick = {
                                     onDismiss()
-                                    onEmail(addr)
+                                    onCall(field.value)
+                                },
+                                contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp)
+                            ) {
+                                Icon(Icons.Rounded.Call, contentDescription = "Call", modifier = Modifier.size(16.dp))
+                            }
+                        }
+                    }
+                }
+            }
+
+            val emailsToShow = contact.labeledEmails.ifEmpty {
+                contact.emails.map { ContactFieldValue(it, "Home", ContactsContract.CommonDataKinds.Email.TYPE_HOME) }
+            }
+            if (emailsToShow.isNotEmpty()) {
+                Spacer(Modifier.height(12.dp))
+                Text(
+                    text = "Email",
+                    style = MaterialTheme.typography.labelLarge,
+                    color = MaterialTheme.colorScheme.primary
+                )
+                Spacer(Modifier.height(8.dp))
+                emailsToShow.forEach { field ->
+                    Surface(
+                        shape = StuffRadii.mediumShape,
+                        color = MaterialTheme.colorScheme.surfaceContainerLow,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(vertical = 4.dp)
+                    ) {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp)
+                        ) {
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text(
+                                    text = field.value,
+                                    style = MaterialTheme.typography.bodyLarge,
+                                    fontWeight = FontWeight.Medium
+                                )
+                                Text(
+                                    text = field.label.ifBlank { "Email" },
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                            }
+                            IconButton(onClick = { onCopyField("Email", field.value) }) {
+                                Icon(Icons.Rounded.ContentCopy, contentDescription = "Copy email")
+                            }
+                            FilledTonalButton(
+                                onClick = {
+                                    onDismiss()
+                                    onEmail(field.value)
                                 },
                                 contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp)
                             ) {
                                 Icon(Icons.Rounded.Email, contentDescription = "Email", modifier = Modifier.size(16.dp))
+                            }
+                        }
+                    }
+                }
+            }
+
+            val extraFields = buildList {
+                if (contact.company.isNotBlank()) add("Company" to contact.company)
+                if (contact.department.isNotBlank()) add("Department" to contact.department)
+                if (contact.jobTitle.isNotBlank()) add("Job title" to contact.jobTitle)
+                if (contact.address.isNotBlank()) add("Address" to contact.address)
+                if (contact.birthday.isNotBlank()) add("Birthday" to contact.birthday)
+                if (contact.notes.isNotBlank()) add("Notes" to contact.notes)
+            }
+            if (contact.website.isNotBlank() || extraFields.isNotEmpty()) {
+                Spacer(Modifier.height(12.dp))
+                Text(
+                    text = "Details",
+                    style = MaterialTheme.typography.labelLarge,
+                    color = MaterialTheme.colorScheme.primary
+                )
+                Spacer(Modifier.height(8.dp))
+                if (contact.website.isNotBlank()) {
+                    Surface(
+                        shape = StuffRadii.mediumShape,
+                        color = MaterialTheme.colorScheme.surfaceContainerLow,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(vertical = 4.dp)
+                    ) {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp)
+                        ) {
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text(
+                                    text = contact.website,
+                                    style = MaterialTheme.typography.bodyLarge,
+                                    fontWeight = FontWeight.Medium
+                                )
+                                Text(
+                                    text = "Website",
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                            }
+                            IconButton(onClick = { onCopyField("Website", contact.website) }) {
+                                Icon(Icons.Rounded.ContentCopy, contentDescription = "Copy website")
+                            }
+                            FilledTonalButton(
+                                onClick = { onOpenWebsite(contact.website) },
+                                contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp)
+                            ) {
+                                Icon(Icons.Rounded.OpenInNew, contentDescription = "Open website", modifier = Modifier.size(16.dp))
+                            }
+                        }
+                    }
+                }
+                extraFields.forEach { (label, value) ->
+                    Surface(
+                        shape = StuffRadii.mediumShape,
+                        color = MaterialTheme.colorScheme.surfaceContainerLow,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(vertical = 4.dp)
+                    ) {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp)
+                        ) {
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text(
+                                    text = value,
+                                    style = MaterialTheme.typography.bodyMedium,
+                                    fontWeight = FontWeight.Medium
+                                )
+                                Text(
+                                    text = label,
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                            }
+                            IconButton(onClick = { onCopyField(label, value) }) {
+                                Icon(Icons.Rounded.ContentCopy, contentDescription = "Copy $label")
                             }
                         }
                     }
@@ -627,97 +738,268 @@ fun ContactDetailBottomSheet(
     }
 }
 
+private val PHONE_TYPE_OPTIONS = listOf(
+    ContactsContract.CommonDataKinds.Phone.TYPE_MOBILE to "Mobile",
+    ContactsContract.CommonDataKinds.Phone.TYPE_HOME to "Home",
+    ContactsContract.CommonDataKinds.Phone.TYPE_WORK to "Work",
+    ContactsContract.CommonDataKinds.Phone.TYPE_OTHER to "Other"
+)
+
+private val EMAIL_TYPE_OPTIONS = listOf(
+    ContactsContract.CommonDataKinds.Email.TYPE_HOME to "Home",
+    ContactsContract.CommonDataKinds.Email.TYPE_WORK to "Work",
+    ContactsContract.CommonDataKinds.Email.TYPE_OTHER to "Other"
+)
+
 @Composable
 fun AddEditContactDialog(
     title: String,
-    initialName: String,
-    initialPhones: List<String>,
-    initialEmails: List<String>,
+    initialDraft: ContactDraft,
     onDismiss: () -> Unit,
-    onSave: (name: String, phones: List<String>, emails: List<String>) -> Unit
+    onSave: (ContactDraft) -> Unit
 ) {
-    var name by remember { mutableStateOf(initialName) }
-    var phones by remember { mutableStateOf(initialPhones.ifEmpty { listOf("") }) }
-    var emails by remember { mutableStateOf(initialEmails) }
+    var name by remember { mutableStateOf(initialDraft.displayName) }
+    var phones by remember {
+        mutableStateOf(
+            initialDraft.phones.ifEmpty {
+                listOf(ContactFieldValue("", "Mobile", ContactsContract.CommonDataKinds.Phone.TYPE_MOBILE))
+            }
+        )
+    }
+    var emails by remember { mutableStateOf(initialDraft.emails) }
+    var nickname by remember { mutableStateOf(initialDraft.nickname) }
+    var company by remember { mutableStateOf(initialDraft.company) }
+    var department by remember { mutableStateOf(initialDraft.department) }
+    var jobTitle by remember { mutableStateOf(initialDraft.jobTitle) }
+    var address by remember { mutableStateOf(initialDraft.address) }
+    var website by remember { mutableStateOf(initialDraft.website) }
+    var birthday by remember { mutableStateOf(initialDraft.birthday) }
+    var notes by remember { mutableStateOf(initialDraft.notes) }
 
-    AlertDialog(
-        onDismissRequest = onDismiss,
-        title = { Text(title, fontWeight = FontWeight.SemiBold) },
-        text = {
-            Column(
-                verticalArrangement = Arrangement.spacedBy(10.dp),
-                modifier = Modifier
-                    .heightIn(max = 420.dp)
-                    .verticalScroll(rememberScrollState())
-            ) {
-                OutlinedTextField(
-                    value = name,
-                    onValueChange = { name = it },
-                    label = { Text("Name") },
-                    singleLine = true,
-                    shape = StuffRadii.mediumShape,
-                    modifier = Modifier.fillMaxWidth()
-                )
-                phones.forEachIndexed { idx, num ->
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        OutlinedTextField(
-                            value = num,
-                            onValueChange = { v -> phones = phones.toMutableList().also { it[idx] = v } },
-                            label = { Text(if (idx == 0) "Phone number" else "Phone number ${idx + 1}") },
-                            singleLine = true,
-                            shape = StuffRadii.mediumShape,
-                            modifier = Modifier.weight(1f)
-                        )
-                        if (phones.size > 1) {
-                            IconButton(onClick = { phones = phones.toMutableList().also { it.removeAt(idx) } }) {
-                                Icon(Icons.Rounded.Close, contentDescription = "Remove number")
+    val canSave = name.isNotBlank() &&
+        (phones.any { it.value.isNotBlank() } || emails.any { it.value.isNotBlank() })
+
+    com.yilai.stuff.core.StuffPopupSheet(
+        onDismissRequest = onDismiss
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .heightIn(max = 560.dp)
+                .imePadding()
+                .verticalScroll(rememberScrollState()),
+            verticalArrangement = Arrangement.spacedBy(10.dp)
+        ) {
+            Text(
+                text = title,
+                style = MaterialTheme.typography.titleLarge,
+                fontWeight = FontWeight.SemiBold
+            )
+            OutlinedTextField(
+                value = name,
+                onValueChange = { name = it },
+                label = { Text("Name") },
+                singleLine = true,
+                shape = StuffRadii.mediumShape,
+                modifier = Modifier.fillMaxWidth()
+            )
+            OutlinedTextField(
+                value = nickname,
+                onValueChange = { nickname = it },
+                label = { Text("Nickname") },
+                singleLine = true,
+                shape = StuffRadii.mediumShape,
+                modifier = Modifier.fillMaxWidth()
+            )
+
+            phones.forEachIndexed { idx, field ->
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                ) {
+                    OutlinedTextField(
+                        value = field.value,
+                        onValueChange = { v ->
+                            phones = phones.toMutableList().also { it[idx] = field.copy(value = v) }
+                        },
+                        label = { Text(if (idx == 0) "Phone number" else "Phone number ${idx + 1}") },
+                        singleLine = true,
+                        shape = StuffRadii.mediumShape,
+                        modifier = Modifier.weight(1f)
+                    )
+                    Surface(
+                        shape = StuffRadii.pillShape,
+                        color = MaterialTheme.colorScheme.surfaceContainerHigh,
+                        modifier = Modifier.clickable {
+                            val curIdx = PHONE_TYPE_OPTIONS.indexOfFirst { it.first == field.type }
+                            val next = PHONE_TYPE_OPTIONS[(curIdx + 1) % PHONE_TYPE_OPTIONS.size]
+                            phones = phones.toMutableList().also {
+                                it[idx] = field.copy(type = next.first, label = next.second)
                             }
                         }
-                    }
-                }
-                TextButton(onClick = { phones = phones + "" }) {
-                    Icon(Icons.Rounded.Add, contentDescription = null, modifier = Modifier.size(16.dp))
-                    Spacer(Modifier.width(6.dp))
-                    Text("Add number")
-                }
-                emails.forEachIndexed { idx, addr ->
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        OutlinedTextField(
-                            value = addr,
-                            onValueChange = { v -> emails = emails.toMutableList().also { it[idx] = v } },
-                            label = { Text("Email") },
-                            singleLine = true,
-                            shape = StuffRadii.mediumShape,
-                            modifier = Modifier.weight(1f)
+                    ) {
+                        Text(
+                            text = field.label.ifBlank { "Mobile" },
+                            style = MaterialTheme.typography.labelMedium,
+                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 8.dp)
                         )
-                        IconButton(onClick = { emails = emails.toMutableList().also { it.removeAt(idx) } }) {
-                            Icon(Icons.Rounded.Close, contentDescription = "Remove email")
+                    }
+                    if (phones.size > 1) {
+                        IconButton(onClick = { phones = phones.toMutableList().also { it.removeAt(idx) } }) {
+                            Icon(Icons.Rounded.Close, contentDescription = "Remove number")
                         }
                     }
                 }
-                TextButton(onClick = { emails = emails + "" }) {
-                    Icon(Icons.Rounded.Add, contentDescription = null, modifier = Modifier.size(16.dp))
-                    Spacer(Modifier.width(6.dp))
-                    Text("Add email")
+            }
+            TextButton(onClick = {
+                phones = phones + ContactFieldValue("", "Other", ContactsContract.CommonDataKinds.Phone.TYPE_OTHER)
+            }) {
+                Icon(Icons.Rounded.Add, contentDescription = null, modifier = Modifier.size(16.dp))
+                Spacer(Modifier.width(6.dp))
+                Text("Add number")
+            }
+
+            emails.forEachIndexed { idx, field ->
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                ) {
+                    OutlinedTextField(
+                        value = field.value,
+                        onValueChange = { v ->
+                            emails = emails.toMutableList().also { it[idx] = field.copy(value = v) }
+                        },
+                        label = { Text("Email") },
+                        singleLine = true,
+                        shape = StuffRadii.mediumShape,
+                        modifier = Modifier.weight(1f)
+                    )
+                    Surface(
+                        shape = StuffRadii.pillShape,
+                        color = MaterialTheme.colorScheme.surfaceContainerHigh,
+                        modifier = Modifier.clickable {
+                            val curIdx = EMAIL_TYPE_OPTIONS.indexOfFirst { it.first == field.type }
+                            val next = EMAIL_TYPE_OPTIONS[(curIdx + 1) % EMAIL_TYPE_OPTIONS.size]
+                            emails = emails.toMutableList().also {
+                                it[idx] = field.copy(type = next.first, label = next.second)
+                            }
+                        }
+                    ) {
+                        Text(
+                            text = field.label.ifBlank { "Home" },
+                            style = MaterialTheme.typography.labelMedium,
+                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 8.dp)
+                        )
+                    }
+                    IconButton(onClick = { emails = emails.toMutableList().also { it.removeAt(idx) } }) {
+                        Icon(Icons.Rounded.Close, contentDescription = "Remove email")
+                    }
                 }
             }
-        },
-        confirmButton = {
-            Button(
-                onClick = {
-                    onSave(
-                        name.trim(),
-                        phones.map { it.trim() }.filter { it.isNotEmpty() },
-                        emails.map { it.trim() }.filter { it.isNotEmpty() }
-                    )
-                },
-                enabled = name.isNotBlank() && phones.any { it.isNotBlank() }
-            ) {
-                Text("Save")
+            TextButton(onClick = {
+                emails = emails + ContactFieldValue("", "Home", ContactsContract.CommonDataKinds.Email.TYPE_HOME)
+            }) {
+                Icon(Icons.Rounded.Add, contentDescription = null, modifier = Modifier.size(16.dp))
+                Spacer(Modifier.width(6.dp))
+                Text("Add email")
             }
-        },
-        dismissButton = {
-            TextButton(onClick = onDismiss) { Text("Cancel") }
+
+            OutlinedTextField(
+                value = company,
+                onValueChange = { company = it },
+                label = { Text("Company") },
+                singleLine = true,
+                shape = StuffRadii.mediumShape,
+                modifier = Modifier.fillMaxWidth()
+            )
+            OutlinedTextField(
+                value = department,
+                onValueChange = { department = it },
+                label = { Text("Department") },
+                singleLine = true,
+                shape = StuffRadii.mediumShape,
+                modifier = Modifier.fillMaxWidth()
+            )
+            OutlinedTextField(
+                value = jobTitle,
+                onValueChange = { jobTitle = it },
+                label = { Text("Job title") },
+                singleLine = true,
+                shape = StuffRadii.mediumShape,
+                modifier = Modifier.fillMaxWidth()
+            )
+            OutlinedTextField(
+                value = address,
+                onValueChange = { address = it },
+                label = { Text("Address") },
+                shape = StuffRadii.mediumShape,
+                modifier = Modifier.fillMaxWidth()
+            )
+            OutlinedTextField(
+                value = website,
+                onValueChange = { website = it },
+                label = { Text("Website") },
+                singleLine = true,
+                shape = StuffRadii.mediumShape,
+                modifier = Modifier.fillMaxWidth()
+            )
+            OutlinedTextField(
+                value = birthday,
+                onValueChange = { birthday = it },
+                label = { Text("Birthday (YYYY-MM-DD)") },
+                singleLine = true,
+                shape = StuffRadii.mediumShape,
+                modifier = Modifier.fillMaxWidth()
+            )
+            OutlinedTextField(
+                value = notes,
+                onValueChange = { notes = it },
+                label = { Text("Notes") },
+                shape = StuffRadii.mediumShape,
+                minLines = 2,
+                modifier = Modifier.fillMaxWidth()
+            )
+
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(top = 4.dp),
+                horizontalArrangement = Arrangement.spacedBy(10.dp)
+            ) {
+                OutlinedButton(
+                    onClick = onDismiss,
+                    modifier = Modifier.weight(1f)
+                ) {
+                    Text("Cancel")
+                }
+                Button(
+                    onClick = {
+                        onSave(
+                            ContactDraft(
+                                displayName = name.trim(),
+                                phones = phones.mapNotNull { f ->
+                                    f.value.trim().takeIf { it.isNotEmpty() }?.let { f.copy(value = it) }
+                                },
+                                emails = emails.mapNotNull { f ->
+                                    f.value.trim().takeIf { it.isNotEmpty() }?.let { f.copy(value = it) }
+                                },
+                                nickname = nickname.trim(),
+                                company = company.trim(),
+                                department = department.trim(),
+                                jobTitle = jobTitle.trim(),
+                                address = address.trim(),
+                                website = website.trim(),
+                                birthday = birthday.trim(),
+                                notes = notes.trim()
+                            )
+                        )
+                    },
+                    enabled = canSave,
+                    modifier = Modifier.weight(1f)
+                ) {
+                    Text("Save")
+                }
+            }
         }
-    )
+    }
 }

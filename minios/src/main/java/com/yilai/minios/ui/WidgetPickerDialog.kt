@@ -151,61 +151,57 @@ fun StuffWidgetPickerHost(
         }
     }
 
-    AlertDialog(
+    com.yilai.stuff.core.StuffPopup(
         onDismissRequest = onDismiss,
-        title = { Text("Add widget") },
-        text = {
-            Column(modifier = Modifier.fillMaxWidth()) {
-                OutlinedTextField(
-                    value = query,
-                    onValueChange = { query = it },
-                    placeholder = { Text("Search widgets or apps") },
-                    singleLine = true,
-                    modifier = Modifier.fillMaxWidth()
-                )
-                Spacer(Modifier.height(10.dp))
-                LazyColumn(
-                    modifier = Modifier.heightIn(max = 420.dp),
-                    verticalArrangement = Arrangement.spacedBy(8.dp)
-                ) {
-                    if (filteredGroups.isEmpty()) {
-                        item {
-                            Text(
-                                "No matching widgets",
-                                style = MaterialTheme.typography.bodyMedium,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                modifier = Modifier.padding(vertical = 12.dp)
-                            )
-                        }
-                    } else {
-                        filteredGroups.forEach { (appLabel, entries) ->
-                            item(key = "hdr_$appLabel") {
-                                Text(
-                                    appLabel,
-                                    style = MaterialTheme.typography.labelMedium,
-                                    fontWeight = FontWeight.SemiBold,
-                                    color = MaterialTheme.colorScheme.primary,
-                                    modifier = Modifier.padding(top = 6.dp, bottom = 2.dp)
-                                )
-                            }
-                            items(
-                                items = entries,
-                                key = { it.info.provider.flattenToShortString() }
-                            ) { entry ->
-                                WidgetPickerRow(
-                                    entry = entry,
-                                    onClick = { startAddWidget(entry.info.provider) }
-                                )
-                            }
-                        }
+        title = "Add widget",
+        secondaryLabel = "Close",
+        onSecondaryClick = onDismiss,
+        scrollableContent = false,
+    ) {
+        OutlinedTextField(
+            value = query,
+            onValueChange = { query = it },
+            placeholder = { Text("Search widgets or apps") },
+            singleLine = true,
+            modifier = Modifier.fillMaxWidth()
+        )
+        LazyColumn(
+            modifier = Modifier.heightIn(max = 420.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp)
+        ) {
+            if (filteredGroups.isEmpty()) {
+                item {
+                    Text(
+                        "No matching widgets",
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.padding(vertical = 12.dp)
+                    )
+                }
+            } else {
+                filteredGroups.forEach { (appLabel, entries) ->
+                    item(key = "hdr_$appLabel") {
+                        Text(
+                            appLabel,
+                            style = MaterialTheme.typography.labelMedium,
+                            fontWeight = FontWeight.SemiBold,
+                            color = MaterialTheme.colorScheme.primary,
+                            modifier = Modifier.padding(top = 6.dp, bottom = 2.dp)
+                        )
+                    }
+                    items(
+                        items = entries,
+                        key = { it.info.provider.flattenToShortString() }
+                    ) { entry ->
+                        WidgetPickerRow(
+                            entry = entry,
+                            onClick = { startAddWidget(entry.info.provider) }
+                        )
                     }
                 }
             }
-        },
-        confirmButton = {
-            TextButton(onClick = onDismiss) { Text("Close") }
         }
-    )
+    }
 }
 
 @Composable

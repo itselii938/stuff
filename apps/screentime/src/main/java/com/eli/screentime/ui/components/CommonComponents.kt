@@ -38,7 +38,6 @@ import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -450,97 +449,79 @@ fun DurationPickerDialog(
 
     val total = (hours * 60 + minutes).coerceAtLeast(1)
 
-    AlertDialog(
+    com.yilai.stuff.core.StuffPopup(
         onDismissRequest = onDismiss,
-        title = { Text(title, maxLines = 2, overflow = TextOverflow.Ellipsis) },
-        text = {
-            Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                // Quick preset chips
-                FlowRow(
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                    verticalArrangement = Arrangement.spacedBy(6.dp)
-                ) {
-                    presets.forEach { preset ->
-                        FilterChip(
-                            selected = total == preset,
-                            onClick = {
-                                hours = preset / 60
-                                minutes = preset % 60
-                            },
-                            label = { Text(TimeUtils.formatMinutes(preset)) }
-                        )
-                    }
-                }
-
-                // Hours & Minutes steppers
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceEvenly,
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    StepperColumn(
-                        label = "Hours",
-                        value = hours,
-                        onDecrement = { if (hours > 0) hours-- },
-                        onIncrement = { if (hours < 12) hours++ }
-                    )
-                    Text(":", style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.Bold)
-                    StepperColumn(
-                        label = "Minutes",
-                        value = minutes,
-                        step = 5,
-                        onDecrement = {
-                            minutes = if (minutes >= 5) minutes - 5 else 55
-                        },
-                        onIncrement = {
-                            minutes = (minutes + 5) % 60
-                        }
-                    )
-                }
-
-                // Fine +/-1m nudge for 1-minute testing / precision
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.Center,
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    TextButton(onClick = {
-                        val t = (hours * 60 + minutes - 1).coerceAtLeast(1)
-                        hours = t / 60
-                        minutes = t % 60
-                    }) { Text("-1m") }
-                    Text(
-                        text = TimeUtils.formatMinutes(total),
-                        style = MaterialTheme.typography.titleMedium,
-                        fontWeight = FontWeight.Bold,
-                        modifier = Modifier.padding(horizontal = 12.dp)
-                    )
-                    TextButton(onClick = {
-                        val t = (hours * 60 + minutes + 1).coerceAtMost(12 * 60)
-                        hours = t / 60
-                        minutes = t % 60
-                    }) { Text("+1m") }
-                }
-            }
-        },
-        confirmButton = {
-            TextButton(onClick = { onConfirm(total) }) {
-                Text("Save")
-            }
-        },
-        dismissButton = {
-            Row {
-                if (allowRemove && onRemove != null) {
-                    TextButton(onClick = onRemove) {
-                        Text("Remove", color = MaterialTheme.colorScheme.error)
-                    }
-                }
-                TextButton(onClick = onDismiss) {
-                    Text("Cancel")
-                }
+        title = title,
+        primaryLabel = "Save",
+        onPrimaryClick = { onConfirm(total) },
+        secondaryLabel = "Cancel",
+        onSecondaryClick = onDismiss,
+        tertiaryLabel = if (allowRemove && onRemove != null) "Remove" else null,
+        tertiaryDestructive = true,
+        onTertiaryClick = onRemove,
+    ) {
+        FlowRow(
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            verticalArrangement = Arrangement.spacedBy(6.dp)
+        ) {
+            presets.forEach { preset ->
+                FilterChip(
+                    selected = total == preset,
+                    onClick = {
+                        hours = preset / 60
+                        minutes = preset % 60
+                    },
+                    label = { Text(TimeUtils.formatMinutes(preset)) }
+                )
             }
         }
-    )
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceEvenly,
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            StepperColumn(
+                label = "Hours",
+                value = hours,
+                onDecrement = { if (hours > 0) hours-- },
+                onIncrement = { if (hours < 12) hours++ }
+            )
+            Text(":", style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.Bold)
+            StepperColumn(
+                label = "Minutes",
+                value = minutes,
+                step = 5,
+                onDecrement = {
+                    minutes = if (minutes >= 5) minutes - 5 else 55
+                },
+                onIncrement = {
+                    minutes = (minutes + 5) % 60
+                }
+            )
+        }
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.Center,
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            TextButton(onClick = {
+                val t = (hours * 60 + minutes - 1).coerceAtLeast(1)
+                hours = t / 60
+                minutes = t % 60
+            }) { Text("-1m") }
+            Text(
+                text = TimeUtils.formatMinutes(total),
+                style = MaterialTheme.typography.titleMedium,
+                fontWeight = FontWeight.Bold,
+                modifier = Modifier.padding(horizontal = 12.dp)
+            )
+            TextButton(onClick = {
+                val t = (hours * 60 + minutes + 1).coerceAtMost(12 * 60)
+                hours = t / 60
+                minutes = t % 60
+            }) { Text("+1m") }
+        }
+    }
 }
 
 @Composable
@@ -583,37 +564,28 @@ fun PinDialog(
 ) {
     var pin by remember { mutableStateOf("") }
 
-    AlertDialog(
+    com.yilai.stuff.core.StuffPopup(
         onDismissRequest = onDismiss,
-        title = { Text(title) },
-        text = {
-            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                Text(subtitle, style = MaterialTheme.typography.bodyMedium)
-                OutlinedTextField(
-                    value = pin,
-                    onValueChange = { if (it.length <= 6 && it.all(Char::isDigit)) pin = it },
-                    label = { Text("4-digit PIN") },
-                    singleLine = true,
-                    visualTransformation = PasswordVisualTransformation(),
-                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.NumberPassword),
-                    isError = errorText != null,
-                    supportingText = errorText?.let { err -> { Text(err) } },
-                    modifier = Modifier.fillMaxWidth()
-                )
-            }
-        },
-        confirmButton = {
-            TextButton(
-                onClick = { onSubmit(pin) },
-                enabled = pin.length >= 4
-            ) {
-                Text("Confirm")
-            }
-        },
-        dismissButton = {
-            TextButton(onClick = onDismiss) { Text("Cancel") }
-        }
-    )
+        title = title,
+        message = subtitle,
+        primaryLabel = "Confirm",
+        primaryEnabled = pin.length >= 4,
+        onPrimaryClick = { onSubmit(pin) },
+        secondaryLabel = "Cancel",
+        onSecondaryClick = onDismiss,
+    ) {
+        OutlinedTextField(
+            value = pin,
+            onValueChange = { if (it.length <= 6 && it.all(Char::isDigit)) pin = it },
+            label = { Text("4-digit PIN") },
+            singleLine = true,
+            visualTransformation = PasswordVisualTransformation(),
+            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.NumberPassword),
+            isError = errorText != null,
+            supportingText = errorText?.let { err -> { Text(err) } },
+            modifier = Modifier.fillMaxWidth()
+        )
+    }
 }
 
 @OptIn(ExperimentalMaterial3Api::class)

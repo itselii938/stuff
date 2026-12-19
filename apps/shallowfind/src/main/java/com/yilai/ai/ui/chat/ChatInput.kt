@@ -502,17 +502,13 @@ fun ChatInput(
 
     // Modern Attachment Sheet
     if (showAttachSheet) {
-        ModalBottomSheet(
+        com.yilai.stuff.core.StuffPopupSheet(
             onDismissRequest = { showAttachSheet = false },
-            sheetState = sheetState,
-            containerColor = MaterialTheme.colorScheme.surface,
-            shape = RoundedCornerShape(topStart = 24.dp, topEnd = 24.dp),
         ) {
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(horizontal = 24.dp, vertical = 12.dp)
-                    .navigationBarsPadding(),
+                    .padding(vertical = 4.dp),
                 verticalArrangement = Arrangement.spacedBy(8.dp),
             ) {
                 Text(

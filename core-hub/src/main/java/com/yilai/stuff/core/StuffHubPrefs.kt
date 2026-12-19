@@ -380,7 +380,8 @@ class StuffHubProvider : ContentProvider() {
             StuffHubPrefs.pushLocalState(updated)
             if (method in APPEARANCE_METHODS) {
                 val ctx = context
-                if (ctx != null && !StuffProfileSync.isApplyingRemote()) {
+                val skipSync = extras?.getBoolean(KEY_SKIP_SYNC, false) == true
+                if (ctx != null && !skipSync && !StuffProfileSync.isApplyingRemote()) {
                     StuffProfileSync.pushAsync(ctx)
                 }
             }
@@ -524,6 +525,7 @@ class StuffHubProvider : ContentProvider() {
         const val KEY_LIGHT_Y = "light_y"
         const val KEY_LIGHT_Z = "light_z"
         const val KEY_GLASS_BLUR = "glass_blur"
+        const val KEY_SKIP_SYNC = "skip_sync"
 
         internal fun encodeState(state: StuffHubState): String {
             val root = JSONObject()
@@ -831,11 +833,12 @@ object StuffHubPrefs {
         return StuffMiniOsPolicy.canChangeHere()
     }
 
-    fun setTheme(context: Context, mode: StuffThemeMode, dynamicColor: Boolean) {
+    fun setTheme(context: Context, mode: StuffThemeMode, dynamicColor: Boolean, skipSync: Boolean = false) {
         if (!allowedToChangeMiniOs()) return
         val extras = Bundle().apply {
             putString(StuffHubProvider.KEY_THEME_MODE, mode.name)
             putBoolean(StuffHubProvider.KEY_DYNAMIC_COLOR, dynamicColor)
+            if (skipSync) putBoolean(StuffHubProvider.KEY_SKIP_SYNC, true)
         }
         val bundle = runCatching {
             context.contentResolver.call(providerUri(context), StuffHubProvider.METHOD_SET_THEME, null, extras)
@@ -855,11 +858,12 @@ object StuffHubPrefs {
         }
     }
 
-    fun setGlass(context: Context, darkness: Float, blurDp: Float) {
+    fun setGlass(context: Context, darkness: Float, blurDp: Float, skipSync: Boolean = false) {
         if (!allowedToChangeMiniOs()) return
         val extras = Bundle().apply {
             putFloat(StuffHubProvider.KEY_GLASS_DARKNESS, darkness.coerceIn(0.15f, 0.90f))
             putFloat(StuffHubProvider.KEY_GLASS_BLUR, blurDp.coerceIn(0f, 30f))
+            if (skipSync) putBoolean(StuffHubProvider.KEY_SKIP_SYNC, true)
         }
         val bundle = runCatching {
             context.contentResolver.call(providerUri(context), StuffHubProvider.METHOD_SET_GLASS, null, extras)
@@ -869,20 +873,22 @@ object StuffHubPrefs {
         }
     }
 
-    fun setSurfacePalette(context: Context, palette: StuffSurfacePalette) {
+    fun setSurfacePalette(context: Context, palette: StuffSurfacePalette, skipSync: Boolean = false) {
         if (!allowedToChangeMiniOs()) return
+        val extras = if (skipSync) Bundle().apply { putBoolean(StuffHubProvider.KEY_SKIP_SYNC, true) } else null
         val bundle = runCatching {
-            context.contentResolver.call(providerUri(context), StuffHubProvider.METHOD_SET_PALETTE, palette.name, null)
+            context.contentResolver.call(providerUri(context), StuffHubProvider.METHOD_SET_PALETTE, palette.name, extras)
         }.getOrNull()
         bundle?.getString(StuffHubProvider.KEY_JSON)?.let {
             runCatching { StuffHubProvider.decodeState(it) }.getOrNull()?.let { s -> _state.value = s }
         }
     }
 
-    fun setAccent(context: Context, accent: StuffAccent) {
+    fun setAccent(context: Context, accent: StuffAccent, skipSync: Boolean = false) {
         if (!allowedToChangeMiniOs()) return
+        val extras = if (skipSync) Bundle().apply { putBoolean(StuffHubProvider.KEY_SKIP_SYNC, true) } else null
         val bundle = runCatching {
-            context.contentResolver.call(providerUri(context), StuffHubProvider.METHOD_SET_ACCENT, accent.name, null)
+            context.contentResolver.call(providerUri(context), StuffHubProvider.METHOD_SET_ACCENT, accent.name, extras)
         }.getOrNull()
         bundle?.getString(StuffHubProvider.KEY_JSON)?.let {
             runCatching { StuffHubProvider.decodeState(it) }.getOrNull()?.let { s -> _state.value = s }
@@ -930,11 +936,12 @@ object StuffHubPrefs {
         }
     }
 
-    fun setPathLight(context: Context, x: Float, y: Float, z: Float) {
+    fun setPathLight(context: Context, x: Float, y: Float, z: Float, skipSync: Boolean = false) {
         val extras = Bundle().apply {
             putFloat(StuffHubProvider.KEY_LIGHT_X, x)
             putFloat(StuffHubProvider.KEY_LIGHT_Y, y)
             putFloat(StuffHubProvider.KEY_LIGHT_Z, z)
+            if (skipSync) putBoolean(StuffHubProvider.KEY_SKIP_SYNC, true)
         }
         val bundle = runCatching {
             context.contentResolver.call(providerUri(context), StuffHubProvider.METHOD_SET_PATH_LIGHT, null, extras)

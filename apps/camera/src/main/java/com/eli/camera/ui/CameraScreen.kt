@@ -1945,6 +1945,7 @@ fun CameraContent(
         }
 
         // Auto-detected QR prompt: action depends on what the code contains
+        var pendingThemeCode by remember { mutableStateOf<String?>(null) }
         qrPrompt?.let { code ->
             Box(
                 modifier = Modifier
@@ -1984,7 +1985,11 @@ fun CameraContent(
                             )
                         }
                         TextButton(onClick = {
-                            handleQrAction(context, code)
+                            if (com.yilai.stuff.core.StuffProfileSync.inspectSharedCode(code) != null) {
+                                pendingThemeCode = code
+                            } else {
+                                handleQrAction(context, code)
+                            }
                             qrPrompt = null
                         }) { Text(qrPromptAction(code)) }
                         IconButton(
@@ -2000,6 +2005,34 @@ fun CameraContent(
                         }
                     }
                 }
+            }
+        }
+        pendingThemeCode?.let { code ->
+            val preview = remember(code) { com.yilai.stuff.core.StuffProfileSync.inspectSharedCode(code) }
+            if (preview != null) {
+                com.yilai.stuff.core.StuffPopup(
+                    onDismissRequest = { pendingThemeCode = null },
+                    title = "Apply Stuff theme?",
+                    message = "Updates your Stuff appearance settings to match this shared theme.",
+                    primaryLabel = "Apply theme",
+                    onPrimaryClick = {
+                        val applied = com.yilai.stuff.core.StuffProfileSync.applySharedCode(context, code)
+                        android.widget.Toast.makeText(
+                            context,
+                            if (applied) "Theme applied" else "Invalid theme code",
+                            android.widget.Toast.LENGTH_SHORT
+                        ).show()
+                        pendingThemeCode = null
+                    },
+                    secondaryLabel = "Cancel",
+                    onSecondaryClick = { pendingThemeCode = null },
+                ) {
+                    preview.summaryLines().forEach { line ->
+                        Text(line, style = MaterialTheme.typography.bodySmall)
+                    }
+                }
+            } else {
+                pendingThemeCode = null
             }
         }
 
@@ -2167,6 +2200,7 @@ private fun startRecording(
 
 
 private fun qrPromptTitle(code: String): String = when {
+    com.yilai.stuff.core.StuffProfileSync.inspectSharedCode(code) != null -> "Stuff theme"
     code.startsWith("http://") || code.startsWith("https://") -> "Link detected"
     code.startsWith("tel:") -> "Phone number"
     code.startsWith("mailto:") -> "Email address"
@@ -2176,6 +2210,7 @@ private fun qrPromptTitle(code: String): String = when {
 }
 
 private fun qrPromptAction(code: String): String = when {
+    com.yilai.stuff.core.StuffProfileSync.inspectSharedCode(code) != null -> "Preview"
     code.startsWith("http://") || code.startsWith("https://") -> "Open"
     code.startsWith("tel:") -> "Call"
     code.startsWith("mailto:") -> "Email"

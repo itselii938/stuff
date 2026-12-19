@@ -105,9 +105,7 @@ class StuffAutofillService : AutofillService() {
         }
         if (passVal.isNotBlank()) {
             val domain = fields.webDomain ?: structure.activityComponent?.packageName ?: "Saved Login"
-            PasswordVaultRepository(applicationContext).upsert(
-                PasswordEntry(title = domain, username = userVal, password = passVal, website = domain)
-            )
+            PasswordVaultRepository(applicationContext).upsertAutofillSave(domain, userVal, passVal)
         }
         callback.onSuccess()
     }

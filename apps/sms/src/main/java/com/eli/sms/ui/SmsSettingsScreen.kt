@@ -304,23 +304,18 @@ fun SmsSettingsScreen(
     }
 
     if (confirmEmptyBin) {
-        AlertDialog(
+        com.yilai.stuff.core.StuffPopup(
             onDismissRequest = { confirmEmptyBin = false },
-            title = { Text("Empty bin?") },
-            text = { Text("$binnedCount conversations in the bin will be permanently deleted.") },
-            confirmButton = {
-                TextButton(onClick = {
-                    confirmEmptyBin = false
-                    onEmptyBin()
-                }) {
-                    Text("Empty bin", color = MaterialTheme.colorScheme.error)
-                }
+            title = "Empty bin?",
+            message = "$binnedCount conversations in the bin will be permanently deleted.",
+            primaryLabel = "Empty bin",
+            destructive = true,
+            onPrimaryClick = {
+                confirmEmptyBin = false
+                onEmptyBin()
             },
-            dismissButton = {
-                TextButton(onClick = { confirmEmptyBin = false }) {
-                    Text("Cancel")
-                }
-            }
+            secondaryLabel = "Cancel",
+            onSecondaryClick = { confirmEmptyBin = false },
         )
     }
 }

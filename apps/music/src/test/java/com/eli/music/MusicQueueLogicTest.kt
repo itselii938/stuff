@@ -1,7 +1,9 @@
 package com.eli.music
 
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class MusicQueueLogicTest {
@@ -49,5 +51,25 @@ class MusicQueueLogicTest {
         val (appendedQ, appendedIdx) = MusicQueueLogic.appendToQueue(nextQ, nextIdx, extra)
         assertEquals(listOf("1", "3", "2", "4"), appendedQ.map { it.id })
         assertEquals(0, appendedIdx)
+    }
+
+    @Test
+    fun notificationProgress_cachesMetadataClampsPositionAndResolvesAccent() {
+        val key1 = MusicNotificationProgress.metadataKey("Song", "Artist", "Album", "content://1", "content://art1", 180_000L)
+        val key2 = MusicNotificationProgress.metadataKey("Song", "Artist", "Album", "content://1", "content://art1", 180_000L)
+        val key3 = MusicNotificationProgress.metadataKey("Song 2", "Artist", "Album", "content://2", "content://art1", 180_000L)
+        assertTrue(MusicNotificationProgress.shouldPublishMetadata(null, key1))
+        assertFalse(MusicNotificationProgress.shouldPublishMetadata(key1, key2))
+        assertTrue(MusicNotificationProgress.shouldPublishMetadata(key1, key3))
+
+        assertEquals(0L, MusicNotificationProgress.clampPositionMs(-100L, 120_000L))
+        assertEquals(120_000L, MusicNotificationProgress.clampPositionMs(150_000L, 120_000L))
+        assertEquals(42_000L, MusicNotificationProgress.clampPositionMs(42_000L, 0L))
+
+        assertEquals(0f, MusicNotificationProgress.playbackSpeedForState(isPlaying = false, playbackSpeed = 1.5f), 0.001f)
+        assertEquals(1.5f, MusicNotificationProgress.playbackSpeedForState(isPlaying = true, playbackSpeed = 1.5f), 0.001f)
+
+        assertEquals(0xFF112233.toInt(), MusicNotificationProgress.resolveAccentArgb(0xFF112233.toInt(), 0xFF1A3FAE.toInt()))
+        assertEquals(0xFF1A3FAE.toInt(), MusicNotificationProgress.resolveAccentArgb(null, 0xFF1A3FAE.toInt()))
     }
 }

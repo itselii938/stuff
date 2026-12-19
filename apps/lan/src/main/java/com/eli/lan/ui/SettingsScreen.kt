@@ -189,89 +189,80 @@ fun SettingsScreen(
 
     if (showHomepageDialog) {
         var text by remember { mutableStateOf(homepageUrl) }
-        AlertDialog(
+        com.yilai.stuff.core.StuffPopup(
             onDismissRequest = { showHomepageDialog = false },
-            title = { Text("Set homepage") },
-            text = {
-                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    OutlinedTextField(
-                        value = text,
-                        onValueChange = { text = it },
-                        label = { Text("URL") },
-                        singleLine = true,
-                        modifier = Modifier.fillMaxWidth()
-                    )
-                    TextButton(onClick = { text = "lan://home" }) {
-                        Text("Use default start page")
-                    }
-                }
+            title = "Set homepage",
+            primaryLabel = "Save",
+            onPrimaryClick = {
+                coroutineScope.launch { settingsManager.saveHomepageUrl(text) }
+                showHomepageDialog = false
             },
-            confirmButton = {
-                TextButton(onClick = {
-                    coroutineScope.launch { settingsManager.saveHomepageUrl(text) }
-                    showHomepageDialog = false
-                }) { Text("Save") }
-            },
-            dismissButton = {
-                TextButton(onClick = { showHomepageDialog = false }) { Text("Cancel") }
+            secondaryLabel = "Cancel",
+            onSecondaryClick = { showHomepageDialog = false },
+        ) {
+            OutlinedTextField(
+                value = text,
+                onValueChange = { text = it },
+                label = { Text("URL") },
+                singleLine = true,
+                modifier = Modifier.fillMaxWidth()
+            )
+            TextButton(onClick = { text = "lan://home" }) {
+                Text("Use default start page")
             }
-        )
+        }
     }
 
     if (showMaxTabsDialog) {
-        AlertDialog(
+        com.yilai.stuff.core.StuffPopup(
             onDismissRequest = { showMaxTabsDialog = false },
-            title = { Text("Max tabs in memory") },
-            text = {
-                Column {
-                    listOf(2, 5, 10, -1).forEach { limit ->
-                        Row(
-                            Modifier
-                                .fillMaxWidth()
-                                .clickable {
-                                    coroutineScope.launch { settingsManager.saveMaxTabsInMemory(limit) }
-                                    showMaxTabsDialog = false
-                                }
-                                .padding(vertical = 10.dp),
-                            verticalAlignment = androidx.compose.ui.Alignment.CenterVertically
-                        ) {
-                            RadioButton(selected = maxTabsInMemory == limit, onClick = null)
-                            Spacer(Modifier.width(8.dp))
-                            Text(if (limit < 0) "Unlimited" else "$limit tabs")
+            title = "Max tabs in memory",
+            secondaryLabel = "Close",
+            onSecondaryClick = { showMaxTabsDialog = false },
+        ) {
+            listOf(2, 5, 10, -1).forEach { limit ->
+                Row(
+                    Modifier
+                        .fillMaxWidth()
+                        .clickable {
+                            coroutineScope.launch { settingsManager.saveMaxTabsInMemory(limit) }
+                            showMaxTabsDialog = false
                         }
-                    }
+                        .padding(vertical = 10.dp),
+                    verticalAlignment = androidx.compose.ui.Alignment.CenterVertically
+                ) {
+                    RadioButton(selected = maxTabsInMemory == limit, onClick = null)
+                    Spacer(Modifier.width(8.dp))
+                    Text(if (limit < 0) "Unlimited" else "$limit tabs")
                 }
-            },
-            confirmButton = {}
-        )
+            }
+        }
     }
 
     if (showReaderThemeDialog) {
-        AlertDialog(
+        com.yilai.stuff.core.StuffPopup(
             onDismissRequest = { showReaderThemeDialog = false },
-            title = { Text("Reader mode theme") },
-            text = {
-                Column {
-                    listOf("Light", "Sepia", "Dark", "Black").forEach { theme ->
-                        Row(
-                            Modifier
-                                .fillMaxWidth()
-                                .clickable {
-                                    coroutineScope.launch { settingsManager.saveReaderTheme(theme) }
-                                    showReaderThemeDialog = false
-                                }
-                                .padding(vertical = 10.dp),
-                            verticalAlignment = androidx.compose.ui.Alignment.CenterVertically
-                        ) {
-                            RadioButton(selected = readerTheme.equals(theme, ignoreCase = true), onClick = null)
-                            Spacer(Modifier.width(8.dp))
-                            Text(theme)
+            title = "Reader mode theme",
+            secondaryLabel = "Close",
+            onSecondaryClick = { showReaderThemeDialog = false },
+        ) {
+            listOf("Light", "Sepia", "Dark", "Black").forEach { theme ->
+                Row(
+                    Modifier
+                        .fillMaxWidth()
+                        .clickable {
+                            coroutineScope.launch { settingsManager.saveReaderTheme(theme) }
+                            showReaderThemeDialog = false
                         }
-                    }
+                        .padding(vertical = 10.dp),
+                    verticalAlignment = androidx.compose.ui.Alignment.CenterVertically
+                ) {
+                    RadioButton(selected = readerTheme.equals(theme, ignoreCase = true), onClick = null)
+                    Spacer(Modifier.width(8.dp))
+                    Text(theme)
                 }
-            },
-            confirmButton = {}
-        )
+            }
+        }
     }
 
     if (showClearDataDialog) {
@@ -279,53 +270,45 @@ fun SettingsScreen(
         var clearCookies by remember { mutableStateOf(true) }
         var clearCache by remember { mutableStateOf(true) }
 
-        AlertDialog(
+        com.yilai.stuff.core.StuffPopup(
             onDismissRequest = { showClearDataDialog = false },
-            title = { Text("Clear browsing data") },
-            text = {
-                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Row(verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
-                        Checkbox(checked = clearHistory, onCheckedChange = { clearHistory = it })
-                        Spacer(Modifier.width(8.dp))
-                        Text("Browsing history")
+            title = "Clear browsing data",
+            primaryLabel = "Clear",
+            destructive = true,
+            onPrimaryClick = {
+                coroutineScope.launch {
+                    if (clearHistory) {
+                        LanDatabase.getDatabase(context).historyDao().clearAll()
                     }
-                    Row(verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
-                        Checkbox(checked = clearCookies, onCheckedChange = { clearCookies = it })
-                        Spacer(Modifier.width(8.dp))
-                        Text("Cookies & site data")
+                    if (clearCookies) {
+                        CookieManager.getInstance().removeAllCookies(null)
                     }
-                    Row(verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
-                        Checkbox(checked = clearCache, onCheckedChange = { clearCache = it })
-                        Spacer(Modifier.width(8.dp))
-                        Text("Cached images and files")
+                    if (clearCache) {
+                        WebView(context).clearCache(true)
                     }
+                    Toast.makeText(context, "Data cleared", Toast.LENGTH_SHORT).show()
+                    showClearDataDialog = false
                 }
             },
-            confirmButton = {
-                TextButton(
-                    onClick = {
-                        coroutineScope.launch {
-                            if (clearHistory) {
-                                LanDatabase.getDatabase(context).historyDao().clearAll()
-                            }
-                            if (clearCookies) {
-                                CookieManager.getInstance().removeAllCookies(null)
-                            }
-                            if (clearCache) {
-                                WebView(context).clearCache(true)
-                            }
-                            Toast.makeText(context, "Data cleared", Toast.LENGTH_SHORT).show()
-                            showClearDataDialog = false
-                        }
-                    }
-                ) {
-                    Text("Clear", color = MaterialTheme.colorScheme.error)
-                }
-            },
-            dismissButton = {
-                TextButton(onClick = { showClearDataDialog = false }) { Text("Cancel") }
+            secondaryLabel = "Cancel",
+            onSecondaryClick = { showClearDataDialog = false },
+        ) {
+            Row(verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
+                Checkbox(checked = clearHistory, onCheckedChange = { clearHistory = it })
+                Spacer(Modifier.width(8.dp))
+                Text("Browsing history")
             }
-        )
+            Row(verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
+                Checkbox(checked = clearCookies, onCheckedChange = { clearCookies = it })
+                Spacer(Modifier.width(8.dp))
+                Text("Cookies & site data")
+            }
+            Row(verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
+                Checkbox(checked = clearCache, onCheckedChange = { clearCache = it })
+                Spacer(Modifier.width(8.dp))
+                Text("Cached images and files")
+            }
+        }
     }
 
     if (showOfflineArchivesDialog) {
@@ -334,62 +317,56 @@ fun SettingsScreen(
             archives = archiveManager.getSavedArchives()
         }
 
-        AlertDialog(
+        com.yilai.stuff.core.StuffPopup(
             onDismissRequest = { showOfflineArchivesDialog = false },
-            title = { Text("Saved offline pages (${archives.size})") },
-            text = {
-                if (archives.isEmpty()) {
-                    Text("No saved pages.")
-                } else {
-                    LazyColumn(modifier = Modifier.heightIn(max = 350.dp)) {
-                        items(archives.size) { idx ->
-                            val archive = archives[idx]
-                            ListItem(
-                                headlineContent = { Text(archive.title, maxLines = 1) },
-                                supportingContent = { Text("Tap to open offline · ${archive.sizeBytes / 1024} KB") },
-                                modifier = Modifier.clickable {
-                                    onOpenArchive(archive)
-                                    showOfflineArchivesDialog = false
-                                },
-                                trailingContent = {
-                                    IconButton(onClick = { archiveToDelete = archive }) {
-                                        Icon(Icons.Rounded.Delete, contentDescription = "Delete page")
-                                    }
+            title = "Saved offline pages (${archives.size})",
+            secondaryLabel = "Close",
+            onSecondaryClick = { showOfflineArchivesDialog = false },
+            scrollableContent = false,
+        ) {
+            if (archives.isEmpty()) {
+                Text("No saved pages.")
+            } else {
+                LazyColumn(modifier = Modifier.heightIn(max = 350.dp)) {
+                    items(archives.size) { idx ->
+                        val archive = archives[idx]
+                        ListItem(
+                            headlineContent = { Text(archive.title, maxLines = 1) },
+                            supportingContent = { Text("Tap to open offline · ${archive.sizeBytes / 1024} KB") },
+                            modifier = Modifier.clickable {
+                                onOpenArchive(archive)
+                                showOfflineArchivesDialog = false
+                            },
+                            trailingContent = {
+                                IconButton(onClick = { archiveToDelete = archive }) {
+                                    Icon(Icons.Rounded.Delete, contentDescription = "Delete page")
                                 }
-                            )
-                        }
+                            }
+                        )
                     }
                 }
-            },
-            confirmButton = {
-                TextButton(onClick = { showOfflineArchivesDialog = false }) { Text("Close") }
             }
-        )
+        }
     }
 
     archiveToDelete?.let { archive ->
-        AlertDialog(
+        com.yilai.stuff.core.StuffPopup(
             onDismissRequest = { archiveToDelete = null },
-            title = { Text("Delete saved page?") },
-            text = { Text(archive.title) },
-            confirmButton = {
-                TextButton(onClick = {
-                    val target = archive
-                    archiveToDelete = null
-                    coroutineScope.launch {
-                        archiveManager.deleteArchive(target.file)
-                        Toast.makeText(context, "Saved page deleted", Toast.LENGTH_SHORT).show()
-                        showOfflineArchivesDialog = false
-                    }
-                }) {
-                    Text("Delete", color = MaterialTheme.colorScheme.error)
+            title = "Delete saved page?",
+            message = archive.title,
+            primaryLabel = "Delete",
+            destructive = true,
+            onPrimaryClick = {
+                val target = archive
+                archiveToDelete = null
+                coroutineScope.launch {
+                    archiveManager.deleteArchive(target.file)
+                    Toast.makeText(context, "Saved page deleted", Toast.LENGTH_SHORT).show()
+                    showOfflineArchivesDialog = false
                 }
             },
-            dismissButton = {
-                TextButton(onClick = { archiveToDelete = null }) {
-                    Text("Cancel")
-                }
-            }
+            secondaryLabel = "Cancel",
+            onSecondaryClick = { archiveToDelete = null },
         )
     }
 }

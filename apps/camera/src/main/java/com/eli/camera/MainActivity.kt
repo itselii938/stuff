@@ -24,7 +24,8 @@ open class MainActivity : ComponentActivity() {
         super.onCreate(com.yilai.stuff.core.StuffResume.inject(this, savedInstanceState))
         enableEdgeToEdge()
         cameraExecutor = Executors.newSingleThreadExecutor()
-        showScanner = intent?.getStringExtra("stuff_start_mode") == "pdf"
+        val startMode = intent?.getStringExtra("stuff_start_mode")
+        showScanner = startMode == "pdf" || startMode == "qr"
 
         setContent {
             CameraTheme {
@@ -46,7 +47,7 @@ open class MainActivity : ComponentActivity() {
         super.onNewIntent(intent)
         setIntent(intent)
         when (intent.getStringExtra("stuff_start_mode")) {
-            "pdf" -> showScanner = true
+            "pdf", "qr" -> showScanner = true
         }
     }
 

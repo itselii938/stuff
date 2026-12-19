@@ -154,6 +154,7 @@ class StuffApplication : ScreenTimeApp(), Configuration.Provider {
         // through it, so it has to exist in every process, not just the one with a screen.
         runCatching { registerMiniApps() }
         runCatching { com.yilai.stuff.core.StuffBackups.install(com.yilai.stuff.backup.StuffBackupSources) }
+        runCatching { com.yilai.minios.StuffProfileSyncBridge.install(this) }
         super.onCreate()
         // Before anything else that reacts to an activity existing: enforce recovery and session gates.
         registerActivityLifecycleCallbacks(StuffRecoveryGuard())

@@ -453,31 +453,18 @@ fun ChatScaffold(
     }
 
     pendingDelete?.let { chat ->
-        AlertDialog(
+        com.yilai.stuff.core.StuffPopup(
             onDismissRequest = { pendingDelete = null },
-            title = { Text("Delete conversation?") },
-            text = {
-                Text("\"${chat.title}\" and all of its messages will be permanently removed from your account.")
+            title = "Delete conversation?",
+            message = "\"${chat.title}\" and all of its messages will be permanently removed from your account.",
+            primaryLabel = "Delete",
+            destructive = true,
+            onPrimaryClick = {
+                viewModel.deleteChat(chat)
+                pendingDelete = null
             },
-            confirmButton = {
-                Button(
-                    onClick = {
-                        viewModel.deleteChat(chat)
-                        pendingDelete = null
-                    },
-                    colors = ButtonDefaults.buttonColors(
-                        containerColor = MaterialTheme.colorScheme.error,
-                        contentColor = MaterialTheme.colorScheme.onError,
-                    ),
-                ) {
-                    Text("Delete")
-                }
-            },
-            dismissButton = {
-                TextButton(onClick = { pendingDelete = null }) {
-                    Text("Cancel")
-                }
-            },
+            secondaryLabel = "Cancel",
+            onSecondaryClick = { pendingDelete = null },
         )
     }
 }

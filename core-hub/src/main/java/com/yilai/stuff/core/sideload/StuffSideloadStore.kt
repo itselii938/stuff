@@ -16,7 +16,10 @@ data class SideloadedAppRecord(
     val signatureVerified: Boolean,
     val rootDir: File,
     val installedAtMs: Long,
-    val slot: Int
+    val slot: Int,
+    val versionCode: Int = 0,
+    val developerId: String = "",
+    val verifiedDeveloper: Boolean = false
 )
 
 object StuffSideloadStore {
@@ -50,7 +53,10 @@ object StuffSideloadStore {
                 signatureVerified = rec.optBoolean("signatureVerified", false),
                 rootDir = dir,
                 installedAtMs = rec.optLong("installedAtMs", 0L),
-                slot = rec.optInt("slot", 0).coerceIn(0, 3)
+                slot = rec.optInt("slot", 0).coerceIn(0, 3),
+                versionCode = rec.optInt("versionCode", 0),
+                developerId = rec.optString("developerId", ""),
+                verifiedDeveloper = rec.optBoolean("verifiedDeveloper", false)
             )
         }.sortedBy { it.manifest.name.lowercase() }
     }
@@ -72,11 +78,25 @@ object StuffSideloadStore {
         return manifest to sha
     }
 
-    fun installWebBundle(context: Context, input: InputStream): Result<SideloadedAppRecord> {
+    fun installWebBundle(
+        context: Context,
+        input: InputStream,
+        versionCode: Int = 0,
+        developerId: String = "",
+        verifiedDeveloper: Boolean = false
+    ): Result<SideloadedAppRecord> =
+        installWebBundleBytes(context, input.readBytes(), versionCode, developerId, verifiedDeveloper)
+
+    fun installWebBundleBytes(
+        context: Context,
+        zipBytes: ByteArray,
+        versionCode: Int = 0,
+        developerId: String = "",
+        verifiedDeveloper: Boolean = false
+    ): Result<SideloadedAppRecord> {
         if (!isAllowedForActiveProfile(context)) {
             return Result.failure(IllegalStateException("Guest profile cannot install sideloaded apps"))
         }
-        val zipBytes = input.readBytes()
         if (zipBytes.size > MAX_ZIP_BYTES) {
             return Result.failure(IllegalArgumentException("Bundle exceeds 24 MB limit"))
         }
@@ -87,6 +107,10 @@ object StuffSideloadStore {
             return Result.failure(IllegalArgumentException("Expected a web .stuffapp bundle"))
         }
         val targetDir = File(sideloadRoot(context), manifest.id)
+        val existingSlot = runCatching {
+            val prevRec = File(targetDir, RECORD_FILE)
+            if (prevRec.exists()) JSONObject(prevRec.readText()).optInt("slot", -1).takeIf { it in 0..3 } else null
+        }.getOrNull()
         if (targetDir.exists()) targetDir.deleteRecursively()
         targetDir.mkdirs()
         val canonicalRoot = targetDir.canonicalPath
@@ -119,21 +143,26 @@ object StuffSideloadStore {
             targetDir.deleteRecursively()
             return Result.failure(IllegalArgumentException("Entry file '${manifest.entry}' not found"))
         }
-        val sigOk = if (manifest.isSigned) {
+        val sigOk = if (verifiedDeveloper) {
+            true
+        } else if (manifest.isSigned) {
             StuffSideloadVerifier.verifyEd25519(
                 entryFile.readBytes(),
                 manifest.signatureBase64,
                 manifest.publicKeyBase64
             )
         } else false
-        val slot = (listInstalled(context).size) % 4
+        val slot = existingSlot ?: (listInstalled(context).size % 4)
         val record = SideloadedAppRecord(
             manifest = manifest,
             sha256 = sha,
             signatureVerified = sigOk,
             rootDir = targetDir,
             installedAtMs = System.currentTimeMillis(),
-            slot = slot
+            slot = slot,
+            versionCode = versionCode,
+            developerId = developerId,
+            verifiedDeveloper = verifiedDeveloper
         )
         writeRecord(targetDir, record)
         return Result.success(record)
@@ -209,6 +238,9 @@ object StuffSideloadStore {
             put("signatureVerified", record.signatureVerified)
             put("installedAtMs", record.installedAtMs)
             put("slot", record.slot)
+            put("versionCode", record.versionCode)
+            put("developerId", record.developerId)
+            put("verifiedDeveloper", record.verifiedDeveloper)
         }
         File(dir, RECORD_FILE).writeText(obj.toString())
     }

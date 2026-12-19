@@ -531,74 +531,62 @@ private fun GroupEditorDialog(
     var showDurationPicker by remember { mutableStateOf(false) }
     var showDeleteDialog by remember { mutableStateOf(false) }
 
-    AlertDialog(
+    com.yilai.stuff.core.StuffPopup(
         onDismissRequest = onDismiss,
-        title = { Text(if (initial.id > 0L) "Edit app group" else "New app group") },
-        text = {
-            Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                OutlinedTextField(
-                    value = name,
-                    onValueChange = { name = it },
-                    label = { Text("Group Name") },
-                    singleLine = true,
-                    modifier = Modifier.fillMaxWidth()
+        title = if (initial.id > 0L) "Edit app group" else "New app group",
+        primaryLabel = "Save",
+        primaryEnabled = selectedPackages.isNotEmpty(),
+        onPrimaryClick = {
+            onSave(
+                initial.copy(
+                    name = name.trim().ifBlank { "App Group" },
+                    dailyLimitMinutes = minutes,
+                    packages = selectedPackages.toList()
                 )
-                OutlinedButton(
-                    onClick = { showDurationPicker = true },
-                    modifier = Modifier.fillMaxWidth()
-                ) {
-                    Text("Shared Daily Limit: ${TimeUtils.formatMinutes(minutes)}")
-                }
-                OutlinedButton(
-                    onClick = { showAppPicker = true },
-                    modifier = Modifier.fillMaxWidth()
-                ) {
-                    Text("Select Apps (${selectedPackages.size} chosen)")
-                }
-            }
+            )
         },
-        confirmButton = {
-            TextButton(
-                onClick = {
-                    onSave(
-                        initial.copy(
-                            name = name.trim().ifBlank { "App Group" },
-                            dailyLimitMinutes = minutes,
-                            packages = selectedPackages.toList()
-                        )
-                    )
-                },
-                enabled = selectedPackages.isNotEmpty()
-            ) { Text("Save") }
-        },
-        dismissButton = {
-            Row {
-                if (onDelete != null) {
-                    IconButton(onClick = { showDeleteDialog = true }) {
-                        Icon(Icons.Rounded.Delete, contentDescription = "Delete", tint = MaterialTheme.colorScheme.error)
-                    }
-                }
-                TextButton(onClick = onDismiss) { Text("Cancel") }
-            }
+        secondaryLabel = "Cancel",
+        onSecondaryClick = onDismiss,
+        tertiaryLabel = if (onDelete != null) "Delete" else null,
+        tertiaryDestructive = true,
+        onTertiaryClick = if (onDelete != null) {
+            { showDeleteDialog = true }
+        } else null,
+    ) {
+        OutlinedTextField(
+            value = name,
+            onValueChange = { name = it },
+            label = { Text("Group Name") },
+            singleLine = true,
+            modifier = Modifier.fillMaxWidth()
+        )
+        OutlinedButton(
+            onClick = { showDurationPicker = true },
+            modifier = Modifier.fillMaxWidth()
+        ) {
+            Text("Shared Daily Limit: ${TimeUtils.formatMinutes(minutes)}")
         }
-    )
+        OutlinedButton(
+            onClick = { showAppPicker = true },
+            modifier = Modifier.fillMaxWidth()
+        ) {
+            Text("Select Apps (${selectedPackages.size} chosen)")
+        }
+    }
 
     if (showDeleteDialog && onDelete != null) {
-        AlertDialog(
+        com.yilai.stuff.core.StuffPopup(
             onDismissRequest = { showDeleteDialog = false },
-            title = { Text("Delete app group?") },
-            text = { Text(initial.name.ifBlank { "This group" }) },
-            confirmButton = {
-                TextButton(onClick = {
-                    showDeleteDialog = false
-                    onDelete()
-                }) {
-                    Text("Delete", color = MaterialTheme.colorScheme.error)
-                }
+            title = "Delete app group?",
+            message = initial.name.ifBlank { "This group" },
+            primaryLabel = "Delete",
+            destructive = true,
+            onPrimaryClick = {
+                showDeleteDialog = false
+                onDelete()
             },
-            dismissButton = {
-                TextButton(onClick = { showDeleteDialog = false }) { Text("Cancel") }
-            }
+            secondaryLabel = "Cancel",
+            onSecondaryClick = { showDeleteDialog = false },
         )
     }
 
@@ -659,123 +647,111 @@ private fun ScheduleEditorDialog(
         DayOfWeek.SUNDAY to "S"
     )
 
-    AlertDialog(
+    com.yilai.stuff.core.StuffPopup(
         onDismissRequest = onDismiss,
-        title = { Text(if (initial.id > 0L) "Edit schedule" else "New block schedule") },
-        text = {
-            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                OutlinedTextField(
-                    value = name,
-                    onValueChange = { name = it },
-                    label = { Text("Schedule Name") },
-                    singleLine = true,
-                    modifier = Modifier.fillMaxWidth()
+        title = if (initial.id > 0L) "Edit schedule" else "New block schedule",
+        primaryLabel = "Save",
+        primaryEnabled = selectedPackages.isNotEmpty() || selectedGroupIds.isNotEmpty(),
+        onPrimaryClick = {
+            onSave(
+                initial.copy(
+                    name = name.trim().ifBlank { "Schedule" },
+                    startMinuteOfDay = startMin,
+                    endMinuteOfDay = endMin,
+                    daysOfWeekMask = if (daysMask == 0) BlockSchedule.ALL_DAYS_MASK else daysMask,
+                    packages = selectedPackages.toList(),
+                    groupIds = selectedGroupIds.toList()
                 )
-                // Time Window adjusters (+/- 30m)
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Text("Start: ${TimeUtils.formatMinuteOfDay(startMin)}", fontWeight = FontWeight.SemiBold)
-                    Row {
-                        TextButton(onClick = { startMin = (startMin - 30 + 1440) % 1440 }) { Text("-30m") }
-                        TextButton(onClick = { startMin = (startMin + 30) % 1440 }) { Text("+30m") }
-                    }
-                }
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Text("End:   ${TimeUtils.formatMinuteOfDay(endMin)}", fontWeight = FontWeight.SemiBold)
-                    Row {
-                        TextButton(onClick = { endMin = (endMin - 30 + 1440) % 1440 }) { Text("-30m") }
-                        TextButton(onClick = { endMin = (endMin + 30) % 1440 }) { Text("+30m") }
-                    }
-                }
-
-                // Day chips
-                FlowRow(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                    dayLabels.forEach { (dow, short) ->
-                        val bit = BlockSchedule.dayBit(dow)
-                        val checked = (daysMask and bit) != 0
-                        FilterChip(
-                            selected = checked,
-                            onClick = { daysMask = if (checked) daysMask and bit.inv() else daysMask or bit },
-                            label = { Text(short) }
-                        )
-                    }
-                }
-
-                OutlinedButton(
-                    onClick = { showAppPicker = true },
-                    modifier = Modifier.fillMaxWidth()
-                ) {
-                    Text("Target Apps (${selectedPackages.size})")
-                }
-
-                if (groups.isNotEmpty()) {
-                    FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                        groups.forEach { g ->
-                            val picked = g.id in selectedGroupIds
-                            FilterChip(
-                                selected = picked,
-                                onClick = {
-                                    selectedGroupIds = if (picked) selectedGroupIds - g.id else selectedGroupIds + g.id
-                                },
-                                label = { Text(g.name) }
-                            )
-                        }
-                    }
-                }
-            }
+            )
         },
-        confirmButton = {
-            TextButton(
-                onClick = {
-                    onSave(
-                        initial.copy(
-                            name = name.trim().ifBlank { "Schedule" },
-                            startMinuteOfDay = startMin,
-                            endMinuteOfDay = endMin,
-                            daysOfWeekMask = if (daysMask == 0) BlockSchedule.ALL_DAYS_MASK else daysMask,
-                            packages = selectedPackages.toList(),
-                            groupIds = selectedGroupIds.toList()
-                        )
-                    )
-                },
-                enabled = selectedPackages.isNotEmpty() || selectedGroupIds.isNotEmpty()
-            ) { Text("Save") }
-        },
-        dismissButton = {
+        secondaryLabel = "Cancel",
+        onSecondaryClick = onDismiss,
+        tertiaryLabel = if (onDelete != null) "Delete" else null,
+        tertiaryDestructive = true,
+        onTertiaryClick = if (onDelete != null) {
+            { showDeleteDialog = true }
+        } else null,
+    ) {
+        OutlinedTextField(
+            value = name,
+            onValueChange = { name = it },
+            label = { Text("Schedule Name") },
+            singleLine = true,
+            modifier = Modifier.fillMaxWidth()
+        )
+        // Time Window adjusters (+/- 30m)
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Text("Start: ${TimeUtils.formatMinuteOfDay(startMin)}", fontWeight = FontWeight.SemiBold)
             Row {
-                if (onDelete != null) {
-                    IconButton(onClick = { showDeleteDialog = true }) {
-                        Icon(Icons.Rounded.Delete, contentDescription = "Delete", tint = MaterialTheme.colorScheme.error)
-                    }
-                }
-                TextButton(onClick = onDismiss) { Text("Cancel") }
+                TextButton(onClick = { startMin = (startMin - 30 + 1440) % 1440 }) { Text("-30m") }
+                TextButton(onClick = { startMin = (startMin + 30) % 1440 }) { Text("+30m") }
             }
         }
-    )
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Text("End:   ${TimeUtils.formatMinuteOfDay(endMin)}", fontWeight = FontWeight.SemiBold)
+            Row {
+                TextButton(onClick = { endMin = (endMin - 30 + 1440) % 1440 }) { Text("-30m") }
+                TextButton(onClick = { endMin = (endMin + 30) % 1440 }) { Text("+30m") }
+            }
+        }
+
+        // Day chips
+        FlowRow(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+            dayLabels.forEach { (dow, short) ->
+                val bit = BlockSchedule.dayBit(dow)
+                val checked = (daysMask and bit) != 0
+                FilterChip(
+                    selected = checked,
+                    onClick = { daysMask = if (checked) daysMask and bit.inv() else daysMask or bit },
+                    label = { Text(short) }
+                )
+            }
+        }
+
+        OutlinedButton(
+            onClick = { showAppPicker = true },
+            modifier = Modifier.fillMaxWidth()
+        ) {
+            Text("Target Apps (${selectedPackages.size})")
+        }
+
+        if (groups.isNotEmpty()) {
+            FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                groups.forEach { g ->
+                    val picked = g.id in selectedGroupIds
+                    FilterChip(
+                        selected = picked,
+                        onClick = {
+                            selectedGroupIds = if (picked) selectedGroupIds - g.id else selectedGroupIds + g.id
+                        },
+                        label = { Text(g.name) }
+                    )
+                }
+            }
+        }
+    }
 
     if (showDeleteDialog && onDelete != null) {
-        AlertDialog(
+        com.yilai.stuff.core.StuffPopup(
             onDismissRequest = { showDeleteDialog = false },
-            title = { Text("Delete schedule?") },
-            text = { Text(initial.name.ifBlank { "This schedule" }) },
-            confirmButton = {
-                TextButton(onClick = {
-                    showDeleteDialog = false
-                    onDelete()
-                }) {
-                    Text("Delete", color = MaterialTheme.colorScheme.error)
-                }
+            title = "Delete schedule?",
+            message = initial.name.ifBlank { "This schedule" },
+            primaryLabel = "Delete",
+            destructive = true,
+            onPrimaryClick = {
+                showDeleteDialog = false
+                onDelete()
             },
-            dismissButton = {
-                TextButton(onClick = { showDeleteDialog = false }) { Text("Cancel") }
-            }
+            secondaryLabel = "Cancel",
+            onSecondaryClick = { showDeleteDialog = false },
         )
     }
 

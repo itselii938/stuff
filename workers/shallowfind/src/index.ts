@@ -633,11 +633,37 @@ export default {
       const raw = JSON.stringify(body.data);
       if (raw.length > 4096) return jsonResp({ ok: false, error: "Profile too large" }, 413);
       const updatedAt = Date.now();
+      const senderDeviceId = (body.device ?? session.d ?? "").trim();
       await env.SHALLOWFIND_KV.put(
         `profile:${username}`,
-        JSON.stringify({ data: body.data, updatedAt, device: body.device ?? null })
+        JSON.stringify({ data: body.data, updatedAt, device: senderDeviceId || null })
       );
-      return jsonResp({ ok: true, updatedAt });
+      const devices = ((await env.SHALLOWFIND_KV.get(`devices:${username}`, "json")) as DeviceRecord[] | null) ?? [];
+      const targets = devices.filter((d) => d.id && d.id !== senderDeviceId);
+      if (targets.length > 0) {
+        const targetIds = new Set(targets.map((t) => t.id));
+        const mailbox = (await readMailbox(env, username)).filter(
+          (m) => !(m.tag === "profile_sync" && m.deviceId && targetIds.has(m.deviceId))
+        );
+        for (const target of targets) {
+          mailbox.push({
+            id: `sync_${updatedAt}_${target.id.slice(0, 8)}`,
+            title: "",
+            body: "",
+            tag: "profile_sync",
+            at: Math.floor(updatedAt / 1000),
+            route: "profile_sync",
+            deviceId: target.id,
+            extras: {
+              type: "profile_sync",
+              sourceDevice: senderDeviceId,
+              updatedAt: String(updatedAt)
+            }
+          });
+        }
+        await writeMailbox(env, username, mailbox);
+      }
+      return jsonResp({ ok: true, updatedAt, notifiedDevices: targets.length });
     }
 
     if (path === "/ai/devices" && request.method === "GET") {

@@ -423,63 +423,54 @@ fun RestoreCard(
     }
 
     choices?.let { list ->
-        AlertDialog(
+        com.yilai.stuff.core.StuffPopup(
             onDismissRequest = { choices = null },
-            title = { Text("Pick a backup") },
-            text = {
-                Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                    list.forEach { choice ->
-                        Column(
-                            Modifier
-                                .fillMaxWidth()
-                                .clickable {
-                                    choices = null
-                                    read(choice.uri)
-                                }
-                                .padding(vertical = 8.dp)
-                        ) {
-                            Text(choice.name, style = MaterialTheme.typography.bodyMedium)
-                            Text(
-                                choice.detail,
-                                style = MaterialTheme.typography.bodySmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant
-                            )
+            title = "Pick a backup",
+            secondaryLabel = "Cancel",
+            onSecondaryClick = { choices = null },
+        ) {
+            list.forEach { choice ->
+                Column(
+                    Modifier
+                        .fillMaxWidth()
+                        .clickable {
+                            choices = null
+                            read(choice.uri)
                         }
-                    }
+                        .padding(vertical = 8.dp)
+                ) {
+                    Text(choice.name, style = MaterialTheme.typography.bodyMedium)
+                    Text(
+                        choice.detail,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
                 }
-            },
-            confirmButton = {
-                TextButton(onClick = { choices = null }) { Text("Cancel") }
             }
-        )
+        }
     }
 
     val file = preview
     if (file != null) {
         val sealed = file.apps.filter { it.kind == StuffBackup.Kind.SEALED }
-        AlertDialog(
+        com.yilai.stuff.core.StuffPopup(
             onDismissRequest = { preview = null },
-            title = { Text("Restore this backup?") },
-            text = {
-                Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                    Text("Made ${file.made.ifBlank { "at an unknown time" }}")
-                    Text("${file.build} · ${file.device}")
-                    Spacer(Modifier.height(4.dp))
-                    file.apps.forEach { entry ->
-                        Text("${entry.label}: ${entry.count}", style = MaterialTheme.typography.bodySmall)
-                    }
-                }
+            title = "Restore this backup?",
+            primaryLabel = "Restore",
+            onPrimaryClick = {
+                if (sealed.isEmpty()) run(file.apps.map { it.id }.toSet(), null)
+                else askForPassphrase = true
             },
-            confirmButton = {
-                TextButton(onClick = {
-                    if (sealed.isEmpty()) run(file.apps.map { it.id }.toSet(), null)
-                    else askForPassphrase = true
-                }) { Text("Restore") }
-            },
-            dismissButton = {
-                TextButton(onClick = { preview = null }) { Text("Cancel") }
+            secondaryLabel = "Cancel",
+            onSecondaryClick = { preview = null },
+        ) {
+            Text("Made ${file.made.ifBlank { "at an unknown time" }}")
+            Text("${file.build} · ${file.device}")
+            Spacer(Modifier.height(4.dp))
+            file.apps.forEach { entry ->
+                Text("${entry.label}: ${entry.count}", style = MaterialTheme.typography.bodySmall)
             }
-        )
+        }
     }
 
     if (askForPassphrase) {
@@ -506,56 +497,51 @@ private fun PassphraseDialog(
     val tooShort = confirm && first.length < 8
     val mismatch = confirm && second.isNotEmpty() && first != second
     val ready = if (confirm) !tooShort && first == second else first.isNotEmpty()
-    AlertDialog(
+    com.yilai.stuff.core.StuffPopup(
         onDismissRequest = onDismiss,
-        title = { Text("Passphrase") },
-        text = {
-            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                Text(
-                    if (confirm) {
-                        "Locks Passwords and Authenticator. It isn't saved anywhere, so don't forget it."
-                    } else {
-                        "The passphrase the backup was made with."
-                    },
-                    style = MaterialTheme.typography.bodySmall
-                )
-                OutlinedTextField(
-                    value = first,
-                    onValueChange = { first = it },
-                    label = { Text("Passphrase") },
-                    singleLine = true,
-                    visualTransformation = PasswordVisualTransformation(),
-                    isError = tooShort && first.isNotEmpty(),
-                    modifier = Modifier.fillMaxWidth()
-                )
-                if (confirm) {
-                    OutlinedTextField(
-                        value = second,
-                        onValueChange = { second = it },
-                        label = { Text("Repeat") },
-                        singleLine = true,
-                        visualTransformation = PasswordVisualTransformation(),
-                        isError = mismatch,
-                        modifier = Modifier.fillMaxWidth()
-                    )
-                }
-                if (tooShort) {
-                    Text(
-                        "At least 8 characters.",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.error
-                    )
-                }
-            }
-        },
-        confirmButton = {
-            TextButton(
-                onClick = { onConfirm(first) },
-                enabled = ready
-            ) { Text(if (confirm) "Use it" else "Restore") }
-        },
-        dismissButton = { TextButton(onClick = onDismiss) { Text("Cancel") } }
-    )
+        title = "Passphrase",
+        primaryLabel = if (confirm) "Use it" else "Restore",
+        onPrimaryClick = { onConfirm(first) },
+        primaryEnabled = ready,
+        secondaryLabel = "Cancel",
+        onSecondaryClick = onDismiss,
+    ) {
+        Text(
+            if (confirm) {
+                "Locks Passwords and Authenticator. It isn't saved anywhere, so don't forget it."
+            } else {
+                "The passphrase the backup was made with."
+            },
+            style = MaterialTheme.typography.bodySmall
+        )
+        OutlinedTextField(
+            value = first,
+            onValueChange = { first = it },
+            label = { Text("Passphrase") },
+            singleLine = true,
+            visualTransformation = PasswordVisualTransformation(),
+            isError = tooShort && first.isNotEmpty(),
+            modifier = Modifier.fillMaxWidth()
+        )
+        if (confirm) {
+            OutlinedTextField(
+                value = second,
+                onValueChange = { second = it },
+                label = { Text("Repeat") },
+                singleLine = true,
+                visualTransformation = PasswordVisualTransformation(),
+                isError = mismatch,
+                modifier = Modifier.fillMaxWidth()
+            )
+        }
+        if (tooShort) {
+            Text(
+                "At least 8 characters.",
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.error
+            )
+        }
+    }
 }
 
 /**

@@ -287,4 +287,86 @@ class StuffProfileRegistryTest {
             StuffInactivityPolicy.evaluate(immediateAnyIdle, realBgSession, isAnyForeground = false, nowMs = 15_000L),
         )
     }
+
+    @Test
+    fun biometricLockPolicy_onlyAllowsActiveLockedSessionInLockMode() {
+        val profile = StuffProfile(
+            id = StuffProfileIds.DEFAULT,
+            name = "Owner",
+            role = StuffProfileRole.ADMIN,
+            hasPin = true,
+            biometricEnabled = true,
+        )
+        val lockedSession = StuffActiveSession(
+            activeProfileId = StuffProfileIds.DEFAULT,
+            sessionId = "s5",
+            state = StuffSessionState.LOCKED,
+            startedAtMs = 1_000L,
+        )
+        assertTrue(
+            StuffBiometricLockPolicy.canOfferBiometric(
+                mode = StuffSessionSupervisor.MODE_LOCK,
+                session = lockedSession,
+                profile = profile,
+                hardwareAvailable = true,
+                hasKeyMaterial = true,
+            )
+        )
+        // Logout / Switch / Boot never expose biometrics.
+        assertFalse(
+            StuffBiometricLockPolicy.canOfferBiometric(
+                mode = StuffSessionSupervisor.MODE_LOGOUT,
+                session = lockedSession,
+                profile = profile,
+                hardwareAvailable = true,
+                hasKeyMaterial = true,
+            )
+        )
+        assertFalse(
+            StuffBiometricLockPolicy.canOfferBiometric(
+                mode = StuffSessionSupervisor.MODE_SWITCH,
+                session = lockedSession,
+                profile = profile,
+                hardwareAvailable = true,
+                hasKeyMaterial = true,
+            )
+        )
+        assertFalse(
+            StuffBiometricLockPolicy.canOfferBiometric(
+                mode = StuffSessionSupervisor.MODE_BOOT,
+                session = lockedSession,
+                profile = profile,
+                hardwareAvailable = true,
+                hasKeyMaterial = true,
+            )
+        )
+        // Missing key material, disabled biometric, or wrong profile fails closed.
+        assertFalse(
+            StuffBiometricLockPolicy.canOfferBiometric(
+                mode = StuffSessionSupervisor.MODE_LOCK,
+                session = lockedSession,
+                profile = profile,
+                hardwareAvailable = true,
+                hasKeyMaterial = false,
+            )
+        )
+        assertFalse(
+            StuffBiometricLockPolicy.canOfferBiometric(
+                mode = StuffSessionSupervisor.MODE_LOCK,
+                session = lockedSession,
+                profile = profile.copy(biometricEnabled = false),
+                hardwareAvailable = true,
+                hasKeyMaterial = true,
+            )
+        )
+        assertFalse(
+            StuffBiometricLockPolicy.canOfferBiometric(
+                mode = StuffSessionSupervisor.MODE_LOCK,
+                session = lockedSession.copy(activeProfileId = "p_other"),
+                profile = profile,
+                hardwareAvailable = true,
+                hasKeyMaterial = true,
+            )
+        )
+    }
 }

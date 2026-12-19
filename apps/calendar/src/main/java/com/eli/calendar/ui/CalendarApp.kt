@@ -3,6 +3,7 @@ package com.eli.calendar.ui
 import android.Manifest
 import android.content.Context
 import android.content.pm.PackageManager
+import android.widget.Toast
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.lazy.items
@@ -47,7 +48,7 @@ private val monthFormat = DateTimeFormatter.ofPattern("MMMM yyyy", Locale.UK)
 private val dayFormat = DateTimeFormatter.ofPattern("EEE d MMM", Locale.UK)
 
 @Composable
-fun CalendarApp() {
+fun CalendarApp(initialEventId: String? = null) {
     val context = LocalContext.current
     val repo = remember(context) { CalendarRepository(context) }
     val scope = rememberCoroutineScope()
@@ -58,13 +59,20 @@ fun CalendarApp() {
     var loading by remember { mutableStateOf(true) }
     var loadFailed by remember { mutableStateOf(false) }
     var query by remember { mutableStateOf("") }
-    var showSheet by remember { mutableStateOf(false) }
+    var showCreateSheet by remember { mutableStateOf(false) }
+    var editingEvent by remember { mutableStateOf<CalendarEventItem?>(null) }
     var recentlyDeleted by remember { mutableStateOf<CalendarEventItem?>(null) }
     var calendarGranted by remember { mutableStateOf(context.hasCalendarPermission()) }
+    var handledInitialEventId by remember { mutableStateOf<String?>(null) }
 
     fun reload() {
         scope.launch {
-            val result = withContext(Dispatchers.IO) { runCatching { repo.loadAllEvents() } }
+            val result = withContext(Dispatchers.IO) {
+                runCatching {
+                    repo.rescheduleUpcomingReminders()
+                    repo.loadAllEvents()
+                }
+            }
             result
                 .onSuccess {
                     events = it
@@ -76,8 +84,10 @@ fun CalendarApp() {
     }
 
     val permissionLauncher = rememberStuffMultiplePermissionsLauncher("calendar") { result ->
-        calendarGranted = result[Manifest.permission.READ_CALENDAR] == true
-        reload()
+        if (result.containsKey(Manifest.permission.READ_CALENDAR)) {
+            calendarGranted = result[Manifest.permission.READ_CALENDAR] == true
+            reload()
+        }
     }
 
     fun requestCalendar() {
@@ -85,8 +95,27 @@ fun CalendarApp() {
         permissionLauncher.launch(arrayOf(Manifest.permission.READ_CALENDAR))
     }
 
+    fun ensureNotificationPermissionIfNeeded(remindMinutes: Int) {
+        if (remindMinutes >= 0 &&
+            ContextCompat.checkSelfPermission(context, Manifest.permission.POST_NOTIFICATIONS)
+            != PackageManager.PERMISSION_GRANTED
+        ) {
+            permissionLauncher.launch(arrayOf(Manifest.permission.POST_NOTIFICATIONS))
+        }
+    }
+
     LaunchedEffect(Unit) {
         reload()
+    }
+
+    LaunchedEffect(initialEventId, events) {
+        val targetId = initialEventId ?: return@LaunchedEffect
+        if (targetId == handledInitialEventId) return@LaunchedEffect
+        val match = events.firstOrNull { it.id == targetId } ?: return@LaunchedEffect
+        val date = Instant.ofEpochMilli(match.startMillis).atZone(ZoneId.systemDefault()).toLocalDate()
+        selectedDate = date
+        month = YearMonth.from(date)
+        handledInitialEventId = targetId
     }
 
     LaunchedEffect(recentlyDeleted) {
@@ -129,14 +158,7 @@ fun CalendarApp() {
         events.map { Instant.ofEpochMilli(it.startMillis).atZone(zone).toLocalDate() }.toSet()
     }
     val matches = remember(events, query) {
-        if (query.isBlank()) {
-            emptyList()
-        } else {
-            events.filter {
-                it.title.contains(query, ignoreCase = true) ||
-                    it.notes.contains(query, ignoreCase = true)
-            }
-        }
+        CalendarLogic.filterEvents(events, query)
     }
 
     val screenState: StuffScreenState = when {
@@ -171,7 +193,7 @@ fun CalendarApp() {
             StuffGlassFab(
                 icon = Icons.Rounded.Add,
                 contentDescription = "New event",
-                onClick = { showSheet = true }
+                onClick = { showCreateSheet = true }
             )
         },
         state = screenState
@@ -185,6 +207,16 @@ fun CalendarApp() {
                     ),
                     modifier = Modifier.fillMaxWidth(),
                     compact = true
+                )
+            }
+        }
+
+        val gone = recentlyDeleted
+        if (gone != null) {
+            item(key = "undo") {
+                UndoBar(
+                    message = "Deleted \"${gone.title}\"",
+                    onUndo = { undoDelete() }
                 )
             }
         }
@@ -206,7 +238,17 @@ fun CalendarApp() {
                 }
             } else {
                 items(matches, key = { "search-${it.id}" }) { event ->
-                    EventRow(event = event, onDelete = { deleteEvent(event) })
+                    EventRow(
+                        event = event,
+                        showDate = true,
+                        onClick = {
+                            val date = Instant.ofEpochMilli(event.startMillis).atZone(zone).toLocalDate()
+                            selectedDate = date
+                            month = YearMonth.from(date)
+                            query = ""
+                        },
+                        onDelete = { deleteEvent(event) }
+                    )
                 }
             }
         } else {
@@ -230,16 +272,6 @@ fun CalendarApp() {
                 DayHeader(date = selectedDate, eventCount = dayEvents.size)
             }
 
-            val gone = recentlyDeleted
-            if (gone != null) {
-                item(key = "undo") {
-                    UndoBar(
-                        message = "Deleted \"${gone.title}\"",
-                        onUndo = { undoDelete() }
-                    )
-                }
-            }
-
             if (dayEvents.isEmpty()) {
                 item(key = "day_empty") {
                     StuffStateView(
@@ -247,27 +279,53 @@ fun CalendarApp() {
                             glyph = Icons.Rounded.Event,
                             message = "Nothing on this day yet.",
                             actionLabel = "Add event",
-                            onAction = { showSheet = true }
+                            onAction = { showCreateSheet = true }
                         )
                     )
                 }
             } else {
                 items(dayEvents, key = { it.id }) { event ->
-                    EventRow(event = event, onDelete = { deleteEvent(event) })
+                    EventRow(
+                        event = event,
+                        onClick = {
+                            if (event.isFromSystemCalendar) {
+                                Toast.makeText(context, "System calendar events are read-only.", Toast.LENGTH_SHORT).show()
+                            } else {
+                                editingEvent = event
+                            }
+                        },
+                        onDelete = { deleteEvent(event) }
+                    )
                 }
             }
         }
     }
 
-    if (showSheet) {
-        NewEventSheet(
+    if (showCreateSheet || editingEvent != null) {
+        val currentEdit = editingEvent
+        EventEditorSheet(
             date = selectedDate,
-            onDismiss = { showSheet = false },
-            onCreate = { item ->
-                showSheet = false
-                val updated = (events + item).sortedBy { it.startMillis }
+            existingEvent = currentEdit,
+            onDismiss = {
+                showCreateSheet = false
+                editingEvent = null
+            },
+            onSave = { item ->
+                showCreateSheet = false
+                editingEvent = null
+                ensureNotificationPermissionIfNeeded(item.remindMinutesBefore)
+                val updated = if (currentEdit != null) {
+                    events.map { if (it.id == item.id) item else it }.sortedBy { it.startMillis }
+                } else {
+                    (events + item).sortedBy { it.startMillis }
+                }
                 persist(updated)
-                scope.launch(Dispatchers.IO) { repo.scheduleReminder(item) }
+                scope.launch(Dispatchers.IO) {
+                    if (currentEdit != null) {
+                        repo.cancelReminder(currentEdit)
+                    }
+                    repo.scheduleReminder(item)
+                }
             }
         )
     }

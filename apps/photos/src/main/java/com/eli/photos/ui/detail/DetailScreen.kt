@@ -22,6 +22,8 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.foundation.pager.rememberPagerState
@@ -239,44 +241,37 @@ fun DetailScreen(
 
     pendingDeleteItem?.let { itemToDelete ->
         val isVideo = itemToDelete.mimeType.startsWith("video", ignoreCase = true)
-        AlertDialog(
+        com.yilai.stuff.core.StuffPopup(
             onDismissRequest = { pendingDeleteItem = null },
-            title = { Text(if (isVideo) "Delete video?" else "Delete photo?") },
-            text = {
-                Text("\"${itemToDelete.displayName}\" moves to the bin and deletes after 30 days.")
+            title = if (isVideo) "Delete video?" else "Delete photo?",
+            message = "\"${itemToDelete.displayName}\" moves to the bin and deletes after 30 days.",
+            primaryLabel = "Delete",
+            destructive = true,
+            onPrimaryClick = {
+                pendingDeleteItem = null
+                viewModel.onDeleteClicked(itemToDelete)
             },
-            confirmButton = {
-                TextButton(
-                    onClick = {
-                        pendingDeleteItem = null
-                        viewModel.onDeleteClicked(itemToDelete)
-                    },
-                    colors = ButtonDefaults.textButtonColors(contentColor = MaterialTheme.colorScheme.error)
-                ) { Text("Delete") }
-            },
-            dismissButton = {
-                TextButton(onClick = { pendingDeleteItem = null }) { Text("Cancel") }
-            }
+            secondaryLabel = "Cancel",
+            onSecondaryClick = { pendingDeleteItem = null },
         )
     }
 
     if (showSheet && metadata != null) {
-        ModalBottomSheet(
+        com.yilai.stuff.core.StuffPopupSheet(
             onDismissRequest = {
                 showSheet = false
                 viewModel.clearMetadata()
             },
-            sheetState = sheetState
         ) {
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(16.dp)
+                    .verticalScroll(rememberScrollState())
             ) {
                 Text(
                     text = "Info",
                     style = MaterialTheme.typography.titleLarge,
-                    modifier = Modifier.padding(bottom = 16.dp)
+                    modifier = Modifier.padding(bottom = 12.dp)
                 )
                 metadata?.forEach { (key, value) ->
                     ListItem(

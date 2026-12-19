@@ -319,28 +319,21 @@ fun RunDetailScreen(
     }
 
     if (showDeleteDialog) {
-        AlertDialog(
+        com.yilai.stuff.core.StuffPopup(
             onDismissRequest = { showDeleteDialog = false },
-            title = { Text("Delete run?") },
-            text = { Text("This run is deleted from History. This cannot be undone.") },
-            confirmButton = {
-                TextButton(
-                    onClick = {
-                        showDeleteDialog = false
-                        scope.launch {
-                            runRepository.deleteRunById(runId)
-                            onBackClick()
-                        }
-                    }
-                ) {
-                    Text("Delete", color = MaterialTheme.colorScheme.error)
+            title = "Delete run?",
+            message = "This run is deleted from History. This cannot be undone.",
+            primaryLabel = "Delete",
+            destructive = true,
+            onPrimaryClick = {
+                showDeleteDialog = false
+                scope.launch {
+                    runRepository.deleteRunById(runId)
+                    onBackClick()
                 }
             },
-            dismissButton = {
-                TextButton(onClick = { showDeleteDialog = false }) {
-                    Text("Cancel")
-                }
-            }
+            secondaryLabel = "Cancel",
+            onSecondaryClick = { showDeleteDialog = false },
         )
     }
 }

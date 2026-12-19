@@ -35,11 +35,11 @@ fun ContextMenuSheet(
     val isImage = hitResult.type == WebView.HitTestResult.IMAGE_TYPE ||
             hitResult.type == WebView.HitTestResult.SRC_IMAGE_ANCHOR_TYPE
 
-    ModalBottomSheet(onDismissRequest = onDismiss) {
+    com.yilai.stuff.core.StuffPopupSheet(onDismissRequest = onDismiss) {
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(20.dp),
+                .padding(vertical = 4.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp)
         ) {
             // Header: Preview URL

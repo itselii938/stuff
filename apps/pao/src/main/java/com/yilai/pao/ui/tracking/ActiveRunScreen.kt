@@ -179,25 +179,18 @@ fun ActiveRunScreen(
     }
 
     if (showStopConfirmation) {
-        AlertDialog(
+        com.yilai.stuff.core.StuffPopup(
             onDismissRequest = { showStopConfirmation = false },
-            title = { Text("Finish run?") },
-            text = { Text("Stops tracking and saves this run to History.") },
-            confirmButton = {
-                TextButton(
-                    onClick = {
-                        showStopConfirmation = false
-                        onStopClick()
-                    }
-                ) {
-                    Text("Finish run", color = MaterialTheme.colorScheme.error)
-                }
+            title = "Finish run?",
+            message = "Stops tracking and saves this run to History.",
+            primaryLabel = "Finish run",
+            destructive = true,
+            onPrimaryClick = {
+                showStopConfirmation = false
+                onStopClick()
             },
-            dismissButton = {
-                TextButton(onClick = { showStopConfirmation = false }) {
-                    Text("Cancel")
-                }
-            }
+            secondaryLabel = "Cancel",
+            onSecondaryClick = { showStopConfirmation = false },
         )
     }
 }

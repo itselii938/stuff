@@ -77,51 +77,41 @@ fun DownloadsScreen(
         }
     }
     if (showClearDialog) {
-        AlertDialog(
+        com.yilai.stuff.core.StuffPopup(
             onDismissRequest = { showClearDialog = false },
-            title = { Text("Clear all downloads?") },
-            text = { Text("Saved files and their download records will be removed.") },
-            confirmButton = {
-                TextButton(onClick = {
-                    showClearDialog = false
-                    coroutineScope.launch { downloadDao.clearAll() }
-                }) {
-                    Text("Clear", color = MaterialTheme.colorScheme.error)
-                }
+            title = "Clear all downloads?",
+            message = "Saved files and their download records will be removed.",
+            primaryLabel = "Clear",
+            destructive = true,
+            onPrimaryClick = {
+                showClearDialog = false
+                coroutineScope.launch { downloadDao.clearAll() }
             },
-            dismissButton = {
-                TextButton(onClick = { showClearDialog = false }) {
-                    Text("Cancel")
-                }
-            }
+            secondaryLabel = "Cancel",
+            onSecondaryClick = { showClearDialog = false },
         )
     }
 
     downloadToDelete?.let { item ->
-        AlertDialog(
+        com.yilai.stuff.core.StuffPopup(
             onDismissRequest = { downloadToDelete = null },
-            title = { Text("Delete file?") },
-            text = { Text(item.fileName) },
-            confirmButton = {
-                TextButton(onClick = {
-                    downloadToDelete = null
-                    coroutineScope.launch {
-                        downloadDao.delete(item)
-                        try {
-                            File(item.filePath).delete()
-                        } catch (e: Exception) {
-                            e.printStackTrace()
-                        }
+            title = "Delete file?",
+            message = item.fileName,
+            primaryLabel = "Delete",
+            destructive = true,
+            onPrimaryClick = {
+                downloadToDelete = null
+                coroutineScope.launch {
+                    downloadDao.delete(item)
+                    try {
+                        File(item.filePath).delete()
+                    } catch (e: Exception) {
+                        e.printStackTrace()
                     }
-                }) {
-                    Text("Delete", color = MaterialTheme.colorScheme.error)
                 }
             },
-            dismissButton = {
-                TextButton(onClick = { downloadToDelete = null }) {
-                    Text("Cancel")
-                }
-            }
+            secondaryLabel = "Cancel",
+            onSecondaryClick = { downloadToDelete = null },
         )
     }
 }

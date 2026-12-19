@@ -456,58 +456,55 @@ fun FolderDialog(
         val candidates = remember(allApps, existingIds) {
             allApps.filter { it.appId !in existingIds }
         }
-        AlertDialog(
+        com.yilai.stuff.core.StuffPopup(
             onDismissRequest = { showAddPicker = false },
-            title = { Text("Add to ${folder.name}") },
-            text = {
-                if (candidates.isEmpty()) {
-                    Text("All apps are already in this folder.")
-                } else {
-                    LazyColumn(modifier = Modifier.heightIn(max = 320.dp)) {
-                        items(candidates, key = { it.uniqueKey }) { app ->
-                            Row(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .clickable {
-                                        onAddApp(app.appId)
-                                        showAddPicker = false
-                                    }
-                                    .padding(vertical = 8.dp, horizontal = 4.dp),
-                                verticalAlignment = Alignment.CenterVertically
-                            ) {
-                                if (com.yilai.stuff.core.StuffAppIcons.has(app.appId)) {
-                                    com.yilai.stuff.core.StuffAppIcons.StuffAppIcon(
-                                        appId = app.appId,
-                                        modifier = Modifier.size(32.dp),
-                                        shape = getIconShape(iconShape)
-                                    )
-                                    Spacer(Modifier.width(12.dp))
-                                } else app.iconBitmap?.let { bmp ->
-                                    Image(
-                                        bitmap = bmp,
-                                        contentDescription = null,
-                                        modifier = Modifier
-                                            .size(32.dp)
-                                            .clip(getIconShape(iconShape))
-                                    )
-                                    Spacer(Modifier.width(12.dp))
+            title = "Add to ${folder.name}",
+            secondaryLabel = "Done",
+            onSecondaryClick = { showAddPicker = false },
+            scrollableContent = false,
+        ) {
+            if (candidates.isEmpty()) {
+                Text("All apps are already in this folder.")
+            } else {
+                LazyColumn(modifier = Modifier.heightIn(max = 320.dp)) {
+                    items(candidates, key = { it.uniqueKey }) { app ->
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clickable {
+                                    onAddApp(app.appId)
+                                    showAddPicker = false
                                 }
-                                Text(
-                                    text = app.label,
-                                    style = MaterialTheme.typography.bodyLarge,
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis
+                                .padding(vertical = 8.dp, horizontal = 4.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            if (com.yilai.stuff.core.StuffAppIcons.has(app.appId)) {
+                                com.yilai.stuff.core.StuffAppIcons.StuffAppIcon(
+                                    appId = app.appId,
+                                    modifier = Modifier.size(32.dp),
+                                    shape = getIconShape(iconShape)
                                 )
+                                Spacer(Modifier.width(12.dp))
+                            } else app.iconBitmap?.let { bmp ->
+                                Image(
+                                    bitmap = bmp,
+                                    contentDescription = null,
+                                    modifier = Modifier
+                                        .size(32.dp)
+                                        .clip(getIconShape(iconShape))
+                                )
+                                Spacer(Modifier.width(12.dp))
                             }
+                            Text(
+                                text = app.label,
+                                style = MaterialTheme.typography.bodyLarge,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
                         }
                     }
                 }
-            },
-            confirmButton = {
-                TextButton(onClick = { showAddPicker = false }) {
-                    Text("Done")
-                }
             }
-        )
+        }
     }
 }

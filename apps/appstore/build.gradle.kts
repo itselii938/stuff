@@ -42,4 +42,5 @@ dependencies {
     implementation(libs.coil.compose)
     implementation(libs.coil.svg)
     implementation(libs.androidx.work.runtime.ktx)
+    testImplementation(libs.junit)
 }

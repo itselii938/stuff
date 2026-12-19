@@ -41,7 +41,7 @@ object StuffProfileSyncBridge {
             }
         }
         StuffProfileSync.extrasApplier = { json ->
-            scope.launch {
+            runBlocking(Dispatchers.IO) {
                 if (json.has("iconShape")) {
                     runCatching { IconShape.valueOf(json.optString("iconShape")) }.getOrNull()
                         ?.let { repo.updateIconShape(it) }
@@ -61,7 +61,8 @@ object StuffProfileSyncBridge {
                         app,
                         json.optDouble("pathLightX", hubNow.pathLightX.toDouble()).toFloat(),
                         json.optDouble("pathLightY", hubNow.pathLightY.toDouble()).toFloat(),
-                        json.optDouble("pathLightZ", hubNow.pathLightZ.toDouble()).toFloat()
+                        json.optDouble("pathLightZ", hubNow.pathLightZ.toDouble()).toFloat(),
+                        skipSync = true,
                     )
                 }
             }

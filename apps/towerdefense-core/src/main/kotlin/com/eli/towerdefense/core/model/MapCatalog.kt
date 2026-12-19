@@ -69,8 +69,9 @@ object MapCatalog {
 
     private fun standardCampaignWaves(totalWaves: Int, baseScale: Float, bossWave: EnemyId, midBoss: EnemyId? = null, dualLane: Boolean = false): List<WaveSpec> {
         val waves = mutableListOf<WaveSpec>()
+        val effectiveBase = 1f + (baseScale - 1f) * 0.55f
         for (w in 1..totalWaves) {
-            val scale = baseScale * (1f + (w - 1) * 0.14f)
+            val scale = effectiveBase * (1f + (w - 1) * 0.08f)
             val laneB = if (dualLane) 1 else 0
             val groups = mutableListOf<WaveGroup>()
             when {
@@ -90,9 +91,9 @@ object MapCatalog {
                     groups += wg(EnemyId.APC, 2, 1.80f, laneB, 2.2f)
                 }
                 w == 5 -> {
-                    groups += wg(EnemyId.CHOPPER, 4, 1.35f, 0)
-                    groups += wg(EnemyId.RIOT, 8, 0.85f, laneB, 1.2f)
-                    groups += wg(EnemyId.TANK, 2, 2.20f, 0, 3.0f)
+                    groups += wg(EnemyId.CHOPPER, 3, 1.50f, 0)
+                    groups += wg(EnemyId.RIOT, 6, 0.90f, laneB, 1.4f)
+                    groups += wg(EnemyId.TANK, 1, 2.20f, 0, 3.2f)
                 }
                 w == 6 -> {
                     groups += wg(EnemyId.STEALTH, 8, 0.75f, 0)
@@ -104,9 +105,9 @@ object MapCatalog {
                     groups += wg(EnemyId.INFANTRY, 16, 0.45f, laneB, 1.0f)
                 }
                 w == 8 -> {
-                    groups += wg(EnemyId.CHOPPER, 7, 1.05f, 0)
-                    groups += wg(EnemyId.STEALTH, 10, 0.65f, laneB, 1.5f)
-                    groups += wg(EnemyId.BUGGY, 12, 0.45f, 0, 2.5f)
+                    groups += wg(EnemyId.CHOPPER, 5, 1.15f, 0)
+                    groups += wg(EnemyId.STEALTH, 8, 0.70f, laneB, 1.5f)
+                    groups += wg(EnemyId.BUGGY, 10, 0.50f, 0, 2.5f)
                 }
                 w == 9 -> {
                     groups += wg(EnemyId.RIOT, 12, 0.62f, 0)
@@ -115,8 +116,8 @@ object MapCatalog {
                 }
                 w == 10 && midBoss != null -> {
                     groups += wg(midBoss, 1, 1.0f, 0)
-                    groups += wg(EnemyId.APC, 4, 1.40f, laneB, 2.5f)
-                    groups += wg(EnemyId.CHOPPER, 5, 1.20f, 0, 3.5f)
+                    groups += wg(EnemyId.APC, 3, 1.55f, laneB, 2.8f)
+                    groups += wg(EnemyId.CHOPPER, 3, 1.35f, 0, 3.8f)
                 }
                 w < totalWaves -> {
                     groups += wg(EnemyId.TANK, 4 + w / 2, 1.25f, 0)

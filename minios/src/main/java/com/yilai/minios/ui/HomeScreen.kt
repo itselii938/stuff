@@ -643,95 +643,85 @@ fun HomeScreen(
             val hasConfigure = remember(pos.id) {
                 widgetId != null && com.yilai.minios.AppWidgetBridge.configureIntent(context, widgetId) != null
             }
-            androidx.compose.material3.AlertDialog(
+            com.yilai.stuff.core.StuffPopup(
                 onDismissRequest = { selectedWidgetForMenu = null },
-                title = { Text(label) },
-                text = {
-                    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                        androidx.compose.material3.TextButton(
-                            onClick = {
-                                selectedWidgetForMenu = null
-                                resizingWidget = pos
-                            },
-                            modifier = Modifier.fillMaxWidth()
-                        ) { Text("Resize") }
-                        if (hasConfigure && widgetId != null) {
-                            androidx.compose.material3.TextButton(
-                                onClick = {
-                                    selectedWidgetForMenu = null
-                                    val activity = context as? android.app.Activity
-                                    val configure = com.yilai.minios.AppWidgetBridge.configureIntent(context, widgetId)
-                                    val launched = configure != null && runCatching {
-                                        context.startActivity(configure)
-                                        true
-                                    }.getOrDefault(false)
-                                    if (!launched && activity != null) {
-                                        com.yilai.minios.AppWidgetBridge.launchConfigure(activity, widgetId, 4413)
-                                    }
-                                },
-                                modifier = Modifier.fillMaxWidth()
-                            ) { Text("Configure") }
-                        }
-                        androidx.compose.material3.TextButton(
-                            onClick = {
-                                selectedWidgetForMenu = null
-                                if (widgetId != null) viewModel.removeAppWidget(widgetId)
-                            },
-                            modifier = Modifier.fillMaxWidth()
-                        ) { Text("Remove", color = MaterialTheme.colorScheme.error) }
-                    }
-                },
-                confirmButton = {
-                    androidx.compose.material3.TextButton(onClick = { selectedWidgetForMenu = null }) {
-                        Text("Close")
-                    }
+                title = label,
+                secondaryLabel = "Close",
+                onSecondaryClick = { selectedWidgetForMenu = null },
+            ) {
+                androidx.compose.material3.FilledTonalButton(
+                    onClick = {
+                        selectedWidgetForMenu = null
+                        resizingWidget = pos
+                    },
+                    shape = com.yilai.stuff.core.StuffRadii.pillShape,
+                    modifier = Modifier.fillMaxWidth()
+                ) { Text("Resize") }
+                if (hasConfigure && widgetId != null) {
+                    androidx.compose.material3.FilledTonalButton(
+                        onClick = {
+                            selectedWidgetForMenu = null
+                            val activity = context as? android.app.Activity
+                            val configure = com.yilai.minios.AppWidgetBridge.configureIntent(context, widgetId)
+                            val launched = configure != null && runCatching {
+                                context.startActivity(configure)
+                                true
+                            }.getOrDefault(false)
+                            if (!launched && activity != null) {
+                                com.yilai.minios.AppWidgetBridge.launchConfigure(activity, widgetId, 4413)
+                            }
+                        },
+                        shape = com.yilai.stuff.core.StuffRadii.pillShape,
+                        modifier = Modifier.fillMaxWidth()
+                    ) { Text("Configure") }
                 }
-            )
+                androidx.compose.material3.TextButton(
+                    onClick = {
+                        selectedWidgetForMenu = null
+                        if (widgetId != null) viewModel.removeAppWidget(widgetId)
+                    },
+                    shape = com.yilai.stuff.core.StuffRadii.pillShape,
+                    modifier = Modifier.fillMaxWidth()
+                ) { Text("Remove", color = MaterialTheme.colorScheme.error) }
+            }
         }
 
         resizingWidget?.let { pos ->
             val initialSpan = com.yilai.minios.data.StuffWidgetGridPolicy.effectiveSpan(pos)
             var colSpan by remember(pos.id) { mutableStateOf(initialSpan.first) }
             var rowSpan by remember(pos.id) { mutableStateOf(initialSpan.second) }
-            androidx.compose.material3.AlertDialog(
+            com.yilai.stuff.core.StuffPopup(
                 onDismissRequest = { resizingWidget = null },
-                title = { Text("Resize widget") },
-                text = {
-                    Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                        Text("Width (columns)", style = MaterialTheme.typography.labelMedium)
-                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                            (1..LauncherViewModel.WIDGET_COLUMNS).forEach { w ->
-                                androidx.compose.material3.FilterChip(
-                                    selected = colSpan == w,
-                                    onClick = { colSpan = w },
-                                    label = { Text("${w}x") }
-                                )
-                            }
-                        }
-                        Text("Height (rows)", style = MaterialTheme.typography.labelMedium)
-                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                            (1..LauncherViewModel.WIDGET_ROWS).forEach { h ->
-                                androidx.compose.material3.FilterChip(
-                                    selected = rowSpan == h,
-                                    onClick = { rowSpan = h },
-                                    label = { Text("${h}r") }
-                                )
-                            }
-                        }
+                title = "Resize widget",
+                primaryLabel = "Apply",
+                onPrimaryClick = {
+                    viewModel.resizeWidget(pos.id, colSpan, rowSpan)
+                    resizingWidget = null
+                },
+                secondaryLabel = "Cancel",
+                onSecondaryClick = { resizingWidget = null },
+            ) {
+                Text("Width (columns)", style = MaterialTheme.typography.labelMedium)
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    (1..LauncherViewModel.WIDGET_COLUMNS).forEach { w ->
+                        androidx.compose.material3.FilterChip(
+                            selected = colSpan == w,
+                            onClick = { colSpan = w },
+                            label = { Text("${w}x") }
+                        )
                     }
-                },
-                confirmButton = {
-                    androidx.compose.material3.TextButton(
-                        onClick = {
-                            viewModel.resizeWidget(pos.id, colSpan, rowSpan)
-                            resizingWidget = null
-                        }
-                    ) { Text("Apply") }
-                },
-                dismissButton = {
-                    androidx.compose.material3.TextButton(onClick = { resizingWidget = null }) { Text("Cancel") }
                 }
-            )
+                Text("Height (rows)", style = MaterialTheme.typography.labelMedium)
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    (1..LauncherViewModel.WIDGET_ROWS).forEach { h ->
+                        androidx.compose.material3.FilterChip(
+                            selected = rowSpan == h,
+                            onClick = { rowSpan = h },
+                            label = { Text("${h}r") }
+                        )
+                    }
+                }
+            }
         }
     }
 }

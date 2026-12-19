@@ -13,6 +13,8 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -22,6 +24,8 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -29,7 +33,9 @@ import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.AutoFixHigh
@@ -40,21 +46,32 @@ import androidx.compose.material.icons.rounded.Edit
 import androidx.compose.material.icons.rounded.Key
 import androidx.compose.material.icons.rounded.MoreVert
 import androidx.compose.material.icons.rounded.Refresh
+import androidx.compose.material.icons.rounded.Star
+import androidx.compose.material.icons.rounded.StarBorder
 import androidx.compose.material.icons.rounded.Upload
 import androidx.compose.material.icons.rounded.Visibility
 import androidx.compose.material.icons.rounded.VisibilityOff
-import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Slider
 import androidx.compose.material3.Surface
+import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
+import androidx.compose.ui.draw.clip
+import com.eli.passwords.domain.PasswordDomain
+import com.eli.passwords.domain.PasswordStrength
+import com.yilai.stuff.core.StuffRadii
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -109,12 +126,15 @@ internal fun PasswordsScreen(repo: PasswordVaultRepository) {
     val chromeT = rememberStuffChromeFraction(collapse, searchFocused || query.isNotEmpty())
     val topInset = WindowInsets.statusBars.asPaddingValues().calculateTopPadding()
     var editing by remember { mutableStateOf<PasswordEntry?>(null) }
+    var detailTarget by remember { mutableStateOf<PasswordEntry?>(null) }
     var showAdd by remember { mutableStateOf(false) }
     var showMenu by remember { mutableStateOf(false) }
     var backupMode by remember { mutableStateOf<String?>(null) } // "export" | "import_vault"
     var pendingImportUri by remember { mutableStateOf<Uri?>(null) }
     var revealedIds by remember { mutableStateOf(setOf<String>()) }
     var deleteTarget by remember { mutableStateOf<PasswordEntry?>(null) }
+    var selectedCategory by remember { mutableStateOf<String?>(null) }
+    var favoritesOnly by remember { mutableStateOf(false) }
 
     val exportLauncher = rememberLauncherForActivityResult(
         ActivityResultContracts.CreateDocument("application/octet-stream")
@@ -149,16 +169,17 @@ internal fun PasswordsScreen(repo: PasswordVaultRepository) {
         }
     }
 
-    val filtered = remember(entries, query) {
-        if (query.isBlank()) entries
-        else {
-            val q = query.lowercase()
-            entries.filter {
-                it.title.lowercase().contains(q) ||
-                    it.username.lowercase().contains(q) ||
-                    it.website.lowercase().contains(q)
-            }
-        }
+    val categories = remember(entries) {
+        (PasswordDomain.DEFAULT_CATEGORIES + entries.map { it.category }.filter { it.isNotBlank() }).distinct()
+    }
+
+    val filtered = remember(entries, query, selectedCategory, favoritesOnly) {
+        PasswordDomain.filterEntries(
+            entries = entries,
+            query = query,
+            categoryFilter = selectedCategory,
+            favoritesOnly = favoritesOnly
+        )
     }
 
     fun copySensitive(label: String, value: String, secret: Boolean) {
@@ -294,6 +315,38 @@ internal fun PasswordsScreen(repo: PasswordVaultRepository) {
                     ),
                     verticalArrangement = Arrangement.spacedBy(StuffSpace.gapTight)
                 ) {
+                    item(key = "filter_pills") {
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .horizontalScroll(rememberScrollState())
+                                .padding(bottom = 4.dp),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            FilterPill(
+                                label = "All",
+                                selected = !favoritesOnly && selectedCategory == null,
+                                onClick = {
+                                    favoritesOnly = false
+                                    selectedCategory = null
+                                }
+                            )
+                            FilterPill(
+                                label = "Favourites",
+                                selected = favoritesOnly,
+                                onClick = { favoritesOnly = !favoritesOnly }
+                            )
+                            categories.forEach { cat ->
+                                FilterPill(
+                                    label = cat,
+                                    selected = selectedCategory == cat,
+                                    onClick = {
+                                        selectedCategory = if (selectedCategory == cat) null else cat
+                                    }
+                                )
+                            }
+                        }
+                    }
                     items(filtered, key = { it.id }) { item ->
                         val revealed = item.id in revealedIds
                         StuffListRow(
@@ -368,7 +421,7 @@ internal fun PasswordsScreen(repo: PasswordVaultRepository) {
                                     }
                                 }
                             },
-                            onClick = { copySensitive("Password", item.password, true) }
+                            onClick = { detailTarget = item }
                         )
                     }
                 }
@@ -376,20 +429,39 @@ internal fun PasswordsScreen(repo: PasswordVaultRepository) {
         }
     }
 
-    deleteTarget?.let { item ->
-        AlertDialog(
-            onDismissRequest = { deleteTarget = null },
-            title = { Text("Delete ${item.title}?") },
-            text = { Text("The login and password are removed from this device.") },
-            confirmButton = {
-                TextButton(onClick = {
-                    entries = repo.delete(item.id)
-                    deleteTarget = null
-                }) { Text("Delete", color = MaterialTheme.colorScheme.error) }
+    detailTarget?.let { selected ->
+        val fresh = entries.firstOrNull { it.id == selected.id } ?: selected
+        PasswordDetailSheet(
+            entry = fresh,
+            onDismiss = { detailTarget = null },
+            onCopy = { label, value, secret -> copySensitive(label, value, secret) },
+            onToggleFavorite = {
+                entries = repo.upsert(fresh.copy(isFavorite = !fresh.isFavorite))
             },
-            dismissButton = {
-                TextButton(onClick = { deleteTarget = null }) { Text("Cancel") }
+            onEdit = {
+                detailTarget = null
+                editing = fresh
+            },
+            onDelete = {
+                detailTarget = null
+                deleteTarget = fresh
             }
+        )
+    }
+
+    deleteTarget?.let { item ->
+        com.yilai.stuff.core.StuffPopup(
+            onDismissRequest = { deleteTarget = null },
+            title = "Delete ${item.title}?",
+            message = "The login and password are removed from this device.",
+            primaryLabel = "Delete",
+            destructive = true,
+            onPrimaryClick = {
+                entries = repo.delete(item.id)
+                deleteTarget = null
+            },
+            secondaryLabel = "Cancel",
+            onSecondaryClick = { deleteTarget = null },
         )
     }
 
@@ -434,6 +506,177 @@ internal fun PasswordsScreen(repo: PasswordVaultRepository) {
 }
 
 @Composable
+private fun FilterPill(
+    label: String,
+    selected: Boolean,
+    onClick: () -> Unit
+) {
+    Surface(
+        shape = StuffRadii.pillShape,
+        color = if (selected) {
+            MaterialTheme.colorScheme.primary.copy(alpha = 0.18f)
+        } else {
+            MaterialTheme.colorScheme.surfaceContainerHigh
+        },
+        modifier = Modifier
+            .clip(StuffRadii.pillShape)
+            .clickable(onClick = onClick)
+    ) {
+        Text(
+            text = label,
+            style = MaterialTheme.typography.labelLarge,
+            color = if (selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
+            modifier = Modifier.padding(horizontal = 14.dp, vertical = 8.dp)
+        )
+    }
+}
+
+@Composable
+private fun PasswordDetailSheet(
+    entry: PasswordEntry,
+    onDismiss: () -> Unit,
+    onCopy: (label: String, value: String, secret: Boolean) -> Unit,
+    onToggleFavorite: () -> Unit,
+    onEdit: () -> Unit,
+    onDelete: () -> Unit
+) {
+    var revealed by remember(entry.id) { mutableStateOf(false) }
+    val strength = remember(entry.password) { PasswordDomain.classifyStrength(entry.password) }
+
+    com.yilai.stuff.core.StuffPopupSheet(onDismissRequest = onDismiss) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .heightIn(max = 540.dp)
+                .verticalScroll(rememberScrollState()),
+            verticalArrangement = Arrangement.spacedBy(12.dp)
+        ) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Column(modifier = Modifier.weight(1f)) {
+                    Text(
+                        text = entry.title,
+                        style = MaterialTheme.typography.headlineSmall,
+                        fontWeight = FontWeight.SemiBold
+                    )
+                    Text(
+                        text = "${entry.category} · ${strength.label}",
+                        style = MaterialTheme.typography.labelMedium,
+                        color = MaterialTheme.colorScheme.primary
+                    )
+                }
+                IconButton(onClick = onToggleFavorite) {
+                    Icon(
+                        imageVector = if (entry.isFavorite) Icons.Rounded.Star else Icons.Rounded.StarBorder,
+                        contentDescription = if (entry.isFavorite) "Remove from Favourites" else "Add to Favourites",
+                        tint = if (entry.isFavorite) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
+                IconButton(onClick = onEdit) {
+                    Icon(Icons.Rounded.Edit, contentDescription = "Edit login")
+                }
+            }
+
+            HorizontalDivider()
+
+            if (entry.username.isNotBlank()) {
+                DetailCopyRow(
+                    label = "Username / Email",
+                    value = entry.username,
+                    onCopy = { onCopy("Username", entry.username, false) }
+                )
+            }
+
+            DetailCopyRow(
+                label = "Password",
+                value = if (revealed) entry.password else "•".repeat(entry.password.length.coerceIn(8, 18)),
+                trailingExtra = {
+                    IconButton(onClick = { revealed = !revealed }) {
+                        Icon(
+                            imageVector = if (revealed) Icons.Rounded.VisibilityOff else Icons.Rounded.Visibility,
+                            contentDescription = if (revealed) "Hide password" else "Show password"
+                        )
+                    }
+                },
+                onCopy = { onCopy("Password", entry.password, true) }
+            )
+
+            if (entry.website.isNotBlank()) {
+                DetailCopyRow(
+                    label = "Website / Package",
+                    value = entry.website,
+                    onCopy = { onCopy("Website", entry.website, false) }
+                )
+            }
+
+            if (entry.tags.isNotEmpty()) {
+                DetailCopyRow(
+                    label = "Tags",
+                    value = entry.tags.joinToString(", "),
+                    onCopy = { onCopy("Tags", entry.tags.joinToString(", "), false) }
+                )
+            }
+
+            if (entry.notes.isNotBlank()) {
+                DetailCopyRow(
+                    label = "Notes",
+                    value = entry.notes,
+                    onCopy = { onCopy("Notes", entry.notes, false) }
+                )
+            }
+
+            OutlinedButton(
+                onClick = onDelete,
+                colors = ButtonDefaults.outlinedButtonColors(contentColor = MaterialTheme.colorScheme.error),
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                Icon(Icons.Rounded.Delete, contentDescription = null, modifier = Modifier.size(18.dp))
+                Spacer(Modifier.width(8.dp))
+                Text("Delete ${entry.title}")
+            }
+        }
+    }
+}
+
+@Composable
+private fun DetailCopyRow(
+    label: String,
+    value: String,
+    onCopy: () -> Unit,
+    trailingExtra: (@Composable () -> Unit)? = null
+) {
+    Surface(
+        shape = StuffRadii.mediumShape,
+        color = MaterialTheme.colorScheme.surfaceContainerLow,
+        modifier = Modifier.fillMaxWidth()
+    ) {
+        Row(
+            modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Column(modifier = Modifier.weight(1f)) {
+                Text(
+                    text = label,
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+                Text(
+                    text = value,
+                    style = MaterialTheme.typography.bodyLarge,
+                    fontWeight = FontWeight.Medium
+                )
+            }
+            trailingExtra?.invoke()
+            IconButton(onClick = onCopy) {
+                Icon(Icons.Rounded.ContentCopy, contentDescription = "Copy $label")
+            }
+        }
+    }
+}
+
+@Composable
 private fun PasswordEditorDialog(
     initial: PasswordEntry?,
     onDismiss: () -> Unit,
@@ -441,50 +684,182 @@ private fun PasswordEditorDialog(
 ) {
     var title by remember { mutableStateOf(initial?.title.orEmpty()) }
     var username by remember { mutableStateOf(initial?.username.orEmpty()) }
-    var password by remember { mutableStateOf(initial?.password ?: PasswordVaultRepository.generatePassword()) }
+    var password by remember { mutableStateOf(initial?.password ?: PasswordDomain.generatePassword()) }
     var website by remember { mutableStateOf(initial?.website.orEmpty()) }
     var notes by remember { mutableStateOf(initial?.notes.orEmpty()) }
+    var category by remember { mutableStateOf(initial?.category?.ifBlank { "General" } ?: "General") }
+    var isFavorite by remember { mutableStateOf(initial?.isFavorite ?: false) }
+    var tagsRaw by remember { mutableStateOf(initial?.tags?.joinToString(", ").orEmpty()) }
 
-    AlertDialog(
-        onDismissRequest = onDismiss,
-        title = { Text(if (initial == null) "New login" else "Edit login") },
-        text = {
-            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                OutlinedTextField(value = title, onValueChange = { title = it }, label = { Text("Title") }, singleLine = true)
-                OutlinedTextField(value = username, onValueChange = { username = it }, label = { Text("Username / Email") }, singleLine = true)
-                OutlinedTextField(
-                    value = password,
-                    onValueChange = { password = it },
-                    label = { Text("Password") },
-                    singleLine = true,
-                    trailingIcon = {
-                        IconButton(onClick = { password = PasswordVaultRepository.generatePassword() }) {
-                            Icon(Icons.Rounded.Refresh, contentDescription = "Generate")
-                        }
-                    }
+    var genLength by remember { mutableStateOf(20) }
+    var genUpper by remember { mutableStateOf(true) }
+    var genNumbers by remember { mutableStateOf(true) }
+    var genSymbols by remember { mutableStateOf(true) }
+
+    val strength = remember(password) { PasswordDomain.classifyStrength(password) }
+
+    com.yilai.stuff.core.StuffPopupSheet(onDismissRequest = onDismiss) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .heightIn(max = 560.dp)
+                .imePadding()
+                .verticalScroll(rememberScrollState()),
+            verticalArrangement = Arrangement.spacedBy(10.dp)
+        ) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Text(
+                    text = if (initial == null) "New login" else "Edit login",
+                    style = MaterialTheme.typography.titleLarge,
+                    fontWeight = FontWeight.SemiBold
                 )
-                OutlinedTextField(value = website, onValueChange = { website = it }, label = { Text("Website / Package") }, singleLine = true)
-                OutlinedTextField(value = notes, onValueChange = { notes = it }, label = { Text("Notes") })
-            }
-        },
-        confirmButton = {
-            TextButton(
-                enabled = title.isNotBlank() && password.isNotBlank(),
-                onClick = {
-                    onSave(
-                        (initial ?: PasswordEntry(title = title, username = username, password = password)).copy(
-                            title = title.trim(),
-                            username = username.trim(),
-                            password = password,
-                            website = website.trim(),
-                            notes = notes.trim()
-                        )
+                IconButton(onClick = { isFavorite = !isFavorite }) {
+                    Icon(
+                        imageVector = if (isFavorite) Icons.Rounded.Star else Icons.Rounded.StarBorder,
+                        contentDescription = "Favourite",
+                        tint = if (isFavorite) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant
                     )
                 }
-            ) { Text("Save") }
-        },
-        dismissButton = { TextButton(onClick = onDismiss) { Text("Cancel") } }
-    )
+            }
+            OutlinedTextField(
+                value = title,
+                onValueChange = { title = it },
+                label = { Text("Title") },
+                singleLine = true,
+                shape = StuffRadii.mediumShape,
+                modifier = Modifier.fillMaxWidth()
+            )
+            OutlinedTextField(
+                value = username,
+                onValueChange = { username = it },
+                label = { Text("Username / Email") },
+                singleLine = true,
+                shape = StuffRadii.mediumShape,
+                modifier = Modifier.fillMaxWidth()
+            )
+            OutlinedTextField(
+                value = password,
+                onValueChange = { password = it },
+                label = { Text("Password (${strength.label})") },
+                singleLine = true,
+                shape = StuffRadii.mediumShape,
+                modifier = Modifier.fillMaxWidth(),
+                trailingIcon = {
+                    IconButton(onClick = {
+                        password = PasswordDomain.generatePassword(
+                            length = genLength,
+                            includeUpper = genUpper,
+                            includeNumbers = genNumbers,
+                            includeSymbols = genSymbols
+                        )
+                    }) {
+                        Icon(Icons.Rounded.Refresh, contentDescription = "Generate password")
+                    }
+                }
+            )
+            Surface(
+                shape = StuffRadii.mediumShape,
+                color = MaterialTheme.colorScheme.surfaceContainerLow,
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                Column(
+                    modifier = Modifier.padding(12.dp),
+                    verticalArrangement = Arrangement.spacedBy(6.dp)
+                ) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween
+                    ) {
+                        Text("Generator length", style = MaterialTheme.typography.labelMedium)
+                        Text("$genLength chars", style = MaterialTheme.typography.labelMedium)
+                    }
+                    Slider(
+                        value = genLength.toFloat(),
+                        onValueChange = { genLength = it.toInt().coerceIn(8, 40) },
+                        valueRange = 8f..40f
+                    )
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        FilterPill("A-Z", genUpper) { genUpper = !genUpper }
+                        FilterPill("0-9", genNumbers) { genNumbers = !genNumbers }
+                        FilterPill("!@#", genSymbols) { genSymbols = !genSymbols }
+                    }
+                }
+            }
+            OutlinedTextField(
+                value = website,
+                onValueChange = { website = it },
+                label = { Text("Website / Package") },
+                singleLine = true,
+                shape = StuffRadii.mediumShape,
+                modifier = Modifier.fillMaxWidth()
+            )
+            Text("Category", style = MaterialTheme.typography.labelMedium)
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .horizontalScroll(rememberScrollState()),
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                PasswordDomain.DEFAULT_CATEGORIES.forEach { cat ->
+                    FilterPill(cat, category == cat) { category = cat }
+                }
+            }
+            OutlinedTextField(
+                value = tagsRaw,
+                onValueChange = { tagsRaw = it },
+                label = { Text("Tags (comma separated)") },
+                singleLine = true,
+                shape = StuffRadii.mediumShape,
+                modifier = Modifier.fillMaxWidth()
+            )
+            OutlinedTextField(
+                value = notes,
+                onValueChange = { notes = it },
+                label = { Text("Notes") },
+                shape = StuffRadii.mediumShape,
+                modifier = Modifier.fillMaxWidth()
+            )
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(10.dp)
+            ) {
+                OutlinedButton(
+                    onClick = onDismiss,
+                    modifier = Modifier.weight(1f)
+                ) {
+                    Text("Cancel")
+                }
+                Button(
+                    onClick = {
+                        val parsedTags = tagsRaw.split(',').map { it.trim() }.filter { it.isNotEmpty() }.distinct()
+                        onSave(
+                            (initial ?: PasswordEntry(title = title, username = username, password = password)).copy(
+                                title = title.trim(),
+                                username = username.trim(),
+                                password = password,
+                                website = website.trim(),
+                                notes = notes.trim(),
+                                category = category,
+                                isFavorite = isFavorite,
+                                tags = parsedTags
+                            )
+                        )
+                    },
+                    enabled = title.isNotBlank() && password.isNotBlank(),
+                    modifier = Modifier.weight(1f)
+                ) {
+                    Text("Save")
+                }
+            }
+        }
+    }
 }
 
 @Composable
@@ -494,21 +869,22 @@ private fun BackupPasswordDialog(
     onConfirm: (String) -> Unit
 ) {
     var pw by remember { mutableStateOf("") }
-    AlertDialog(
+    com.yilai.stuff.core.StuffPopup(
         onDismissRequest = onDismiss,
-        title = { Text(title) },
-        text = {
-            OutlinedTextField(
-                value = pw,
-                onValueChange = { pw = it },
-                label = { Text("Backup passphrase") },
-                visualTransformation = PasswordVisualTransformation(),
-                singleLine = true
-            )
-        },
-        confirmButton = {
-            TextButton(enabled = pw.length >= 4, onClick = { onConfirm(pw) }) { Text("Confirm") }
-        },
-        dismissButton = { TextButton(onClick = onDismiss) { Text("Cancel") } }
-    )
+        title = title,
+        primaryLabel = "Confirm",
+        primaryEnabled = pw.length >= 4,
+        onPrimaryClick = { onConfirm(pw) },
+        secondaryLabel = "Cancel",
+        onSecondaryClick = onDismiss,
+    ) {
+        OutlinedTextField(
+            value = pw,
+            onValueChange = { pw = it },
+            label = { Text("Backup passphrase") },
+            visualTransformation = PasswordVisualTransformation(),
+            singleLine = true,
+            modifier = Modifier.fillMaxWidth()
+        )
+    }
 }

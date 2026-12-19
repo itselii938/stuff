@@ -63,12 +63,20 @@ open class StuffSettingsActivity : FragmentActivity() {
 
         setContent {
             BackHandler {
-                moveTaskToBack(true)
+                com.yilai.stuff.core.profiles.StuffSessionSupervisor.returnToShell(
+                    this@StuffSettingsActivity,
+                    finishActivity = true,
+                )
             }
             LauncherTheme(darkTheme = StuffThemeHelper.isDarkTheme()) {
                 StuffHubSettingsScreen(
                     viewModel = viewModel,
-                    onBack = { moveTaskToBack(true) },
+                    onBack = {
+                        com.yilai.stuff.core.profiles.StuffSessionSupervisor.returnToShell(
+                            this@StuffSettingsActivity,
+                            finishActivity = true,
+                        )
+                    },
                     initialSection = initialSectionState,
                     initialManual = openManualState,
                     initialManualAnchor = manualAnchorState,

@@ -296,52 +296,16 @@ fun rememberStuffMultiplePermissionsLauncher(
             }
         }
 
-        AlertDialog(
+        StuffPopup(
             onDismissRequest = { handleAction(StuffPermissionDialogAction.DISMISS) },
-            icon = { Icon(Icons.Default.Security, contentDescription = null) },
-            title = {
-                Text(
-                    text = "Allow $appName to use $groupTitle?",
-                    style = MaterialTheme.typography.titleMedium,
-                    fontWeight = FontWeight.SemiBold
-                )
-            },
-            text = {
-                Column {
-                    Text(
-                        text = groupDescription,
-                        style = MaterialTheme.typography.bodyMedium
-                    )
-                }
-            },
-            confirmButton = {
-                Column(
-                    modifier = Modifier.fillMaxWidth(),
-                    verticalArrangement = Arrangement.spacedBy(6.dp),
-                    horizontalAlignment = Alignment.End
-                ) {
-                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        TextButton(
-                            onClick = { handleAction(StuffPermissionDialogAction.DENY) }
-                        ) {
-                            Text("Deny")
-                        }
-                        OutlinedButton(
-                            onClick = { handleAction(StuffPermissionDialogAction.ONCE) },
-                            shape = RoundedCornerShape(20.dp)
-                        ) {
-                            Text("Once")
-                        }
-                        Button(
-                            onClick = { handleAction(StuffPermissionDialogAction.ALLOW) },
-                            shape = RoundedCornerShape(20.dp)
-                        ) {
-                            Text("Allow")
-                        }
-                    }
-                }
-            },
-            shape = RoundedCornerShape(28.dp)
+            title = "Allow $appName to use $groupTitle?",
+            message = groupDescription,
+            primaryLabel = "Allow",
+            onPrimaryClick = { handleAction(StuffPermissionDialogAction.ALLOW) },
+            secondaryLabel = "Once",
+            onSecondaryClick = { handleAction(StuffPermissionDialogAction.ONCE) },
+            tertiaryLabel = "Deny",
+            onTertiaryClick = { handleAction(StuffPermissionDialogAction.DENY) },
         )
     }
 

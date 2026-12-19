@@ -1,15 +1,17 @@
 package com.eli.passwords
 
 import android.content.Context
+import com.eli.passwords.domain.PasswordDomain
 import com.yilai.stuff.vault.VaultCrypto
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.encodeToString
 import kotlinx.serialization.json.Json
-import kotlinx.serialization.json.jsonArray
-import kotlinx.serialization.json.jsonObject
-import kotlinx.serialization.json.jsonPrimitive
+import kotlinx.serialization.json.JsonArray
+import kotlinx.serialization.json.JsonElement
+import kotlinx.serialization.json.JsonNull
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonPrimitive
 import java.io.File
-import java.security.SecureRandom
 import java.util.UUID
 
 @Serializable
@@ -20,7 +22,10 @@ data class PasswordEntry(
     val password: String,
     val website: String = "",
     val notes: String = "",
-    val updatedAt: Long = System.currentTimeMillis()
+    val updatedAt: Long = System.currentTimeMillis(),
+    val category: String = "General",
+    val isFavorite: Boolean = false,
+    val tags: List<String> = emptyList()
 )
 
 class PasswordVaultRepository(private val context: Context) {
@@ -37,7 +42,13 @@ class PasswordVaultRepository(private val context: Context) {
 
     fun saveAll(entries: List<PasswordEntry>) {
         val raw = json.encodeToString(entries).toByteArray(Charsets.UTF_8)
-        vaultFile.writeBytes(VaultCrypto.encrypt(raw))
+        val encrypted = VaultCrypto.encrypt(raw)
+        val tmp = File(context.filesDir, "passwords.enc.tmp")
+        tmp.writeBytes(encrypted)
+        if (!tmp.renameTo(vaultFile)) {
+            vaultFile.writeBytes(encrypted)
+            tmp.delete()
+        }
     }
 
     fun upsert(entry: PasswordEntry): List<PasswordEntry> {
@@ -49,24 +60,34 @@ class PasswordVaultRepository(private val context: Context) {
         return current
     }
 
+    fun upsertAutofillSave(domainOrPkg: String, username: String, password: String): List<PasswordEntry> {
+        val current = loadAll()
+        val existing = PasswordDomain.findAutofillSaveTarget(current, domainOrPkg, username)
+        val entry = if (existing != null) {
+            existing.copy(
+                username = username.ifBlank { existing.username },
+                password = password,
+                website = existing.website.ifBlank { domainOrPkg }
+            )
+        } else {
+            PasswordEntry(
+                title = PasswordDomain.normalizeDomainOrPkg(domainOrPkg).ifBlank { domainOrPkg },
+                username = username.trim(),
+                password = password,
+                website = domainOrPkg.trim()
+            )
+        }
+        return upsert(entry)
+    }
+
     fun delete(id: String): List<PasswordEntry> {
         val next = loadAll().filterNot { it.id == id }
         saveAll(next)
         return next
     }
 
-    fun findMatches(domainOrPkg: String?): List<PasswordEntry> {
-        val all = loadAll()
-        if (domainOrPkg.isNullOrBlank()) return all.take(5)
-        val needle = domainOrPkg.lowercase().removePrefix("www.")
-        val exact = all.filter { entry ->
-            val site = entry.website.lowercase().removePrefix("https://").removePrefix("http://").removePrefix("www.")
-            val title = entry.title.lowercase()
-            (site.isNotBlank() && (site.contains(needle) || needle.contains(site.substringBefore("/")))) ||
-                (title.isNotBlank() && (title.contains(needle) || needle.contains(title)))
-        }
-        return exact.ifEmpty { all.take(5) }
-    }
+    fun findMatches(domainOrPkg: String?): List<PasswordEntry> =
+        PasswordDomain.findMatches(loadAll(), domainOrPkg)
 
     fun exportStuffVault(masterPassword: String): ByteArray {
         val raw = json.encodeToString(loadAll()).toByteArray(Charsets.UTF_8)
@@ -87,31 +108,48 @@ class PasswordVaultRepository(private val context: Context) {
         return importCsv(trimmed)
     }
 
+    private fun JsonElement?.stringOrEmpty(): String {
+        val prim = this as? JsonPrimitive ?: return ""
+        return if (prim is JsonNull) "" else prim.content
+    }
+
     private fun importJson(raw: String): Int {
-        val root = json.parseToJsonElement(raw)
+        val root = runCatching { json.parseToJsonElement(raw) }.getOrNull() ?: return 0
         val items = when {
-            root is kotlinx.serialization.json.JsonArray -> root
-            root is kotlinx.serialization.json.JsonObject && root["items"] != null -> root["items"]!!.jsonArray
+            root is JsonArray -> root
+            root is JsonObject && root["items"] is JsonArray -> root["items"] as JsonArray
             else -> return 0
         }
         val parsed = items.mapNotNull { el ->
-            val obj = el.jsonObject
-            val login = obj["login"]?.jsonObject
-            val title = obj["name"]?.jsonPrimitive?.content ?: obj["title"]?.jsonPrimitive?.content ?: ""
-            val user = login?.get("username")?.jsonPrimitive?.content ?: obj["username"]?.jsonPrimitive?.content ?: ""
-            val pass = login?.get("password")?.jsonPrimitive?.content ?: obj["password"]?.jsonPrimitive?.content ?: ""
-            val uri = login?.get("uris")?.jsonArray?.firstOrNull()?.jsonObject?.get("uri")?.jsonPrimitive?.content
-                ?: obj["website"]?.jsonPrimitive?.content ?: obj["url"]?.jsonPrimitive?.content ?: ""
+            val obj = el as? JsonObject ?: return@mapNotNull null
+            val login = obj["login"] as? JsonObject
+            val title = obj["name"].stringOrEmpty().ifBlank { obj["title"].stringOrEmpty() }
+            val user = login?.get("username").stringOrEmpty().ifBlank { obj["username"].stringOrEmpty() }
+            val pass = login?.get("password").stringOrEmpty().ifBlank { obj["password"].stringOrEmpty() }
+            val uris = login?.get("uris") as? JsonArray
+            val firstUriObj = uris?.firstOrNull() as? JsonObject
+            val uri = firstUriObj?.get("uri").stringOrEmpty()
+                .ifBlank { obj["website"].stringOrEmpty() }
+                .ifBlank { obj["url"].stringOrEmpty() }
+            val notes = obj["notes"].stringOrEmpty()
+            val category = obj["category"].stringOrEmpty().ifBlank { "General" }
             if (title.isBlank() && user.isBlank() && pass.isBlank()) null
-            else PasswordEntry(title = title.ifBlank { uri.ifBlank { "Imported" } }, username = user, password = pass, website = uri)
+            else PasswordEntry(
+                title = title.ifBlank { uri.ifBlank { "Imported" } },
+                username = user,
+                password = pass,
+                website = uri,
+                notes = notes,
+                category = category
+            )
         }
         return mergeEntries(parsed)
     }
 
     private fun importCsv(raw: String): Int {
-        val lines = raw.lines().filter { it.isNotBlank() }
-        if (lines.size < 2) return 0
-        val header = parseCsvLine(lines.first()).map { it.lowercase().trim() }
+        val rows = PasswordDomain.parseCsvRecords(raw)
+        if (rows.size < 2) return 0
+        val header = rows.first().map { it.lowercase().trim() }
         val nameIdx = header.indexOfFirst { it in listOf("name", "title", "login_name") }
         val urlIdx = header.indexOfFirst { it in listOf("url", "website", "login_uri", "uri") }
         val userIdx = header.indexOfFirst { it in listOf("username", "user", "login_username", "email") }
@@ -119,13 +157,12 @@ class PasswordVaultRepository(private val context: Context) {
         val noteIdx = header.indexOfFirst { it in listOf("notes", "note") }
         if (passIdx < 0) return 0
 
-        val parsed = lines.drop(1).mapNotNull { line ->
-            val cols = parseCsvLine(line)
+        val parsed = rows.drop(1).mapNotNull { cols ->
             val pass = cols.getOrNull(passIdx) ?: ""
             if (pass.isBlank()) return@mapNotNull null
             val url = urlIdx.takeIf { it >= 0 }?.let { cols.getOrNull(it) }.orEmpty()
             val title = nameIdx.takeIf { it >= 0 }?.let { cols.getOrNull(it) }?.ifBlank { null }
-                ?: url.removePrefix("https://").removePrefix("http://").substringBefore("/").ifBlank { "Imported" }
+                ?: PasswordDomain.normalizeDomainOrPkg(url).ifBlank { "Imported" }
             PasswordEntry(
                 title = title,
                 username = userIdx.takeIf { it >= 0 }?.let { cols.getOrNull(it) }.orEmpty(),
@@ -135,27 +172,6 @@ class PasswordVaultRepository(private val context: Context) {
             )
         }
         return mergeEntries(parsed)
-    }
-
-    private fun parseCsvLine(line: String): List<String> {
-        val out = mutableListOf<String>()
-        val sb = StringBuilder()
-        var inQuotes = false
-        var i = 0
-        while (i < line.length) {
-            val c = line[i]
-            when {
-                c == '"' && inQuotes && i + 1 < line.length && line[i + 1] == '"' -> {
-                    sb.append('"'); i++
-                }
-                c == '"' -> inQuotes = !inQuotes
-                c == ',' && !inQuotes -> { out.add(sb.toString()); sb.clear() }
-                else -> sb.append(c)
-            }
-            i++
-        }
-        out.add(sb.toString())
-        return out
     }
 
     private fun mergeEntries(incoming: List<PasswordEntry>): Int {
@@ -176,16 +192,16 @@ class PasswordVaultRepository(private val context: Context) {
     }
 
     companion object {
-        fun generatePassword(length: Int = 20, symbols: Boolean = true): String {
-            val upper = "ABCDEFGHJKLMNPQRSTUVWXYZ"
-            val lower = "abcdefghijkmnopqrstuvwxyz"
-            val digits = "23456789"
-            val sym = "!@#$%^&*-_=+"
-            val pool = upper + lower + digits + if (symbols) sym else ""
-            val rng = SecureRandom()
-            return buildString(length) {
-                repeat(length) { append(pool[rng.nextInt(pool.length)]) }
-            }
-        }
+        fun generatePassword(
+            length: Int = 20,
+            includeUpper: Boolean = true,
+            includeNumbers: Boolean = true,
+            symbols: Boolean = true
+        ): String = PasswordDomain.generatePassword(
+            length = length,
+            includeUpper = includeUpper,
+            includeNumbers = includeNumbers,
+            includeSymbols = symbols
+        )
     }
 }

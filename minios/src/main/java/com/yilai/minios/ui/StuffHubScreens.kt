@@ -677,66 +677,68 @@ fun StuffHubSettingsScreen(
     if (showShareThemeDialog) {
         val code = remember { com.yilai.stuff.core.StuffProfileSync.sharedCode(context) }
         val qr = remember(code) { com.yilai.minios.stuffThemeQrBitmap(code) }
-        AlertDialog(
+        com.yilai.stuff.core.StuffPopup(
             onDismissRequest = { showShareThemeDialog = false },
-            title = { Text("Share this look") },
-            text = {
-                Column(verticalArrangement = Arrangement.spacedBy(10.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-                    if (qr != null) {
-                        Image(
-                            bitmap = qr.asImageBitmap(),
-                            contentDescription = "Theme QR code",
-                            modifier = Modifier.size(220.dp).clip(RoundedCornerShape(12.dp))
-                        )
-                    }
-                    Text(
-                        code,
-                        style = MaterialTheme.typography.labelSmall,
-                        maxLines = 4,
-                        overflow = TextOverflow.Ellipsis,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
+            title = "Share this look",
+            primaryLabel = "Copy code",
+            onPrimaryClick = {
+                clipboard.setText(androidx.compose.ui.text.AnnotatedString(code))
+                android.widget.Toast.makeText(context, "Theme code copied", android.widget.Toast.LENGTH_SHORT).show()
+                showShareThemeDialog = false
+            },
+            secondaryLabel = "Close",
+            onSecondaryClick = { showShareThemeDialog = false },
+        ) {
+            Column(
+                modifier = Modifier.fillMaxWidth(),
+                verticalArrangement = Arrangement.spacedBy(10.dp),
+                horizontalAlignment = Alignment.CenterHorizontally,
+            ) {
+                if (qr != null) {
+                    Image(
+                        bitmap = qr.asImageBitmap(),
+                        contentDescription = "Theme QR code",
+                        modifier = Modifier.size(220.dp).clip(RoundedCornerShape(12.dp))
                     )
                 }
-            },
-            confirmButton = {
-                TextButton(onClick = {
-                    clipboard.setText(androidx.compose.ui.text.AnnotatedString(code))
-                    android.widget.Toast.makeText(context, "Theme code copied", android.widget.Toast.LENGTH_SHORT).show()
-                    showShareThemeDialog = false
-                }) { Text("Copy code") }
-            },
-            dismissButton = { TextButton(onClick = { showShareThemeDialog = false }) { Text("Close") } }
-        )
+                Text(
+                    code,
+                    style = MaterialTheme.typography.labelSmall,
+                    maxLines = 4,
+                    overflow = TextOverflow.Ellipsis,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+            }
+        }
     }
     if (showImportThemeDialog) {
-        AlertDialog(
+        com.yilai.stuff.core.StuffPopup(
             onDismissRequest = { showImportThemeDialog = false },
-            title = { Text("Import a look") },
-            text = {
-                OutlinedTextField(
-                    value = importThemeCode,
-                    onValueChange = { importThemeCode = it },
-                    label = { Text("Theme code") },
-                    modifier = Modifier.fillMaxWidth(),
-                    minLines = 3
-                )
+            title = "Import a look",
+            primaryLabel = "Apply",
+            onPrimaryClick = {
+                val ok = com.yilai.stuff.core.StuffProfileSync.applySharedCode(context, importThemeCode)
+                android.widget.Toast.makeText(
+                    context,
+                    if (ok) "Look applied" else "That code is not a valid theme",
+                    android.widget.Toast.LENGTH_SHORT
+                ).show()
+                if (ok) {
+                    importThemeCode = ""
+                    showImportThemeDialog = false
+                }
             },
-            confirmButton = {
-                TextButton(onClick = {
-                    val ok = com.yilai.stuff.core.StuffProfileSync.applySharedCode(context, importThemeCode)
-                    android.widget.Toast.makeText(
-                        context,
-                        if (ok) "Look applied" else "That code is not a valid theme",
-                        android.widget.Toast.LENGTH_SHORT
-                    ).show()
-                    if (ok) {
-                        importThemeCode = ""
-                        showImportThemeDialog = false
-                    }
-                }) { Text("Apply") }
-            },
-            dismissButton = { TextButton(onClick = { showImportThemeDialog = false }) { Text("Cancel") } }
-        )
+            secondaryLabel = "Cancel",
+            onSecondaryClick = { showImportThemeDialog = false },
+        ) {
+            OutlinedTextField(
+                value = importThemeCode,
+                onValueChange = { importThemeCode = it },
+                label = { Text("Theme code") },
+                modifier = Modifier.fillMaxWidth(),
+                minLines = 3
+            )
+        }
     }
     val launcherSettings by viewModel.settings.collectAsState()
     val allApps by viewModel.allApps.collectAsState()
@@ -2525,6 +2527,50 @@ fun StuffHubSettingsScreen(
                                         AboutRow("Miniapps", "${allMiniApps.size}")
                                         HorizontalDivider()
                                         AboutRow("Source Repo", "github.com/itselii938/stuff")
+                                        HorizontalDivider()
+                                        Row(
+                                            modifier = Modifier
+                                                .fillMaxWidth()
+                                                .clickable {
+                                                    runCatching {
+                                                        val guideText = context.assets.open("sideloaded-agents.md")
+                                                            .bufferedReader()
+                                                            .use { it.readText() }
+                                                        val cacheFile = java.io.File(context.cacheDir, "SIDELOADED_AGENTS.md")
+                                                        cacheFile.writeText(guideText)
+                                                        val uri = androidx.core.content.FileProvider.getUriForFile(
+                                                            context,
+                                                            "${context.packageName}.fileprovider",
+                                                            cacheFile
+                                                        )
+                                                        val sendIntent = android.content.Intent(android.content.Intent.ACTION_SEND).apply {
+                                                            type = "text/markdown"
+                                                            putExtra(android.content.Intent.EXTRA_STREAM, uri)
+                                                            putExtra(android.content.Intent.EXTRA_SUBJECT, "SIDELOADED_AGENTS.md")
+                                                            addFlags(android.content.Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                                                        }
+                                                        com.yilai.stuff.core.StuffShareSheet.shareIntent(
+                                                            context,
+                                                            sendIntent,
+                                                            "Share SIDELOADED guide"
+                                                        )
+                                                    }.onFailure {
+                                                        runCatching {
+                                                            val fallbackText = context.assets.open("sideloaded-agents.md")
+                                                                .bufferedReader()
+                                                                .use { it.readText() }
+                                                            com.yilai.stuff.core.StuffShareSheet.shareText(
+                                                                context,
+                                                                fallbackText,
+                                                                "SIDELOADED_AGENTS.md"
+                                                            )
+                                                        }
+                                                    }
+                                                }
+                                                .padding(vertical = 10.dp)
+                                        ) {
+                                            AboutRow("Share SIDELOADED guide", "SIDELOADED_AGENTS.md")
+                                        }
                                     }
                                 }
                             }
@@ -3806,14 +3852,12 @@ private fun StuffAccountSubmenu(
                                     syncing = true
                                     syncMsg = null
                                     scope.launch {
-                                        val pulled = runCatching { com.yilai.stuff.core.StuffProfileSync.pull(context) }
-                                            .getOrDefault(false)
                                         val pushed = runCatching { com.yilai.stuff.core.StuffProfileSync.push(context) }
                                             .getOrDefault(false)
-                                        syncMsg = when {
-                                            pulled && pushed -> "Synced with @$signedInUser"
-                                            pushed -> "Uploaded"
-                                            else -> "Could not reach the account"
+                                        syncMsg = if (pushed) {
+                                            "Pushed look to @$signedInUser"
+                                        } else {
+                                            "Could not reach the account"
                                         }
                                         syncing = false
                                     }
@@ -3923,56 +3967,49 @@ private fun StuffAccountSubmenu(
     }
 
     if (showChangePassword) {
-        androidx.compose.material3.AlertDialog(
+        com.yilai.stuff.core.StuffPopup(
             onDismissRequest = { showChangePassword = false },
-            title = { Text("Change password") },
-            text = {
-                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                    OutlinedTextField(
-                        value = currentPass,
-                        onValueChange = { currentPass = it },
-                        label = { Text("Current password") },
-                        singleLine = true,
-                        visualTransformation = androidx.compose.ui.text.input.PasswordVisualTransformation(),
-                        modifier = Modifier.fillMaxWidth()
+            title = "Change password",
+            primaryLabel = if (passBusy) "Updating..." else "Update",
+            primaryEnabled = !passBusy && currentPass.isNotBlank() && newPass.isNotBlank(),
+            onPrimaryClick = {
+                passBusy = true
+                passMsg = null
+                scope.launch {
+                    val res = com.yilai.stuff.core.StuffAiBroker.changePassword(context, currentPass, newPass)
+                    passBusy = false
+                    res.fold(
+                        onSuccess = {
+                            showChangePassword = false
+                            Toast.makeText(context, "Password updated", Toast.LENGTH_SHORT).show()
+                        },
+                        onFailure = { passMsg = it.message ?: "Failed to update password" }
                     )
-                    OutlinedTextField(
-                        value = newPass,
-                        onValueChange = { newPass = it },
-                        label = { Text("New password") },
-                        singleLine = true,
-                        visualTransformation = androidx.compose.ui.text.input.PasswordVisualTransformation(),
-                        modifier = Modifier.fillMaxWidth()
-                    )
-                    passMsg?.let { msg ->
-                        Text(msg, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error)
-                    }
                 }
             },
-            confirmButton = {
-                Button(
-                    onClick = {
-                        passBusy = true
-                        passMsg = null
-                        scope.launch {
-                            val res = com.yilai.stuff.core.StuffAiBroker.changePassword(context, currentPass, newPass)
-                            passBusy = false
-                            res.fold(
-                                onSuccess = {
-                                    showChangePassword = false
-                                    Toast.makeText(context, "Password updated", Toast.LENGTH_SHORT).show()
-                                },
-                                onFailure = { passMsg = it.message ?: "Failed to update password" }
-                            )
-                        }
-                    },
-                    enabled = !passBusy && currentPass.isNotBlank() && newPass.isNotBlank()
-                ) { Text(if (passBusy) "Updating…" else "Update") }
-            },
-            dismissButton = {
-                TextButton(onClick = { showChangePassword = false }) { Text("Cancel") }
+            secondaryLabel = "Cancel",
+            onSecondaryClick = { showChangePassword = false },
+        ) {
+            OutlinedTextField(
+                value = currentPass,
+                onValueChange = { currentPass = it },
+                label = { Text("Current password") },
+                singleLine = true,
+                visualTransformation = androidx.compose.ui.text.input.PasswordVisualTransformation(),
+                modifier = Modifier.fillMaxWidth()
+            )
+            OutlinedTextField(
+                value = newPass,
+                onValueChange = { newPass = it },
+                label = { Text("New password") },
+                singleLine = true,
+                visualTransformation = androidx.compose.ui.text.input.PasswordVisualTransformation(),
+                modifier = Modifier.fillMaxWidth()
+            )
+            passMsg?.let { msg ->
+                Text(msg, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error)
             }
-        )
+        }
     }
 }
 

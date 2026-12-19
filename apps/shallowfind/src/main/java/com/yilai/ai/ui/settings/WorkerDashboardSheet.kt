@@ -52,14 +52,15 @@ fun WorkerDashboardDialog(onDismiss: () -> Unit) {
     val nm = remember { context.getSystemService(NotificationManager::class.java) }
     val dndGranted = remember { nm?.isNotificationPolicyAccessGranted == true }
 
-    AlertDialog(
+    com.yilai.stuff.core.StuffPopup(
         onDismissRequest = onDismiss,
-        title = { Text("Background Worker (:worker)") },
-        text = {
-            Column(
-                modifier = Modifier.verticalScroll(rememberScrollState()),
-                verticalArrangement = Arrangement.spacedBy(10.dp)
-            ) {
+        title = "Background Worker (:worker)",
+        primaryLabel = "Done",
+        onPrimaryClick = {
+            WorkerDaemonService.start(context)
+            onDismiss()
+        },
+    ) {
                 Text(
                     "Sensitive system services (Accessibility, Notifications, Device Admin, Boot) run isolated in :worker so closing ShallowFind never restarts them.",
                     style = MaterialTheme.typography.bodySmall,
@@ -109,18 +110,10 @@ fun WorkerDashboardDialog(onDismiss: () -> Unit) {
                         .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
                     runCatching { context.startActivity(i) }
                 }
-                WorkerActionRow("Do Not Disturb Access", if (dndGranted) "Granted" else "Toggle DND") {
-                    context.startActivity(Intent(Settings.ACTION_NOTIFICATION_POLICY_ACCESS_SETTINGS).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
-                }
-            }
-        },
-        confirmButton = {
-            TextButton(onClick = {
-                WorkerDaemonService.start(context)
-                onDismiss()
-            }) { Text("Done") }
+        WorkerActionRow("Do Not Disturb Access", if (dndGranted) "Granted" else "Toggle DND") {
+            context.startActivity(Intent(Settings.ACTION_NOTIFICATION_POLICY_ACCESS_SETTINGS).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
         }
-    )
+    }
 }
 
 @Composable

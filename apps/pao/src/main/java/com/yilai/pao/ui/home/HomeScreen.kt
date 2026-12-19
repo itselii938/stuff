@@ -261,26 +261,19 @@ fun HomeScreen(
     }
 
     runToDelete?.let { run ->
-        AlertDialog(
+        com.yilai.stuff.core.StuffPopup(
             onDismissRequest = { runToDelete = null },
-            title = { Text("Delete run?") },
-            text = { Text("Deletes the run from ${dateFormatter.format(Date(run.startTimeMillis))}. This cannot be undone.") },
-            confirmButton = {
-                TextButton(
-                    onClick = {
-                        val id = run.id
-                        runToDelete = null
-                        scope.launch { runRepository.deleteRunById(id) }
-                    }
-                ) {
-                    Text("Delete", color = MaterialTheme.colorScheme.error)
-                }
+            title = "Delete run?",
+            message = "Deletes the run from ${dateFormatter.format(Date(run.startTimeMillis))}. This cannot be undone.",
+            primaryLabel = "Delete",
+            destructive = true,
+            onPrimaryClick = {
+                val id = run.id
+                runToDelete = null
+                scope.launch { runRepository.deleteRunById(id) }
             },
-            dismissButton = {
-                TextButton(onClick = { runToDelete = null }) {
-                    Text("Cancel")
-                }
-            }
+            secondaryLabel = "Cancel",
+            onSecondaryClick = { runToDelete = null },
         )
     }
 }

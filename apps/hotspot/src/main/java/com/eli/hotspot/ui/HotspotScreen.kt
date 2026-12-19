@@ -489,110 +489,93 @@ private fun HotspotDialogs(
         var name by remember { mutableStateOf(identityName) }
         var pass by remember { mutableStateOf(identityPass) }
         var reveal by remember { mutableStateOf(false) }
-        AlertDialog(
+        com.yilai.stuff.core.StuffPopup(
             onDismissRequest = onDismissIdentity,
-            title = { Text("Hotspot identity") },
-            text = {
-                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    OutlinedTextField(
-                        value = name,
-                        onValueChange = { name = it },
-                        label = { Text("Name") },
-                        singleLine = true,
-                        modifier = Modifier.fillMaxWidth()
-                    )
-                    OutlinedTextField(
-                        value = pass,
-                        onValueChange = { pass = it },
-                        label = { Text("Password") },
-                        singleLine = true,
-                        visualTransformation = if (reveal) {
-                            VisualTransformation.None
-                        } else {
-                            PasswordVisualTransformation()
-                        },
-                        modifier = Modifier.fillMaxWidth()
-                    )
-                    TextButton(onClick = { reveal = !reveal }) {
-                        Text(if (reveal) "Hide password" else "Show password")
-                    }
-                }
+            title = "Hotspot identity",
+            primaryLabel = "Save",
+            onPrimaryClick = {
+                onSaveIdentity(name, pass)
+                onDismissIdentity()
             },
-            confirmButton = {
-                TextButton(
-                    onClick = {
-                        onSaveIdentity(name, pass)
-                        onDismissIdentity()
-                    }
-                ) { Text("Save") }
-            },
-            dismissButton = {
-                TextButton(onClick = onDismissIdentity) { Text("Cancel") }
+            secondaryLabel = "Cancel",
+            onSecondaryClick = onDismissIdentity,
+        ) {
+            OutlinedTextField(
+                value = name,
+                onValueChange = { name = it },
+                label = { Text("Name") },
+                singleLine = true,
+                modifier = Modifier.fillMaxWidth()
+            )
+            OutlinedTextField(
+                value = pass,
+                onValueChange = { pass = it },
+                label = { Text("Password") },
+                singleLine = true,
+                visualTransformation = if (reveal) {
+                    VisualTransformation.None
+                } else {
+                    PasswordVisualTransformation()
+                },
+                modifier = Modifier.fillMaxWidth()
+            )
+            TextButton(onClick = { reveal = !reveal }) {
+                Text(if (reveal) "Hide password" else "Show password")
             }
-        )
+        }
     }
 
     joinTarget?.let { name ->
         var pass by remember(name) { mutableStateOf("") }
         var reveal by remember(name) { mutableStateOf(false) }
-        AlertDialog(
+        com.yilai.stuff.core.StuffPopup(
             onDismissRequest = onDismissJoin,
-            title = { Text("Join $name") },
-            text = {
-                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    OutlinedTextField(
-                        value = pass,
-                        onValueChange = { pass = it },
-                        label = { Text("Password") },
-                        singleLine = true,
-                        visualTransformation = if (reveal) {
-                            VisualTransformation.None
-                        } else {
-                            PasswordVisualTransformation()
-                        },
-                        modifier = Modifier.fillMaxWidth()
-                    )
-                    TextButton(onClick = { reveal = !reveal }) {
-                        Text(if (reveal) "Hide password" else "Show password")
-                    }
-                }
+            title = "Join $name",
+            primaryLabel = "Connect",
+            onPrimaryClick = {
+                onDismissJoin()
+                onJoinNearby(pass)
             },
-            confirmButton = {
-                TextButton(
-                    onClick = {
-                        onDismissJoin()
-                        onJoinNearby(pass)
-                    }
-                ) { Text("Connect") }
-            },
-            dismissButton = {
-                TextButton(onClick = onDismissJoin) { Text("Cancel") }
+            secondaryLabel = "Cancel",
+            onSecondaryClick = onDismissJoin,
+        ) {
+            OutlinedTextField(
+                value = pass,
+                onValueChange = { pass = it },
+                label = { Text("Password") },
+                singleLine = true,
+                visualTransformation = if (reveal) {
+                    VisualTransformation.None
+                } else {
+                    PasswordVisualTransformation()
+                },
+                modifier = Modifier.fillMaxWidth()
+            )
+            TextButton(onClick = { reveal = !reveal }) {
+                Text(if (reveal) "Hide password" else "Show password")
             }
-        )
+        }
     }
 
     ui.joinRetry?.let { retry ->
         var pass by remember(retry) { mutableStateOf("") }
-        AlertDialog(
+        com.yilai.stuff.core.StuffPopup(
             onDismissRequest = onDismissJoinRetry,
-            title = { Text("Join ${retry.displayName}") },
-            text = {
-                OutlinedTextField(
-                    value = pass,
-                    onValueChange = { pass = it },
-                    label = { Text("Password") },
-                    singleLine = true,
-                    visualTransformation = PasswordVisualTransformation(),
-                    modifier = Modifier.fillMaxWidth()
-                )
-            },
-            confirmButton = {
-                TextButton(onClick = { onRetryJoin(pass) }) { Text("Connect") }
-            },
-            dismissButton = {
-                TextButton(onClick = onDismissJoinRetry) { Text("Cancel") }
-            }
-        )
+            title = "Join ${retry.displayName}",
+            primaryLabel = "Connect",
+            onPrimaryClick = { onRetryJoin(pass) },
+            secondaryLabel = "Cancel",
+            onSecondaryClick = onDismissJoinRetry,
+        ) {
+            OutlinedTextField(
+                value = pass,
+                onValueChange = { pass = it },
+                label = { Text("Password") },
+                singleLine = true,
+                visualTransformation = PasswordVisualTransformation(),
+                modifier = Modifier.fillMaxWidth()
+            )
+        }
     }
 }
 

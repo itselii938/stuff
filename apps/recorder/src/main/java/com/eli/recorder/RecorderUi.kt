@@ -418,70 +418,64 @@ fun RecorderAppRoot() {
     )
 
     deletingMemo?.let { memo ->
-        AlertDialog(
+        com.yilai.stuff.core.StuffPopup(
             onDismissRequest = { deletingMemo = null },
-            title = { Text("Delete ${memo.name}?") },
-            text = { Text("The recording is removed from this device.") },
-            confirmButton = {
-                TextButton(onClick = {
-                    if (playingPath == memo.path) stopPlayback()
-                    deletingMemo = null
-                    scope.launch {
-                        memos = withContext(Dispatchers.IO) {
-                            File(memo.path).delete()
-                            loadMemosSync()
-                        }
+            title = "Delete ${memo.name}?",
+            message = "The recording is removed from this device.",
+            primaryLabel = "Delete",
+            destructive = true,
+            onPrimaryClick = {
+                if (playingPath == memo.path) stopPlayback()
+                deletingMemo = null
+                scope.launch {
+                    memos = withContext(Dispatchers.IO) {
+                        File(memo.path).delete()
+                        loadMemosSync()
                     }
-                }) { Text("Delete", color = MaterialTheme.colorScheme.error) }
+                }
             },
-            dismissButton = {
-                TextButton(onClick = { deletingMemo = null }) { Text("Cancel") }
-            }
+            secondaryLabel = "Cancel",
+            onSecondaryClick = { deletingMemo = null },
         )
     }
 
     // Rename Recording Dialog
     renamingMemo?.let { target ->
-        AlertDialog(
+        com.yilai.stuff.core.StuffPopup(
             onDismissRequest = { renamingMemo = null },
-            title = { Text("Rename recording") },
-            text = {
-                OutlinedTextField(
-                    value = renameDraft,
-                    onValueChange = { renameDraft = it },
-                    singleLine = true,
-                    label = { Text("Name") },
-                    modifier = Modifier.fillMaxWidth()
-                )
-            },
-            confirmButton = {
-                TextButton(
-                    onClick = {
-                        val sanitized = renameDraft.trim().replace(Regex("[/\\\\:*?\"<>|]"), "_")
-                        if (sanitized.isBlank()) return@TextButton
-                        val src = File(target.path)
-                        val dst = File(src.parentFile, "$sanitized.${src.extension}")
-                        if (dst.exists() && dst.absolutePath != src.absolutePath) {
-                            Toast.makeText(context, "A recording with that name already exists", Toast.LENGTH_SHORT).show()
-                            return@TextButton
-                        }
-                        if (playingPath == target.path) stopPlayback()
-                        scope.launch {
-                            val ok = withContext(Dispatchers.IO) { src.renameTo(dst) }
-                            if (ok) {
-                                memos = withContext(Dispatchers.IO) { loadMemosSync() }
-                                renamingMemo = null
-                            } else {
-                                Toast.makeText(context, "Unable to rename recording", Toast.LENGTH_SHORT).show()
-                            }
-                        }
+            title = "Rename recording",
+            primaryLabel = "Save",
+            onPrimaryClick = {
+                val sanitized = renameDraft.trim().replace(Regex("[/\\\\:*?\"<>|]"), "_")
+                if (sanitized.isBlank()) return@StuffPopup
+                val src = File(target.path)
+                val dst = File(src.parentFile, "$sanitized.${src.extension}")
+                if (dst.exists() && dst.absolutePath != src.absolutePath) {
+                    Toast.makeText(context, "A recording with that name already exists", Toast.LENGTH_SHORT).show()
+                    return@StuffPopup
+                }
+                if (playingPath == target.path) stopPlayback()
+                scope.launch {
+                    val ok = withContext(Dispatchers.IO) { src.renameTo(dst) }
+                    if (ok) {
+                        memos = withContext(Dispatchers.IO) { loadMemosSync() }
+                        renamingMemo = null
+                    } else {
+                        Toast.makeText(context, "Unable to rename recording", Toast.LENGTH_SHORT).show()
                     }
-                ) { Text("Save") }
+                }
             },
-            dismissButton = {
-                TextButton(onClick = { renamingMemo = null }) { Text("Cancel") }
-            }
-        )
+            secondaryLabel = "Cancel",
+            onSecondaryClick = { renamingMemo = null },
+        ) {
+            OutlinedTextField(
+                value = renameDraft,
+                onValueChange = { renameDraft = it },
+                singleLine = true,
+                label = { Text("Name") },
+                modifier = Modifier.fillMaxWidth()
+            )
+        }
     }
 
     // Trim Recording Dialog
@@ -521,122 +515,115 @@ fun RecorderAppRoot() {
             }
         }
 
-        AlertDialog(
+        com.yilai.stuff.core.StuffPopup(
             onDismissRequest = {
                 if (!isTrimming) {
                     stopPreview()
                     trimmingMemo = null
                 }
             },
-            title = { Text("Trim \"${target.name}\"") },
-            text = {
-                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                    Text(
-                        text = "${RecorderLogic.formatElapsed(startMs)}  →  ${RecorderLogic.formatElapsed(endMs)}  (${RecorderLogic.formatElapsed((endMs - startMs).coerceAtLeast(0L))})",
-                        style = StuffType.body,
-                        fontWeight = FontWeight.SemiBold
-                    )
-                    RangeSlider(
-                        value = trimRange,
-                        onValueChange = { r ->
-                            if (r.endInclusive - r.start >= 0.02f) {
-                                if (isPreviewPlaying) stopPreview()
-                                trimRange = r
-                                previewPosMs = (r.start * trimDurationMs).toLong()
-                            }
-                        },
-                        valueRange = 0f..1f
-                    )
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(10.dp),
-                        modifier = Modifier.fillMaxWidth()
-                    ) {
-                        OutlinedButton(
-                            enabled = !isTrimming && endMs > startMs + 200L,
-                            onClick = {
-                                if (isPreviewPlaying) {
-                                    stopPreview()
-                                } else {
-                                    stopPlayback()
-                                    runCatching {
-                                        previewPlayer.reset()
-                                        previewPlayer.setDataSource(target.path)
-                                        previewPlayer.prepare()
-                                        previewPlayer.seekTo(startMs.toInt())
-                                        previewPlayer.setOnCompletionListener { stopPreview() }
-                                        previewPlayer.start()
-                                        previewPosMs = startMs
-                                        isPreviewPlaying = true
-                                    }.onFailure {
-                                        stopPreview()
-                                        Toast.makeText(context, "Unable to preview segment", Toast.LENGTH_SHORT).show()
-                                    }
-                                }
-                            }
-                        ) {
-                            Icon(
-                                imageVector = if (isPreviewPlaying) Icons.Rounded.Stop else Icons.Rounded.PlayArrow,
-                                contentDescription = null,
-                                modifier = Modifier.size(18.dp)
-                            )
-                            Spacer(Modifier.width(6.dp))
-                            Text(if (isPreviewPlaying) "Stop" else "Preview")
+            title = "Trim \"${target.name}\"",
+            primaryLabel = if (isTrimming) "Trimming..." else "Save",
+            primaryEnabled = !isTrimming && endMs > startMs + 200L,
+            onPrimaryClick = {
+                stopPreview()
+                isTrimming = true
+                scope.launch {
+                    val src = File(target.path)
+                    // Trim into the cache first, then replace the original, so a failed
+                    // trim never leaves a half written memo where the recording used to be.
+                    val staging = File(context.cacheDir, "recorder_trim_${System.currentTimeMillis()}.m4a")
+                    val ok = withContext(Dispatchers.IO) {
+                        if (!AudioTrimmer.trimAudio(src, staging, startMs, endMs)) {
+                            false
+                        } else {
+                            runCatching { staging.copyTo(src, overwrite = true) }.isSuccess
                         }
-                        val segLen = (endMs - startMs).coerceAtLeast(1L).toFloat()
-                        val progress = ((previewPosMs - startMs) / segLen).coerceIn(0f, 1f)
-                        LinearProgressIndicator(
-                            progress = { if (isPreviewPlaying) progress else 0f },
-                            modifier = Modifier.weight(1f)
-                        )
                     }
-                    Text(
-                        text = "Trims the recording in place. What is outside the selection is gone.",
-                        style = StuffType.secondary,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
+                    withContext(Dispatchers.IO) { staging.delete() }
+                    isTrimming = false
+                    if (ok) {
+                        memos = withContext(Dispatchers.IO) { loadMemosSync() }
+                        trimmingMemo = null
+                        Toast.makeText(context, "Trimmed in place", Toast.LENGTH_SHORT).show()
+                    } else {
+                        Toast.makeText(context, "Unable to trim recording", Toast.LENGTH_SHORT).show()
+                    }
                 }
             },
-            confirmButton = {
-                TextButton(
+            secondaryLabel = "Cancel",
+            secondaryEnabled = !isTrimming,
+            onSecondaryClick = {
+                stopPreview()
+                trimmingMemo = null
+            },
+            dismissOnBackPress = !isTrimming,
+            dismissOnScrimClick = !isTrimming,
+        ) {
+            Text(
+                text = "${RecorderLogic.formatElapsed(startMs)} to ${RecorderLogic.formatElapsed(endMs)} (${RecorderLogic.formatElapsed((endMs - startMs).coerceAtLeast(0L))})",
+                style = StuffType.body,
+                fontWeight = FontWeight.SemiBold
+            )
+            RangeSlider(
+                value = trimRange,
+                onValueChange = { r ->
+                    if (r.endInclusive - r.start >= 0.02f) {
+                        if (isPreviewPlaying) stopPreview()
+                        trimRange = r
+                        previewPosMs = (r.start * trimDurationMs).toLong()
+                    }
+                },
+                valueRange = 0f..1f
+            )
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(10.dp),
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                OutlinedButton(
                     enabled = !isTrimming && endMs > startMs + 200L,
                     onClick = {
-                        stopPreview()
-                        isTrimming = true
-                        scope.launch {
-                            val src = File(target.path)
-                            // Trim into the cache first, then replace the original, so a failed
-                            // trim never leaves a half written memo where the recording used to be.
-                            val staging = File(context.cacheDir, "recorder_trim_${System.currentTimeMillis()}.m4a")
-                            val ok = withContext(Dispatchers.IO) {
-                                if (!AudioTrimmer.trimAudio(src, staging, startMs, endMs)) {
-                                    false
-                                } else {
-                                    runCatching { staging.copyTo(src, overwrite = true) }.isSuccess
-                                }
-                            }
-                            withContext(Dispatchers.IO) { staging.delete() }
-                            isTrimming = false
-                            if (ok) {
-                                memos = withContext(Dispatchers.IO) { loadMemosSync() }
-                                trimmingMemo = null
-                                Toast.makeText(context, "Trimmed in place", Toast.LENGTH_SHORT).show()
-                            } else {
-                                Toast.makeText(context, "Unable to trim recording", Toast.LENGTH_SHORT).show()
+                        if (isPreviewPlaying) {
+                            stopPreview()
+                        } else {
+                            stopPlayback()
+                            runCatching {
+                                previewPlayer.reset()
+                                previewPlayer.setDataSource(target.path)
+                                previewPlayer.prepare()
+                                previewPlayer.seekTo(startMs.toInt())
+                                previewPlayer.setOnCompletionListener { stopPreview() }
+                                previewPlayer.start()
+                                previewPosMs = startMs
+                                isPreviewPlaying = true
+                            }.onFailure {
+                                stopPreview()
+                                Toast.makeText(context, "Unable to preview segment", Toast.LENGTH_SHORT).show()
                             }
                         }
                     }
-                ) { Text(if (isTrimming) "Trimming…" else "Save") }
-            },
-            dismissButton = {
-                TextButton(
-                    enabled = !isTrimming,
-                    onClick = {
-                        stopPreview()
-                        trimmingMemo = null
-                    }
-                ) { Text("Cancel") }
+                ) {
+                    Icon(
+                        imageVector = if (isPreviewPlaying) Icons.Rounded.Stop else Icons.Rounded.PlayArrow,
+                        contentDescription = null,
+                        modifier = Modifier.size(18.dp)
+                    )
+                    Spacer(Modifier.width(6.dp))
+                    Text(if (isPreviewPlaying) "Stop" else "Preview")
+                }
+                val segLen = (endMs - startMs).coerceAtLeast(1L).toFloat()
+                val progress = ((previewPosMs - startMs) / segLen).coerceIn(0f, 1f)
+                LinearProgressIndicator(
+                    progress = { if (isPreviewPlaying) progress else 0f },
+                    modifier = Modifier.weight(1f)
+                )
             }
-        )
+            Text(
+                text = "Trims the recording in place. What is outside the selection is gone.",
+                style = StuffType.secondary,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+        }
     }
 }

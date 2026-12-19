@@ -197,112 +197,99 @@ fun AlarmEditDialog(
     var confirmDelete by remember { mutableStateOf(false) }
     val context = LocalContext.current
 
-    AlertDialog(
+    com.yilai.stuff.core.StuffPopup(
         onDismissRequest = onDismiss,
-        title = { Text("Edit alarm") },
-        text = {
-            Column(modifier = Modifier.verticalScroll(rememberScrollState())) {
-                TextButton(onClick = {
-                    TimePickerDialog(
-                        context,
-                        { _, pickedHour, pickedMinute ->
-                            hour = pickedHour
-                            minute = pickedMinute
-                        },
-                        hour,
-                        minute,
-                        true
-                    ).show()
-                }) {
-                    Text(
-                        text = String.format(Locale.UK, "%02d:%02d", hour, minute),
-                        fontSize = 48.sp
-                    )
-                }
-                TextField(
-                    value = label,
-                    onValueChange = { label = it },
-                    label = { Text("Label") },
-                    modifier = Modifier.fillMaxWidth()
-                )
-                Spacer(modifier = Modifier.height(16.dp))
-                
-                Text("Repeat", style = StuffType.label)
-                Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceEvenly) {
-                    val days = listOf("S", "M", "T", "W", "T", "F", "S")
-                    days.forEachIndexed { index, day ->
-                        val dayNum = (index + 1).toString()
-                        val isSelected = selectedDays.contains(dayNum)
-                        FilterChip(
-                            selected = isSelected,
-                            onClick = {
-                                selectedDays = if (isSelected) selectedDays - dayNum else selectedDays + dayNum
-                            },
-                            label = { Text(day) }
-                        )
-                    }
-                }
-
-                Spacer(modifier = Modifier.height(16.dp))
-                Text("Snooze: $snoozeDuration min", style = StuffType.label)
-                Slider(
-                    value = snoozeDuration.toFloat(),
-                    onValueChange = { snoozeDuration = it.toInt() },
-                    valueRange = 1f..30f,
-                    steps = 29
-                )
-
-                Spacer(modifier = Modifier.height(16.dp))
-                Text("Wake-up challenge", style = StuffType.label)
-                Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceEvenly) {
-                    listOf("NONE", "MATH", "SHAKE").forEach { type ->
-                        FilterChip(
-                            selected = challengeType == type,
-                            onClick = { challengeType = type },
-                            label = { Text(type.lowercase().replaceFirstChar { it.uppercase() }) }
-                        )
-                    }
-                }
-            }
+        title = "Edit alarm",
+        primaryLabel = "Save",
+        onPrimaryClick = {
+            onConfirm(alarm.copy(
+                hour = hour,
+                minute = minute,
+                label = label,
+                daysOfWeek = selectedDays.sorted().joinToString(","),
+                snoozeDuration = snoozeDuration,
+                challengeType = challengeType
+            ))
         },
-        confirmButton = {
-            TextButton(onClick = {
-                onConfirm(alarm.copy(
-                    hour = hour,
-                    minute = minute,
-                    label = label,
-                    daysOfWeek = selectedDays.sorted().joinToString(","),
-                    snoozeDuration = snoozeDuration,
-                    challengeType = challengeType
-                ))
-            }) {
-                Text("Save")
-            }
-        },
-        dismissButton = {
-            Row {
-                TextButton(onClick = { confirmDelete = true }) {
-                    Text("Delete", color = MaterialTheme.colorScheme.error)
-                }
-                TextButton(onClick = onDismiss) { Text("Cancel") }
+        secondaryLabel = "Cancel",
+        onSecondaryClick = onDismiss,
+        tertiaryLabel = "Delete",
+        tertiaryDestructive = true,
+        onTertiaryClick = { confirmDelete = true },
+    ) {
+        TextButton(onClick = {
+            TimePickerDialog(
+                context,
+                { _, pickedHour, pickedMinute ->
+                    hour = pickedHour
+                    minute = pickedMinute
+                },
+                hour,
+                minute,
+                true
+            ).show()
+        }) {
+            Text(
+                text = String.format(Locale.UK, "%02d:%02d", hour, minute),
+                fontSize = 48.sp
+            )
+        }
+        TextField(
+            value = label,
+            onValueChange = { label = it },
+            label = { Text("Label") },
+            modifier = Modifier.fillMaxWidth()
+        )
+        Spacer(modifier = Modifier.height(6.dp))
+        Text("Repeat", style = StuffType.label)
+        Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceEvenly) {
+            val days = listOf("S", "M", "T", "W", "T", "F", "S")
+            days.forEachIndexed { index, day ->
+                val dayNum = (index + 1).toString()
+                val isSelected = selectedDays.contains(dayNum)
+                FilterChip(
+                    selected = isSelected,
+                    onClick = {
+                        selectedDays = if (isSelected) selectedDays - dayNum else selectedDays + dayNum
+                    },
+                    label = { Text(day) }
+                )
             }
         }
-    )
+        Spacer(modifier = Modifier.height(6.dp))
+        Text("Snooze: $snoozeDuration min", style = StuffType.label)
+        Slider(
+            value = snoozeDuration.toFloat(),
+            onValueChange = { snoozeDuration = it.toInt() },
+            valueRange = 1f..30f,
+            steps = 29
+        )
+        Spacer(modifier = Modifier.height(6.dp))
+        Text("Wake-up challenge", style = StuffType.label)
+        Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceEvenly) {
+            listOf("NONE", "MATH", "SHAKE").forEach { type ->
+                FilterChip(
+                    selected = challengeType == type,
+                    onClick = { challengeType = type },
+                    label = { Text(type.lowercase().replaceFirstChar { it.uppercase() }) }
+                )
+            }
+        }
+    }
 
     if (confirmDelete) {
-        AlertDialog(
+        com.yilai.stuff.core.StuffPopup(
             onDismissRequest = { confirmDelete = false },
-            title = { Text("Delete alarm?") },
-            text = { Text(String.format(Locale.UK, "The %02d:%02d alarm is removed from this device.", hour, minute)) },
-            confirmButton = {
-                TextButton(onClick = {
-                    confirmDelete = false
-                    onDelete()
-                }) { Text("Delete", color = MaterialTheme.colorScheme.error) }
+            title = "Delete alarm?",
+            message = String.format(Locale.UK, "The %02d:%02d alarm is removed from this device.", hour, minute),
+            primaryLabel = "Delete",
+            destructive = true,
+            onPrimaryClick = {
+                confirmDelete = false
+                onDelete()
             },
-            dismissButton = {
-                TextButton(onClick = { confirmDelete = false }) { Text("Cancel") }
-            }
+            secondaryLabel = "Cancel",
+            onSecondaryClick = { confirmDelete = false },
         )
     }
 }

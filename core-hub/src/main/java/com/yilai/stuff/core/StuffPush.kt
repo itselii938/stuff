@@ -46,6 +46,7 @@ data class StuffPushMessage(
 object StuffPush {
 
     const val CHANNEL_ACCOUNT = "stuff_account"
+    const val TAG_PROFILE_SYNC = "profile_sync"
 
     const val EXTRA_ROUTE = "stuff.route"
     const val EXTRA_ROUTE_EXTRAS = "stuff.route.extras"
@@ -102,11 +103,14 @@ object StuffPush {
         }.getOrDefault(false)
     }
 
+    fun isProfileSyncMessage(message: StuffPushMessage): Boolean =
+        message.tag == TAG_PROFILE_SYNC || message.extras["type"] == TAG_PROFILE_SYNC
+
     /** Returns null when the request could not be completed, so callers can retry. */
     suspend fun fetchInbox(context: Context): List<StuffPushMessage>? = withContext(Dispatchers.IO) {
         val state = StuffHubPrefs.refresh(context)
         val token = state.aiSessionToken.trim()
-        if (token.isEmpty() || !state.pushEnabled) return@withContext emptyList()
+        if (token.isEmpty() || (!state.pushEnabled && !state.profileSyncEnabled)) return@withContext emptyList()
         val deviceId = StuffDeviceId.get(context)
         val base = state.aiWorkerBaseUrl.trimEnd('/')
         runCatching {
@@ -248,14 +252,21 @@ class StuffPushWorker(
         // A worker can be the first thing to run after a reboot, before any screen exists.
         StuffMiniOs.startHeadless(context)
         val state = StuffHubPrefs.refresh(context)
-        if (!state.pushEnabled || state.aiSessionToken.isBlank()) return Result.success()
-        if (!StuffPush.hasPostPermission(context)) return Result.success()
+        if (state.aiSessionToken.isBlank() || (!state.pushEnabled && !state.profileSyncEnabled)) return Result.success()
         val messages = StuffPush.fetchInbox(context) ?: return Result.retry()
         if (messages.isEmpty()) return Result.success()
+        val deviceId = runCatching { StuffDeviceId.get(context) }.getOrDefault("")
         val delivered = mutableListOf<String>()
         for (message in messages) {
-            runCatching { StuffPush.post(context, message) }
-            delivered.add(message.id)
+            if (StuffPush.isProfileSyncMessage(message)) {
+                if (state.profileSyncEnabled && message.extras["sourceDevice"] != deviceId) {
+                    runCatching { StuffProfileSync.pull(context) }
+                }
+                delivered.add(message.id)
+            } else if (state.pushEnabled && StuffPush.hasPostPermission(context)) {
+                runCatching { StuffPush.post(context, message) }
+                delivered.add(message.id)
+            }
         }
         StuffPush.ack(context, delivered)
         return Result.success()

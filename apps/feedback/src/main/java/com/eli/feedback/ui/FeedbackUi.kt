@@ -1,38 +1,43 @@
 package com.eli.feedback
 
-
+import android.content.ClipData
+import android.content.ClipboardManager
+import android.content.Context
 import android.os.Build
-import android.os.Bundle
 import android.widget.Toast
-import androidx.activity.ComponentActivity
-import androidx.activity.compose.setContent
-import androidx.activity.enableEdgeToEdge
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.verticalScroll
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.items
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.Send
 import androidx.compose.material.icons.rounded.BugReport
+import androidx.compose.material.icons.rounded.ChatBubbleOutline
+import androidx.compose.material.icons.rounded.CheckCircle
+import androidx.compose.material.icons.rounded.ContentCopy
+import androidx.compose.material.icons.rounded.DeleteOutline
+import androidx.compose.material.icons.rounded.History
 import androidx.compose.material.icons.rounded.Lightbulb
+import androidx.compose.material.icons.rounded.Poll
+import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material.icons.rounded.Settings
-import androidx.compose.material3.AlertDialog
+import androidx.compose.material.icons.rounded.Share
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
-import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
-import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
+import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -44,360 +49,667 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
-import com.yilai.stuff.core.StuffRadii
+import com.eli.feedback.data.FeedbackRepository
+import com.eli.feedback.domain.FeedbackKind
+import com.eli.feedback.domain.FeedbackLogic
+import com.eli.feedback.domain.FeedbackPoll
+import com.eli.feedback.domain.FeedbackSubmissionRecord
+import com.eli.feedback.domain.FeedbackTab
+import com.yilai.stuff.core.StuffCapabilities
 import com.yilai.stuff.core.StuffFloatingPillRow
-import com.yilai.stuff.core.StuffGlassHost
 import com.yilai.stuff.core.StuffGlassIconButton
-import com.yilai.stuff.core.StuffGlassPillButton
 import com.yilai.stuff.core.StuffGlassSegmentTab
-import com.yilai.stuff.core.StuffThemeRoot
-import com.yilai.stuff.kit.StuffMiniAppHeader
+import com.yilai.stuff.core.StuffPopup
+import com.yilai.stuff.core.StuffRadii
+import com.yilai.stuff.core.StuffShareSheet
+import com.yilai.stuff.kit.StuffMiniAppScreen
 import com.yilai.stuff.kit.StuffScreenState
-import com.yilai.stuff.kit.StuffSkeletonRows
-import com.yilai.stuff.kit.StuffStateView
-import com.yilai.stuff.kit.StuffSpace
-import kotlinx.coroutines.Dispatchers
+import com.yilai.stuff.kit.StuffSectionLabel
 import kotlinx.coroutines.launch
-import kotlinx.coroutines.withContext
-import okhttp3.MediaType.Companion.toMediaType
-import okhttp3.OkHttpClient
-import okhttp3.Request
-import okhttp3.RequestBody.Companion.toRequestBody
-import org.json.JSONArray
-import org.json.JSONObject
-
-data class PollOptionUi(val id: String, val label: String, val votes: Int)
-data class PollUi(
-    val id: String,
-    val title: String,
-    val description: String,
-    val options: List<PollOptionUi>
-)
-
-private const val DEFAULT_WORKER_URL = "https://stuff-feedback-worker.elicampbell938.workers.dev"
+import java.text.DateFormat
+import java.util.Date
 
 @Composable
 internal fun FeedbackScreen() {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
-    val prefs = remember { context.getSharedPreferences("stuff_feedback", android.content.Context.MODE_PRIVATE) }
-    val http = remember { OkHttpClient() }
+    val prefs = remember { context.getSharedPreferences("stuff_feedback", Context.MODE_PRIVATE) }
+    val repo = remember { FeedbackRepository(context) }
 
     var workerUrl by remember {
         mutableStateOf(
-            prefs.getString("worker_url", "").orEmpty().ifBlank { DEFAULT_WORKER_URL }
+            prefs.getString("worker_url", "").orEmpty().ifBlank { FeedbackRepository.DEFAULT_WORKER_URL }
         )
     }
-    var tab by remember { mutableStateOf("feedback") } // "feedback" | "polls"
-    var kind by remember { mutableStateOf("feature") } // "feature" | "bug"
+    var activeTab by remember { mutableStateOf(FeedbackTab.SEND) }
+    var kind by remember { mutableStateOf(FeedbackKind.FEATURE) }
     var title by remember { mutableStateOf("") }
     var details by remember { mutableStateOf("") }
+    var includeDiagnostics by remember { mutableStateOf(true) }
     var submitting by remember { mutableStateOf(false) }
-    var showSettings by remember { mutableStateOf(false) }
-    var pollsLoading by remember { mutableStateOf(false) }
-    var pollsAttempt by remember { mutableStateOf(0) }
+    var submitError by remember { mutableStateOf<String?>(null) }
+    var validationError by remember { mutableStateOf<String?>(null) }
+    var lastSubmitted by remember { mutableStateOf<FeedbackSubmissionRecord?>(null) }
 
-    var polls by remember {
-        mutableStateOf(
-            listOf(
-                PollUi(
-                    id = "next-miniapp-v17",
-                    title = "Next major focus for Stuff?",
-                    description = "Optional community poll. Only your vote count is recorded.",
-                    options = listOf(
-                        PollOptionUi("maps-ar", "AR Walking Directions in Maps", 0),
-                        PollOptionUi("terminal", "Full Terminal Mini-App", 0),
-                        PollOptionUi("sync", "Optional Encrypted Sync", 0)
-                    )
-                )
-            )
-        )
-    }
+    var showSettings by remember { mutableStateOf(false) }
+    var showClearHistoryConfirm by remember { mutableStateOf(false) }
+
+    var polls by remember { mutableStateOf<List<FeedbackPoll>>(emptyList()) }
+    var pollsState by remember { mutableStateOf<StuffScreenState>(StuffScreenState.Loading) }
+    var pollsAttempt by remember { mutableStateOf(0) }
+    var votingOptionKey by remember { mutableStateOf<String?>(null) }
     var votedPolls by remember { mutableStateOf(prefs.getStringSet("voted_polls", emptySet()) ?: emptySet()) }
 
-    // Granted and non-empty, because the caption under the fields promises records it can actually
-    // attach. A grant with nothing in the buffer says nothing, like any other empty report.
-    val diagnosticsAllowed = remember {
-        com.yilai.stuff.core.StuffCapabilities.readCrashes(context, "feedback").isNotEmpty()
+    var history by remember { mutableStateOf<List<FeedbackSubmissionRecord>>(emptyList()) }
+
+    val crashSummary = remember {
+        val crashes = StuffCapabilities.readCrashes(context, "feedback")
+        if (crashes.isEmpty()) {
+            ""
+        } else {
+            val formatted = crashes.take(3).joinToString("\n") { crash ->
+                val msg = crash.message.take(160)
+                val topFrame = crash.frames.firstOrNull().orEmpty()
+                "${crash.exception}: $msg ($topFrame)"
+            }
+            FeedbackLogic.scrubDiagnostics(formatted)
+        }
     }
     val deviceInfo = "${Build.MANUFACTURER} ${Build.MODEL} (Android ${Build.VERSION.RELEASE})"
     val appVersion = runCatching {
         context.packageManager.getPackageInfo(context.packageName, 0).versionName ?: "1.6.0"
     }.getOrDefault("1.6.0")
 
-    LaunchedEffect(workerUrl) {
-        if (workerUrl.isBlank()) return@LaunchedEffect
-        withContext(Dispatchers.IO) {
-            val saved = JSONArray(prefs.getString("local_queue", "[]") ?: "[]")
-            if (saved.length() == 0) return@withContext
-            val remaining = JSONArray()
-            for (i in 0 until saved.length()) {
-                val item = saved.optJSONObject(i) ?: continue
-                val ok = runCatching {
-                    val req = Request.Builder()
-                        .url("${workerUrl.trimEnd('/')}/submit")
-                        .post(item.toString().toRequestBody("application/json".toMediaType()))
-                        .build()
-                    http.newCall(req).execute().use { it.isSuccessful }
-                }.getOrDefault(false)
-                if (!ok) remaining.put(item)
-            }
-            prefs.edit().putString("local_queue", remaining.toString()).apply()
-        }
+    LaunchedEffect(Unit) {
+        history = repo.loadHistory()
     }
 
-    LaunchedEffect(tab, workerUrl, pollsAttempt) {
-        if (tab == "polls" && workerUrl.isNotBlank()) {
-            pollsLoading = true
-            withContext(Dispatchers.IO) {
-                runCatching {
-                    val req = Request.Builder().url("${workerUrl.trimEnd('/')}/polls").build()
-                    http.newCall(req).execute().use { resp ->
-                        if (resp.isSuccessful) {
-                            val arr = JSONObject(resp.body?.string().orEmpty()).optJSONArray("polls") ?: return@use
-                            val loaded = (0 until arr.length()).map { i ->
-                                val o = arr.getJSONObject(i)
-                                val optsArr = o.getJSONArray("options")
-                                val opts = (0 until optsArr.length()).map { j ->
-                                    val op = optsArr.getJSONObject(j)
-                                    PollOptionUi(op.getString("id"), op.getString("label"), op.optInt("votes"))
-                                }
-                                PollUi(o.getString("id"), o.getString("title"), o.optString("description"), opts)
-                            }
-                            if (loaded.isNotEmpty()) polls = loaded
-                        }
-                    }
-                }
-            }
-            pollsLoading = false
-        }
-    }
-
-    Surface(modifier = Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
-        StuffGlassHost(
-            modifier = Modifier.fillMaxSize(),
-            overlay = {
-                Column(modifier = Modifier.fillMaxWidth().align(Alignment.TopCenter)) {
-                    StuffMiniAppHeader(
-                        title = "Feedback",
-                        actions = {
-                            StuffGlassIconButton(
-                                icon = Icons.Rounded.Settings,
-                                contentDescription = "Worker URL",
-                                onClick = { showSettings = true }
-                            )
-                        }
-                    )
-                    StuffFloatingPillRow(modifier = Modifier.padding(horizontal = StuffSpace.gutter, vertical = 4.dp)) {
-                        StuffGlassSegmentTab(label = "Submit", selected = tab == "feedback", onClick = { tab = "feedback" })
-                        StuffGlassSegmentTab(label = "Polls", selected = tab == "polls", onClick = { tab = "polls" })
-                    }
-                }
-            }
-        ) { sourceModifier ->
-            Column(
-                modifier = sourceModifier
-                    .fillMaxSize()
-                    .verticalScroll(rememberScrollState())
-                    .padding(
-                        top = StuffSpace.header + StuffSpace.gapTight + 44.dp + StuffSpace.gap,
-                        bottom = 32.dp,
-                        start = StuffSpace.gutter,
-                        end = StuffSpace.gutter
-                    ),
-                verticalArrangement = Arrangement.spacedBy(12.dp)
-            ) {
-                if (tab == "feedback") {
-                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        FilterChip(
-                            selected = kind == "feature",
-                            onClick = { kind = "feature" },
-                            leadingIcon = { Icon(Icons.Rounded.Lightbulb, null) },
-                            label = { Text("Feature request") }
-                        )
-                        FilterChip(
-                            selected = kind == "bug",
-                            onClick = { kind = "bug" },
-                            leadingIcon = { Icon(Icons.Rounded.BugReport, null) },
-                            label = { Text("Bug report") }
-                        )
-                    }
-                    OutlinedTextField(
-                        value = title,
-                        onValueChange = { title = it },
-                        label = { Text("Summary") },
-                        singleLine = true,
-                        modifier = Modifier.fillMaxWidth()
-                    )
-                    OutlinedTextField(
-                        value = details,
-                        onValueChange = { details = it },
-                        label = { Text("Details or steps to reproduce") },
-                        minLines = 5,
-                        modifier = Modifier.fillMaxWidth()
-                    )
-                    Text(
-                        "Attached: $deviceInfo • v$appVersion",
-                        style = MaterialTheme.typography.labelSmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
-                    // Only when the grant is there: a line saying crash logs are attached when they
-                    // are not is worse than no line at all.
-                    if (diagnosticsAllowed) {
-                        Text(
-                            "Crash logs attached",
-                            style = MaterialTheme.typography.labelSmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
-                        )
-                    }
-                    StuffGlassPillButton(
-                        label = if (submitting) "Sending…" else "Submit",
-                        leadingIcon = Icons.AutoMirrored.Rounded.Send,
-                        onClick = {
-                            if (submitting || title.isBlank() || details.isBlank()) return@StuffGlassPillButton
-                            submitting = true
-                            scope.launch {
-                                val res = withContext(Dispatchers.IO) {
-                                    runCatching {
-                                        val payload = JSONObject()
-                                            .put("type", kind)
-                                            .put("title", title.trim())
-                                            .put("details", details.trim())
-                                            .put("device", deviceInfo)
-                                            .put("appVersion", appVersion)
-                                        // Read here, inside the grant check, so a revoked capability
-                                        // cannot ride along on a payload built earlier in the session.
-                                        val diagnostics = com.yilai.stuff.core.StuffCapabilities
-                                            .readCrashes(context, "feedback")
-                                        if (diagnostics.isNotEmpty()) {
-                                            payload.put(
-                                                "diagnostics",
-                                                diagnostics.joinToString("\n\n") {
-                                                    com.yilai.stuff.core.StuffCrashScrub.reportText(it)
-                                                }
-                                            )
-                                        }
-                                        if (workerUrl.isBlank()) {
-                                            val saved = JSONArray(prefs.getString("local_queue", "[]") ?: "[]")
-                                            saved.put(payload)
-                                            prefs.edit().putString("local_queue", saved.toString()).apply()
-                                            "Queued. It will send when Stuff can reach the network."
-                                        } else {
-                                            val req = Request.Builder()
-                                                .url("${workerUrl.trimEnd('/')}/submit")
-                                                .post(payload.toString().toRequestBody("application/json".toMediaType()))
-                                                .build()
-                                            http.newCall(req).execute().use { resp ->
-                                                if (!resp.isSuccessful) error("HTTP ${resp.code}")
-                                                "Submitted! Thank you."
-                                            }
-                                        }
-                                    }
-                                }
-                                res.onSuccess { msg ->
-                                    title = ""; details = ""
-                                    Toast.makeText(context, msg, Toast.LENGTH_SHORT).show()
-                                }.onFailure {
-                                    Toast.makeText(context, "Failed: ${it.message}", Toast.LENGTH_SHORT).show()
-                                }
-                                submitting = false
-                            }
-                        }
-                    )
-                } else if (pollsLoading && polls.isEmpty()) {
-                    StuffSkeletonRows(count = 3)
-                } else if (polls.isEmpty()) {
-                    StuffStateView(
-                        state = StuffScreenState.Empty(
-                            glyph = Icons.Rounded.Lightbulb,
-                            message = "No polls yet.",
+    LaunchedEffect(activeTab, workerUrl, pollsAttempt) {
+        if (activeTab == FeedbackTab.POLLS) {
+            pollsState = StuffScreenState.Loading
+            repo.fetchPolls(workerUrl)
+                .onSuccess { list ->
+                    polls = list
+                    pollsState = if (list.isEmpty()) {
+                        StuffScreenState.Empty(
+                            glyph = Icons.Rounded.Poll,
+                            message = "No active polls right now.",
                             actionLabel = "Refresh",
-                            onAction = { pollsAttempt++ }
+                            onAction = { pollsAttempt += 1 }
                         )
+                    } else {
+                        StuffScreenState.Ready
+                    }
+                }
+                .onFailure { err ->
+                    pollsState = StuffScreenState.Error(
+                        message = err.message ?: "Unable to load polls.",
+                        onRetry = { pollsAttempt += 1 }
                     )
-                } else {
-                    polls.forEach { poll ->
-                        val hasVoted = poll.id in votedPolls
-                        val total = poll.options.sumOf { it.votes }.coerceAtLeast(1)
+                }
+        }
+    }
+
+    fun buildDiagnosticsText(): String {
+        return buildString {
+            appendLine("Device: $deviceInfo")
+            appendLine("App version: $appVersion")
+            if (crashSummary.isNotBlank()) {
+                appendLine("Recent crash logs:")
+                append(crashSummary)
+            }
+        }.trim()
+    }
+
+    fun performSubmit() {
+        val err = FeedbackLogic.validateForm(title, details)
+        if (err != null) {
+            validationError = err
+            return
+        }
+        validationError = null
+        submitError = null
+        submitting = true
+        val diag = if (includeDiagnostics) buildDiagnosticsText() else null
+        scope.launch {
+            repo.submitFeedback(
+                workerUrl = workerUrl,
+                kind = kind,
+                title = title,
+                details = details,
+                device = deviceInfo,
+                appVersion = appVersion,
+                diagnosticsBlock = diag
+            ).onSuccess { record ->
+                submitting = false
+                lastSubmitted = record
+                history = listOf(record) + history
+                title = ""
+                details = ""
+            }.onFailure { failure ->
+                submitting = false
+                submitError = failure.message ?: "Could not reach the feedback server."
+            }
+        }
+    }
+
+    val headerSubtitle = when (activeTab) {
+        FeedbackTab.SEND -> "Report bugs or request features"
+        FeedbackTab.POLLS -> "Vote on upcoming Stuff work"
+        FeedbackTab.HISTORY -> "Saved locally on this device"
+    }
+
+    val screenState: StuffScreenState = when (activeTab) {
+        FeedbackTab.SEND -> StuffScreenState.Ready
+        FeedbackTab.POLLS -> pollsState
+        FeedbackTab.HISTORY -> if (history.isEmpty()) {
+            StuffScreenState.Empty(
+                glyph = Icons.Rounded.History,
+                message = "No feedback sent from this device yet."
+            )
+        } else {
+            StuffScreenState.Ready
+        }
+    }
+
+    StuffMiniAppScreen(
+        title = "Feedback",
+        subtitle = headerSubtitle,
+        state = screenState,
+        actions = {
+            if (activeTab == FeedbackTab.POLLS) {
+                StuffGlassIconButton(
+                    icon = Icons.Rounded.Refresh,
+                    contentDescription = "Refresh polls",
+                    onClick = { pollsAttempt += 1 }
+                )
+            }
+            StuffGlassIconButton(
+                icon = Icons.Rounded.Settings,
+                contentDescription = "Feedback settings",
+                onClick = { showSettings = true }
+            )
+        },
+        bottomBar = {
+            StuffFloatingPillRow(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 20.dp, vertical = 12.dp)
+            ) {
+                FeedbackTab.entries.forEach { tab ->
+                    StuffGlassSegmentTab(
+                        label = tab.label,
+                        selected = activeTab == tab,
+                        onClick = { activeTab = tab },
+                        modifier = Modifier.weight(1f)
+                    )
+                }
+            }
+        }
+    ) {
+        when (activeTab) {
+            FeedbackTab.SEND -> {
+                if (lastSubmitted != null) {
+                    item(key = "submitted_banner") {
+                        val submitted = lastSubmitted!!
                         Card(
                             shape = StuffRadii.largeShape,
-                            colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow)
+                            colors = CardDefaults.cardColors(
+                                containerColor = MaterialTheme.colorScheme.surfaceContainerHigh
+                            ),
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(horizontal = 20.dp, vertical = 6.dp)
                         ) {
-                            Column(modifier = Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                                Text(poll.title, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
-                                Text(poll.description, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                                poll.options.forEach { opt ->
-                                    if (hasVoted) {
-                                        val pct = opt.votes.toFloat() / total.toFloat()
-                                        Column {
-                                            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                                                Text(opt.label, style = MaterialTheme.typography.bodyMedium)
-                                                Text("${(pct * 100).toInt()}%", style = MaterialTheme.typography.labelMedium)
-                                            }
-                                            Spacer(Modifier.height(4.dp))
-                                            LinearProgressIndicator(progress = { pct }, modifier = Modifier.fillMaxWidth())
-                                        }
-                                    } else {
-                                        OutlinedButton(
-                                            modifier = Modifier.fillMaxWidth(),
-                                            onClick = {
-                                                val nextVoted = votedPolls + poll.id
-                                                votedPolls = nextVoted
-                                                prefs.edit().putStringSet("voted_polls", nextVoted).apply()
-                                                polls = polls.map { p ->
-                                                    if (p.id != poll.id) p
-                                                    else p.copy(options = p.options.map { o ->
-                                                        if (o.id == opt.id) o.copy(votes = o.votes + 1) else o
-                                                    })
-                                                }
-                                                if (workerUrl.isNotBlank()) {
-                                                    scope.launch(Dispatchers.IO) {
-                                                        runCatching {
-                                                            val body = JSONObject().put("optionId", opt.id).toString()
-                                                            val req = Request.Builder()
-                                                                .url("${workerUrl.trimEnd('/')}/polls/${poll.id}/vote")
-                                                                .post(body.toRequestBody("application/json".toMediaType()))
-                                                                .build()
-                                                            http.newCall(req).execute().close()
-                                                        }
-                                                    }
-                                                }
-                                            }
-                                        ) { Text(opt.label) }
-                                    }
+                            Column(
+                                modifier = Modifier.padding(18.dp),
+                                verticalArrangement = Arrangement.spacedBy(8.dp)
+                            ) {
+                                Row(verticalAlignment = Alignment.CenterVertically) {
+                                    Icon(
+                                        imageVector = Icons.Rounded.CheckCircle,
+                                        contentDescription = null,
+                                        tint = MaterialTheme.colorScheme.primary
+                                    )
+                                    Spacer(Modifier.width(10.dp))
+                                    Text(
+                                        text = "Feedback sent",
+                                        style = MaterialTheme.typography.titleMedium,
+                                        fontWeight = FontWeight.SemiBold
+                                    )
+                                }
+                                Text(
+                                    text = "Saved locally as \"${submitted.title}\".",
+                                    style = MaterialTheme.typography.bodyMedium,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                                OutlinedButton(onClick = { lastSubmitted = null }) {
+                                    Text("Send another")
                                 }
                             }
                         }
                     }
                 }
+
+                item(key = "send_form") {
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 20.dp, vertical = 6.dp),
+                        verticalArrangement = Arrangement.spacedBy(12.dp)
+                    ) {
+                        StuffSectionLabel("Category")
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            FeedbackKind.entries.forEach { option ->
+                                val selected = kind == option
+                                val icon = when (option) {
+                                    FeedbackKind.FEATURE -> Icons.Rounded.Lightbulb
+                                    FeedbackKind.BUG -> Icons.Rounded.BugReport
+                                    FeedbackKind.GENERAL -> Icons.Rounded.ChatBubbleOutline
+                                }
+                                Surface(
+                                    shape = StuffRadii.pillShape,
+                                    color = if (selected) {
+                                        MaterialTheme.colorScheme.primary.copy(alpha = 0.16f)
+                                    } else {
+                                        MaterialTheme.colorScheme.surfaceContainerHigh
+                                    },
+                                    modifier = Modifier
+                                        .weight(1f)
+                                        .clip(StuffRadii.pillShape)
+                                        .clickable { kind = option }
+                                ) {
+                                    Row(
+                                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 10.dp),
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.Center
+                                    ) {
+                                        Icon(
+                                            imageVector = icon,
+                                            contentDescription = null,
+                                            tint = if (selected) {
+                                                MaterialTheme.colorScheme.primary
+                                            } else {
+                                                MaterialTheme.colorScheme.onSurfaceVariant
+                                            },
+                                            modifier = Modifier.size(16.dp)
+                                        )
+                                        Spacer(Modifier.width(6.dp))
+                                        Text(
+                                            text = option.label,
+                                            style = MaterialTheme.typography.labelLarge,
+                                            color = if (selected) {
+                                                MaterialTheme.colorScheme.primary
+                                            } else {
+                                                MaterialTheme.colorScheme.onSurfaceVariant
+                                            }
+                                        )
+                                    }
+                                }
+                            }
+                        }
+
+                        OutlinedTextField(
+                            value = title,
+                            onValueChange = {
+                                title = it.take(FeedbackLogic.MAX_TITLE_CHARS)
+                                validationError = null
+                            },
+                            label = { Text("Summary") },
+                            singleLine = true,
+                            shape = StuffRadii.mediumShape,
+                            modifier = Modifier.fillMaxWidth()
+                        )
+
+                        OutlinedTextField(
+                            value = details,
+                            onValueChange = {
+                                details = it.take(FeedbackLogic.MAX_DETAILS_CHARS)
+                                validationError = null
+                            },
+                            label = { Text("Details or steps to reproduce") },
+                            minLines = 4,
+                            shape = StuffRadii.mediumShape,
+                            modifier = Modifier.fillMaxWidth()
+                        )
+
+                        if (validationError != null) {
+                            Text(
+                                text = validationError!!,
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.error
+                            )
+                        }
+
+                        if (submitError != null) {
+                            Card(
+                                shape = StuffRadii.mediumShape,
+                                colors = CardDefaults.cardColors(
+                                    containerColor = MaterialTheme.colorScheme.surfaceContainerHigh
+                                ),
+                                modifier = Modifier.fillMaxWidth()
+                            ) {
+                                Column(
+                                    modifier = Modifier.padding(14.dp),
+                                    verticalArrangement = Arrangement.spacedBy(8.dp)
+                                ) {
+                                    Text(
+                                        text = submitError!!,
+                                        style = MaterialTheme.typography.bodyMedium,
+                                        color = MaterialTheme.colorScheme.error
+                                    )
+                                    OutlinedButton(
+                                        onClick = { performSubmit() },
+                                        enabled = !submitting
+                                    ) {
+                                        Text("Retry")
+                                    }
+                                }
+                            }
+                        }
+
+                        Card(
+                            shape = StuffRadii.mediumShape,
+                            colors = CardDefaults.cardColors(
+                                containerColor = MaterialTheme.colorScheme.surfaceContainerLow
+                            ),
+                            modifier = Modifier.fillMaxWidth()
+                        ) {
+                            Column(
+                                modifier = Modifier.padding(14.dp),
+                                verticalArrangement = Arrangement.spacedBy(8.dp)
+                            ) {
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    Column(modifier = Modifier.weight(1f)) {
+                                        Text(
+                                            text = "Include device and crash diagnostics",
+                                            style = MaterialTheme.typography.titleSmall,
+                                            fontWeight = FontWeight.Medium
+                                        )
+                                        Text(
+                                            text = "$deviceInfo · v$appVersion",
+                                            style = MaterialTheme.typography.bodySmall,
+                                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                                        )
+                                    }
+                                    Switch(
+                                        checked = includeDiagnostics,
+                                        onCheckedChange = { includeDiagnostics = it }
+                                    )
+                                }
+                                if (crashSummary.isNotBlank()) {
+                                    Text(
+                                        text = crashSummary,
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                        maxLines = 4
+                                    )
+                                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                        TextButton(onClick = {
+                                            val cm = context.getSystemService(ClipboardManager::class.java)
+                                            cm?.setPrimaryClip(ClipData.newPlainText("Stuff diagnostics", buildDiagnosticsText()))
+                                            Toast.makeText(context, "Diagnostics copied", Toast.LENGTH_SHORT).show()
+                                        }) {
+                                            Icon(Icons.Rounded.ContentCopy, contentDescription = null, modifier = Modifier.size(16.dp))
+                                            Spacer(Modifier.width(6.dp))
+                                            Text("Copy")
+                                        }
+                                        TextButton(onClick = {
+                                            StuffShareSheet.shareText(context, buildDiagnosticsText(), "Stuff diagnostics")
+                                        }) {
+                                            Icon(Icons.Rounded.Share, contentDescription = null, modifier = Modifier.size(16.dp))
+                                            Spacer(Modifier.width(6.dp))
+                                            Text("Share")
+                                        }
+                                    }
+                                } else {
+                                    Text(
+                                        text = "No recent crashes recorded on this device.",
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                                    )
+                                }
+                            }
+                        }
+
+                        Button(
+                            onClick = { performSubmit() },
+                            enabled = !submitting && title.isNotBlank() && details.isNotBlank(),
+                            shape = StuffRadii.pillShape,
+                            modifier = Modifier.fillMaxWidth()
+                        ) {
+                            Icon(Icons.AutoMirrored.Rounded.Send, contentDescription = null, modifier = Modifier.size(18.dp))
+                            Spacer(Modifier.width(8.dp))
+                            Text(if (submitting) "Sending..." else "Submit feedback")
+                        }
+                        Spacer(Modifier.height(16.dp))
+                    }
+                }
+            }
+
+            FeedbackTab.POLLS -> {
+                items(polls, key = { it.id }) { poll ->
+                    val alreadyVoted = poll.id in votedPolls
+                    Card(
+                        shape = StuffRadii.largeShape,
+                        colors = CardDefaults.cardColors(
+                            containerColor = MaterialTheme.colorScheme.surfaceContainerLow
+                        ),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 20.dp, vertical = 6.dp)
+                    ) {
+                        Column(
+                            modifier = Modifier.padding(16.dp),
+                            verticalArrangement = Arrangement.spacedBy(10.dp)
+                        ) {
+                            Text(
+                                text = poll.title,
+                                style = MaterialTheme.typography.titleMedium,
+                                fontWeight = FontWeight.SemiBold
+                            )
+                            if (poll.description.isNotBlank()) {
+                                Text(
+                                    text = poll.description,
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                            }
+                            val totalVotes = poll.totalVotes.coerceAtLeast(1)
+                            poll.options.forEach { opt ->
+                                val pct = ((opt.votes * 100f) / totalVotes).toInt()
+                                val isBusy = votingOptionKey == "${poll.id}:${opt.id}"
+                                OutlinedButton(
+                                    onClick = {
+                                        if (alreadyVoted || votingOptionKey != null) return@OutlinedButton
+                                        votingOptionKey = "${poll.id}:${opt.id}"
+                                        scope.launch {
+                                            repo.votePoll(workerUrl, poll.id, opt.id)
+                                                .onSuccess { updatedPoll ->
+                                                    polls = polls.map {
+                                                        if (it.id == updatedPoll.id) updatedPoll else it
+                                                    }
+                                                    val nextVoted = votedPolls + poll.id
+                                                    votedPolls = nextVoted
+                                                    prefs.edit().putStringSet("voted_polls", nextVoted).apply()
+                                                    Toast.makeText(context, "Vote recorded", Toast.LENGTH_SHORT).show()
+                                                }
+                                                .onFailure { err ->
+                                                    Toast.makeText(
+                                                        context,
+                                                        err.message ?: "Unable to vote right now",
+                                                        Toast.LENGTH_SHORT
+                                                    ).show()
+                                                }
+                                            votingOptionKey = null
+                                        }
+                                    },
+                                    enabled = !alreadyVoted && votingOptionKey == null,
+                                    shape = StuffRadii.mediumShape,
+                                    modifier = Modifier.fillMaxWidth()
+                                ) {
+                                    Row(
+                                        modifier = Modifier.fillMaxWidth(),
+                                        horizontalArrangement = Arrangement.SpaceBetween,
+                                        verticalAlignment = Alignment.CenterVertically
+                                    ) {
+                                        Text(
+                                            text = if (isBusy) "Voting..." else opt.label,
+                                            modifier = Modifier.weight(1f)
+                                        )
+                                        Text(
+                                            text = "${opt.votes} ($pct%)",
+                                            style = MaterialTheme.typography.labelMedium
+                                        )
+                                    }
+                                }
+                            }
+                            if (alreadyVoted) {
+                                Text(
+                                    text = "You voted in this poll.",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = MaterialTheme.colorScheme.primary
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+
+            FeedbackTab.HISTORY -> {
+                item(key = "history_header") {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 20.dp, vertical = 4.dp),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        StuffSectionLabel("Submitted (${history.size})")
+                        TextButton(onClick = { showClearHistoryConfirm = true }) {
+                            Icon(Icons.Rounded.DeleteOutline, contentDescription = null, modifier = Modifier.size(16.dp))
+                            Spacer(Modifier.width(4.dp))
+                            Text("Clear")
+                        }
+                    }
+                }
+                items(history, key = { it.id }) { item ->
+                    val dateStr = remember(item.createdAtMs) {
+                        DateFormat.getDateTimeInstance(DateFormat.MEDIUM, DateFormat.SHORT)
+                            .format(Date(item.createdAtMs))
+                    }
+                    Card(
+                        shape = StuffRadii.mediumShape,
+                        colors = CardDefaults.cardColors(
+                            containerColor = MaterialTheme.colorScheme.surfaceContainerLow
+                        ),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 20.dp, vertical = 5.dp)
+                    ) {
+                        Column(
+                            modifier = Modifier.padding(14.dp),
+                            verticalArrangement = Arrangement.spacedBy(6.dp)
+                        ) {
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Text(
+                                    text = item.kind.label,
+                                    style = MaterialTheme.typography.labelMedium,
+                                    color = MaterialTheme.colorScheme.primary
+                                )
+                                Text(
+                                    text = dateStr,
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                            }
+                            Text(
+                                text = item.title,
+                                style = MaterialTheme.typography.titleSmall,
+                                fontWeight = FontWeight.SemiBold
+                            )
+                            Text(
+                                text = item.details,
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                maxLines = 3
+                            )
+                        }
+                    }
+                }
             }
         }
+    }
+
+    if (showClearHistoryConfirm) {
+        StuffPopup(
+            onDismissRequest = { showClearHistoryConfirm = false },
+            title = "Clear feedback history?",
+            message = "This removes your saved submission log from this device.",
+            primaryLabel = "Clear",
+            destructive = true,
+            onPrimaryClick = {
+                showClearHistoryConfirm = false
+                scope.launch {
+                    history = repo.clearHistory()
+                }
+            },
+            secondaryLabel = "Cancel",
+            onSecondaryClick = { showClearHistoryConfirm = false }
+        )
     }
 
     if (showSettings) {
-        var url by remember { mutableStateOf(workerUrl) }
-        AlertDialog(
+        var draftUrl by remember(workerUrl) { mutableStateOf(workerUrl) }
+        StuffPopup(
             onDismissRequest = { showSettings = false },
-            title = { Text("Feedback worker URL") },
-            text = {
-                OutlinedTextField(
-                    value = url,
-                    onValueChange = { url = it },
-                    label = { Text("Worker URL") },
-                    singleLine = true
-                )
+            title = "Feedback server",
+            primaryLabel = "Save",
+            primaryEnabled = draftUrl.isNotBlank(),
+            onPrimaryClick = {
+                val cleaned = draftUrl.trim().trimEnd('/')
+                workerUrl = cleaned
+                prefs.edit().putString("worker_url", cleaned).apply()
+                showSettings = false
+                pollsAttempt += 1
             },
-            confirmButton = {
-                Button(onClick = {
-                    workerUrl = url.trim()
-                    prefs.edit().putString("worker_url", workerUrl).apply()
-                    showSettings = false
-                }) { Text("Save") }
-            },
-            dismissButton = { TextButton(onClick = { showSettings = false }) { Text("Cancel") } }
-        )
+            secondaryLabel = "Reset default",
+            onSecondaryClick = {
+                workerUrl = FeedbackRepository.DEFAULT_WORKER_URL
+                prefs.edit().putString("worker_url", FeedbackRepository.DEFAULT_WORKER_URL).apply()
+                showSettings = false
+                pollsAttempt += 1
+            }
+        ) {
+            OutlinedTextField(
+                value = draftUrl,
+                onValueChange = { draftUrl = it },
+                label = { Text("Worker URL") },
+                singleLine = true,
+                shape = StuffRadii.mediumShape,
+                modifier = Modifier.fillMaxWidth()
+            )
+            Spacer(Modifier.height(4.dp))
+            Button(
+                onClick = { showSettings = false },
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                Text("Close")
+            }
+        }
     }
 }

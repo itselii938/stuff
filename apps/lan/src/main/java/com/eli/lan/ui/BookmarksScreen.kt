@@ -107,87 +107,71 @@ fun BookmarksScreen(
         var url by remember { mutableStateOf("") }
         var isSpeedDial by remember { mutableStateOf(false) }
 
-        AlertDialog(
+        com.yilai.stuff.core.StuffPopup(
             onDismissRequest = { showAddDialog = false },
-            title = { Text("Add bookmark") },
-            text = {
-                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    OutlinedTextField(
-                        value = title,
-                        onValueChange = { title = it },
-                        label = { Text("Title") },
-                        singleLine = true,
-                        modifier = Modifier.fillMaxWidth()
-                    )
-                    OutlinedTextField(
-                        value = url,
-                        onValueChange = { url = it },
-                        label = { Text("URL") },
-                        singleLine = true,
-                        modifier = Modifier.fillMaxWidth()
-                    )
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Checkbox(
-                            checked = isSpeedDial,
-                            onCheckedChange = { isSpeedDial = it }
+            title = "Add bookmark",
+            primaryLabel = "Save",
+            onPrimaryClick = {
+                if (url.isNotBlank()) {
+                    val formatted = if (!url.startsWith("http://") && !url.startsWith("https://")) {
+                        "https://$url"
+                    } else url
+                    coroutineScope.launch {
+                        bookmarkDao.insert(
+                            BookmarkEntity(
+                                title = title.ifBlank { formatted },
+                                url = formatted,
+                                isSpeedDial = isSpeedDial
+                            )
                         )
-                        Spacer(modifier = Modifier.width(8.dp))
-                        Text("Add to Favourites / Speed Dial")
+                        showAddDialog = false
                     }
                 }
             },
-            confirmButton = {
-                TextButton(
-                    onClick = {
-                        if (url.isNotBlank()) {
-                            val formatted = if (!url.startsWith("http://") && !url.startsWith("https://")) {
-                                "https://$url"
-                            } else url
-                            coroutineScope.launch {
-                                bookmarkDao.insert(
-                                    BookmarkEntity(
-                                        title = title.ifBlank { formatted },
-                                        url = formatted,
-                                        isSpeedDial = isSpeedDial
-                                    )
-                                )
-                                showAddDialog = false
-                            }
-                        }
-                    }
-                ) {
-                    Text("Save")
-                }
-            },
-            dismissButton = {
-                TextButton(onClick = { showAddDialog = false }) {
-                    Text("Cancel")
-                }
+            secondaryLabel = "Cancel",
+            onSecondaryClick = { showAddDialog = false },
+        ) {
+            OutlinedTextField(
+                value = title,
+                onValueChange = { title = it },
+                label = { Text("Title") },
+                singleLine = true,
+                modifier = Modifier.fillMaxWidth()
+            )
+            OutlinedTextField(
+                value = url,
+                onValueChange = { url = it },
+                label = { Text("URL") },
+                singleLine = true,
+                modifier = Modifier.fillMaxWidth()
+            )
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Checkbox(
+                    checked = isSpeedDial,
+                    onCheckedChange = { isSpeedDial = it }
+                )
+                Spacer(modifier = Modifier.width(8.dp))
+                Text("Add to Favourites / Speed Dial")
             }
-        )
+        }
     }
 
     bookmarkToDelete?.let { bookmark ->
-        AlertDialog(
+        com.yilai.stuff.core.StuffPopup(
             onDismissRequest = { bookmarkToDelete = null },
-            title = { Text("Delete bookmark?") },
-            text = { Text(bookmark.title.ifBlank { bookmark.url }) },
-            confirmButton = {
-                TextButton(onClick = {
-                    bookmarkToDelete = null
-                    coroutineScope.launch { bookmarkDao.delete(bookmark) }
-                }) {
-                    Text("Delete", color = MaterialTheme.colorScheme.error)
-                }
+            title = "Delete bookmark?",
+            message = bookmark.title.ifBlank { bookmark.url },
+            primaryLabel = "Delete",
+            destructive = true,
+            onPrimaryClick = {
+                bookmarkToDelete = null
+                coroutineScope.launch { bookmarkDao.delete(bookmark) }
             },
-            dismissButton = {
-                TextButton(onClick = { bookmarkToDelete = null }) {
-                    Text("Cancel")
-                }
-            }
+            secondaryLabel = "Cancel",
+            onSecondaryClick = { bookmarkToDelete = null },
         )
     }
 }

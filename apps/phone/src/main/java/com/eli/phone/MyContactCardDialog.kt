@@ -183,146 +183,130 @@ fun MyContactCardDialog(
         } else null
     }
 
-    AlertDialog(
+    com.yilai.stuff.core.StuffPopup(
         onDismissRequest = onDismiss,
-        title = { Text(if (editing) "Edit My Card" else "My Contact QR") },
-        text = {
-            Column(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .verticalScroll(rememberScrollState()),
-                verticalArrangement = Arrangement.spacedBy(10.dp),
-                horizontalAlignment = Alignment.CenterHorizontally
-            ) {
-                if (editing) {
-                    if (contacts.isNotEmpty()) {
-                        OutlinedButton(
-                            onClick = { showContactPicker = true },
-                            modifier = Modifier.fillMaxWidth()
-                        ) {
-                            Text("Choose from Contacts")
-                        }
-                    }
-                    OutlinedTextField(value = name, onValueChange = { name = it }, label = { Text("Full name") }, singleLine = true, modifier = Modifier.fillMaxWidth())
-                    OutlinedTextField(value = phone, onValueChange = { phone = it }, label = { Text("Phone number") }, singleLine = true, modifier = Modifier.fillMaxWidth())
-                    OutlinedTextField(value = email, onValueChange = { email = it }, label = { Text("Email") }, singleLine = true, modifier = Modifier.fillMaxWidth())
-                    OutlinedTextField(value = company, onValueChange = { company = it }, label = { Text("Company / Org") }, singleLine = true, modifier = Modifier.fillMaxWidth())
-                    OutlinedTextField(value = notes, onValueChange = { notes = it }, label = { Text("Notes") }, maxLines = 3, modifier = Modifier.fillMaxWidth())
-                } else {
-                    if (qrBitmap != null) {
-                        Box(
-                            modifier = Modifier
-                                .size(220.dp)
-                                .clip(StuffRadii.largeShape)
-                                .background(Color.White)
-                                .padding(12.dp),
-                            contentAlignment = Alignment.Center
-                        ) {
-                            Image(
-                                bitmap = qrBitmap.asImageBitmap(),
-                                contentDescription = "My Contact QR Code",
-                                modifier = Modifier.size(196.dp)
-                            )
-                        }
-                    }
-                    Text(
-                        text = currentCard.name.ifBlank { "My Card" },
-                        style = MaterialTheme.typography.titleMedium,
-                        fontWeight = FontWeight.Bold
-                    )
-                    if (currentCard.phone.isNotBlank()) {
-                        Text(currentCard.phone, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                    }
-                    if (currentCard.email.isNotBlank()) {
-                        Text(currentCard.email, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                    }
-                    if (currentCard.company.isNotBlank()) {
-                        Text(currentCard.company, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                    }
-                    Spacer(Modifier.height(4.dp))
-                    Text(
-                        text = "Scan with any camera to add your contact.",
-                        style = MaterialTheme.typography.labelSmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
-                }
-            }
-        },
-        confirmButton = {
+        title = if (editing) "Edit My Card" else "My Contact QR",
+        primaryLabel = if (editing) "Save" else "Edit",
+        onPrimaryClick = {
             if (editing) {
-                TextButton(
-                    onClick = {
-                        MyContactCardStore.save(context, currentCard)
-                        onSaved(currentCard)
-                        editing = false
-                    }
-                ) { Text("Save") }
+                MyContactCardStore.save(context, currentCard)
+                onSaved(currentCard)
+                editing = false
             } else {
-                Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                    TextButton(onClick = { editing = true }) { Text("Edit") }
-                    TextButton(
-                        onClick = {
-                            StuffShareSheet.shareText(context, currentCard.toVCard(), currentCard.name.ifBlank { "My Contact" })
-                        }
-                    ) { Text("Share") }
-                    TextButton(onClick = onDismiss) { Text("Done") }
-                }
+                editing = true
             }
         },
-        dismissButton = {
-            if (editing) {
-                TextButton(onClick = onDismiss) { Text("Cancel") }
+        secondaryLabel = if (editing) "Cancel" else "Done",
+        onSecondaryClick = onDismiss,
+        tertiaryLabel = if (editing) null else "Share",
+        onTertiaryClick = if (editing) null else {
+            { StuffShareSheet.shareText(context, currentCard.toVCard(), currentCard.name.ifBlank { "My Contact" }) }
+        },
+    ) {
+        if (editing) {
+            if (contacts.isNotEmpty()) {
+                OutlinedButton(
+                    onClick = { showContactPicker = true },
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Text("Choose from Contacts")
+                }
+            }
+            OutlinedTextField(value = name, onValueChange = { name = it }, label = { Text("Full name") }, singleLine = true, modifier = Modifier.fillMaxWidth())
+            OutlinedTextField(value = phone, onValueChange = { phone = it }, label = { Text("Phone number") }, singleLine = true, modifier = Modifier.fillMaxWidth())
+            OutlinedTextField(value = email, onValueChange = { email = it }, label = { Text("Email") }, singleLine = true, modifier = Modifier.fillMaxWidth())
+            OutlinedTextField(value = company, onValueChange = { company = it }, label = { Text("Company / Org") }, singleLine = true, modifier = Modifier.fillMaxWidth())
+            OutlinedTextField(value = notes, onValueChange = { notes = it }, label = { Text("Notes") }, maxLines = 3, modifier = Modifier.fillMaxWidth())
+        } else {
+            Column(
+                modifier = Modifier.fillMaxWidth(),
+                verticalArrangement = Arrangement.spacedBy(8.dp),
+                horizontalAlignment = Alignment.CenterHorizontally,
+            ) {
+                if (qrBitmap != null) {
+                    Box(
+                        modifier = Modifier
+                            .size(220.dp)
+                            .clip(StuffRadii.largeShape)
+                            .background(Color.White)
+                            .padding(12.dp),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Image(
+                            bitmap = qrBitmap.asImageBitmap(),
+                            contentDescription = "My Contact QR Code",
+                            modifier = Modifier.size(196.dp)
+                        )
+                    }
+                }
+                Text(
+                    text = currentCard.name.ifBlank { "My Card" },
+                    style = MaterialTheme.typography.titleMedium,
+                    fontWeight = FontWeight.Bold
+                )
+                if (currentCard.phone.isNotBlank()) {
+                    Text(currentCard.phone, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                }
+                if (currentCard.email.isNotBlank()) {
+                    Text(currentCard.email, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                }
+                if (currentCard.company.isNotBlank()) {
+                    Text(currentCard.company, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                }
+                Spacer(Modifier.height(4.dp))
+                Text(
+                    text = "Scan with any camera to add your contact.",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
             }
         }
-    )
+    }
 
     if (showContactPicker) {
         var search by remember { mutableStateOf("") }
         val matches = remember(contacts, search) { PhoneLogic.filterContacts(contacts, search) }
-        AlertDialog(
+        com.yilai.stuff.core.StuffPopup(
             onDismissRequest = { showContactPicker = false },
-            title = { Text("Select Contact") },
-            text = {
-                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    OutlinedTextField(
-                        value = search,
-                        onValueChange = { search = it },
-                        label = { Text("Search contacts") },
-                        singleLine = true,
-                        modifier = Modifier.fillMaxWidth()
-                    )
-                    LazyColumn(modifier = Modifier.heightIn(max = 280.dp)) {
-                        items(matches, key = { it.id }) { contact ->
-                            Column(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .clickable {
-                                        val filled = lookupContactExtras(context, contact)
-                                        name = filled.name
-                                        phone = filled.phone
-                                        email = filled.email
-                                        company = filled.company
-                                        notes = filled.notes
-                                        showContactPicker = false
-                                    }
-                                    .padding(vertical = 10.dp, horizontal = 4.dp)
-                            ) {
-                                Text(contact.displayName, style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.Medium)
-                                if (contact.primaryNumber.isNotBlank()) {
-                                    Text(
-                                        contact.primaryNumber,
-                                        style = MaterialTheme.typography.bodySmall,
-                                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                                    )
-                                }
+            title = "Select Contact",
+            secondaryLabel = "Close",
+            onSecondaryClick = { showContactPicker = false },
+            scrollableContent = false,
+        ) {
+            OutlinedTextField(
+                value = search,
+                onValueChange = { search = it },
+                label = { Text("Search contacts") },
+                singleLine = true,
+                modifier = Modifier.fillMaxWidth()
+            )
+            LazyColumn(modifier = Modifier.heightIn(max = 280.dp)) {
+                items(matches, key = { it.id }) { contact ->
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clickable {
+                                val filled = lookupContactExtras(context, contact)
+                                name = filled.name
+                                phone = filled.phone
+                                email = filled.email
+                                company = filled.company
+                                notes = filled.notes
+                                showContactPicker = false
                             }
+                            .padding(vertical = 10.dp, horizontal = 4.dp)
+                    ) {
+                        Text(contact.displayName, style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.Medium)
+                        if (contact.primaryNumber.isNotBlank()) {
+                            Text(
+                                contact.primaryNumber,
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
                         }
                     }
                 }
-            },
-            confirmButton = {
-                TextButton(onClick = { showContactPicker = false }) { Text("Close") }
             }
-        )
+        }
     }
 }

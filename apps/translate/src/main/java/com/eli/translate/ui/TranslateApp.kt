@@ -492,22 +492,19 @@ private fun ToolsSheet(repo: TranslateRepository, onDismiss: () -> Unit) {
     }
 
     pendingDelete?.let { lang ->
-        AlertDialog(
+        com.yilai.stuff.core.StuffPopup(
             onDismissRequest = { pendingDelete = null },
-            title = { Text("Delete ${lang.name} pack?") },
-            text = { Text("The downloaded pack is removed from this device.") },
-            confirmButton = {
-                TextButton(
-                    onClick = {
-                        repo.deleteOfflinePack(lang.code)
-                        packs = repo.listOfflinePacks()
-                        pendingDelete = null
-                    }
-                ) { Text("Delete") }
+            title = "Delete ${lang.name} pack?",
+            message = "The downloaded pack is removed from this device.",
+            primaryLabel = "Delete",
+            destructive = true,
+            onPrimaryClick = {
+                repo.deleteOfflinePack(lang.code)
+                packs = repo.listOfflinePacks()
+                pendingDelete = null
             },
-            dismissButton = {
-                TextButton(onClick = { pendingDelete = null }) { Text("Cancel") }
-            }
+            secondaryLabel = "Cancel",
+            onSecondaryClick = { pendingDelete = null },
         )
     }
 }

@@ -152,28 +152,18 @@ fun TabSwitcherScreen(
         }
     }
     if (showCloseAllDialog) {
-        AlertDialog(
+        com.yilai.stuff.core.StuffPopup(
             onDismissRequest = { showCloseAllDialog = false },
-            title = { Text("Close all tabs?") },
-            text = {
-                Text(
-                    if (isIncognitoMode) "All private tabs will be closed."
-                    else "All open tabs will be closed."
-                )
+            title = "Close all tabs?",
+            message = if (isIncognitoMode) "All private tabs will be closed." else "All open tabs will be closed.",
+            primaryLabel = "Close all",
+            destructive = true,
+            onPrimaryClick = {
+                showCloseAllDialog = false
+                tabViewModel.closeAllTabs(incognitoOnly = isIncognitoMode)
             },
-            confirmButton = {
-                TextButton(onClick = {
-                    showCloseAllDialog = false
-                    tabViewModel.closeAllTabs(incognitoOnly = isIncognitoMode)
-                }) {
-                    Text("Close all", color = MaterialTheme.colorScheme.error)
-                }
-            },
-            dismissButton = {
-                TextButton(onClick = { showCloseAllDialog = false }) {
-                    Text("Cancel")
-                }
-            }
+            secondaryLabel = "Cancel",
+            onSecondaryClick = { showCloseAllDialog = false },
         )
     }
 }

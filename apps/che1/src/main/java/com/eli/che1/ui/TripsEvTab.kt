@@ -525,95 +525,87 @@ private fun TripEditorDialog(
     var notes by remember { mutableStateOf(initial?.notes.orEmpty()) }
     var error by remember { mutableStateOf<String?>(null) }
 
-    AlertDialog(
+    com.yilai.stuff.core.StuffPopup(
         onDismissRequest = onDismiss,
-        title = { Text(if (initial == null) "Add Trip" else "Edit Trip") },
-        text = {
-            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                OutlinedTextField(
-                    value = title,
-                    onValueChange = { title = it },
-                    label = { Text("Trip Title") },
-                    singleLine = true
-                )
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    OutlinedTextField(
-                        value = distanceText,
-                        onValueChange = { distanceText = it },
-                        label = { Text("Distance (km)") },
-                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
-                        singleLine = true,
-                        modifier = Modifier.weight(1f)
-                    )
-                    OutlinedTextField(
-                        value = durationText,
-                        onValueChange = { durationText = it },
-                        label = { Text("Duration (min)") },
-                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
-                        singleLine = true,
-                        modifier = Modifier.weight(1f)
-                    )
-                }
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    OutlinedTextField(
-                        value = startOdoText,
-                        onValueChange = { startOdoText = it },
-                        label = { Text("Start Odo") },
-                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
-                        singleLine = true,
-                        modifier = Modifier.weight(1f)
-                    )
-                    OutlinedTextField(
-                        value = endOdoText,
-                        onValueChange = { endOdoText = it },
-                        label = { Text("End Odo") },
-                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
-                        singleLine = true,
-                        modifier = Modifier.weight(1f)
-                    )
-                }
-                OutlinedTextField(
-                    value = notes,
-                    onValueChange = { notes = it },
-                    label = { Text("Notes") },
-                    singleLine = true
-                )
-                error?.let {
-                    Text(it, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall)
-                }
+        title = if (initial == null) "Add Trip" else "Edit Trip",
+        primaryLabel = "Save",
+        onPrimaryClick = {
+            val dist = distanceText.toDoubleOrNull()
+            val dur = durationText.toIntOrNull() ?: 0
+            if (dist == null || dist <= 0.0) {
+                error = "Enter a valid distance > 0"
+                return@StuffPopup
             }
-        },
-        confirmButton = {
-            Button(
-                onClick = {
-                    val dist = distanceText.toDoubleOrNull()
-                    val dur = durationText.toIntOrNull() ?: 0
-                    if (dist == null || dist <= 0.0) {
-                        error = "Enter a valid distance > 0"
-                        return@Button
-                    }
-                    if (dur < 0) {
-                        error = "Duration cannot be negative"
-                        return@Button
-                    }
-                    onSave(
-                        title,
-                        dist,
-                        dur,
-                        startOdoText.toDoubleOrNull(),
-                        endOdoText.toDoubleOrNull(),
-                        notes
-                    )
-                },
-                modifier = Modifier.testTag(Che1TestTags.DIALOG_SAVE_BTN)
-            ) {
-                Text("Save")
+            if (dur < 0) {
+                error = "Duration cannot be negative"
+                return@StuffPopup
             }
+            onSave(
+                title,
+                dist,
+                dur,
+                startOdoText.toDoubleOrNull(),
+                endOdoText.toDoubleOrNull(),
+                notes
+            )
         },
-        dismissButton = {
-            TextButton(onClick = onDismiss) { Text("Cancel") }
+        secondaryLabel = "Cancel",
+        onSecondaryClick = onDismiss,
+    ) {
+        OutlinedTextField(
+            value = title,
+            onValueChange = { title = it },
+            label = { Text("Trip Title") },
+            singleLine = true,
+            modifier = Modifier.fillMaxWidth()
+        )
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            OutlinedTextField(
+                value = distanceText,
+                onValueChange = { distanceText = it },
+                label = { Text("Distance (km)") },
+                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
+                singleLine = true,
+                modifier = Modifier.weight(1f)
+            )
+            OutlinedTextField(
+                value = durationText,
+                onValueChange = { durationText = it },
+                label = { Text("Duration (min)") },
+                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                singleLine = true,
+                modifier = Modifier.weight(1f)
+            )
         }
-    )
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            OutlinedTextField(
+                value = startOdoText,
+                onValueChange = { startOdoText = it },
+                label = { Text("Start Odo") },
+                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
+                singleLine = true,
+                modifier = Modifier.weight(1f)
+            )
+            OutlinedTextField(
+                value = endOdoText,
+                onValueChange = { endOdoText = it },
+                label = { Text("End Odo") },
+                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
+                singleLine = true,
+                modifier = Modifier.weight(1f)
+            )
+        }
+        OutlinedTextField(
+            value = notes,
+            onValueChange = { notes = it },
+            label = { Text("Notes") },
+            singleLine = true,
+            modifier = Modifier.fillMaxWidth()
+        )
+        error?.let {
+            Text(it, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall)
+        }
+    }
 }
 
 @Composable
@@ -629,80 +621,72 @@ private fun EnergyLogEditorDialog(
     var note by remember { mutableStateOf(initial?.stationOrNote.orEmpty()) }
     var error by remember { mutableStateOf<String?>(null) }
 
-    AlertDialog(
+    com.yilai.stuff.core.StuffPopup(
         onDismissRequest = onDismiss,
-        title = { Text(if (initial == null) "Add Charging / Fuel Log" else "Edit Energy Log") },
-        text = {
-            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    EnergyEntryType.entries.forEach { option ->
-                        FilterChip(
-                            selected = type == option,
-                            onClick = { type = option },
-                            label = { Text(option.label) }
-                        )
-                    }
-                }
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    OutlinedTextField(
-                        value = amountText,
-                        onValueChange = { amountText = it },
-                        label = { Text("Amount (${type.unit})") },
-                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
-                        singleLine = true,
-                        modifier = Modifier.weight(1f)
-                    )
-                    OutlinedTextField(
-                        value = costText,
-                        onValueChange = { costText = it },
-                        label = { Text("Cost ($)") },
-                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
-                        singleLine = true,
-                        modifier = Modifier.weight(1f)
-                    )
-                }
-                OutlinedTextField(
-                    value = odoText,
-                    onValueChange = { odoText = it },
-                    label = { Text("Odometer (km, optional)") },
-                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
-                    singleLine = true
-                )
-                OutlinedTextField(
-                    value = note,
-                    onValueChange = { note = it },
-                    label = { Text("Station / Note") },
-                    singleLine = true
-                )
-                error?.let {
-                    Text(it, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall)
-                }
+        title = if (initial == null) "Add Charging / Fuel Log" else "Edit Energy Log",
+        primaryLabel = "Save",
+        onPrimaryClick = {
+            val amt = amountText.toDoubleOrNull()
+            val cost = costText.toDoubleOrNull() ?: 0.0
+            if (amt == null || amt <= 0.0) {
+                error = "Enter a valid amount > 0"
+                return@StuffPopup
             }
-        },
-        confirmButton = {
-            Button(
-                onClick = {
-                    val amt = amountText.toDoubleOrNull()
-                    val cost = costText.toDoubleOrNull() ?: 0.0
-                    if (amt == null || amt <= 0.0) {
-                        error = "Enter a valid amount > 0"
-                        return@Button
-                    }
-                    if (cost < 0.0) {
-                        error = "Cost cannot be negative"
-                        return@Button
-                    }
-                    onSave(type, amt, cost, odoText.toDoubleOrNull(), note)
-                },
-                modifier = Modifier.testTag(Che1TestTags.DIALOG_SAVE_BTN)
-            ) {
-                Text("Save")
+            if (cost < 0.0) {
+                error = "Cost cannot be negative"
+                return@StuffPopup
             }
+            onSave(type, amt, cost, odoText.toDoubleOrNull(), note)
         },
-        dismissButton = {
-            TextButton(onClick = onDismiss) { Text("Cancel") }
+        secondaryLabel = "Cancel",
+        onSecondaryClick = onDismiss,
+    ) {
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            EnergyEntryType.entries.forEach { option ->
+                FilterChip(
+                    selected = type == option,
+                    onClick = { type = option },
+                    label = { Text(option.label) }
+                )
+            }
         }
-    )
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            OutlinedTextField(
+                value = amountText,
+                onValueChange = { amountText = it },
+                label = { Text("Amount (${type.unit})") },
+                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
+                singleLine = true,
+                modifier = Modifier.weight(1f)
+            )
+            OutlinedTextField(
+                value = costText,
+                onValueChange = { costText = it },
+                label = { Text("Cost ($)") },
+                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
+                singleLine = true,
+                modifier = Modifier.weight(1f)
+            )
+        }
+        OutlinedTextField(
+            value = odoText,
+            onValueChange = { odoText = it },
+            label = { Text("Odometer (km, optional)") },
+            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
+            singleLine = true,
+            modifier = Modifier.fillMaxWidth()
+        )
+        OutlinedTextField(
+            value = note,
+            onValueChange = { note = it },
+            label = { Text("Station / Note") },
+            singleLine = true,
+            modifier = Modifier.fillMaxWidth()
+        )
+        error?.let {
+            Text(it, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall)
+        }
+    }
 }
 
 @Composable
@@ -719,88 +703,80 @@ private fun MaintenanceEditorDialog(
     var notes by remember { mutableStateOf(initial?.notes.orEmpty()) }
     var error by remember { mutableStateOf<String?>(null) }
 
-    AlertDialog(
+    com.yilai.stuff.core.StuffPopup(
         onDismissRequest = onDismiss,
-        title = { Text(if (initial == null) "Add Maintenance Task" else "Edit Maintenance Task") },
-        text = {
-            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                OutlinedTextField(
-                    value = title,
-                    onValueChange = { title = it },
-                    label = { Text("Task Title") },
-                    placeholder = { Text("e.g., Tire Rotation") },
-                    singleLine = true
-                )
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    OutlinedTextField(
-                        value = intervalKmText,
-                        onValueChange = { intervalKmText = it },
-                        label = { Text("Interval km") },
-                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
-                        singleLine = true,
-                        modifier = Modifier.weight(1f)
-                    )
-                    OutlinedTextField(
-                        value = intervalDaysText,
-                        onValueChange = { intervalDaysText = it },
-                        label = { Text("Interval days") },
-                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
-                        singleLine = true,
-                        modifier = Modifier.weight(1f)
-                    )
-                }
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    OutlinedTextField(
-                        value = dueOdoText,
-                        onValueChange = { dueOdoText = it },
-                        label = { Text("Due Odo km") },
-                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
-                        singleLine = true,
-                        modifier = Modifier.weight(1f)
-                    )
-                    OutlinedTextField(
-                        value = dueInDaysText,
-                        onValueChange = { dueInDaysText = it },
-                        label = { Text("Due in days") },
-                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
-                        singleLine = true,
-                        modifier = Modifier.weight(1f)
-                    )
-                }
-                OutlinedTextField(
-                    value = notes,
-                    onValueChange = { notes = it },
-                    label = { Text("Notes") },
-                    singleLine = true
-                )
-                error?.let {
-                    Text(it, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall)
-                }
+        title = if (initial == null) "Add Maintenance Task" else "Edit Maintenance Task",
+        primaryLabel = "Save",
+        onPrimaryClick = {
+            if (title.trim().isBlank()) {
+                error = "Title is required"
+                return@StuffPopup
             }
+            onSave(
+                title.trim(),
+                intervalKmText.toIntOrNull(),
+                intervalDaysText.toIntOrNull(),
+                dueOdoText.toDoubleOrNull(),
+                dueInDaysText.toIntOrNull(),
+                notes
+            )
         },
-        confirmButton = {
-            Button(
-                onClick = {
-                    if (title.trim().isBlank()) {
-                        error = "Title is required"
-                        return@Button
-                    }
-                    onSave(
-                        title.trim(),
-                        intervalKmText.toIntOrNull(),
-                        intervalDaysText.toIntOrNull(),
-                        dueOdoText.toDoubleOrNull(),
-                        dueInDaysText.toIntOrNull(),
-                        notes
-                    )
-                },
-                modifier = Modifier.testTag(Che1TestTags.DIALOG_SAVE_BTN)
-            ) {
-                Text("Save")
-            }
-        },
-        dismissButton = {
-            TextButton(onClick = onDismiss) { Text("Cancel") }
+        secondaryLabel = "Cancel",
+        onSecondaryClick = onDismiss,
+    ) {
+        OutlinedTextField(
+            value = title,
+            onValueChange = { title = it },
+            label = { Text("Task Title") },
+            placeholder = { Text("e.g., Tire Rotation") },
+            singleLine = true,
+            modifier = Modifier.fillMaxWidth()
+        )
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            OutlinedTextField(
+                value = intervalKmText,
+                onValueChange = { intervalKmText = it },
+                label = { Text("Interval km") },
+                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                singleLine = true,
+                modifier = Modifier.weight(1f)
+            )
+            OutlinedTextField(
+                value = intervalDaysText,
+                onValueChange = { intervalDaysText = it },
+                label = { Text("Interval days") },
+                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                singleLine = true,
+                modifier = Modifier.weight(1f)
+            )
         }
-    )
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            OutlinedTextField(
+                value = dueOdoText,
+                onValueChange = { dueOdoText = it },
+                label = { Text("Due Odo km") },
+                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
+                singleLine = true,
+                modifier = Modifier.weight(1f)
+            )
+            OutlinedTextField(
+                value = dueInDaysText,
+                onValueChange = { dueInDaysText = it },
+                label = { Text("Due in days") },
+                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                singleLine = true,
+                modifier = Modifier.weight(1f)
+            )
+        }
+        OutlinedTextField(
+            value = notes,
+            onValueChange = { notes = it },
+            label = { Text("Notes") },
+            singleLine = true,
+            modifier = Modifier.fillMaxWidth()
+        )
+        error?.let {
+            Text(it, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall)
+        }
+    }
 }

@@ -63,33 +63,31 @@ fun TotpQrExportDialog(
     onDismiss: () -> Unit
 ) {
     val bmp = remember(otpAuthUri) { generateQrBitmap(otpAuthUri, 512) }
-    AlertDialog(
+    com.yilai.stuff.core.StuffPopup(
         onDismissRequest = onDismiss,
-        title = { Text(title) },
-        text = {
-            Column(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalAlignment = Alignment.CenterHorizontally
-            ) {
-                Image(
-                    bitmap = bmp.asImageBitmap(),
-                    contentDescription = "TOTP QR Code",
-                    modifier = Modifier
-                        .size(220.dp)
-                        .clip(StuffRadii.mediumShape)
-                )
-                Spacer(Modifier.height(10.dp))
-                Text(
-                    "Scan this QR code in another authenticator to transfer.",
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                )
-            }
-        },
-        confirmButton = {
-            TextButton(onClick = onDismiss) { Text("Done") }
+        title = title,
+        secondaryLabel = "Done",
+        onSecondaryClick = onDismiss,
+    ) {
+        Column(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalAlignment = Alignment.CenterHorizontally
+        ) {
+            Image(
+                bitmap = bmp.asImageBitmap(),
+                contentDescription = "TOTP QR Code",
+                modifier = Modifier
+                    .size(220.dp)
+                    .clip(StuffRadii.mediumShape)
+            )
+            Spacer(Modifier.height(10.dp))
+            Text(
+                "Scan this QR code in another authenticator to transfer.",
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
         }
-    )
+    }
 }
 
 @Composable

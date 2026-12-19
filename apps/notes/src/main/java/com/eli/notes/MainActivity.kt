@@ -111,6 +111,7 @@ fun NotesApp(viewModel: NotesViewModel) {
             onBack = viewModel::closeEditor,
             onTitleChange = viewModel::updateEditorTitle,
             onContentChange = viewModel::updateEditorContent,
+            onStrokesChange = viewModel::updateEditorStrokes,
             onToggleChecklist = viewModel::toggleEditorChecklist,
             onModeChange = viewModel::setEditorMode,
             onFolderChange = viewModel::setEditorFolder,

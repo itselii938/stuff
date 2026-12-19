@@ -439,6 +439,7 @@ object StuffBootGate {
                 runCatching { it.deleteRecursively() }
             }
         }
+        runCatching { com.yilai.stuff.core.profiles.StuffSessionBiometricStore.clear(context) }
         runCatching { p.edit().clear().commit() }
     }
 

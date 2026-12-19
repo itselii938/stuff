@@ -40,13 +40,21 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
+import com.eli.appstore.data.VerifiedStoreRepository
+import com.eli.appstore.domain.VerifiedAppEntry
+import com.eli.appstore.domain.VerifiedCatalogDocument
 import com.eli.appstore.ui.MainViewModel
 import com.eli.appstore.ui.components.CommandAppItem
 import com.eli.appstore.utils.LocalShell
 import com.eli.appstore.utils.PackageInspection
 import com.eli.appstore.utils.PackageInspector
 import com.eli.appstore.utils.ShizukuHelper
+import com.yilai.stuff.core.StuffFloatingPillRow
+import com.yilai.stuff.core.StuffGlassSegmentTab
+import com.yilai.stuff.core.StuffPopup
 import com.yilai.stuff.core.StuffRadii
+import com.yilai.stuff.core.sideload.SideloadedAppRecord
+import com.yilai.stuff.kit.StuffScreenState
 import com.yilai.stuff.kit.StuffSectionLabel
 import kotlinx.coroutines.launch
 import rikka.shizuku.Shizuku
@@ -69,6 +77,40 @@ fun CommandsScreen(viewModel: MainViewModel) {
     val installedApps by viewModel.installedApps.collectAsState()
     val isDeviceOwner by viewModel.isDeviceOwner.collectAsState()
     val searchQuery by viewModel.searchQuery.collectAsState()
+
+    var activeTab by remember { mutableStateOf("commands") } // "store" | "commands"
+    val storeRepo = remember(context) { VerifiedStoreRepository(context) }
+    var storeState by remember { mutableStateOf<StuffScreenState>(StuffScreenState.Loading) }
+    var storeCatalog by remember { mutableStateOf<VerifiedCatalogDocument?>(null) }
+    var installedSideloads by remember { mutableStateOf<Map<String, SideloadedAppRecord>>(emptyMap()) }
+    var storeBusyAppId by remember { mutableStateOf<String?>(null) }
+    var confirmUninstallSideload by remember { mutableStateOf<VerifiedAppEntry?>(null) }
+    var storeRefreshNonce by remember { mutableIntStateOf(0) }
+
+    LaunchedEffect(activeTab, storeRefreshNonce) {
+        if (activeTab == "store") {
+            installedSideloads = storeRepo.listInstalledVerified()
+            if (!storeRepo.isProfileAllowed()) {
+                storeState = StuffScreenState.Denied(
+                    message = "Guest profile cannot install verified sideloaded mini-apps.",
+                    onGrant = {}
+                )
+            } else {
+                storeState = StuffScreenState.Loading
+                storeRepo.fetchCatalog()
+                    .onSuccess { doc ->
+                        storeCatalog = doc
+                        storeState = StuffScreenState.Ready
+                    }
+                    .onFailure { err ->
+                        storeState = StuffScreenState.Error(
+                            message = err.message ?: "Unable to load verified store catalog.",
+                            onRetry = { storeRefreshNonce++ }
+                        )
+                    }
+            }
+        }
+    }
 
     var shizukuAlive by remember { mutableStateOf(ShizukuHelper.isBinderAlive()) }
     var shizukuGranted by remember { mutableStateOf(ShizukuHelper.hasPermission()) }
@@ -138,14 +180,62 @@ fun CommandsScreen(viewModel: MainViewModel) {
     }
 
     com.yilai.stuff.kit.StuffMiniAppScreen(
-        title = "Commands",
-        subtitle = "Apps and device actions",
+        title = if (activeTab == "store") "Verified Store" else "Commands",
+        subtitle = if (activeTab == "store") "Signed third-party mini-apps" else "Apps and device actions",
         search = com.yilai.stuff.kit.StuffSearchSpec(
             query = searchQuery,
             onQueryChange = { viewModel.onSearchQueryChange(it) },
-            placeholder = "Search apps"
+            placeholder = if (activeTab == "store") "Search store" else "Search apps"
         ),
+        bottomBar = {
+            StuffFloatingPillRow(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 20.dp, vertical = 12.dp)
+            ) {
+                StuffGlassSegmentTab(
+                    label = "Store",
+                    selected = activeTab == "store",
+                    onClick = { activeTab = "store" }
+                )
+                StuffGlassSegmentTab(
+                    label = "Commands",
+                    selected = activeTab == "commands",
+                    onClick = { activeTab = "commands" }
+                )
+            }
+        },
         listContent = {
+            if (activeTab == "store") {
+                verifiedStoreItems(
+                    storeState = storeState,
+                    catalog = storeCatalog,
+                    installedMap = installedSideloads,
+                    busyAppId = storeBusyAppId,
+                    searchQuery = searchQuery,
+                    onRetry = { storeRefreshNonce++ },
+                    onInstallOrUpdate = { entry ->
+                        val cat = storeCatalog ?: return@verifiedStoreItems
+                        if (storeBusyAppId != null) return@verifiedStoreItems
+                        storeBusyAppId = entry.id
+                        scope.launch {
+                            storeRepo.installOrUpdate(entry, cat)
+                                .onSuccess {
+                                    installedSideloads = storeRepo.listInstalledVerified()
+                                    Toast.makeText(context, "Installed ${entry.name}", Toast.LENGTH_SHORT).show()
+                                }
+                                .onFailure { err ->
+                                    Toast.makeText(context, err.message ?: "Verification failed", Toast.LENGTH_LONG).show()
+                                }
+                            storeBusyAppId = null
+                        }
+                    },
+                    onOpen = { appId -> storeRepo.openInstalled(appId) },
+                    onRequestUninstall = { entry -> confirmUninstallSideload = entry }
+                )
+                item { Spacer(modifier = Modifier.height(16.dp)) }
+                return@StuffMiniAppScreen
+            }
             item {
                     // --- Quick Device & Store Commands ---
                     StuffSectionLabel("Quick commands")
@@ -379,6 +469,23 @@ fun CommandsScreen(viewModel: MainViewModel) {
         }
     )
 
+    confirmUninstallSideload?.let { entry ->
+        StuffPopup(
+            onDismissRequest = { confirmUninstallSideload = null },
+            title = "Uninstall ${entry.name}?",
+            message = "This removes the sideloaded mini-app and its local data from this profile.",
+            primaryLabel = "Uninstall",
+            destructive = true,
+            onPrimaryClick = {
+                confirmUninstallSideload = null
+                storeRepo.uninstall(entry.id)
+                installedSideloads = storeRepo.listInstalledVerified()
+            },
+            secondaryLabel = "Cancel",
+            onSecondaryClick = { confirmUninstallSideload = null }
+        )
+    }
+
     if (showTerminal) {
         TerminalWindow(
             lines = terminalLines,
@@ -424,65 +531,56 @@ fun CommandsScreen(viewModel: MainViewModel) {
 
     // Clear Data Confirmation Dialog
     confirmClearPkg?.let { pkg ->
-        AlertDialog(
+        com.yilai.stuff.core.StuffPopup(
             onDismissRequest = { confirmClearPkg = null },
-            title = { Text("Clear App Data?") },
-            text = { Text("This will wipe all stored data and logins for $pkg.") },
-            confirmButton = {
-                TextButton(onClick = {
-                    confirmClearPkg = null
-                    viewModel.clearPackageData(context, pkg) {
-                        Toast.makeText(context, it, Toast.LENGTH_SHORT).show()
-                    }
-                }) {
-                    Text("Clear Data", color = MaterialTheme.colorScheme.error)
+            title = "Clear App Data?",
+            message = "This will wipe all stored data and logins for $pkg.",
+            primaryLabel = "Clear Data",
+            destructive = true,
+            onPrimaryClick = {
+                confirmClearPkg = null
+                viewModel.clearPackageData(context, pkg) {
+                    Toast.makeText(context, it, Toast.LENGTH_SHORT).show()
                 }
             },
-            dismissButton = {
-                TextButton(onClick = { confirmClearPkg = null }) { Text("Cancel") }
-            }
+            secondaryLabel = "Cancel",
+            onSecondaryClick = { confirmClearPkg = null },
         )
     }
 
     confirmUninstallPkg?.let { pkg ->
-        AlertDialog(
+        com.yilai.stuff.core.StuffPopup(
             onDismissRequest = { confirmUninstallPkg = null },
-            title = { Text("Uninstall $pkg?") },
-            text = { Text("The app and its stored data are removed from this device.") },
-            confirmButton = {
-                TextButton(onClick = {
-                    confirmUninstallPkg = null
-                    viewModel.uninstallPackageCommand(context, pkg) {
-                        Toast.makeText(context, it, Toast.LENGTH_SHORT).show()
-                    }
-                }) {
-                    Text("Uninstall", color = MaterialTheme.colorScheme.error)
+            title = "Uninstall $pkg?",
+            message = "The app and its stored data are removed from this device.",
+            primaryLabel = "Uninstall",
+            destructive = true,
+            onPrimaryClick = {
+                confirmUninstallPkg = null
+                viewModel.uninstallPackageCommand(context, pkg) {
+                    Toast.makeText(context, it, Toast.LENGTH_SHORT).show()
                 }
             },
-            dismissButton = {
-                TextButton(onClick = { confirmUninstallPkg = null }) { Text("Cancel") }
-            }
+            secondaryLabel = "Cancel",
+            onSecondaryClick = { confirmUninstallPkg = null },
         )
     }
 
     confirmForceStopPkg?.let { pkg ->
-        AlertDialog(
+        com.yilai.stuff.core.StuffPopup(
             onDismissRequest = { confirmForceStopPkg = null },
-            title = { Text("Force stop $pkg?") },
-            text = { Text("The app stops immediately and unsaved state is lost.") },
-            confirmButton = {
-                TextButton(onClick = {
-                    confirmForceStopPkg = null
-                    viewModel.forceStopPackage(context, pkg) {
-                        Toast.makeText(context, it, Toast.LENGTH_SHORT).show()
-                    }
-                }) {
-                    Text("Force stop", color = MaterialTheme.colorScheme.error)
+            title = "Force stop $pkg?",
+            message = "The app stops immediately and unsaved state is lost.",
+            primaryLabel = "Force stop",
+            destructive = true,
+            onPrimaryClick = {
+                confirmForceStopPkg = null
+                viewModel.forceStopPackage(context, pkg) {
+                    Toast.makeText(context, it, Toast.LENGTH_SHORT).show()
                 }
             },
-            dismissButton = {
-                TextButton(onClick = { confirmForceStopPkg = null }) { Text("Cancel") }
-            }
+            secondaryLabel = "Cancel",
+            onSecondaryClick = { confirmForceStopPkg = null },
         )
     }
 
@@ -492,94 +590,77 @@ fun CommandsScreen(viewModel: MainViewModel) {
         val ramPct = if (health.ramTotalMb > 0L) (usedRamMb.toFloat() / health.ramTotalMb.toFloat()).coerceIn(0f, 1f) else 0f
         val usedStorageGb = (health.storageTotalGb - health.storageAvailGb).coerceAtLeast(0f)
         val storagePct = if (health.storageTotalGb > 0f) (usedStorageGb / health.storageTotalGb).coerceIn(0f, 1f) else 0f
-        AlertDialog(
+        com.yilai.stuff.core.StuffPopup(
             onDismissRequest = { deviceHealth = null },
-            title = { Text("Device Health") },
-            text = {
-                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                    Text(health.modelName, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
-                    Text("${health.androidVersion} • Patch ${health.securityPatch}", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                    HorizontalDivider()
-                    Text(
-                        "Battery: ${health.batteryPercent}%${if (health.batteryCharging) " (Charging)" else ""} • ${health.batteryHealth}",
-                        style = MaterialTheme.typography.bodyMedium,
-                        fontWeight = FontWeight.Medium
-                    )
-                    Text(
-                        "Temp: ${String.format(java.util.Locale.US, "%.1f°C", health.batteryTempC)} • ${health.batteryVoltageMv} mV • Thermal: ${health.thermalStatus}",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
-                    Text(
-                        "RAM: ${usedRamMb} MB / ${health.ramTotalMb} MB used${if (health.lowMemory) " (Low!)" else ""}",
-                        style = MaterialTheme.typography.bodySmall
-                    )
-                    LinearProgressIndicator(progress = { ramPct }, modifier = Modifier.fillMaxWidth())
-                    Text(
-                        "Storage: ${String.format(java.util.Locale.US, "%.1f", usedStorageGb)} GB / ${String.format(java.util.Locale.US, "%.1f", health.storageTotalGb)} GB (${String.format(java.util.Locale.US, "%.1f", health.storageAvailGb)} GB free)",
-                        style = MaterialTheme.typography.bodySmall
-                    )
-                    LinearProgressIndicator(progress = { storagePct }, modifier = Modifier.fillMaxWidth())
-                    Text(
-                        "Uptime: ${String.format(java.util.Locale.US, "%.1f", health.uptimeHours)} hours",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
-                }
+            title = "Device Health",
+            primaryLabel = "Refresh",
+            onPrimaryClick = {
+                deviceHealth = com.eli.appstore.utils.DeviceDiagnostics.collectHealthSnapshot(context)
             },
-            confirmButton = {
-                TextButton(onClick = {
-                    deviceHealth = com.eli.appstore.utils.DeviceDiagnostics.collectHealthSnapshot(context)
-                }) { Text("Refresh") }
-            },
-            dismissButton = {
-                TextButton(onClick = { deviceHealth = null }) { Text("Close") }
-            }
-        )
+            secondaryLabel = "Close",
+            onSecondaryClick = { deviceHealth = null },
+        ) {
+            Text(health.modelName, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
+            Text("${health.androidVersion} • Patch ${health.securityPatch}", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            HorizontalDivider()
+            Text(
+                "Battery: ${health.batteryPercent}%${if (health.batteryCharging) " (Charging)" else ""} • ${health.batteryHealth}",
+                style = MaterialTheme.typography.bodyMedium,
+                fontWeight = FontWeight.Medium
+            )
+            Text(
+                "Temp: ${String.format(java.util.Locale.US, "%.1f°C", health.batteryTempC)} • ${health.batteryVoltageMv} mV • Thermal: ${health.thermalStatus}",
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+            Text(
+                "RAM: ${usedRamMb} MB / ${health.ramTotalMb} MB used${if (health.lowMemory) " (Low!)" else ""}",
+                style = MaterialTheme.typography.bodySmall
+            )
+            LinearProgressIndicator(progress = { ramPct }, modifier = Modifier.fillMaxWidth())
+            Text(
+                "Storage: ${String.format(java.util.Locale.US, "%.1f", usedStorageGb)} GB / ${String.format(java.util.Locale.US, "%.1f", health.storageTotalGb)} GB (${String.format(java.util.Locale.US, "%.1f", health.storageAvailGb)} GB free)",
+                style = MaterialTheme.typography.bodySmall
+            )
+            LinearProgressIndicator(progress = { storagePct }, modifier = Modifier.fillMaxWidth())
+            Text(
+                "Uptime: ${String.format(java.util.Locale.US, "%.1f", health.uptimeHours)} hours",
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+        }
     }
 
     // Package Inspector Dialog
     inspectedPkg?.let { info ->
-        AlertDialog(
+        com.yilai.stuff.core.StuffPopup(
             onDismissRequest = { inspectedPkg = null },
-            title = { Text(info.label) },
-            text = {
-                Column(
-                    modifier = Modifier
-                        .heightIn(max = 380.dp)
-                        .verticalScroll(rememberScrollState()),
-                    verticalArrangement = Arrangement.spacedBy(6.dp)
-                ) {
-                    Text(info.packageName, style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.primary)
-                    Text("Version: ${info.versionName} (Build ${info.versionCode})", style = MaterialTheme.typography.bodySmall)
-                    Text("SDK: min ${info.minSdk} / target ${info.targetSdk}", style = MaterialTheme.typography.bodySmall)
-                    Text("APK Size: ${PackageInspection.formatSize(info.apkSizeBytes)}", style = MaterialTheme.typography.bodySmall)
-                    Text("Installed: ${info.firstInstalled}", style = MaterialTheme.typography.bodySmall)
-                    Text("Updated: ${info.lastUpdated}", style = MaterialTheme.typography.bodySmall)
-                    Text("Cert SHA-256:", style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold))
-                    Text(info.signingSha256, fontFamily = FontFamily.Monospace, fontSize = 10.sp)
-                    if (info.permissions.isNotEmpty()) {
-                        Spacer(modifier = Modifier.height(4.dp))
-                        Text("Permissions (${info.permissions.size}):", style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold))
-                        info.permissions.forEach { perm ->
-                            Text("• ${perm.removePrefix("android.permission.")}", fontSize = 11.sp)
-                        }
-                    }
-                }
+            title = info.label,
+            primaryLabel = "Copy Info",
+            onPrimaryClick = {
+                val cm = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
+                cm.setPrimaryClip(ClipData.newPlainText("Package Info", info.toSummaryText()))
+                Toast.makeText(context, "Copied package info", Toast.LENGTH_SHORT).show()
             },
-            confirmButton = {
-                TextButton(onClick = {
-                    val cm = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
-                    cm.setPrimaryClip(ClipData.newPlainText("Package Info", info.toSummaryText()))
-                    Toast.makeText(context, "Copied package info", Toast.LENGTH_SHORT).show()
-                }) {
-                    Text("Copy Info")
+            secondaryLabel = "Close",
+            onSecondaryClick = { inspectedPkg = null },
+        ) {
+            Text(info.packageName, style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.primary)
+            Text("Version: ${info.versionName} (Build ${info.versionCode})", style = MaterialTheme.typography.bodySmall)
+            Text("SDK: min ${info.minSdk} / target ${info.targetSdk}", style = MaterialTheme.typography.bodySmall)
+            Text("APK Size: ${PackageInspection.formatSize(info.apkSizeBytes)}", style = MaterialTheme.typography.bodySmall)
+            Text("Installed: ${info.firstInstalled}", style = MaterialTheme.typography.bodySmall)
+            Text("Updated: ${info.lastUpdated}", style = MaterialTheme.typography.bodySmall)
+            Text("Cert SHA-256:", style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold))
+            Text(info.signingSha256, fontFamily = FontFamily.Monospace, fontSize = 10.sp)
+            if (info.permissions.isNotEmpty()) {
+                Spacer(modifier = Modifier.height(4.dp))
+                Text("Permissions (${info.permissions.size}):", style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold))
+                info.permissions.forEach { perm ->
+                    Text("• ${perm.removePrefix("android.permission.")}", fontSize = 11.sp)
                 }
-            },
-            dismissButton = {
-                TextButton(onClick = { inspectedPkg = null }) { Text("Close") }
             }
-        )
+        }
     }
 }
 

@@ -16,9 +16,8 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.ColorScheme
@@ -48,12 +47,14 @@ import androidx.compose.ui.unit.dp
 import com.eli.notes.MarkdownBlock
 import com.eli.notes.MarkdownInline
 import com.eli.notes.MarkdownParser
+import com.eli.notes.data.DrawingStroke
 
 @Composable
 fun MarkdownPreview(
     markdown: String,
     onToggleChecklist: (lineIndex: Int) -> Unit,
     modifier: Modifier = Modifier,
+    strokes: List<DrawingStroke> = emptyList(),
     onLinkClick: ((String) -> Unit)? = null,
     emptyPlaceholder: String = "Nothing to preview"
 ) {
@@ -71,7 +72,7 @@ fun MarkdownPreview(
         }
     }
 
-    if (blocks.isEmpty()) {
+    if (blocks.isEmpty() && strokes.isEmpty()) {
         Box(
             modifier = modifier
                 .fillMaxSize()
@@ -88,18 +89,35 @@ fun MarkdownPreview(
         return
     }
 
-    LazyColumn(
+    val scrollState = rememberScrollState()
+    Box(
         modifier = modifier
             .fillMaxSize()
-            .testTag("markdown_preview"),
-        contentPadding = PaddingValues(16.dp),
-        verticalArrangement = Arrangement.spacedBy(10.dp)
+            .verticalScroll(scrollState)
+            .testTag("markdown_preview")
     ) {
-        itemsIndexed(blocks, key = { idx, block -> "${block::class.simpleName}_$idx" }) { _, block ->
-            RenderMarkdownBlock(
-                block = block,
-                onToggleChecklist = onToggleChecklist,
-                onSafeLinkClick = handleLink
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(16.dp),
+            verticalArrangement = Arrangement.spacedBy(10.dp)
+        ) {
+            blocks.forEach { block ->
+                RenderMarkdownBlock(
+                    block = block,
+                    onToggleChecklist = onToggleChecklist,
+                    onSafeLinkClick = handleLink
+                )
+            }
+            if (strokes.isNotEmpty()) {
+                val maxStrokeY = (strokes.maxOfOrNull { s -> s.points.maxOfOrNull { it.y } ?: 0f } ?: 0f)
+                Spacer(modifier = Modifier.height((maxStrokeY + 48f).dp))
+            }
+        }
+        if (strokes.isNotEmpty()) {
+            ReadOnlyMarkupOverlay(
+                strokes = strokes,
+                modifier = Modifier.matchParentSize()
             )
         }
     }

@@ -139,81 +139,63 @@ fun StartPage(
         var title by remember { mutableStateOf("") }
         var url by remember { mutableStateOf("") }
 
-        AlertDialog(
+        com.yilai.stuff.core.StuffPopup(
             onDismissRequest = { showAddDialog = false },
-            title = { Text("Add to favourites") },
-            text = {
-                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    OutlinedTextField(
-                        value = title,
-                        onValueChange = { title = it },
-                        label = { Text("Title") },
-                        singleLine = true,
-                        modifier = Modifier.fillMaxWidth()
-                    )
-                    OutlinedTextField(
-                        value = url,
-                        onValueChange = { url = it },
-                        label = { Text("URL") },
-                        singleLine = true,
-                        modifier = Modifier.fillMaxWidth()
-                    )
-                }
-            },
-            confirmButton = {
-                TextButton(
-                    onClick = {
-                        if (url.isNotBlank()) {
-                            val formatted = if (!url.startsWith("http://") && !url.startsWith("https://")) {
-                                "https://$url"
-                            } else url
-                            coroutineScope.launch {
-                                db.bookmarkDao().insert(
-                                    BookmarkEntity(
-                                        title = title.ifBlank { formatted },
-                                        url = formatted,
-                                        isSpeedDial = true
-                                    )
-                                )
-                                showAddDialog = false
-                            }
-                        }
+            title = "Add to favourites",
+            primaryLabel = "Add",
+            onPrimaryClick = {
+                if (url.isNotBlank()) {
+                    val formatted = if (!url.startsWith("http://") && !url.startsWith("https://")) {
+                        "https://$url"
+                    } else url
+                    coroutineScope.launch {
+                        db.bookmarkDao().insert(
+                            BookmarkEntity(
+                                title = title.ifBlank { formatted },
+                                url = formatted,
+                                isSpeedDial = true
+                            )
+                        )
+                        showAddDialog = false
                     }
-                ) {
-                    Text("Add")
                 }
             },
-            dismissButton = {
-                TextButton(onClick = { showAddDialog = false }) {
-                    Text("Cancel")
-                }
-            }
-        )
+            secondaryLabel = "Cancel",
+            onSecondaryClick = { showAddDialog = false },
+        ) {
+            OutlinedTextField(
+                value = title,
+                onValueChange = { title = it },
+                label = { Text("Title") },
+                singleLine = true,
+                modifier = Modifier.fillMaxWidth()
+            )
+            OutlinedTextField(
+                value = url,
+                onValueChange = { url = it },
+                label = { Text("URL") },
+                singleLine = true,
+                modifier = Modifier.fillMaxWidth()
+            )
+        }
     }
 
     // Delete Shortcut Dialog
     selectedForDelete?.let { bookmark ->
-        AlertDialog(
+        com.yilai.stuff.core.StuffPopup(
             onDismissRequest = { selectedForDelete = null },
-            title = { Text("Remove from Favorites?") },
-            text = { Text("Remove \"${bookmark.title}\"?") },
-            confirmButton = {
-                TextButton(
-                    onClick = {
-                        coroutineScope.launch {
-                            db.bookmarkDao().delete(bookmark)
-                            selectedForDelete = null
-                        }
-                    }
-                ) {
-                    Text("Remove", color = MaterialTheme.colorScheme.error)
+            title = "Remove from Favorites?",
+            message = "Remove \"${bookmark.title}\"?",
+            primaryLabel = "Remove",
+            destructive = true,
+            onPrimaryClick = {
+                coroutineScope.launch {
+                    db.bookmarkDao().delete(bookmark)
+                    selectedForDelete = null
                 }
             },
-            dismissButton = {
-                TextButton(onClick = { selectedForDelete = null }) {
-                    Text("Cancel")
-                }
-            }
+            secondaryLabel = "Cancel",
+            onSecondaryClick = { selectedForDelete = null },
         )
     }
 }

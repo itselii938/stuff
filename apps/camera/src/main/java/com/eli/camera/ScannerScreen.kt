@@ -213,7 +213,32 @@ fun ScannerScreen(
                 verticalArrangement = Arrangement.spacedBy(12.dp)
             ) {
                 val result = scannedValue
-                if (result != null) {
+                val themePreview = remember(result) {
+                    result?.let { com.yilai.stuff.core.StuffProfileSync.inspectSharedCode(it) }
+                }
+                if (result != null && themePreview != null) {
+                    com.yilai.stuff.core.StuffPopup(
+                        onDismissRequest = { scannedValue = null },
+                        title = "Apply Stuff theme?",
+                        message = "Updates your Stuff appearance settings to match this shared theme.",
+                        primaryLabel = "Apply theme",
+                        onPrimaryClick = {
+                            val applied = com.yilai.stuff.core.StuffProfileSync.applySharedCode(context, result)
+                            Toast.makeText(
+                                context,
+                                if (applied) "Theme applied" else "Invalid theme code",
+                                Toast.LENGTH_SHORT
+                            ).show()
+                            scannedValue = null
+                        },
+                        secondaryLabel = "Cancel",
+                        onSecondaryClick = { scannedValue = null },
+                    ) {
+                        themePreview.summaryLines().forEach { line ->
+                            Text(line, style = MaterialTheme.typography.bodySmall)
+                        }
+                    }
+                } else if (result != null) {
                     val isUrl = result.startsWith("http://", ignoreCase = true) ||
                         result.startsWith("https://", ignoreCase = true) ||
                         result.startsWith("mailto:", ignoreCase = true) ||

@@ -628,6 +628,15 @@ internal fun StuffProfilesSettingsContent(
             onPinConfirmed = { newPin ->
                 val dek = StuffProfileRegistry.setPin(context, activeProfile.id, newPin)
                 StuffSessionKeyHolder.set(activeProfile.id, dek)
+                val activeSession = com.yilai.stuff.core.profiles.StuffSessionStore.read(context)
+                if (activeSession.isLoggedIn && activeSession.activeProfileId == activeProfile.id) {
+                    com.yilai.stuff.core.profiles.StuffSessionBiometricStore.seal(
+                        context,
+                        activeSession.sessionId,
+                        activeProfile.id,
+                        dek,
+                    )
+                }
                 StuffSessionKeyService.pushToBoot(context, activeProfile.id, dek)
                 dek.fill(0)
                 showPinSetup = false
@@ -699,27 +708,20 @@ internal fun StuffProfilesSettingsContent(
     }
 
     deletingProfile?.let { target ->
-        AlertDialog(
+        com.yilai.stuff.core.StuffPopup(
             onDismissRequest = { deletingProfile = null },
-            title = { Text("Delete ${target.name}?") },
-            text = {
-                Text("All Stuff data, settings and vaults inside ${target.name} will be permanently deleted.")
+            title = "Delete ${target.name}?",
+            message = "All Stuff data, settings and vaults inside ${target.name} will be permanently deleted.",
+            primaryLabel = "Delete",
+            destructive = true,
+            onPrimaryClick = {
+                runCatching { StuffProfileRegistry.deleteProfile(context, target.id) }
+                deletingProfile = null
+                refreshTick++
+                Toast.makeText(context, "${target.name} deleted", Toast.LENGTH_SHORT).show()
             },
-            confirmButton = {
-                TextButton(
-                    onClick = {
-                        runCatching { StuffProfileRegistry.deleteProfile(context, target.id) }
-                        deletingProfile = null
-                        refreshTick++
-                        Toast.makeText(context, "${target.name} deleted", Toast.LENGTH_SHORT).show()
-                    }
-                ) {
-                    Text("Delete", color = MaterialTheme.colorScheme.error)
-                }
-            },
-            dismissButton = {
-                TextButton(onClick = { deletingProfile = null }) { Text("Cancel") }
-            },
+            secondaryLabel = "Cancel",
+            onSecondaryClick = { deletingProfile = null },
         )
     }
 }
@@ -766,41 +768,32 @@ internal fun AdminPinUnlockDialog(
     var pin by remember { mutableStateOf("") }
     var error by remember { mutableStateOf<String?>(null) }
 
-    AlertDialog(
+    com.yilai.stuff.core.StuffPopup(
         onDismissRequest = onDismiss,
-        title = { Text("Admin PIN") },
-        text = {
-            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                Text(
-                    text = "Enter an Admin profile's PIN to unlock.",
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-                StuffPinPad(
-                    pin = pin,
-                    onPinChange = {
-                        pin = it
-                        error = null
-                    },
-                    onSubmit = { entered ->
-                        val admin = StuffProfileRegistry.verifyAnyAdminPin(context, entered)
-                        if (admin != null) {
-                            StuffAdminElevation.grant(admin.id)
-                            onUnlocked()
-                        } else {
-                            error = "Wrong Admin PIN."
-                            pin = ""
-                        }
-                    },
-                    error = error,
-                )
-            }
-        },
-        confirmButton = {},
-        dismissButton = {
-            TextButton(onClick = onDismiss) { Text("Cancel") }
-        },
-    )
+        title = "Admin PIN",
+        message = "Enter an Admin profile's PIN to unlock.",
+        secondaryLabel = "Cancel",
+        onSecondaryClick = onDismiss,
+    ) {
+        StuffPinPad(
+            pin = pin,
+            onPinChange = {
+                pin = it
+                error = null
+            },
+            onSubmit = { entered ->
+                val admin = StuffProfileRegistry.verifyAnyAdminPin(context, entered)
+                if (admin != null) {
+                    StuffAdminElevation.grant(admin.id)
+                    onUnlocked()
+                } else {
+                    error = "Wrong Admin PIN."
+                    pin = ""
+                }
+            },
+            error = error,
+        )
+    }
 }
 
 @Composable
@@ -813,44 +806,35 @@ private fun PinSetupDialog(
     var pin by remember { mutableStateOf("") }
     var error by remember { mutableStateOf<String?>(null) }
 
-    AlertDialog(
+    com.yilai.stuff.core.StuffPopup(
         onDismissRequest = onDismiss,
-        title = { Text(if (firstPin == null) "Set PIN for $profileName" else "Confirm PIN") },
-        text = {
-            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                Text(
-                    text = if (firstPin == null) "Choose 4 to 8 digits." else "Enter the same PIN again.",
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-                StuffPinPad(
-                    pin = pin,
-                    onPinChange = {
-                        pin = it
-                        error = null
-                    },
-                    onSubmit = { entered ->
-                        val expected = firstPin
-                        if (expected == null) {
-                            firstPin = entered
-                            pin = ""
-                        } else if (expected == entered) {
-                            onPinConfirmed(entered)
-                        } else {
-                            error = "PINs did not match. Try again."
-                            firstPin = null
-                            pin = ""
-                        }
-                    },
-                    error = error,
-                )
-            }
-        },
-        confirmButton = {},
-        dismissButton = {
-            TextButton(onClick = onDismiss) { Text("Cancel") }
-        },
-    )
+        title = if (firstPin == null) "Set PIN for $profileName" else "Confirm PIN",
+        message = if (firstPin == null) "Choose 4 to 8 digits." else "Enter the same PIN again.",
+        secondaryLabel = "Cancel",
+        onSecondaryClick = onDismiss,
+    ) {
+        StuffPinPad(
+            pin = pin,
+            onPinChange = {
+                pin = it
+                error = null
+            },
+            onSubmit = { entered ->
+                val expected = firstPin
+                if (expected == null) {
+                    firstPin = entered
+                    pin = ""
+                } else if (expected == entered) {
+                    onPinConfirmed(entered)
+                } else {
+                    error = "PINs did not match. Try again."
+                    firstPin = null
+                    pin = ""
+                }
+            },
+            error = error,
+        )
+    }
 }
 
 @Composable
@@ -866,93 +850,83 @@ private fun AddProfileDialog(
     var pinStep by remember { mutableStateOf(false) }
 
     if (pinStep) {
-        AlertDialog(
+        com.yilai.stuff.core.StuffPopup(
             onDismissRequest = { pinStep = false },
-            title = { Text("Set PIN for ${name.ifBlank { "new profile" }}") },
-            text = {
-                StuffPinPad(
-                    pin = pin,
-                    onPinChange = { pin = it },
-                    onSubmit = { entered ->
-                        onCreate(name, role, entered, if (role == StuffProfileRole.ADMIN) true else allowShared)
-                    },
-                )
-            },
-            confirmButton = {},
-            dismissButton = {
-                TextButton(onClick = { pinStep = false }) { Text("Back") }
-            },
-        )
+            title = "Set PIN for ${name.ifBlank { "new profile" }}",
+            secondaryLabel = "Back",
+            onSecondaryClick = { pinStep = false },
+        ) {
+            StuffPinPad(
+                pin = pin,
+                onPinChange = { pin = it },
+                onSubmit = { entered ->
+                    onCreate(name, role, entered, if (role == StuffProfileRole.ADMIN) true else allowShared)
+                },
+            )
+        }
         return
     }
 
-    AlertDialog(
+    com.yilai.stuff.core.StuffPopup(
         onDismissRequest = onDismiss,
-        title = { Text("New profile") },
-        text = {
-            Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                OutlinedTextField(
-                    value = name,
-                    onValueChange = { name = it },
-                    label = { Text("Name") },
-                    singleLine = true,
-                    modifier = Modifier.fillMaxWidth(),
-                )
-                val roles = listOf(StuffProfileRole.STANDARD to "Standard", StuffProfileRole.ADMIN to "Admin")
-                SingleChoiceSegmentedButtonRow(modifier = Modifier.fillMaxWidth()) {
-                    roles.forEachIndexed { idx, (r, label) ->
-                        SegmentedButton(
-                            selected = role == r,
-                            onClick = {
-                                role = r
-                                if (r == StuffProfileRole.ADMIN) allowShared = true
-                            },
-                            shape = SegmentedButtonDefaults.itemShape(index = idx, count = roles.size),
-                        ) { Text(label) }
-                    }
-                }
-                if (role == StuffProfileRole.STANDARD) {
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        Column(Modifier.weight(1f)) {
-                            Text("Allow device-shared data", style = MaterialTheme.typography.bodyMedium)
-                            Text(
-                                "SMS, Phone, Contacts, Calendar and Photos are shared by Android.",
-                                style = MaterialTheme.typography.bodySmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            )
-                        }
-                        Switch(checked = allowShared, onCheckedChange = { allowShared = it })
-                    }
-                }
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    Text("Set a PIN now", style = MaterialTheme.typography.bodyMedium, modifier = Modifier.weight(1f))
-                    Switch(checked = wantPin, onCheckedChange = { wantPin = it })
-                }
+        title = "New profile",
+        primaryLabel = if (wantPin) "Next" else "Create",
+        primaryEnabled = name.trim().isNotEmpty(),
+        onPrimaryClick = {
+            if (wantPin) {
+                pin = ""
+                pinStep = true
+            } else {
+                onCreate(name, role, null, if (role == StuffProfileRole.ADMIN) true else allowShared)
             }
         },
-        confirmButton = {
-            TextButton(
-                enabled = name.trim().isNotEmpty(),
-                onClick = {
-                    if (wantPin) {
-                        pin = ""
-                        pinStep = true
-                    } else {
-                        onCreate(name, role, null, if (role == StuffProfileRole.ADMIN) true else allowShared)
-                    }
-                },
-            ) { Text(if (wantPin) "Next" else "Create") }
-        },
-        dismissButton = {
-            TextButton(onClick = onDismiss) { Text("Cancel") }
-        },
-    )
+        secondaryLabel = "Cancel",
+        onSecondaryClick = onDismiss,
+    ) {
+        OutlinedTextField(
+            value = name,
+            onValueChange = { name = it },
+            label = { Text("Name") },
+            singleLine = true,
+            modifier = Modifier.fillMaxWidth(),
+        )
+        val roles = listOf(StuffProfileRole.STANDARD to "Standard", StuffProfileRole.ADMIN to "Admin")
+        SingleChoiceSegmentedButtonRow(modifier = Modifier.fillMaxWidth()) {
+            roles.forEachIndexed { idx, (r, label) ->
+                SegmentedButton(
+                    selected = role == r,
+                    onClick = {
+                        role = r
+                        if (r == StuffProfileRole.ADMIN) allowShared = true
+                    },
+                    shape = SegmentedButtonDefaults.itemShape(index = idx, count = roles.size),
+                ) { Text(label) }
+            }
+        }
+        if (role == StuffProfileRole.STANDARD) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Column(Modifier.weight(1f)) {
+                    Text("Allow device-shared data", style = MaterialTheme.typography.bodyMedium)
+                    Text(
+                        "SMS, Phone, Contacts, Calendar and Photos are shared by Android.",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+                Switch(checked = allowShared, onCheckedChange = { allowShared = it })
+            }
+        }
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Text("Set a PIN now", style = MaterialTheme.typography.bodyMedium, modifier = Modifier.weight(1f))
+            Switch(checked = wantPin, onCheckedChange = { wantPin = it })
+        }
+    }
 }
 
 @Composable
@@ -969,74 +943,59 @@ private fun EditProfileDialog(
     var role by remember(profile.id) { mutableStateOf(profile.role) }
     var allowShared by remember(profile.id) { mutableStateOf(profile.allowDeviceSharedData) }
 
-    AlertDialog(
+    com.yilai.stuff.core.StuffPopup(
         onDismissRequest = onDismiss,
-        title = { Text("Edit ${profile.name}") },
-        text = {
-            Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                OutlinedTextField(
-                    value = name,
-                    onValueChange = { name = it },
-                    label = { Text("Name") },
-                    singleLine = true,
-                    modifier = Modifier.fillMaxWidth(),
-                )
-                val roles = listOf(StuffProfileRole.STANDARD to "Standard", StuffProfileRole.ADMIN to "Admin")
-                SingleChoiceSegmentedButtonRow(modifier = Modifier.fillMaxWidth()) {
-                    roles.forEachIndexed { idx, (r, label) ->
-                        SegmentedButton(
-                            selected = role == r,
-                            enabled = !(isLastAdmin && r != StuffProfileRole.ADMIN),
-                            onClick = {
-                                role = r
-                                if (r == StuffProfileRole.ADMIN) allowShared = true
-                            },
-                            shape = SegmentedButtonDefaults.itemShape(index = idx, count = roles.size),
-                        ) { Text(label) }
-                    }
-                }
-                if (role == StuffProfileRole.STANDARD) {
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        Column(Modifier.weight(1f)) {
-                            Text("Allow device-shared data", style = MaterialTheme.typography.bodyMedium)
-                            Text(
-                                "SMS, Phone, Contacts, Calendar and Photos are shared by Android.",
-                                style = MaterialTheme.typography.bodySmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            )
-                        }
-                        Switch(checked = allowShared, onCheckedChange = { allowShared = it })
-                    }
-                }
-                if (profile.hasPin) {
-                    TextButton(onClick = onResetPin) {
-                        Text("Clear PIN")
-                    }
-                }
-                if (!isLastAdmin && !isCurrent) {
-                    OutlinedButton(
-                        onClick = onRequestDelete,
-                        colors = ButtonDefaults.outlinedButtonColors(contentColor = MaterialTheme.colorScheme.error),
-                        shape = StuffRadii.pillShape,
-                    ) {
-                        Icon(Icons.Rounded.Delete, contentDescription = null, modifier = Modifier.size(16.dp))
-                        Spacer(Modifier.width(6.dp))
-                        Text("Delete profile")
-                    }
-                }
+        title = "Edit ${profile.name}",
+        primaryLabel = "Save",
+        primaryEnabled = name.trim().isNotEmpty(),
+        onPrimaryClick = { onSave(name, role, if (role == StuffProfileRole.ADMIN) true else allowShared) },
+        secondaryLabel = "Cancel",
+        onSecondaryClick = onDismiss,
+        tertiaryLabel = if (!isLastAdmin && !isCurrent) "Delete profile" else null,
+        tertiaryDestructive = true,
+        onTertiaryClick = if (!isLastAdmin && !isCurrent) onRequestDelete else null,
+    ) {
+        OutlinedTextField(
+            value = name,
+            onValueChange = { name = it },
+            label = { Text("Name") },
+            singleLine = true,
+            modifier = Modifier.fillMaxWidth(),
+        )
+        val roles = listOf(StuffProfileRole.STANDARD to "Standard", StuffProfileRole.ADMIN to "Admin")
+        SingleChoiceSegmentedButtonRow(modifier = Modifier.fillMaxWidth()) {
+            roles.forEachIndexed { idx, (r, label) ->
+                SegmentedButton(
+                    selected = role == r,
+                    enabled = !(isLastAdmin && r != StuffProfileRole.ADMIN),
+                    onClick = {
+                        role = r
+                        if (r == StuffProfileRole.ADMIN) allowShared = true
+                    },
+                    shape = SegmentedButtonDefaults.itemShape(index = idx, count = roles.size),
+                ) { Text(label) }
             }
-        },
-        confirmButton = {
-            TextButton(
-                enabled = name.trim().isNotEmpty(),
-                onClick = { onSave(name, role, if (role == StuffProfileRole.ADMIN) true else allowShared) },
-            ) { Text("Save") }
-        },
-        dismissButton = {
-            TextButton(onClick = onDismiss) { Text("Cancel") }
-        },
-    )
+        }
+        if (role == StuffProfileRole.STANDARD) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Column(Modifier.weight(1f)) {
+                    Text("Allow device-shared data", style = MaterialTheme.typography.bodyMedium)
+                    Text(
+                        "SMS, Phone, Contacts, Calendar and Photos are shared by Android.",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+                Switch(checked = allowShared, onCheckedChange = { allowShared = it })
+            }
+        }
+        if (profile.hasPin) {
+            TextButton(onClick = onResetPin) {
+                Text("Clear PIN")
+            }
+        }
+    }
 }

@@ -709,102 +709,93 @@ private fun BehaviorSettingsDialog(
     onProtectSettingsChange: (Boolean) -> Unit,
     onDismiss: () -> Unit
 ) {
-    AlertDialog(
+    com.yilai.stuff.core.StuffPopup(
         onDismissRequest = onDismiss,
-        title = { Text("Lock behaviour") },
-        text = {
-            Column(
-                modifier = Modifier.verticalScroll(rememberScrollState()),
-                verticalArrangement = Arrangement.spacedBy(com.yilai.stuff.kit.StuffSpace.gapTight)
+        title = "Lock behaviour",
+        primaryLabel = "Done",
+        onPrimaryClick = onDismiss,
+    ) {
+        Text(
+            text = "Re-lock timing",
+            style = StuffType.label,
+            color = MaterialTheme.colorScheme.primary
+        )
+        RelockMode.entries.forEach { mode ->
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clickable { onRelockModeChange(mode) }
+                    .padding(vertical = 4.dp),
+                verticalAlignment = Alignment.CenterVertically
             ) {
-                Text(
-                    text = "Re-lock timing",
-                    style = StuffType.label,
-                    color = MaterialTheme.colorScheme.primary
+                RadioButton(
+                    selected = relockMode == mode,
+                    onClick = { onRelockModeChange(mode) }
                 )
-                RelockMode.entries.forEach { mode ->
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .clickable { onRelockModeChange(mode) }
-                            .padding(vertical = 4.dp),
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        RadioButton(
-                            selected = relockMode == mode,
-                            onClick = { onRelockModeChange(mode) }
-                        )
-                        Spacer(modifier = Modifier.width(6.dp))
-                        Column {
-                            Text(
-                                text = mode.label,
-                                style = StuffType.body,
-                                fontWeight = FontWeight.Medium
-                            )
-                            Text(
-                                text = mode.description,
-                                style = StuffType.secondary,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant
-                            )
-                        }
-                    }
-                }
-
-                HorizontalDivider()
-
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Column(modifier = Modifier.weight(1f)) {
-                        Text(
-                            text = "Anti-flash shield",
-                            style = StuffType.body,
-                            fontWeight = FontWeight.Medium
-                        )
-                        Text(
-                            text = "Brief black window while the lock opens. It never blocks touches.",
-                            style = StuffType.secondary,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
-                        )
-                    }
-                    Spacer(modifier = Modifier.width(8.dp))
-                    Switch(
-                        checked = useOverlayShield,
-                        onCheckedChange = onOverlayShieldChange
+                Spacer(modifier = Modifier.width(6.dp))
+                Column {
+                    Text(
+                        text = mode.label,
+                        style = StuffType.body,
+                        fontWeight = FontWeight.Medium
+                    )
+                    Text(
+                        text = mode.description,
+                        style = StuffType.secondary,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
                 }
-
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Column(modifier = Modifier.weight(1f)) {
-                        Text(
-                            text = "Protect Lock settings",
-                            style = StuffType.body,
-                            fontWeight = FontWeight.Medium
-                        )
-                        Text(
-                            text = "Require biometrics to open this screen once apps are locked",
-                            style = StuffType.secondary,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
-                        )
-                    }
-                    Spacer(modifier = Modifier.width(8.dp))
-                    Switch(
-                        checked = protectSettings,
-                        onCheckedChange = onProtectSettingsChange
-                    )
-                }
-            }
-        },
-        confirmButton = {
-            TextButton(onClick = onDismiss) {
-                Text("Done")
             }
         }
-    )
+
+        HorizontalDivider()
+
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Column(modifier = Modifier.weight(1f)) {
+                Text(
+                    text = "Anti-flash shield",
+                    style = StuffType.body,
+                    fontWeight = FontWeight.Medium
+                )
+                Text(
+                    text = "Brief black window while the lock opens. It never blocks touches.",
+                    style = StuffType.secondary,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+            }
+            Spacer(modifier = Modifier.width(8.dp))
+            Switch(
+                checked = useOverlayShield,
+                onCheckedChange = onOverlayShieldChange
+            )
+        }
+
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Column(modifier = Modifier.weight(1f)) {
+                Text(
+                    text = "Protect Lock settings",
+                    style = StuffType.body,
+                    fontWeight = FontWeight.Medium
+                )
+                Text(
+                    text = "Require biometrics to open this screen once apps are locked",
+                    style = StuffType.secondary,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+            }
+            Spacer(modifier = Modifier.width(8.dp))
+            Switch(
+                checked = protectSettings,
+                onCheckedChange = onProtectSettingsChange
+            )
+        }
+    }
 }
 
 @Composable
@@ -812,40 +803,34 @@ private fun LaunchIntentInfoDialog(
     onCopy: (label: String, value: String) -> Unit,
     onDismiss: () -> Unit
 ) {
-    AlertDialog(
+    com.yilai.stuff.core.StuffPopup(
         onDismissRequest = onDismiss,
-        title = { Text("Launcher-less access") },
-        text = {
-            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                Text(
-                    text = "Lock has no icon in the app drawer. Open it from Modes & Routines, Good Lock, Tasker or Activity Launcher, or start this component:",
-                    style = StuffType.secondary,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                )
+        title = "Launcher-less access",
+        secondaryLabel = "Close",
+        onSecondaryClick = onDismiss,
+    ) {
+        Text(
+            text = "Lock has no icon in the app drawer. Open it from Modes & Routines, Good Lock, Tasker or Activity Launcher, or start this component:",
+            style = StuffType.secondary,
+            color = MaterialTheme.colorScheme.onSurfaceVariant
+        )
 
-                IntentCopyRow(
-                    label = "Component",
-                    value = "com.yilai.lock/.MainActivity",
-                    onCopy = onCopy
-                )
-                IntentCopyRow(
-                    label = "Intent action",
-                    value = "com.yilai.lock.action.OPEN",
-                    onCopy = onCopy
-                )
-                IntentCopyRow(
-                    label = "Deep link URI",
-                    value = "lock://open",
-                    onCopy = onCopy
-                )
-            }
-        },
-        confirmButton = {
-            TextButton(onClick = onDismiss) {
-                Text("Close")
-            }
-        }
-    )
+        IntentCopyRow(
+            label = "Component",
+            value = "com.yilai.lock/.MainActivity",
+            onCopy = onCopy
+        )
+        IntentCopyRow(
+            label = "Intent action",
+            value = "com.yilai.lock.action.OPEN",
+            onCopy = onCopy
+        )
+        IntentCopyRow(
+            label = "Deep link URI",
+            value = "lock://open",
+            onCopy = onCopy
+        )
+    }
 }
 
 @Composable

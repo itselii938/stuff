@@ -35,7 +35,8 @@ class CalendarRepository(private val context: Context) {
                             startMillis = o.getLong("startMillis"),
                             endMillis = o.getLong("endMillis"),
                             remindMinutesBefore = o.optInt("remindMinutesBefore", 15),
-                            isFromSystemCalendar = false
+                            isFromSystemCalendar = false,
+                            isAllDay = o.optBoolean("isAllDay", false)
                         )
                     )
                 }
@@ -58,6 +59,7 @@ class CalendarRepository(private val context: Context) {
                             put("startMillis", ev.startMillis)
                             put("endMillis", ev.endMillis)
                             put("remindMinutesBefore", ev.remindMinutesBefore)
+                            put("isAllDay", ev.isAllDay)
                         }
                     )
                 }
@@ -88,7 +90,8 @@ class CalendarRepository(private val context: Context) {
                 CalendarContract.Events.TITLE,
                 CalendarContract.Events.DESCRIPTION,
                 CalendarContract.Events.DTSTART,
-                CalendarContract.Events.DTEND
+                CalendarContract.Events.DTEND,
+                CalendarContract.Events.ALL_DAY
             )
             val sel = "${CalendarContract.Events.DTSTART} >= ? AND ${CalendarContract.Events.DTSTART} <= ? AND ${CalendarContract.Events.DELETED} = 0"
             context.contentResolver.query(
@@ -103,9 +106,11 @@ class CalendarRepository(private val context: Context) {
                 val descIdx = c.getColumnIndexOrThrow(CalendarContract.Events.DESCRIPTION)
                 val startIdx = c.getColumnIndexOrThrow(CalendarContract.Events.DTSTART)
                 val endIdx = c.getColumnIndexOrThrow(CalendarContract.Events.DTEND)
+                val allDayIdx = c.getColumnIndex(CalendarContract.Events.ALL_DAY)
                 while (c.moveToNext()) {
                     val start = c.getLong(startIdx)
                     val end = c.getLong(endIdx).let { if (it > start) it else start + 3_600_000L }
+                    val allDay = allDayIdx >= 0 && c.getInt(allDayIdx) == 1
                     list.add(
                         CalendarEventItem(
                             id = "sys_${c.getLong(idIdx)}",
@@ -113,8 +118,9 @@ class CalendarRepository(private val context: Context) {
                             notes = c.getString(descIdx).orEmpty(),
                             startMillis = start,
                             endMillis = end,
-                            remindMinutesBefore = 0,
-                            isFromSystemCalendar = true
+                            remindMinutesBefore = -1,
+                            isFromSystemCalendar = true,
+                            isAllDay = allDay
                         )
                     )
                 }
@@ -130,13 +136,21 @@ class CalendarRepository(private val context: Context) {
     }
 
     fun scheduleReminder(event: CalendarEventItem) {
-        if (event.remindMinutesBefore < 0) return
-        val triggerAt = event.startMillis - event.remindMinutesBefore * 60_000L
+        val triggerAt = CalendarLogic.reminderTriggerMillis(event) ?: return
         if (triggerAt <= System.currentTimeMillis()) return
         val am = context.getSystemService(AlarmManager::class.java) ?: return
         val pi = reminderPendingIntent(event)
         runCatching {
             am.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, triggerAt, pi)
+        }
+    }
+
+    fun rescheduleUpcomingReminders(nowMillis: Long = System.currentTimeMillis()) {
+        loadLocalEvents().forEach { ev ->
+            val triggerAt = CalendarLogic.reminderTriggerMillis(ev) ?: return@forEach
+            if (triggerAt > nowMillis) {
+                scheduleReminder(ev)
+            }
         }
     }
 
@@ -151,7 +165,7 @@ class CalendarRepository(private val context: Context) {
             putExtra(CalendarReminderReceiver.EXTRA_TITLE, event.title)
             putExtra(
                 CalendarReminderReceiver.EXTRA_TIME,
-                CalendarLogic.formatEventTimeRange(event.startMillis, event.endMillis)
+                CalendarLogic.formatEventSchedule(event)
             )
         }
         return PendingIntent.getBroadcast(

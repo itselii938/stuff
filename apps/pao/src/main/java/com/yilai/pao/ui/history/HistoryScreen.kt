@@ -140,64 +140,47 @@ fun HistoryScreen(
     }
 
     runToDelete?.let { run ->
-        AlertDialog(
+        com.yilai.stuff.core.StuffPopup(
             onDismissRequest = { runToDelete = null },
-            title = { Text("Delete run?") },
-            text = { Text("Deletes the run from ${dateFormatter.format(Date(run.startTimeMillis))}. This cannot be undone.") },
-            confirmButton = {
-                TextButton(
-                    onClick = {
-                        val id = run.id
-                        runToDelete = null
-                        scope.launch { runRepository.deleteRunById(id) }
-                    }
-                ) {
-                    Text("Delete", color = MaterialTheme.colorScheme.error)
-                }
+            title = "Delete run?",
+            message = "Deletes the run from ${dateFormatter.format(Date(run.startTimeMillis))}. This cannot be undone.",
+            primaryLabel = "Delete",
+            destructive = true,
+            onPrimaryClick = {
+                val id = run.id
+                runToDelete = null
+                scope.launch { runRepository.deleteRunById(id) }
             },
-            dismissButton = {
-                TextButton(onClick = { runToDelete = null }) {
-                    Text("Cancel")
-                }
-            }
+            secondaryLabel = "Cancel",
+            onSecondaryClick = { runToDelete = null },
         )
     }
 
     if (showBulkDeleteDialog) {
-        AlertDialog(
+        com.yilai.stuff.core.StuffPopup(
             onDismissRequest = { showBulkDeleteDialog = false },
-            title = { Text("Delete ${flaggedRuns.size} runs?") },
-            text = {
-                Column(verticalArrangement = Arrangement.spacedBy(StuffSpace.gapTight)) {
-                    Text("Flagged as accidental or invalid:")
-                    flaggedRuns.forEach { (run, res) ->
-                        Text(
-                            text = "${dateFormatter.format(Date(run.startTimeMillis))}: ${res.primaryIssue?.title}",
-                            style = StuffType.secondary
-                        )
+            title = "Delete ${flaggedRuns.size} runs?",
+            primaryLabel = "Delete",
+            destructive = true,
+            onPrimaryClick = {
+                showBulkDeleteDialog = false
+                scope.launch {
+                    flaggedRuns.forEach { (run, _) ->
+                        runRepository.deleteRunById(run.id)
                     }
-                    Text("This cannot be undone.")
                 }
             },
-            confirmButton = {
-                TextButton(
-                    onClick = {
-                        showBulkDeleteDialog = false
-                        scope.launch {
-                            flaggedRuns.forEach { (run, _) ->
-                                runRepository.deleteRunById(run.id)
-                            }
-                        }
-                    }
-                ) {
-                    Text("Delete", color = MaterialTheme.colorScheme.error)
-                }
-            },
-            dismissButton = {
-                TextButton(onClick = { showBulkDeleteDialog = false }) {
-                    Text("Cancel")
-                }
+            secondaryLabel = "Cancel",
+            onSecondaryClick = { showBulkDeleteDialog = false },
+        ) {
+            Text("Flagged as accidental or invalid:")
+            flaggedRuns.forEach { (run, res) ->
+                Text(
+                    text = "${dateFormatter.format(Date(run.startTimeMillis))}: ${res.primaryIssue?.title}",
+                    style = StuffType.secondary
+                )
             }
-        )
+            Text("This cannot be undone.")
+        }
     }
 }

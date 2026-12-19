@@ -59,12 +59,14 @@ import androidx.core.content.ContextCompat
 import androidx.fragment.app.FragmentActivity
 import com.yilai.stuff.core.StuffBootGate
 import com.yilai.stuff.core.StuffRadii
+import com.yilai.stuff.core.profiles.StuffBiometricLockPolicy
 import com.yilai.stuff.core.profiles.StuffLegacyMigrator
 import com.yilai.stuff.core.profiles.StuffProfile
 import com.yilai.stuff.core.profiles.StuffProfileIds
 import com.yilai.stuff.core.profiles.StuffProfileRegistry
 import com.yilai.stuff.core.profiles.StuffProfileRegistryState
 import com.yilai.stuff.core.profiles.StuffProfileRole
+import com.yilai.stuff.core.profiles.StuffSessionBiometricStore
 import com.yilai.stuff.core.profiles.StuffSessionKeyHolder
 import com.yilai.stuff.core.profiles.StuffSessionStore
 import com.yilai.stuff.core.profiles.StuffSessionSupervisor
@@ -87,6 +89,8 @@ open class StuffBootActivity : FragmentActivity() {
     private var bootMode by mutableStateOf(StuffSessionSupervisor.MODE_BOOT)
     private var lockedProfileId by mutableStateOf<String?>(null)
     private var preselectedProfileId by mutableStateOf<String?>(null)
+    private var biometricPromptNonce by mutableStateOf(0)
+    private var biometricError by mutableStateOf<String?>(null)
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -112,11 +116,17 @@ open class StuffBootActivity : FragmentActivity() {
                     mode = bootMode,
                     lockedProfileId = lockedProfileId,
                     initialSelectedId = preselectedProfileId,
-                    canBiometric = canUseBiometrics(),
-                    onRequestBiometric = { profile, onSuccess ->
-                        launchBiometricPrompt(profile, onSuccess)
+                    biometricPromptNonce = biometricPromptNonce,
+                    biometricError = biometricError,
+                    canOfferBiometricFor = { profile -> canOfferBiometricFor(profile) },
+                    onRequestBiometric = { profile ->
+                        biometricError = null
+                        launchBiometricPrompt(profile) {
+                            unlockWithBiometrics(profile)
+                        }
                     },
                     onUnlockProfile = { profile, pin ->
+                        biometricError = null
                         verifyAndEnter(profile, pin)
                     },
                     onEnterUnlockedProfile = { profile ->
@@ -152,6 +162,14 @@ open class StuffBootActivity : FragmentActivity() {
         handleIntentAndAutoBoot(intent)
     }
 
+    override fun onRestart() {
+        super.onRestart()
+        if (bootMode == StuffSessionSupervisor.MODE_LOCK && lockedProfileId != null) {
+            biometricError = null
+            biometricPromptNonce++
+        }
+    }
+
     /** Returns true if this activity handed off immediately and finished itself. */
     private fun handleIntentAndAutoBoot(intent: Intent?): Boolean {
         val mode = intent?.getStringExtra(StuffSessionSupervisor.EXTRA_BOOT_MODE)
@@ -172,6 +190,8 @@ open class StuffBootActivity : FragmentActivity() {
                 bootMode = StuffSessionSupervisor.MODE_LOCK
                 lockedProfileId = active.id
                 preselectedProfileId = active.id
+                biometricError = null
+                biometricPromptNonce++
                 return false
             }
             // No PIN on profile: unlock straight back into the running session.
@@ -191,6 +211,11 @@ open class StuffBootActivity : FragmentActivity() {
                     val refreshed = StuffSessionStore.read(this)
                     bootMode = if (refreshed.isLocked) StuffSessionSupervisor.MODE_LOCK else StuffSessionSupervisor.MODE_BOOT
                     lockedProfileId = if (refreshed.isLocked) refreshed.activeProfileId else null
+                    preselectedProfileId = if (refreshed.isLocked) refreshed.activeProfileId else null
+                    if (refreshed.isLocked) {
+                        biometricError = null
+                        biometricPromptNonce++
+                    }
                     return false
                 }
                 StuffBootGate.markBootHealthy(this)
@@ -242,7 +267,7 @@ open class StuffBootActivity : FragmentActivity() {
         val session = StuffSessionStore.read(this)
         val resumingLocked = session.isLocked && session.activeProfileId == profile.id
 
-        if (!resumingLocked) {
+        val activeSession = if (!resumingLocked) {
             // Unconditionally tear down any lingering session/background-woken main process
             // so the new profile always starts in a fresh, properly scoped process.
             StuffSessionSupervisor.terminateActiveSession(this)
@@ -258,6 +283,12 @@ open class StuffBootActivity : FragmentActivity() {
 
         if (rawDek != null && rawDek.isNotEmpty()) {
             StuffSessionKeyHolder.set(profile.id, rawDek)
+            StuffSessionBiometricStore.seal(this, activeSession.sessionId, profile.id, rawDek)
+        } else if (profile.hasPin &&
+            !StuffSessionKeyHolder.hasDek(profile.id) &&
+            !StuffSessionBiometricStore.hasSealed(this, activeSession.sessionId, profile.id)
+        ) {
+            StuffSessionBiometricStore.clear(this)
         }
 
         StuffBootGate.markBootHealthy(this)
@@ -274,6 +305,41 @@ open class StuffBootActivity : FragmentActivity() {
         val mgr = BiometricManager.from(this)
         return mgr.canAuthenticate(BiometricManager.Authenticators.BIOMETRIC_STRONG) ==
             BiometricManager.BIOMETRIC_SUCCESS
+    }
+
+    private fun canOfferBiometricFor(profile: StuffProfile): Boolean {
+        val session = StuffSessionStore.read(this)
+        val hasKey = StuffSessionKeyHolder.hasDek(profile.id) ||
+            StuffSessionBiometricStore.hasSealed(this, session.sessionId, profile.id)
+        return StuffBiometricLockPolicy.canOfferBiometric(
+            mode = bootMode,
+            session = session,
+            profile = profile,
+            hardwareAvailable = canUseBiometrics(),
+            hasKeyMaterial = hasKey,
+        )
+    }
+
+    private fun unlockWithBiometrics(profile: StuffProfile) {
+        if (StuffSessionKeyHolder.hasDek(profile.id)) {
+            enterProfile(profile, rawDek = null)
+            return
+        }
+        val session = StuffSessionStore.read(this)
+        if (!session.isLocked || session.activeProfileId != profile.id) {
+            biometricError = "Enter PIN to unlock."
+            return
+        }
+        val unsealed = StuffSessionBiometricStore.unseal(this, session.sessionId, profile.id)
+        if (unsealed == null || unsealed.isEmpty()) {
+            biometricError = "Enter PIN to unlock."
+            return
+        }
+        try {
+            enterProfile(profile, rawDek = unsealed)
+        } finally {
+            unsealed.fill(0)
+        }
     }
 
     private fun launchBiometricPrompt(profile: StuffProfile, onSuccess: () -> Unit) {
@@ -331,8 +397,10 @@ private fun BootScreen(
     mode: String,
     lockedProfileId: String?,
     initialSelectedId: String?,
-    canBiometric: Boolean,
-    onRequestBiometric: (StuffProfile, () -> Unit) -> Unit,
+    biometricPromptNonce: Int,
+    biometricError: String?,
+    canOfferBiometricFor: (StuffProfile) -> Boolean,
+    onRequestBiometric: (StuffProfile) -> Unit,
     onUnlockProfile: (StuffProfile, String) -> String?,
     onEnterUnlockedProfile: (StuffProfile) -> Unit,
     onSwitchFromLock: () -> Unit,
@@ -356,8 +424,7 @@ private fun BootScreen(
 
     val isLockScreen = mode == StuffSessionSupervisor.MODE_LOCK && selectedForPin != null
     val canUnlockWithBiometric = isLockScreen &&
-        canBiometric &&
-        selectedForPin?.let { it.biometricEnabled && StuffSessionKeyHolder.hasDek(it.id) } == true
+        selectedForPin?.let(canOfferBiometricFor) == true
 
     BackHandler(enabled = selectedForPin != null && !isLockScreen) {
         selectedForPin = null
@@ -368,10 +435,10 @@ private fun BootScreen(
         onMoveToBack()
     }
 
-    LaunchedEffect(selectedForPin?.id, canUnlockWithBiometric) {
+    LaunchedEffect(selectedForPin?.id, canUnlockWithBiometric, biometricPromptNonce) {
         val p = selectedForPin
         if (p != null && canUnlockWithBiometric) {
-            onRequestBiometric(p) { onEnterUnlockedProfile(p) }
+            onRequestBiometric(p)
         }
     }
 
@@ -452,10 +519,10 @@ private fun BootScreen(
                             pinInput = ""
                         }
                     },
-                    error = pinError,
+                    error = biometricError ?: pinError,
                     showBiometric = canUnlockWithBiometric,
                     onBiometricClick = {
-                        onRequestBiometric(activePinTarget) { onEnterUnlockedProfile(activePinTarget) }
+                        onRequestBiometric(activePinTarget)
                     },
                 )
 

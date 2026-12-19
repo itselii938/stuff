@@ -131,40 +131,35 @@ fun StuffSideloadSettingsCard(
     }
 
     pendingBundle?.let { (bytes, manifest, sha256) ->
-        AlertDialog(
+        com.yilai.stuff.core.StuffPopup(
             onDismissRequest = { pendingBundle = null },
-            title = { Text("Install ${manifest.name}?") },
-            text = {
-                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Text("ID: ${manifest.id} · v${manifest.version}", style = MaterialTheme.typography.bodySmall)
-                    Text("SHA-256: ${sha256.take(24)}...", style = MaterialTheme.typography.bodySmall)
-                    if (!manifest.isSigned) {
-                        Text(
-                            "Warning: this bundle is unsigned. Verify the SHA-256 fingerprint before installing.",
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.error
-                        )
-                    }
-                    val capList = manifest.capabilities.joinToString().ifBlank { "none" }
-                    Text("Capabilities: $capList", style = MaterialTheme.typography.bodySmall)
+            title = "Install ${manifest.name}?",
+            primaryLabel = "Install",
+            onPrimaryClick = {
+                val res = StuffSideloadStore.installWebBundle(context, bytes.inputStream())
+                pendingBundle = null
+                res.onSuccess {
+                    Toast.makeText(context, "Installed ${it.manifest.name}", Toast.LENGTH_SHORT).show()
+                    refresh()
+                }.onFailure { err ->
+                    Toast.makeText(context, err.message ?: "Install failed", Toast.LENGTH_LONG).show()
                 }
             },
-            confirmButton = {
-                TextButton(onClick = {
-                    val res = StuffSideloadStore.installWebBundle(context, bytes.inputStream())
-                    pendingBundle = null
-                    res.onSuccess {
-                        Toast.makeText(context, "Installed ${it.manifest.name}", Toast.LENGTH_SHORT).show()
-                        refresh()
-                    }.onFailure { err ->
-                        Toast.makeText(context, err.message ?: "Install failed", Toast.LENGTH_LONG).show()
-                    }
-                }) { Text("Install") }
-            },
-            dismissButton = {
-                TextButton(onClick = { pendingBundle = null }) { Text("Cancel") }
+            secondaryLabel = "Cancel",
+            onSecondaryClick = { pendingBundle = null },
+        ) {
+            Text("ID: ${manifest.id} · v${manifest.version}", style = MaterialTheme.typography.bodySmall)
+            Text("SHA-256: ${sha256.take(24)}...", style = MaterialTheme.typography.bodySmall)
+            if (!manifest.isSigned) {
+                Text(
+                    "Warning: this bundle is unsigned. Verify the SHA-256 fingerprint before installing.",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.error
+                )
             }
-        )
+            val capList = manifest.capabilities.joinToString().ifBlank { "none" }
+            Text("Capabilities: $capList", style = MaterialTheme.typography.bodySmall)
+        }
     }
 
     if (showApkPicker) {
@@ -182,37 +177,36 @@ fun StuffSideloadSettingsCard(
                 .distinctBy { it.first }
                 .sortedBy { it.second.lowercase() }
         }
-        AlertDialog(
+        com.yilai.stuff.core.StuffPopup(
             onDismissRequest = { showApkPicker = false },
-            title = { Text("Wrap installed app") },
-            text = {
-                LazyColumn(modifier = Modifier.heightIn(max = 360.dp)) {
-                    items(userApps, key = { it.first }) { (pkg, label) ->
-                        Column(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .clickable {
-                                    showApkPicker = false
-                                    StuffSideloadStore.wrapInstalledApk(context, pkg, label)
-                                        .onSuccess {
-                                            Toast.makeText(context, "Wrapped $label", Toast.LENGTH_SHORT).show()
-                                            refresh()
-                                        }
-                                        .onFailure {
-                                            Toast.makeText(context, it.message ?: "Failed", Toast.LENGTH_SHORT).show()
-                                        }
-                                }
-                                .padding(vertical = 10.dp)
-                        ) {
-                            Text(label, style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.Medium)
-                            Text(pkg, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                        }
+            title = "Wrap installed app",
+            secondaryLabel = "Close",
+            onSecondaryClick = { showApkPicker = false },
+            scrollableContent = false,
+        ) {
+            LazyColumn(modifier = Modifier.heightIn(max = 360.dp)) {
+                items(userApps, key = { it.first }) { (pkg, label) ->
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clickable {
+                                showApkPicker = false
+                                StuffSideloadStore.wrapInstalledApk(context, pkg, label)
+                                    .onSuccess {
+                                        Toast.makeText(context, "Wrapped $label", Toast.LENGTH_SHORT).show()
+                                        refresh()
+                                    }
+                                    .onFailure {
+                                        Toast.makeText(context, it.message ?: "Failed", Toast.LENGTH_SHORT).show()
+                                    }
+                            }
+                            .padding(vertical = 10.dp)
+                    ) {
+                        Text(label, style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.Medium)
+                        Text(pkg, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                     }
                 }
-            },
-            confirmButton = {
-                TextButton(onClick = { showApkPicker = false }) { Text("Close") }
             }
-        )
+        }
     }
 }

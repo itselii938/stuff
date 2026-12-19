@@ -434,11 +434,11 @@ fun OmniboxBar(
         val host = try { Uri.parse(rawUrl).host ?: rawUrl } catch (e: Exception) { rawUrl }
         var siteShieldEnabled by remember { mutableStateOf(!tabViewModel.adBlockEngine.isSiteWhitelisted(host)) }
 
-        ModalBottomSheet(onDismissRequest = { showSiteInfoSheet = false }) {
+        com.yilai.stuff.core.StuffPopupSheet(onDismissRequest = { showSiteInfoSheet = false }) {
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(24.dp),
+                    .padding(vertical = 4.dp),
                 verticalArrangement = Arrangement.spacedBy(16.dp)
             ) {
                 Row(verticalAlignment = Alignment.CenterVertically) {

@@ -78,75 +78,60 @@ fun HistoryScreen(
     }
 
     entryToRemove?.let { entry ->
-        AlertDialog(
+        com.yilai.stuff.core.StuffPopup(
             onDismissRequest = { entryToRemove = null },
-            title = { Text("Remove history entry?") },
-            text = { Text(entry.title.ifBlank { entry.url }) },
-            confirmButton = {
-                TextButton(onClick = {
-                    entryToRemove = null
-                    coroutineScope.launch { historyDao.delete(entry) }
-                }) {
-                    Text("Remove", color = MaterialTheme.colorScheme.error)
-                }
+            title = "Remove history entry?",
+            message = entry.title.ifBlank { entry.url },
+            primaryLabel = "Remove",
+            destructive = true,
+            onPrimaryClick = {
+                entryToRemove = null
+                coroutineScope.launch { historyDao.delete(entry) }
             },
-            dismissButton = {
-                TextButton(onClick = { entryToRemove = null }) {
-                    Text("Cancel")
-                }
-            }
+            secondaryLabel = "Cancel",
+            onSecondaryClick = { entryToRemove = null },
         )
     }
 
     if (showClearDialog) {
         var selectedRange by remember { mutableStateOf(0) } // 0: Last hour, 1: Last 24 hours, 2: All time
 
-        AlertDialog(
+        com.yilai.stuff.core.StuffPopup(
             onDismissRequest = { showClearDialog = false },
-            title = { Text("Clear Browsing History") },
-            text = {
-                Column {
-                    listOf("Last hour", "Last 24 hours", "All time").forEachIndexed { index, label ->
-                        Row(
-                            verticalAlignment = Alignment.CenterVertically,
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .clickable { selectedRange = index }
-                                .padding(vertical = 8.dp)
-                        ) {
-                            RadioButton(
-                                selected = selectedRange == index,
-                                onClick = { selectedRange = index }
-                            )
-                            Spacer(modifier = Modifier.width(8.dp))
-                            Text(label)
-                        }
+            title = "Clear Browsing History",
+            primaryLabel = "Clear",
+            destructive = true,
+            onPrimaryClick = {
+                coroutineScope.launch {
+                    val now = System.currentTimeMillis()
+                    when (selectedRange) {
+                        0 -> historyDao.deleteRange(now - 3600 * 1000, now)
+                        1 -> historyDao.deleteRange(now - 24 * 3600 * 1000, now)
+                        2 -> historyDao.clearAll()
                     }
+                    showClearDialog = false
                 }
             },
-            confirmButton = {
-                TextButton(
-                    onClick = {
-                        coroutineScope.launch {
-                            val now = System.currentTimeMillis()
-                            when (selectedRange) {
-                                0 -> historyDao.deleteRange(now - 3600 * 1000, now)
-                                1 -> historyDao.deleteRange(now - 24 * 3600 * 1000, now)
-                                2 -> historyDao.clearAll()
-                            }
-                            showClearDialog = false
-                        }
-                    }
+            secondaryLabel = "Cancel",
+            onSecondaryClick = { showClearDialog = false },
+        ) {
+            listOf("Last hour", "Last 24 hours", "All time").forEachIndexed { index, label ->
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clickable { selectedRange = index }
+                        .padding(vertical = 8.dp)
                 ) {
-                    Text("Clear", color = MaterialTheme.colorScheme.error)
-                }
-            },
-            dismissButton = {
-                TextButton(onClick = { showClearDialog = false }) {
-                    Text("Cancel")
+                    RadioButton(
+                        selected = selectedRange == index,
+                        onClick = { selectedRange = index }
+                    )
+                    Spacer(modifier = Modifier.width(8.dp))
+                    Text(label)
                 }
             }
-        )
+        }
     }
 }
 

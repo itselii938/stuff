@@ -1087,24 +1087,35 @@ fun ThreadScreen(
 
     if (showContactCard) {
         val primaryDial = subtitle.split(",").firstOrNull()?.trim().orEmpty()
-        AlertDialog(
+        com.yilai.stuff.core.StuffPopup(
             onDismissRequest = { showContactCard = false },
-            icon = {
+            title = title.ifBlank { subtitle.ifBlank { "Unknown" } },
+            primaryLabel = if (primaryDial.isNotBlank()) "Call" else "Done",
+            onPrimaryClick = {
+                showContactCard = false
+                if (primaryDial.isNotBlank()) onDial(primaryDial)
+            },
+            secondaryLabel = if (primaryDial.isNotBlank()) "Copy number" else null,
+            onSecondaryClick = if (primaryDial.isNotBlank()) {
+                {
+                    copySmsText(context, "Number", primaryDial)
+                    Toast.makeText(context, "Number copied", Toast.LENGTH_SHORT).show()
+                    showContactCard = false
+                }
+            } else null,
+            tertiaryLabel = if (primaryDial.isNotBlank()) "Done" else null,
+            onTertiaryClick = if (primaryDial.isNotBlank()) { { showContactCard = false } } else null,
+        ) {
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(12.dp),
+            ) {
                 SmsContactAvatar(
                     displayName = title.ifBlank { subtitle },
                     photoUri = photoUri,
-                    size = 72.dp
+                    size = 56.dp
                 )
-            },
-            title = {
-                Text(
-                    text = title.ifBlank { subtitle.ifBlank { "Unknown" } },
-                    maxLines = 2,
-                    overflow = TextOverflow.Ellipsis
-                )
-            },
-            text = {
-                Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
                     if (subtitle.isNotBlank() && subtitle != title) {
                         Text(
                             text = subtitle,
@@ -1119,29 +1130,8 @@ fun ThreadScreen(
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
                 }
-            },
-            confirmButton = {
-                Row(
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    if (primaryDial.isNotBlank()) {
-                        TextButton(onClick = {
-                            showContactCard = false
-                            onDial(primaryDial)
-                        }) { Text("Call") }
-                    }
-                    if (primaryDial.isNotBlank()) {
-                        TextButton(onClick = {
-                            copySmsText(context, "Number", primaryDial)
-                            Toast.makeText(context, "Number copied", Toast.LENGTH_SHORT).show()
-                            showContactCard = false
-                        }) { Text("Copy number") }
-                    }
-                    TextButton(onClick = { showContactCard = false }) { Text("Done") }
-                }
             }
-        )
+        }
     }
 
     reactingTarget?.let { target ->
@@ -1157,18 +1147,16 @@ fun ThreadScreen(
     }
 
     previewDialogText?.let { preview ->
-        AlertDialog(
+        com.yilai.stuff.core.StuffPopup(
             onDismissRequest = { previewDialogText = null },
-            title = { Text("Message preview") },
-            text = {
-                SelectionContainer {
-                    Text(preview)
-                }
-            },
-            confirmButton = {
-                TextButton(onClick = { previewDialogText = null }) { Text("Done") }
+            title = "Message preview",
+            primaryLabel = "Done",
+            onPrimaryClick = { previewDialogText = null },
+        ) {
+            SelectionContainer {
+                Text(preview)
             }
-        )
+        }
     }
 
     if (showForwardDialog) {
@@ -1184,135 +1172,118 @@ fun ThreadScreen(
                 it.displayName.contains(q, ignoreCase = true) || it.phoneNumber.contains(q)
             }
         }
-        AlertDialog(
+        com.yilai.stuff.core.StuffPopup(
             onDismissRequest = { showForwardDialog = false; forwardQuery = "" },
-            title = { Text("Forward to…") },
-            text = {
-                Column {
-                    OutlinedTextField(
-                        value = forwardQuery,
-                        onValueChange = {
-                            forwardQuery = it
-                            onSearchContacts(it)
-                        },
-                        placeholder = { Text("Search contacts") },
-                        singleLine = true,
-                        modifier = Modifier.fillMaxWidth()
-                    )
-                    Spacer(Modifier.height(8.dp))
-                    LazyColumn(modifier = Modifier.heightIn(max = 320.dp)) {
-                        if (forwardQuery.isBlank()) {
-                            items(recentTargets, key = { it.threadId }) { convo ->
-                                val label = convo.displayName.ifBlank { convo.addresses.joinToString(", ") }
-                                val targetAddr = convo.addresses.firstOrNull().orEmpty()
-                                ListItem(
-                                    headlineContent = { Text(label, fontWeight = FontWeight.SemiBold) },
-                                    supportingContent = { if (targetAddr != label) Text(targetAddr) },
-                                    leadingContent = {
-                                        SmsContactAvatar(displayName = label, photoUri = convo.photoUri, size = 36.dp)
-                                    },
-                                    modifier = Modifier.clickable {
-                                        if (targetAddr.isNotBlank() && selectedBody.isNotEmpty()) {
-                                            onForwardMessages(targetAddr, convo.threadId, selectedBody)
-                                        }
-                                        showForwardDialog = false
-                                        forwardQuery = ""
-                                        selectedMessageIds = emptySet()
-                                    }
-                                )
+            title = "Forward to",
+            secondaryLabel = "Cancel",
+            onSecondaryClick = { showForwardDialog = false; forwardQuery = "" },
+            scrollableContent = false,
+        ) {
+            OutlinedTextField(
+                value = forwardQuery,
+                onValueChange = {
+                    forwardQuery = it
+                    onSearchContacts(it)
+                },
+                placeholder = { Text("Search contacts") },
+                singleLine = true,
+                modifier = Modifier.fillMaxWidth()
+            )
+            LazyColumn(modifier = Modifier.heightIn(max = 320.dp)) {
+                if (forwardQuery.isBlank()) {
+                    items(recentTargets, key = { it.threadId }) { convo ->
+                        val label = convo.displayName.ifBlank { convo.addresses.joinToString(", ") }
+                        val targetAddr = convo.addresses.firstOrNull().orEmpty()
+                        ListItem(
+                            headlineContent = { Text(label, fontWeight = FontWeight.SemiBold) },
+                            supportingContent = { if (targetAddr != label) Text(targetAddr) },
+                            leadingContent = {
+                                SmsContactAvatar(displayName = label, photoUri = convo.photoUri, size = 36.dp)
+                            },
+                            modifier = Modifier.clickable {
+                                if (targetAddr.isNotBlank() && selectedBody.isNotEmpty()) {
+                                    onForwardMessages(targetAddr, convo.threadId, selectedBody)
+                                }
+                                showForwardDialog = false
+                                forwardQuery = ""
+                                selectedMessageIds = emptySet()
                             }
-                        } else {
-                            items(contactMatches, key = { it.contactId to it.phoneNumber }) { contact ->
-                                ListItem(
-                                    headlineContent = { Text(contact.displayName, fontWeight = FontWeight.SemiBold) },
-                                    supportingContent = { Text(contact.phoneNumber) },
-                                    leadingContent = {
-                                        SmsContactAvatar(displayName = contact.displayName, photoUri = contact.photoUri, size = 36.dp)
-                                    },
-                                    modifier = Modifier.clickable {
-                                        if (selectedBody.isNotEmpty()) {
-                                            onForwardMessages(contact.phoneNumber, null, selectedBody)
-                                        }
-                                        showForwardDialog = false
-                                        forwardQuery = ""
-                                        selectedMessageIds = emptySet()
-                                    }
-                                )
+                        )
+                    }
+                } else {
+                    items(contactMatches, key = { it.contactId to it.phoneNumber }) { contact ->
+                        ListItem(
+                            headlineContent = { Text(contact.displayName, fontWeight = FontWeight.SemiBold) },
+                            supportingContent = { Text(contact.phoneNumber) },
+                            leadingContent = {
+                                SmsContactAvatar(displayName = contact.displayName, photoUri = contact.photoUri, size = 36.dp)
+                            },
+                            modifier = Modifier.clickable {
+                                if (selectedBody.isNotEmpty()) {
+                                    onForwardMessages(contact.phoneNumber, null, selectedBody)
+                                }
+                                showForwardDialog = false
+                                forwardQuery = ""
+                                selectedMessageIds = emptySet()
                             }
-                        }
+                        )
                     }
                 }
-            },
-            confirmButton = {},
-            dismissButton = {
-                TextButton(onClick = { showForwardDialog = false; forwardQuery = "" }) { Text("Cancel") }
             }
-        )
+        }
     }
 
     if (showHelpDialog) {
-        AlertDialog(
+        com.yilai.stuff.core.StuffPopup(
             onDismissRequest = { showHelpDialog = false },
-            title = { Text("Slash commands") },
-            text = {
-                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    SMS_CHAT_COMMANDS.forEach { cmd ->
-                        Row {
-                            Text(
-                                text = cmd.command,
-                                fontWeight = FontWeight.Bold,
-                                color = MaterialTheme.colorScheme.primary,
-                                modifier = Modifier.width(96.dp)
-                            )
-                            Text(cmd.description, style = MaterialTheme.typography.bodySmall)
-                        }
-                    }
+            title = "Slash commands",
+            primaryLabel = "Got it",
+            onPrimaryClick = { showHelpDialog = false },
+        ) {
+            SMS_CHAT_COMMANDS.forEach { cmd ->
+                Row {
+                    Text(
+                        text = cmd.command,
+                        fontWeight = FontWeight.Bold,
+                        color = MaterialTheme.colorScheme.primary,
+                        modifier = Modifier.width(96.dp)
+                    )
+                    Text(cmd.description, style = MaterialTheme.typography.bodySmall)
                 }
-            },
-            confirmButton = {
-                TextButton(onClick = { showHelpDialog = false }) { Text("Got it") }
             }
-        )
+        }
     }
 
     if (deleteThreadConfirm) {
-        AlertDialog(
+        com.yilai.stuff.core.StuffPopup(
             onDismissRequest = { deleteThreadConfirm = false },
-            title = { Text("Delete conversation?") },
-            text = { Text("Move this conversation to Bin and return to the inbox?") },
-            confirmButton = {
-                TextButton(
-                    onClick = {
-                        deleteThreadConfirm = false
-                        onDeleteThread()
-                    },
-                    colors = ButtonDefaults.textButtonColors(contentColor = MaterialTheme.colorScheme.error)
-                ) { Text("Delete") }
+            title = "Delete conversation?",
+            message = "Move this conversation to Bin and return to the inbox?",
+            primaryLabel = "Delete",
+            destructive = true,
+            onPrimaryClick = {
+                deleteThreadConfirm = false
+                onDeleteThread()
             },
-            dismissButton = {
-                TextButton(onClick = { deleteThreadConfirm = false }) { Text("Cancel") }
-            }
+            secondaryLabel = "Cancel",
+            onSecondaryClick = { deleteThreadConfirm = false },
         )
     }
 
     pendingDeleteMessages?.let { targets ->
-        AlertDialog(
+        com.yilai.stuff.core.StuffPopup(
             onDismissRequest = { pendingDeleteMessages = null },
-            title = { Text(if (targets.size > 1) "Delete ${targets.size} messages?" else "Delete message?") },
-            text = { Text("Remove selected message(s) from this thread?") },
-            confirmButton = {
-                TextButton(
-                    onClick = {
-                        onDeleteMessages(targets)
-                        pendingDeleteMessages = null
-                        selectedMessageIds = emptySet()
-                    },
-                    colors = ButtonDefaults.textButtonColors(contentColor = MaterialTheme.colorScheme.error)
-                ) { Text("Delete") }
+            title = if (targets.size > 1) "Delete ${targets.size} messages?" else "Delete message?",
+            message = "Remove selected message(s) from this thread?",
+            primaryLabel = "Delete",
+            destructive = true,
+            onPrimaryClick = {
+                onDeleteMessages(targets)
+                pendingDeleteMessages = null
+                selectedMessageIds = emptySet()
             },
-            dismissButton = {
-                TextButton(onClick = { pendingDeleteMessages = null }) { Text("Cancel") }
-            }
+            secondaryLabel = "Cancel",
+            onSecondaryClick = { pendingDeleteMessages = null },
         )
     }
 

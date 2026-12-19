@@ -36,12 +36,19 @@ object MiniAppWindowLauncher {
             return runCatching { context.startActivity(launchIntent); true }.getOrDefault(false)
         }
         val isolated = StuffHubPrefs.isIsolated(context, appId)
+        val resumeEnabled = StuffHubPrefs.refresh(context).resumeWhereYouLeftOff
+        if (!resumeEnabled) {
+            StuffResume.clearForKey(context, appId)
+        }
         val targetClass = if (isolated) spec.isolatedActivityClass else spec.mainActivityClass
         // Opened on purpose, so whatever it did last time stops counting against it.
         runCatching { StuffAppHealth.clear(context, appId) }
         val intent = Intent().apply {
             component = ComponentName(context.packageName, targetClass)
             addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+            if (!resumeEnabled && extras == null) {
+                addFlags(Intent.FLAG_ACTIVITY_CLEAR_TASK)
+            }
             if (spec.role == MiniAppRole.SIDELOADED) {
                 putExtra("sideload_app_id", spec.id)
                 putExtra("sideload_app_name", spec.name)
@@ -104,7 +111,6 @@ class StuffTaskBrandingCallback : Application.ActivityLifecycleCallbacks {
         StuffHubPrefs.refresh(activity)
         if (MiniAppRegistry.byActivityClass(activity.javaClass.name) == null) return
         val component = activity as? ComponentActivity ?: return
-        if (!StuffResume.enabled(activity)) return
         if (originalWindows.containsKey(activity)) return
 
         // Back keys are taken at the window level: the app's own Compose BackHandlers would pop a

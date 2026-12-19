@@ -15,6 +15,9 @@ import android.media.session.PlaybackState
 import android.net.Uri
 import android.os.Binder
 import android.os.IBinder
+import android.os.SystemClock
+import com.yilai.stuff.core.StuffAccent
+import com.yilai.stuff.core.StuffHubPrefs
 
 /**
  * Foreground MediaSession service for Stuff Music so playback controls appear in
@@ -30,7 +33,10 @@ class MusicPlaybackService : Service() {
     private var mediaSession: MediaSession? = null
     private var lastArtKey: String? = null
     private var cachedArtBitmap: Bitmap? = null
+    private var lastMetadataKey: String? = null
 
+    var onActionPlay: (() -> Unit)? = null
+    var onActionPause: (() -> Unit)? = null
     var onActionPlayPause: (() -> Unit)? = null
     var onActionNext: (() -> Unit)? = null
     var onActionPrev: (() -> Unit)? = null
@@ -52,11 +58,15 @@ class MusicPlaybackService : Service() {
         mediaSession = MediaSession(this, "StuffMusicSession").apply {
             setCallback(object : MediaSession.Callback() {
                 override fun onPlay() {
-                    onActionPlayPause?.invoke()
+                    (onActionPlay ?: onActionPlayPause)?.invoke()
                 }
 
                 override fun onPause() {
-                    onActionPlayPause?.invoke()
+                    (onActionPause ?: onActionPlayPause)?.invoke()
+                }
+
+                override fun onStop() {
+                    onActionStop?.invoke()
                 }
 
                 override fun onSkipToNext() {
@@ -100,9 +110,7 @@ class MusicPlaybackService : Service() {
             }
             ACTION_STOP -> {
                 dispatchControl(act, onActionStop)
-                com.yilai.stuff.core.StuffLiveCapsuleStore.remove(this, "music")
-                foregroundStarted = false
-                stopForeground(STOP_FOREGROUND_REMOVE)
+                stopNotificationAndSession()
                 stopSelf()
             }
         }
@@ -126,6 +134,25 @@ class MusicPlaybackService : Service() {
 
     override fun onBind(intent: Intent?): IBinder = binder
 
+    fun stopNotificationAndSession() {
+        lastMetadataKey = null
+        mediaSession?.let { session ->
+            runCatching {
+                session.setPlaybackState(
+                    PlaybackState.Builder()
+                        .setActions(0L)
+                        .setState(PlaybackState.STATE_STOPPED, 0L, 0f, SystemClock.elapsedRealtime())
+                        .build()
+                )
+                session.isActive = false
+            }
+        }
+        com.yilai.stuff.core.StuffLiveCapsuleStore.remove(this, "music")
+        foregroundStarted = false
+        runCatching { getSystemService(NotificationManager::class.java)?.cancel(NOTIFICATION_ID) }
+        runCatching { stopForeground(STOP_FOREGROUND_REMOVE) }
+    }
+
     fun updatePlaybackNotification(
         title: String,
         artist: String,
@@ -138,20 +165,33 @@ class MusicPlaybackService : Service() {
         playbackSpeed: Float = 1f
     ) {
         val session = mediaSession ?: return
+        session.isActive = true
         val art = resolveArtwork(albumArtUri, trackUri)
-
-        val metaBuilder = MediaMetadata.Builder()
-            .putString(MediaMetadata.METADATA_KEY_TITLE, title)
-            .putString(MediaMetadata.METADATA_KEY_ARTIST, artist)
-            .putString(MediaMetadata.METADATA_KEY_ALBUM, album)
-            .putLong(MediaMetadata.METADATA_KEY_DURATION, durationMs.coerceAtLeast(0L))
-        if (art != null) {
-            metaBuilder.putBitmap(MediaMetadata.METADATA_KEY_ALBUM_ART, art)
-            metaBuilder.putBitmap(MediaMetadata.METADATA_KEY_ART, art)
+        val clampedPos = MusicNotificationProgress.clampPositionMs(positionMs, durationMs)
+        val nextMetadataKey = MusicNotificationProgress.metadataKey(
+            title = title,
+            artist = artist,
+            album = album,
+            trackUri = trackUri,
+            albumArtUri = albumArtUri,
+            durationMs = durationMs
+        )
+        if (MusicNotificationProgress.shouldPublishMetadata(lastMetadataKey, nextMetadataKey)) {
+            val metaBuilder = MediaMetadata.Builder()
+                .putString(MediaMetadata.METADATA_KEY_TITLE, title)
+                .putString(MediaMetadata.METADATA_KEY_ARTIST, artist)
+                .putString(MediaMetadata.METADATA_KEY_ALBUM, album)
+                .putLong(MediaMetadata.METADATA_KEY_DURATION, durationMs.coerceAtLeast(0L))
+            if (art != null) {
+                metaBuilder.putBitmap(MediaMetadata.METADATA_KEY_ALBUM_ART, art)
+                metaBuilder.putBitmap(MediaMetadata.METADATA_KEY_ART, art)
+            }
+            session.setMetadata(metaBuilder.build())
+            lastMetadataKey = nextMetadataKey
         }
-        session.setMetadata(metaBuilder.build())
 
         val stateCode = if (isPlaying) PlaybackState.STATE_PLAYING else PlaybackState.STATE_PAUSED
+        val effectiveSpeed = MusicNotificationProgress.playbackSpeedForState(isPlaying, playbackSpeed)
         session.setPlaybackState(
             PlaybackState.Builder()
                 .setActions(
@@ -160,10 +200,18 @@ class MusicPlaybackService : Service() {
                         PlaybackState.ACTION_PLAY_PAUSE or
                         PlaybackState.ACTION_SKIP_TO_NEXT or
                         PlaybackState.ACTION_SKIP_TO_PREVIOUS or
-                        PlaybackState.ACTION_SEEK_TO
+                        PlaybackState.ACTION_SEEK_TO or
+                        PlaybackState.ACTION_STOP
                 )
-                .setState(stateCode, positionMs.coerceAtLeast(0L), if (isPlaying) playbackSpeed else 0f)
+                .setState(stateCode, clampedPos, effectiveSpeed, SystemClock.elapsedRealtime())
                 .build()
+        )
+
+        val artArgb = TrackArtColors.cachedArgb(this, albumArtUri)
+            ?: TrackArtColors.cachedArgbFromBitmap("embedded|$trackUri", art)
+        val accentArgb = MusicNotificationProgress.resolveAccentArgb(
+            artArgb = artArgb,
+            themePrimaryArgb = themePrimaryFallbackArgb()
         )
 
         val contentIntent = PendingIntent.getActivity(
@@ -184,6 +232,11 @@ class MusicPlaybackService : Service() {
             .setContentTitle(title)
             .setContentText("$artist • $album")
             .setContentIntent(contentIntent)
+            .setColor(accentArgb)
+            .setColorized(true)
+            .setOnlyAlertOnce(true)
+            .setCategory(Notification.CATEGORY_TRANSPORT)
+            .setVisibility(Notification.VISIBILITY_PUBLIC)
             .addAction(
                 Notification.Action.Builder(
                     android.R.drawable.ic_media_previous,
@@ -213,7 +266,7 @@ class MusicPlaybackService : Service() {
             .setOngoing(isPlaying)
             .setDeleteIntent(actionPendingIntent(ACTION_STOP, 4))
         val total = durationMs.coerceIn(1L, Int.MAX_VALUE.toLong()).toInt()
-        val elapsed = positionMs.coerceIn(0L, total.toLong()).toInt()
+        val elapsed = clampedPos.coerceIn(0L, total.toLong()).toInt()
         builder.setProgress(total, elapsed, false)
         if (art != null) {
             builder.setLargeIcon(art)
@@ -248,10 +301,10 @@ class MusicPlaybackService : Service() {
                 subtitle = artist,
                 badgeText = title.ifBlank { "Music" },
                 iconKey = "music",
-                accentArgb = 0xFF34D399,
-                progress = if (durationMs > 0L) (positionMs.toFloat() / durationMs).coerceIn(0f, 1f) else null,
+                accentArgb = accentArgb.toLong() and 0xFFFFFFFFL,
+                progress = if (durationMs > 0L) (clampedPos.toFloat() / durationMs).coerceIn(0f, 1f) else null,
                 durationMs = durationMs.takeIf { it > 0L },
-                positionMs = positionMs.takeIf { durationMs > 0L },
+                positionMs = clampedPos.takeIf { durationMs > 0L },
                 positionUpdatedAtMs = System.currentTimeMillis(),
                 isRunning = isPlaying,
                 actions = listOf(
@@ -305,6 +358,18 @@ class MusicPlaybackService : Service() {
         lastArtKey = cacheKey
         cachedArtBitmap = loaded
         return loaded
+    }
+
+    private fun themePrimaryFallbackArgb(): Int {
+        val accent = runCatching { StuffHubPrefs.refresh(this).accent }.getOrDefault(StuffAccent.PAPER_INK)
+        return when (accent) {
+            StuffAccent.PAPER_INK -> 0xFF17181A.toInt()
+            StuffAccent.COBALT_DEEP -> 0xFF1A3FAE.toInt()
+            StuffAccent.RACING_GREEN -> 0xFF1E5B41.toInt()
+            StuffAccent.BURNT_EMBER -> 0xFFC24E2F.toInt()
+            StuffAccent.OXBLOOD -> 0xFF7C2D3A.toInt()
+            StuffAccent.AGED_BRASS -> 0xFF9A6B1F.toInt()
+        }
     }
 
     private fun actionPendingIntent(action: String, reqCode: Int): PendingIntent {

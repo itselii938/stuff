@@ -7,6 +7,7 @@ import android.os.Parcel
 import androidx.activity.ComponentActivity
 import androidx.activity.OnBackPressedDispatcher
 import androidx.savedstate.SavedStateRegistryController
+import com.yilai.stuff.core.profiles.StuffSessionSupervisor
 import java.io.File
 
 /**
@@ -31,6 +32,7 @@ object StuffResume {
 
     private val lastBackAt = HashMap<String, Long>()
     private val lastBackWasRoot = HashMap<String, Boolean>()
+    private val pendingPrePopSnapshots = HashMap<String, Bundle>()
 
     // ComponentActivity keeps its registry controller private and the registry itself no longer
     // exposes a save hook, so the controller is fetched by type.
@@ -59,7 +61,7 @@ object StuffResume {
         return MiniAppRegistry.byActivityClass(cls)?.id ?: cls
     }
 
-    fun enabled(context: Context): Boolean = StuffHubPrefs.stateFlow.value.resumeWhereYouLeftOff
+    fun enabled(context: Context): Boolean = StuffHubPrefs.refresh(context).resumeWhereYouLeftOff
 
     /** Called from an activity's onCreate. Falls back to the stored bundle when the system has none. */
     @JvmStatic
@@ -86,7 +88,7 @@ object StuffResume {
         previousWasRoot: Boolean,
         isTaskRoot: Boolean,
     ): BackAction {
-        if (!previousWasRoot && lastPressMs > 0L && nowMs - lastPressMs <= DOUBLE_BACK_WINDOW_MS) {
+        if (isTaskRoot && !previousWasRoot && lastPressMs > 0L && nowMs - lastPressMs <= DOUBLE_BACK_WINDOW_MS) {
             return BackAction.PARK_TASK
         }
         return if (isTaskRoot) BackAction.POP_ROOT else BackAction.POP_SUBSCREEN
@@ -102,31 +104,40 @@ object StuffResume {
      * - Single Back on the root exits cleanly without writing stale state.
      */
     fun pressBack(activity: Activity, dispatcher: OnBackPressedDispatcher, popDirectly: () -> Unit = { dispatcher.onBackPressed() }) {
+        val key = keyFor(activity)
+        val isRoot = activity.isTaskRoot && !dispatcher.hasEnabledCallbacks()
         if (!enabled(activity)) {
-            popDirectly()
+            pendingPrePopSnapshots.remove(key)
+            if (isRoot) {
+                clear(activity)
+                StuffSessionSupervisor.returnToShell(activity, finishActivity = true)
+            } else {
+                popDirectly()
+            }
             return
         }
-        val key = keyFor(activity)
         val now = System.currentTimeMillis()
         val last = lastBackAt[key] ?: 0L
         val prevWasRoot = lastBackWasRoot[key] ?: true
-        when (decideBackAction(now, last, prevWasRoot, activity.isTaskRoot && !dispatcher.hasEnabledCallbacks())) {
+        when (decideBackAction(now, last, prevWasRoot, isRoot)) {
             BackAction.PARK_TASK -> {
                 lastBackAt.remove(key)
                 lastBackWasRoot.remove(key)
-                val snap = snapshot(activity)
+                val snap = pendingPrePopSnapshots.remove(key) ?: snapshot(activity)
                 save(activity, key, state = snap)
-                activity.moveTaskToBack(true)
+                StuffSessionSupervisor.returnToShell(activity, finishActivity = snap != null)
             }
             BackAction.POP_ROOT -> {
                 lastBackAt.remove(key)
                 lastBackWasRoot.remove(key)
+                pendingPrePopSnapshots.remove(key)
                 clear(activity)
-                popDirectly()
+                StuffSessionSupervisor.returnToShell(activity, finishActivity = true)
             }
             BackAction.POP_SUBSCREEN -> {
                 lastBackAt[key] = now
                 lastBackWasRoot[key] = false
+                snapshot(activity)?.let { pendingPrePopSnapshots[key] = it }
                 popDirectly()
             }
         }
@@ -152,7 +163,12 @@ object StuffResume {
     }
 
     fun clear(activity: Activity) {
-        fileFor(activity, keyFor(activity))?.delete()
+        clearForKey(activity, keyFor(activity))
+    }
+
+    fun clearForKey(context: Context, key: String) {
+        pendingPrePopSnapshots.remove(key)
+        fileFor(context, key)?.delete()
     }
 
     private fun save(activity: Activity, key: String, state: Bundle? = null) {

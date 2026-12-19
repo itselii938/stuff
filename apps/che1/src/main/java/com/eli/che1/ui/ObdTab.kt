@@ -73,29 +73,16 @@ fun ObdTab(
     val snapshot = uiState.persistedState.lastObdSnapshot
 
     if (uiState.showClearDtcConfirm) {
-        AlertDialog(
+        com.yilai.stuff.core.StuffPopup(
             onDismissRequest = onDismissClearDtcs,
-            icon = { Icon(Icons.Rounded.Warning, contentDescription = null) },
-            title = { Text("Clear Diagnostic Trouble Codes?") },
-            text = {
-                Text(
-                    "Sending OBD-II Mode 04 clears stored trouble codes and turns off the Check Engine Light. " +
-                        "Only clear codes after diagnosing the fault."
-                )
-            },
-            confirmButton = {
-                Button(
-                    onClick = onConfirmClearDtcs,
-                    modifier = Modifier.testTag(Che1TestTags.OBD_CLEAR_CONFIRM_BTN)
-                ) {
-                    Text("Clear Codes")
-                }
-            },
-            dismissButton = {
-                TextButton(onClick = onDismissClearDtcs) {
-                    Text("Cancel")
-                }
-            }
+            title = "Clear Diagnostic Trouble Codes?",
+            message = "Sending OBD-II Mode 04 clears stored trouble codes and turns off the Check Engine Light. " +
+                "Only clear codes after diagnosing the fault.",
+            primaryLabel = "Clear Codes",
+            destructive = true,
+            onPrimaryClick = onConfirmClearDtcs,
+            secondaryLabel = "Cancel",
+            onSecondaryClick = onDismissClearDtcs,
         )
     }
 

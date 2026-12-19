@@ -447,8 +447,10 @@ class SimulationWorld(
 
         if (isWaveActive && pendingSpawns.isEmpty() && enemies.isEmpty()) {
             isWaveActive = false
-            // Supply / Radar end-of-wave cash drops
-            var waveBonus = 0
+            // Base wave clear bonus + Supply / Radar end-of-wave cash drops
+            var waveBonus = if (!map.isSandbox && !sandboxInfiniteCash && lives > 0) {
+                55 + currentWave * 12
+            } else 0
             for (t in towers) {
                 val b = t.currentSpec().waveCashBonus
                 if (b > 0) {
@@ -684,8 +686,9 @@ class SimulationWorld(
         e.deathHandled = true
         totalKills++
         if (!sandboxInfiniteCash) {
-            cash += e.def.reward
-            floatingTexts += FloatingText("+${e.def.reward}$", e.x, e.y + 24f, 0.95f, 0.88f, 0.36f, 0.85f, 0.85f, if (e.def.isBoss) 1.4f else 0.95f)
+            val killReward = (e.def.reward * (1f + (map.difficulty - 1) * 0.08f)).toInt().coerceAtLeast(e.def.reward)
+            cash += killReward
+            floatingTexts += FloatingText("+${killReward}$", e.x, e.y + 24f, 0.95f, 0.88f, 0.36f, 0.85f, 0.85f, if (e.def.isBoss) 1.4f else 0.95f)
         }
         val burstCount = if (e.def.isBoss) 28 else 9
         for (i in 0 until burstCount) {

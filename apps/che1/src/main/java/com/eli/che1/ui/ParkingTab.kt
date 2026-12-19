@@ -109,26 +109,22 @@ fun ParkingTab(
     }
 
     if (showFullPhoto && spot?.photoPath != null) {
-        AlertDialog(
+        com.yilai.stuff.core.StuffPopup(
             onDismissRequest = { showFullPhoto = false },
-            title = { Text("Parked Car Photo") },
-            text = {
-                AsyncImage(
-                    model = File(spot.photoPath!!),
-                    contentDescription = "Full parking photo",
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .height(320.dp)
-                        .clip(StuffRadii.mediumShape),
-                    contentScale = ContentScale.Fit
-                )
-            },
-            confirmButton = {
-                TextButton(onClick = { showFullPhoto = false }) {
-                    Text("Close")
-                }
-            }
-        )
+            title = "Parked Car Photo",
+            secondaryLabel = "Close",
+            onSecondaryClick = { showFullPhoto = false },
+        ) {
+            AsyncImage(
+                model = File(spot.photoPath!!),
+                contentDescription = "Full parking photo",
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(320.dp)
+                    .clip(StuffRadii.mediumShape),
+                contentScale = ContentScale.Fit
+            )
+        }
     }
 
     Column(

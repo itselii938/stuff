@@ -422,102 +422,92 @@ fun MusicAppRoot(
     }
 
     playlistToDelete?.let { pl ->
-        AlertDialog(
+        com.yilai.stuff.core.StuffPopup(
             onDismissRequest = { playlistToDelete = null },
-            title = { Text("Delete ${pl.name}?") },
-            text = { Text("The playlist is removed. Your audio files stay on this device.") },
-            confirmButton = {
-                TextButton(onClick = {
-                    viewModel.deletePlaylist(pl.id)
-                    if (selectedPlaylistId == pl.id) selectedPlaylistId = null
-                    playlistToDelete = null
-                }) { Text("Delete", color = MaterialTheme.colorScheme.error) }
+            title = "Delete ${pl.name}?",
+            message = "The playlist is removed. Your audio files stay on this device.",
+            primaryLabel = "Delete",
+            destructive = true,
+            onPrimaryClick = {
+                viewModel.deletePlaylist(pl.id)
+                if (selectedPlaylistId == pl.id) selectedPlaylistId = null
+                playlistToDelete = null
             },
-            dismissButton = {
-                TextButton(onClick = { playlistToDelete = null }) { Text("Cancel") }
-            }
+            secondaryLabel = "Cancel",
+            onSecondaryClick = { playlistToDelete = null },
         )
     }
 
     trackToRemove?.let { (plId, uri) ->
-        AlertDialog(
+        com.yilai.stuff.core.StuffPopup(
             onDismissRequest = { trackToRemove = null },
-            title = { Text("Remove from playlist?") },
-            text = { Text("The song stays in your library.") },
-            confirmButton = {
-                TextButton(onClick = {
-                    viewModel.removeTrackFromPlaylist(plId, uri)
-                    trackToRemove = null
-                }) { Text("Remove", color = MaterialTheme.colorScheme.error) }
+            title = "Remove from playlist?",
+            message = "The song stays in your library.",
+            primaryLabel = "Remove",
+            destructive = true,
+            onPrimaryClick = {
+                viewModel.removeTrackFromPlaylist(plId, uri)
+                trackToRemove = null
             },
-            dismissButton = {
-                TextButton(onClick = { trackToRemove = null }) { Text("Cancel") }
-            }
+            secondaryLabel = "Cancel",
+            onSecondaryClick = { trackToRemove = null },
         )
     }
 
     if (showCreatePlaylistDialog) {
         var name by remember { mutableStateOf("") }
-        AlertDialog(
+        com.yilai.stuff.core.StuffPopup(
             onDismissRequest = { showCreatePlaylistDialog = false },
-            title = { Text("New playlist") },
-            text = {
-                OutlinedTextField(
-                    value = name,
-                    onValueChange = { name = it },
-                    label = { Text("Playlist name") },
-                    singleLine = true
-                )
+            title = "New playlist",
+            primaryLabel = "Create",
+            primaryEnabled = name.isNotBlank(),
+            onPrimaryClick = {
+                viewModel.createPlaylist(name)
+                showCreatePlaylistDialog = false
             },
-            confirmButton = {
-                TextButton(
-                    onClick = {
-                        viewModel.createPlaylist(name)
-                        showCreatePlaylistDialog = false
-                    },
-                    enabled = name.isNotBlank()
-                ) { Text("Create") }
-            },
-            dismissButton = {
-                TextButton(onClick = { showCreatePlaylistDialog = false }) { Text("Cancel") }
-            }
-        )
+            secondaryLabel = "Cancel",
+            onSecondaryClick = { showCreatePlaylistDialog = false },
+        ) {
+            OutlinedTextField(
+                value = name,
+                onValueChange = { name = it },
+                label = { Text("Playlist name") },
+                singleLine = true,
+                modifier = Modifier.fillMaxWidth()
+            )
+        }
     }
 
     trackForPlaylistDialog?.let { track ->
-        AlertDialog(
+        com.yilai.stuff.core.StuffPopup(
             onDismissRequest = { trackForPlaylistDialog = null },
-            title = { Text("Add to playlist") },
-            text = {
-                if (uiState.playlists.isEmpty()) {
-                    Text("No playlists.")
-                } else {
-                    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                        uiState.playlists.forEach { pl ->
-                            Surface(
-                                shape = StuffRadii.smallShape,
-                                tonalElevation = 2.dp,
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .clickable {
-                                        viewModel.addTrackToPlaylist(pl.id, track)
-                                        trackForPlaylistDialog = null
-                                    }
-                            ) {
-                                Text(
-                                    text = pl.name,
-                                    modifier = Modifier.padding(12.dp),
-                                    fontWeight = FontWeight.Medium
-                                )
+            title = "Add to playlist",
+            secondaryLabel = "Close",
+            onSecondaryClick = { trackForPlaylistDialog = null },
+        ) {
+            if (uiState.playlists.isEmpty()) {
+                Text("No playlists.")
+            } else {
+                uiState.playlists.forEach { pl ->
+                    Surface(
+                        shape = StuffRadii.smallShape,
+                        tonalElevation = 2.dp,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clickable {
+                                viewModel.addTrackToPlaylist(pl.id, track)
+                                trackForPlaylistDialog = null
                             }
-                        }
+                    ) {
+                        Text(
+                            text = pl.name,
+                            modifier = Modifier.padding(12.dp),
+                            fontWeight = FontWeight.Medium
+                        )
                     }
                 }
-            },
-            confirmButton = {
-                TextButton(onClick = { trackForPlaylistDialog = null }) { Text("Close") }
             }
-        )
+        }
     }
 }
 

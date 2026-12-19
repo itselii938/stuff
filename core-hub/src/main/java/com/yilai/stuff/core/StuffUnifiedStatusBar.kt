@@ -2236,7 +2236,7 @@ private fun ControlCenterPage(
             }
 
             var showProfileDialog by remember { mutableStateOf(false) }
-            val activeProfile = remember {
+            val activeProfile = remember(showProfileDialog) {
                 com.yilai.stuff.core.profiles.StuffProfileRegistry.activeProfile(context)
             }
             StuffGlassIconButton(
@@ -2272,61 +2272,58 @@ private fun ControlCenterPage(
                 variant = StuffGlassVariant.REGULAR
             )
             if (showProfileDialog) {
-                androidx.compose.material3.AlertDialog(
+                StuffPopup(
                     onDismissRequest = { showProfileDialog = false },
-                    title = { Text(activeProfile?.name ?: "Profile") },
-                    text = {
-                        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                            if (activeProfile?.hasPin == true) {
-                                androidx.compose.material3.TextButton(
-                                    onClick = {
-                                        showProfileDialog = false
-                                        onDismiss()
-                                        com.yilai.stuff.core.profiles.StuffSessionSupervisor.lockActiveSession(context)
-                                    },
-                                    modifier = Modifier.fillMaxWidth()
-                                ) { Text("Lock profile") }
-                            }
-                            androidx.compose.material3.TextButton(
-                                onClick = {
-                                    showProfileDialog = false
-                                    onDismiss()
-                                    com.yilai.stuff.core.profiles.StuffSessionSupervisor.requestLogout(context)
-                                },
-                                modifier = Modifier.fillMaxWidth()
-                            ) { Text("Switch profile") }
-                            androidx.compose.material3.TextButton(
-                                onClick = {
-                                    showProfileDialog = false
-                                    onDismiss()
-                                    com.yilai.stuff.core.profiles.StuffSessionSupervisor.requestLogout(context)
-                                },
-                                modifier = Modifier.fillMaxWidth()
-                            ) { Text("Log out") }
-                            androidx.compose.material3.TextButton(
-                                onClick = {
-                                    showProfileDialog = false
-                                    onDismiss()
-                                    runCatching {
-                                        val intent = Intent().apply {
-                                            component = ComponentName(context.packageName, "com.yilai.minios.StuffSettingsActivity")
-                                            putExtra("com.yilai.minios.EXTRA_INITIAL_SECTION", "PROFILES")
-                                            addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-                                        }
-                                        context.startActivity(intent)
-                                    }
-                                },
-                                modifier = Modifier.fillMaxWidth()
-                            ) { Text("Manage profiles") }
-                        }
-                    },
-                    confirmButton = {},
-                    dismissButton = {
-                        androidx.compose.material3.TextButton(onClick = { showProfileDialog = false }) {
-                            Text("Close")
-                        }
+                    title = activeProfile?.name ?: "Profile",
+                    secondaryLabel = "Close",
+                    onSecondaryClick = { showProfileDialog = false },
+                ) {
+                    if (activeProfile?.hasPin == true) {
+                        androidx.compose.material3.FilledTonalButton(
+                            onClick = {
+                                showProfileDialog = false
+                                onDismiss()
+                                com.yilai.stuff.core.profiles.StuffSessionSupervisor.lockActiveSession(context)
+                            },
+                            shape = StuffRadii.pillShape,
+                            modifier = Modifier.fillMaxWidth()
+                        ) { Text("Lock profile") }
                     }
-                )
+                    androidx.compose.material3.FilledTonalButton(
+                        onClick = {
+                            showProfileDialog = false
+                            onDismiss()
+                            com.yilai.stuff.core.profiles.StuffSessionSupervisor.requestLogout(context)
+                        },
+                        shape = StuffRadii.pillShape,
+                        modifier = Modifier.fillMaxWidth()
+                    ) { Text("Switch profile") }
+                    androidx.compose.material3.FilledTonalButton(
+                        onClick = {
+                            showProfileDialog = false
+                            onDismiss()
+                            com.yilai.stuff.core.profiles.StuffSessionSupervisor.requestLogout(context)
+                        },
+                        shape = StuffRadii.pillShape,
+                        modifier = Modifier.fillMaxWidth()
+                    ) { Text("Log out") }
+                    TextButton(
+                        onClick = {
+                            showProfileDialog = false
+                            onDismiss()
+                            runCatching {
+                                val intent = Intent().apply {
+                                    component = ComponentName(context.packageName, "com.yilai.minios.StuffSettingsActivity")
+                                    putExtra("com.yilai.minios.EXTRA_INITIAL_SECTION", "PROFILES")
+                                    addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                                }
+                                context.startActivity(intent)
+                            }
+                        },
+                        shape = StuffRadii.pillShape,
+                        modifier = Modifier.fillMaxWidth()
+                    ) { Text("Manage profiles") }
+                }
             }
         }
 

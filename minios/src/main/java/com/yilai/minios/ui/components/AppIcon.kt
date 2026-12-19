@@ -101,56 +101,35 @@ fun AppIcon(
     }
 
     if (showUninstallDialog) {
-        AlertDialog(
+        com.yilai.stuff.core.StuffPopup(
             onDismissRequest = { showUninstallDialog = false },
-            title = {
-                Text(
-                    text = "Uninstall ${app.label}?",
-                    style = MaterialTheme.typography.titleMedium,
-                    fontWeight = FontWeight.Bold
-                )
-            },
-            text = {
-                Text("Do you want to uninstall this app?")
-            },
-            confirmButton = {
-                Button(
-                    onClick = {
-                        showUninstallDialog = false
-                        val isSideloaded = com.yilai.stuff.core.MiniAppRegistry.byId(app.appId)?.role ==
-                            com.yilai.stuff.core.MiniAppRole.SIDELOADED
-                        if (isSideloaded) {
-                            com.yilai.stuff.core.sideload.StuffSideloadStore.uninstall(context, app.appId)
-                            val fallbackIcon = com.yilai.stuff.core.MiniAppRegistry.byId("settings")?.iconRes ?: 0
-                            com.yilai.stuff.core.MiniAppRegistry.syncSideloaded(context, fallbackIcon)
-                            Toast.makeText(context, "Uninstalled ${app.label}", Toast.LENGTH_SHORT).show()
-                        } else {
-                            val intent = Intent(Intent.ACTION_DELETE).apply {
-                                data = Uri.fromParts("package", app.packageName, null)
-                                app.userHandle?.let { putExtra(Intent.EXTRA_USER, it) }
-                            }
-                            try {
-                                context.startActivity(intent)
-                            } catch (_: ActivityNotFoundException) {
-                                Toast.makeText(context, "Unable to open uninstaller", Toast.LENGTH_SHORT).show()
-                            }
-                        }
-                    },
-                    shape = RoundedCornerShape(24.dp),
-                    colors = ButtonDefaults.buttonColors(containerColor = Color.Red)
-                ) {
-                    Text("Uninstall", color = Color.White)
+            title = "Uninstall ${app.label}?",
+            message = "This removes ${app.label} and its data.",
+            primaryLabel = "Uninstall",
+            destructive = true,
+            onPrimaryClick = {
+                showUninstallDialog = false
+                val isSideloaded = com.yilai.stuff.core.MiniAppRegistry.byId(app.appId)?.role ==
+                    com.yilai.stuff.core.MiniAppRole.SIDELOADED
+                if (isSideloaded) {
+                    com.yilai.stuff.core.sideload.StuffSideloadStore.uninstall(context, app.appId)
+                    val fallbackIcon = com.yilai.stuff.core.MiniAppRegistry.byId("settings")?.iconRes ?: 0
+                    com.yilai.stuff.core.MiniAppRegistry.syncSideloaded(context, fallbackIcon)
+                    Toast.makeText(context, "Uninstalled ${app.label}", Toast.LENGTH_SHORT).show()
+                } else {
+                    val intent = Intent(Intent.ACTION_DELETE).apply {
+                        data = Uri.fromParts("package", app.packageName, null)
+                        app.userHandle?.let { putExtra(Intent.EXTRA_USER, it) }
+                    }
+                    try {
+                        context.startActivity(intent)
+                    } catch (_: ActivityNotFoundException) {
+                        Toast.makeText(context, "Unable to open uninstaller", Toast.LENGTH_SHORT).show()
+                    }
                 }
             },
-            dismissButton = {
-                OutlinedButton(
-                    onClick = { showUninstallDialog = false },
-                    shape = RoundedCornerShape(24.dp)
-                ) {
-                    Text("Cancel")
-                }
-            },
-            shape = RoundedCornerShape(28.dp)
+            secondaryLabel = "Cancel",
+            onSecondaryClick = { showUninstallDialog = false },
         )
     }
 

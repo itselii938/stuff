@@ -27,22 +27,30 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.border
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.automirrored.rounded.FormatListBulleted
+import androidx.compose.material.icons.automirrored.rounded.Redo
+import androidx.compose.material.icons.automirrored.rounded.Undo
+import androidx.compose.material.icons.rounded.AutoFixHigh
+import androidx.compose.material.icons.rounded.Brush
 import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.CheckBox
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.Code
 import androidx.compose.material.icons.rounded.DeleteOutline
+import androidx.compose.material.icons.rounded.DeleteSweep
 import androidx.compose.material.icons.rounded.Edit
 import androidx.compose.material.icons.rounded.FolderOpen
 import androidx.compose.material.icons.rounded.FormatBold
 import androidx.compose.material.icons.rounded.FormatItalic
 import androidx.compose.material.icons.rounded.FormatQuote
+import androidx.compose.material.icons.rounded.Keyboard
 import androidx.compose.material.icons.rounded.KeyboardArrowDown
 import androidx.compose.material.icons.rounded.KeyboardArrowUp
 import androidx.compose.material.icons.rounded.Link
@@ -52,7 +60,6 @@ import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material.icons.rounded.Share
 import androidx.compose.material.icons.rounded.Visibility
 import androidx.compose.material.icons.outlined.PushPin
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.ColorScheme
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
@@ -67,7 +74,6 @@ import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
-import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -84,6 +90,8 @@ import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalFocusManager
+import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.SpanStyle
@@ -104,12 +112,14 @@ import androidx.compose.ui.unit.sp
 import com.eli.notes.EditorState
 import com.eli.notes.FormatAction
 import com.eli.notes.MarkdownFormatter
+import com.eli.notes.data.DrawingStroke
 import com.eli.notes.data.EditorMode
 import com.eli.notes.data.FOLDER_UNFILED_NAME
 import com.eli.notes.data.NoteFolder
 import com.eli.notes.data.NoteItem
 import com.eli.notes.data.NotesExporter
 import com.eli.notes.data.NotesRepository
+import com.eli.notes.domain.DrawingLogic
 import kotlin.math.roundToInt
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -127,18 +137,38 @@ fun NoteEditorScreen(
     onTogglePin: () -> Unit,
     onDeleteNote: () -> Unit,
     onShowMessage: (String) -> Unit,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    onStrokesChange: (List<DrawingStroke>) -> Unit = {}
 ) {
     BackHandler { onBack() }
 
     val context = LocalContext.current
+    val focusManager = LocalFocusManager.current
+    val keyboardController = LocalSoftwareKeyboardController.current
     var showFolderPickerDialog by remember { mutableStateOf(false) }
     var showMoreMenu by remember { mutableStateOf(false) }
     var showDeleteDialog by remember { mutableStateOf(false) }
+    var showClearMarkupDialog by remember { mutableStateOf(false) }
     var showFindReplace by remember { mutableStateOf(false) }
     var findQuery by remember { mutableStateOf("") }
     var replaceQuery by remember { mutableStateOf("") }
     var matchCursor by remember { mutableStateOf(0) }
+
+    var isDrawMode by remember(editor.noteId) { mutableStateOf(false) }
+    var markupTool by remember { mutableStateOf(MarkupTool.PEN) }
+    var brushColorArgb by remember { mutableStateOf(MarkupPalette.swatches.first()) }
+    var widthPreset by remember { mutableStateOf(MarkupWidthPreset.MEDIUM) }
+    var historyState by remember(editor.noteId) {
+        mutableStateOf(DrawingLogic.StrokeHistoryState(strokes = editor.strokes))
+    }
+    var activeStroke by remember(editor.noteId) { mutableStateOf<DrawingStroke?>(null) }
+    var eraseStartStrokes by remember(editor.noteId) { mutableStateOf<List<DrawingStroke>?>(null) }
+
+    LaunchedEffect(editor.strokes) {
+        if (historyState.strokes != editor.strokes) {
+            historyState = historyState.copy(strokes = editor.strokes)
+        }
+    }
 
     var textFieldValue by remember(editor.noteId) {
         mutableStateOf(
@@ -226,13 +256,15 @@ fun NoteEditorScreen(
     }
 
     val currentNoteSnapshot = remember(editor) {
-        NoteItem(            id = editor.noteId,
+        NoteItem(
+            id = editor.noteId,
             title = editor.title,
             content = editor.content,
             folderId = editor.folderId,
             isPinned = editor.isPinned,
             createdAt = editor.createdAt,
-            updatedAt = editor.updatedAt
+            updatedAt = editor.updatedAt,
+            strokes = editor.strokes
         )
     }
 
@@ -251,7 +283,36 @@ fun NoteEditorScreen(
         contentWindowInsets = androidx.compose.foundation.layout.WindowInsets(0, 0, 0, 0),
         bottomBar = {
             if (editor.editorMode != EditorMode.PREVIEW) {
-                FormattingToolbar(
+                EditorBottomBar(
+                    isDrawMode = isDrawMode,
+                    onToggleDrawMode = {
+                        val next = !isDrawMode
+                        isDrawMode = next
+                        if (next) {
+                            focusManager.clearFocus(force = true)
+                            keyboardController?.hide()
+                        }
+                    },
+                    markupTool = markupTool,
+                    onSelectTool = { markupTool = it },
+                    brushColorArgb = brushColorArgb,
+                    onSelectColor = { brushColorArgb = it },
+                    widthPreset = widthPreset,
+                    onSelectWidth = { widthPreset = it },
+                    canUndo = historyState.canUndo,
+                    canRedo = historyState.canRedo,
+                    hasStrokes = historyState.strokes.isNotEmpty(),
+                    onUndo = {
+                        val next = DrawingLogic.undo(historyState)
+                        historyState = next
+                        onStrokesChange(next.strokes)
+                    },
+                    onRedo = {
+                        val next = DrawingLogic.redo(historyState)
+                        historyState = next
+                        onStrokesChange(next.strokes)
+                    },
+                    onRequestClear = { showClearMarkupDialog = true },
                     onFormat = { action ->
                         val result = MarkdownFormatter.apply(
                             text = textFieldValue.text,
@@ -456,6 +517,48 @@ fun NoteEditorScreen(
                         }
                     },
                     onToggleChecklistLine = onToggleChecklist,
+                    isDrawMode = isDrawMode,
+                    strokes = historyState.strokes,
+                    activeStroke = activeStroke,
+                    markupTool = markupTool,
+                    brushColorArgb = brushColorArgb,
+                    brushWidthDp = widthPreset.widthDp,
+                    onActiveStrokeChange = { activeStroke = it },
+                    onCommitStroke = { completed ->
+                        val next = DrawingLogic.pushSnapshot(
+                            historyState,
+                            historyState.strokes + completed
+                        )
+                        historyState = next
+                        onStrokesChange(next.strokes)
+                    },
+                    onEraseAt = { xDp, yDp, widthDp ->
+                        if (eraseStartStrokes == null) {
+                            eraseStartStrokes = historyState.strokes
+                        }
+                        val remaining = DrawingLogic.eraseStrokesAt(
+                            strokes = historyState.strokes,
+                            xDp = xDp,
+                            yDp = yDp,
+                            canvasWidthDp = widthDp
+                        )
+                        if (remaining != historyState.strokes) {
+                            historyState = historyState.copy(strokes = remaining)
+                        }
+                    },
+                    onFinishEraseGesture = {
+                        val before = eraseStartStrokes
+                        eraseStartStrokes = null
+                        if (before != null && before != historyState.strokes) {
+                            val after = historyState.strokes
+                            val pushed = DrawingLogic.pushSnapshot(
+                                historyState.copy(strokes = before),
+                                after
+                            )
+                            historyState = pushed
+                            onStrokesChange(pushed.strokes)
+                        }
+                    },
                     modifier = Modifier
                         .fillMaxSize()
                         .weight(1f)
@@ -472,6 +575,7 @@ fun NoteEditorScreen(
                 MarkdownPreview(
                     markdown = editor.content,
                     onToggleChecklist = onToggleChecklist,
+                    strokes = historyState.strokes,
                     modifier = Modifier
                         .fillMaxSize()
                         .weight(1f)
@@ -481,93 +585,100 @@ fun NoteEditorScreen(
         }
     }
 
-    if (showDeleteDialog) {
-        AlertDialog(
-            onDismissRequest = { showDeleteDialog = false },
-            title = { Text("Delete note?") },
-            text = { Text("This note will be removed from your notes.") },
-            confirmButton = {
-                TextButton(onClick = {
-                    showDeleteDialog = false
-                    onDeleteNote()
-                }) {
-                    Text("Delete")
-                }
+    if (showClearMarkupDialog) {
+        com.yilai.stuff.core.StuffPopup(
+            onDismissRequest = { showClearMarkupDialog = false },
+            title = "Clear all drawings?",
+            message = "All ink strokes on this note will be cleared. You can undo this right away.",
+            primaryLabel = "Clear",
+            destructive = true,
+            onPrimaryClick = {
+                showClearMarkupDialog = false
+                val next = DrawingLogic.clear(historyState)
+                historyState = next
+                onStrokesChange(next.strokes)
             },
-            dismissButton = {
-                TextButton(onClick = { showDeleteDialog = false }) {
-                    Text("Cancel")
-                }
-            }
+            secondaryLabel = "Cancel",
+            onSecondaryClick = { showClearMarkupDialog = false }
+        )
+    }
+
+    if (showDeleteDialog) {
+        com.yilai.stuff.core.StuffPopup(
+            onDismissRequest = { showDeleteDialog = false },
+            title = "Delete note?",
+            message = "This note will be removed from your notes.",
+            primaryLabel = "Delete",
+            destructive = true,
+            onPrimaryClick = {
+                showDeleteDialog = false
+                onDeleteNote()
+            },
+            secondaryLabel = "Cancel",
+            onSecondaryClick = { showDeleteDialog = false },
         )
     }
 
     if (showFolderPickerDialog) {
-        AlertDialog(
+        com.yilai.stuff.core.StuffPopup(
             onDismissRequest = { showFolderPickerDialog = false },
-            title = { Text("Move to folder") },
-            text = {
-                Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .clip(com.yilai.stuff.core.StuffRadii.smallShape)
-                            .clickable {
-                                onFolderChange(null)
-                                showFolderPickerDialog = false
-                            }
-                            .padding(horizontal = 12.dp, vertical = 10.dp)
-                            .testTag("editor_folder_dialog_unfiled"),
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Text(
-                            text = FOLDER_UNFILED_NAME,
-                            style = MaterialTheme.typography.bodyLarge,
-                            modifier = Modifier.weight(1f)
-                        )
-                        if (editor.folderId == null) {
-                            Icon(
-                                imageVector = Icons.Rounded.Check,
-                                contentDescription = "Selected",
-                                tint = MaterialTheme.colorScheme.primary
-                            )
-                        }
+            title = "Move to folder",
+            secondaryLabel = "Close",
+            onSecondaryClick = { showFolderPickerDialog = false },
+        ) {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clip(com.yilai.stuff.core.StuffRadii.smallShape)
+                    .clickable {
+                        onFolderChange(null)
+                        showFolderPickerDialog = false
                     }
-                    folders.forEach { folder ->
-                        Row(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .clip(com.yilai.stuff.core.StuffRadii.smallShape)
-                                .clickable {
-                                    onFolderChange(folder.id)
-                                    showFolderPickerDialog = false
-                                }
-                                .padding(horizontal = 12.dp, vertical = 10.dp)
-                                .testTag("editor_folder_dialog_${folder.id}"),
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            Text(
-                                text = folder.name,
-                                style = MaterialTheme.typography.bodyLarge,
-                                modifier = Modifier.weight(1f)
-                            )
-                            if (editor.folderId == folder.id) {
-                                Icon(
-                                    imageVector = Icons.Rounded.Check,
-                                    contentDescription = "Selected",
-                                    tint = MaterialTheme.colorScheme.primary
-                                )
-                            }
-                        }
-                    }
-                }
-            },
-            confirmButton = {
-                TextButton(onClick = { showFolderPickerDialog = false }) {
-                    Text("Close")
+                    .padding(horizontal = 12.dp, vertical = 10.dp)
+                    .testTag("editor_folder_dialog_unfiled"),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Text(
+                    text = FOLDER_UNFILED_NAME,
+                    style = MaterialTheme.typography.bodyLarge,
+                    modifier = Modifier.weight(1f)
+                )
+                if (editor.folderId == null) {
+                    Icon(
+                        imageVector = Icons.Rounded.Check,
+                        contentDescription = "Selected",
+                        tint = MaterialTheme.colorScheme.primary
+                    )
                 }
             }
-        )
+            folders.forEach { folder ->
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clip(com.yilai.stuff.core.StuffRadii.smallShape)
+                        .clickable {
+                            onFolderChange(folder.id)
+                            showFolderPickerDialog = false
+                        }
+                        .padding(horizontal = 12.dp, vertical = 10.dp)
+                        .testTag("editor_folder_dialog_${folder.id}"),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Text(
+                        text = folder.name,
+                        style = MaterialTheme.typography.bodyLarge,
+                        modifier = Modifier.weight(1f)
+                    )
+                    if (editor.folderId == folder.id) {
+                        Icon(
+                            imageVector = Icons.Rounded.Check,
+                            contentDescription = "Selected",
+                            tint = MaterialTheme.colorScheme.primary
+                        )
+                    }
+                }
+            }
+        }
     }
 }
 
@@ -716,6 +827,16 @@ private fun MarkdownTextEditorPane(
     value: TextFieldValue,
     onValueChange: (TextFieldValue) -> Unit,
     onToggleChecklistLine: (Int) -> Unit,
+    isDrawMode: Boolean,
+    strokes: List<DrawingStroke>,
+    activeStroke: DrawingStroke?,
+    markupTool: MarkupTool,
+    brushColorArgb: Long,
+    brushWidthDp: Float,
+    onActiveStrokeChange: (DrawingStroke?) -> Unit,
+    onCommitStroke: (DrawingStroke) -> Unit,
+    onEraseAt: (Float, Float, Float) -> Unit,
+    onFinishEraseGesture: () -> Unit,
     modifier: Modifier = Modifier
 ) {
     val colorScheme = MaterialTheme.colorScheme
@@ -732,7 +853,8 @@ private fun MarkdownTextEditorPane(
     }
 
     // Keep the caret scrolled comfortably into view when typing or when the keyboard opens
-    LaunchedEffect(value.selection, value.text, viewportHeightPx, imeBottomPx, textLayoutResult) {
+    LaunchedEffect(value.selection, value.text, viewportHeightPx, imeBottomPx, textLayoutResult, isDrawMode) {
+        if (isDrawMode) return@LaunchedEffect
         val layout = textLayoutResult ?: return@LaunchedEffect
         if (viewportHeightPx <= 0) return@LaunchedEffect
         val cursorOffset = value.selection.end.coerceIn(0, value.text.length)
@@ -757,23 +879,31 @@ private fun MarkdownTextEditorPane(
         }
     }
 
+    val maxStrokeY = remember(strokes, activeStroke) {
+        val all = if (activeStroke != null) strokes + activeStroke else strokes
+        all.maxOfOrNull { s -> s.points.maxOfOrNull { it.y } ?: 0f } ?: 0f
+    }
+
     Box(
         modifier = modifier
             .onSizeChanged { viewportHeightPx = it.height }
-            .verticalScroll(scrollState)
+            .verticalScroll(scrollState, enabled = !isDrawMode)
             .padding(horizontal = 16.dp, vertical = 16.dp)
     ) {
         Column(modifier = Modifier.fillMaxWidth()) {
             BasicTextField(
                 value = value,
                 onValueChange = onValueChange,
+                readOnly = isDrawMode,
+                enabled = !isDrawMode,
                 textStyle = textStyle,
                 cursorBrush = SolidColor(colorScheme.primary),
                 visualTransformation = liveTransformation,
                 onTextLayout = { textLayoutResult = it },
                 modifier = Modifier
                     .fillMaxWidth()
-                    .pointerInput(value.text) {
+                    .pointerInput(value.text, isDrawMode) {
+                        if (isDrawMode) return@pointerInput
                         detectTapGestures { pos ->
                             val layout = textLayoutResult ?: return@detectTapGestures
                             val offset = layout.getOffsetForPosition(pos)
@@ -786,9 +916,9 @@ private fun MarkdownTextEditorPane(
                     .testTag("editor_content_input"),
                 decorationBox = { innerTextField ->
                     Box(modifier = Modifier.fillMaxWidth()) {
-                        if (value.text.isEmpty()) {
+                        if (value.text.isEmpty() && strokes.isEmpty() && activeStroke == null) {
                             Text(
-                                text = "Write here…",
+                                text = if (isDrawMode) "Draw anywhere on the page…" else "Write here…",
                                 style = textStyle,
                                 color = colorScheme.onSurfaceVariant.copy(alpha = 0.6f)
                             )
@@ -797,8 +927,26 @@ private fun MarkdownTextEditorPane(
                     }
                 }
             )
-            Spacer(modifier = Modifier.height(64.dp))
+            val minCanvasPad = if (isDrawMode || strokes.isNotEmpty()) {
+                maxOf(320f, maxStrokeY + 96f).dp
+            } else {
+                64.dp
+            }
+            Spacer(modifier = Modifier.height(minCanvasPad))
         }
+        NoteMarkupCanvas(
+            strokes = strokes,
+            activeStroke = activeStroke,
+            isDrawMode = isDrawMode,
+            activeTool = markupTool,
+            brushColorArgb = brushColorArgb,
+            brushWidthDp = brushWidthDp,
+            onActiveStrokeChange = onActiveStrokeChange,
+            onCommitStroke = onCommitStroke,
+            onEraseAt = onEraseAt,
+            onFinishEraseGesture = onFinishEraseGesture,
+            modifier = Modifier.matchParentSize()
+        )
     }
 }
 
@@ -1003,7 +1151,21 @@ private class LiveMarkdownVisualTransformation(
 }
 
 @Composable
-private fun FormattingToolbar(
+private fun EditorBottomBar(
+    isDrawMode: Boolean,
+    onToggleDrawMode: () -> Unit,
+    markupTool: MarkupTool,
+    onSelectTool: (MarkupTool) -> Unit,
+    brushColorArgb: Long,
+    onSelectColor: (Long) -> Unit,
+    widthPreset: MarkupWidthPreset,
+    onSelectWidth: (MarkupWidthPreset) -> Unit,
+    canUndo: Boolean,
+    canRedo: Boolean,
+    hasStrokes: Boolean,
+    onUndo: () -> Unit,
+    onRedo: () -> Unit,
+    onRequestClear: () -> Unit,
     onFormat: (FormatAction) -> Unit
 ) {
     Surface(
@@ -1017,67 +1179,219 @@ private fun FormattingToolbar(
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .horizontalScroll(rememberScrollState())
-                    .padding(horizontal = 8.dp, vertical = 4.dp),
-                horizontalArrangement = Arrangement.spacedBy(2.dp),
+                    .padding(horizontal = 10.dp, vertical = 6.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                TextButton(
-                    onClick = { onFormat(FormatAction.H1) },
-                    modifier = Modifier.testTag("fmt_h1")
+                Surface(
+                    shape = CircleShape,
+                    color = if (isDrawMode) {
+                        MaterialTheme.colorScheme.primary
+                    } else {
+                        MaterialTheme.colorScheme.surfaceContainerHigh
+                    },
+                    contentColor = if (isDrawMode) {
+                        MaterialTheme.colorScheme.onPrimary
+                    } else {
+                        MaterialTheme.colorScheme.onSurface
+                    },
+                    modifier = Modifier
+                        .size(40.dp)
+                        .clip(CircleShape)
+                        .clickable(onClick = onToggleDrawMode)
+                        .testTag("editor_draw_toggle")
                 ) {
-                    Text("H1", fontWeight = FontWeight.Bold)
+                    Box(contentAlignment = Alignment.Center) {
+                        Icon(
+                            imageVector = if (isDrawMode) Icons.Rounded.Keyboard else Icons.Rounded.Brush,
+                            contentDescription = if (isDrawMode) "Switch to keyboard" else "Markup draw mode",
+                            modifier = Modifier.size(20.dp)
+                        )
+                    }
                 }
-                TextButton(
-                    onClick = { onFormat(FormatAction.H2) },
-                    modifier = Modifier.testTag("fmt_h2")
+                Spacer(modifier = Modifier.width(8.dp))
+                Row(
+                    modifier = Modifier
+                        .weight(1f)
+                        .horizontalScroll(rememberScrollState()),
+                    horizontalArrangement = Arrangement.spacedBy(4.dp),
+                    verticalAlignment = Alignment.CenterVertically
                 ) {
-                    Text("H2", fontWeight = FontWeight.Bold)
+                    if (isDrawMode) {
+                        MarkupModeToolButton(
+                            selected = markupTool == MarkupTool.PEN,
+                            onClick = { onSelectTool(MarkupTool.PEN) },
+                            tag = "markup_pen"
+                        ) {
+                            Icon(Icons.Rounded.Edit, contentDescription = "Pen", modifier = Modifier.size(18.dp))
+                        }
+                        MarkupModeToolButton(
+                            selected = markupTool == MarkupTool.HIGHLIGHTER,
+                            onClick = { onSelectTool(MarkupTool.HIGHLIGHTER) },
+                            tag = "markup_highlighter"
+                        ) {
+                            Icon(Icons.Rounded.Brush, contentDescription = "Highlighter", modifier = Modifier.size(18.dp))
+                        }
+                        MarkupModeToolButton(
+                            selected = markupTool == MarkupTool.ERASER,
+                            onClick = { onSelectTool(MarkupTool.ERASER) },
+                            tag = "markup_eraser"
+                        ) {
+                            Icon(Icons.Rounded.AutoFixHigh, contentDescription = "Eraser", modifier = Modifier.size(18.dp))
+                        }
+                        Spacer(modifier = Modifier.width(4.dp))
+                        MarkupPalette.swatches.forEach { argb ->
+                            val selected = brushColorArgb == argb && markupTool != MarkupTool.ERASER
+                            Box(
+                                modifier = Modifier
+                                    .size(26.dp)
+                                    .clip(CircleShape)
+                                    .background(androidx.compose.ui.graphics.Color(argb.toInt()))
+                                    .border(
+                                        width = if (selected) 2.dp else 1.dp,
+                                        color = if (selected) {
+                                            MaterialTheme.colorScheme.onSurface
+                                        } else {
+                                            MaterialTheme.colorScheme.outlineVariant
+                                        },
+                                        shape = CircleShape
+                                    )
+                                    .clickable {
+                                        onSelectColor(argb)
+                                        if (markupTool == MarkupTool.ERASER) {
+                                            onSelectTool(MarkupTool.PEN)
+                                        }
+                                    }
+                            )
+                        }
+                        Spacer(modifier = Modifier.width(4.dp))
+                        MarkupWidthPreset.entries.forEach { preset ->
+                            val selected = widthPreset == preset
+                            Surface(
+                                shape = com.yilai.stuff.core.StuffRadii.pillShape,
+                                color = if (selected) {
+                                    MaterialTheme.colorScheme.primary.copy(alpha = 0.16f)
+                                } else {
+                                    MaterialTheme.colorScheme.surfaceContainerHigh
+                                },
+                                modifier = Modifier
+                                    .clip(com.yilai.stuff.core.StuffRadii.pillShape)
+                                    .clickable { onSelectWidth(preset) }
+                            ) {
+                                Text(
+                                    text = preset.label,
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = if (selected) {
+                                        MaterialTheme.colorScheme.primary
+                                    } else {
+                                        MaterialTheme.colorScheme.onSurfaceVariant
+                                    },
+                                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp)
+                                )
+                            }
+                        }
+                        IconButton(onClick = onUndo, enabled = canUndo, modifier = Modifier.testTag("markup_undo")) {
+                            Icon(Icons.AutoMirrored.Rounded.Undo, contentDescription = "Undo")
+                        }
+                        IconButton(onClick = onRedo, enabled = canRedo, modifier = Modifier.testTag("markup_redo")) {
+                            Icon(Icons.AutoMirrored.Rounded.Redo, contentDescription = "Redo")
+                        }
+                        IconButton(
+                            onClick = onRequestClear,
+                            enabled = hasStrokes,
+                            modifier = Modifier.testTag("markup_clear")
+                        ) {
+                            Icon(Icons.Rounded.DeleteSweep, contentDescription = "Clear drawing")
+                        }
+                    } else {
+                        TextButton(
+                            onClick = { onFormat(FormatAction.H1) },
+                            modifier = Modifier.testTag("fmt_h1")
+                        ) {
+                            Text("H1", fontWeight = FontWeight.Bold)
+                        }
+                        TextButton(
+                            onClick = { onFormat(FormatAction.H2) },
+                            modifier = Modifier.testTag("fmt_h2")
+                        ) {
+                            Text("H2", fontWeight = FontWeight.Bold)
+                        }
+                        TextButton(
+                            onClick = { onFormat(FormatAction.H3) },
+                            modifier = Modifier.testTag("fmt_h3")
+                        ) {
+                            Text("H3", fontWeight = FontWeight.Bold)
+                        }
+                        IconButton(
+                            onClick = { onFormat(FormatAction.BOLD) },
+                            modifier = Modifier.testTag("fmt_bold")
+                        ) {
+                            Icon(Icons.Rounded.FormatBold, contentDescription = "Bold")
+                        }
+                        IconButton(
+                            onClick = { onFormat(FormatAction.ITALIC) },
+                            modifier = Modifier.testTag("fmt_italic")
+                        ) {
+                            Icon(Icons.Rounded.FormatItalic, contentDescription = "Italic")
+                        }
+                        IconButton(
+                            onClick = { onFormat(FormatAction.CODE) },
+                            modifier = Modifier.testTag("fmt_code")
+                        ) {
+                            Icon(Icons.Rounded.Code, contentDescription = "Inline code")
+                        }
+                        IconButton(
+                            onClick = { onFormat(FormatAction.CHECKLIST) },
+                            modifier = Modifier.testTag("fmt_checklist")
+                        ) {
+                            Icon(Icons.Rounded.CheckBox, contentDescription = "Checklist")
+                        }
+                        IconButton(
+                            onClick = { onFormat(FormatAction.LINK) },
+                            modifier = Modifier.testTag("fmt_link")
+                        ) {
+                            Icon(Icons.Rounded.Link, contentDescription = "Insert link")
+                        }
+                        IconButton(
+                            onClick = { onFormat(FormatAction.QUOTE) },
+                            modifier = Modifier.testTag("fmt_quote")
+                        ) {
+                            Icon(Icons.Rounded.FormatQuote, contentDescription = "Quote")
+                        }
+                    }
+                    Spacer(modifier = Modifier.width(4.dp))
                 }
-                TextButton(
-                    onClick = { onFormat(FormatAction.H3) },
-                    modifier = Modifier.testTag("fmt_h3")
-                ) {
-                    Text("H3", fontWeight = FontWeight.Bold)
-                }
-                IconButton(
-                    onClick = { onFormat(FormatAction.BOLD) },
-                    modifier = Modifier.testTag("fmt_bold")
-                ) {
-                    Icon(Icons.Rounded.FormatBold, contentDescription = "Bold")
-                }
-                IconButton(
-                    onClick = { onFormat(FormatAction.ITALIC) },
-                    modifier = Modifier.testTag("fmt_italic")
-                ) {
-                    Icon(Icons.Rounded.FormatItalic, contentDescription = "Italic")
-                }
-                IconButton(
-                    onClick = { onFormat(FormatAction.CODE) },
-                    modifier = Modifier.testTag("fmt_code")
-                ) {
-                    Icon(Icons.Rounded.Code, contentDescription = "Inline code")
-                }
-                IconButton(
-                    onClick = { onFormat(FormatAction.CHECKLIST) },
-                    modifier = Modifier.testTag("fmt_checklist")
-                ) {
-                    Icon(Icons.Rounded.CheckBox, contentDescription = "Checklist")
-                }
-                IconButton(
-                    onClick = { onFormat(FormatAction.LINK) },
-                    modifier = Modifier.testTag("fmt_link")
-                ) {
-                    Icon(Icons.Rounded.Link, contentDescription = "Insert link")
-                }
-                IconButton(
-                    onClick = { onFormat(FormatAction.QUOTE) },
-                    modifier = Modifier.testTag("fmt_quote")
-                ) {
-                    Icon(Icons.Rounded.FormatQuote, contentDescription = "Quote")
-                }
-                Spacer(modifier = Modifier.width(4.dp))
             }
+        }
+    }
+}
+
+@Composable
+private fun MarkupModeToolButton(
+    selected: Boolean,
+    onClick: () -> Unit,
+    tag: String,
+    content: @Composable () -> Unit
+) {
+    Surface(
+        shape = CircleShape,
+        color = if (selected) {
+            MaterialTheme.colorScheme.primary.copy(alpha = 0.18f)
+        } else {
+            MaterialTheme.colorScheme.surfaceContainerHigh
+        },
+        contentColor = if (selected) {
+            MaterialTheme.colorScheme.primary
+        } else {
+            MaterialTheme.colorScheme.onSurfaceVariant
+        },
+        modifier = Modifier
+            .size(36.dp)
+            .clip(CircleShape)
+            .clickable(onClick = onClick)
+            .testTag(tag)
+    ) {
+        Box(contentAlignment = Alignment.Center) {
+            content()
         }
     }
 }

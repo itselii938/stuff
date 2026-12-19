@@ -576,6 +576,18 @@ fun PhoneAppRoot(initialDialNumber: String = "") {
                 copyToClipboard(context, "Phone number", num)
                 showToast("Number copied")
             },
+            onCopyField = { label, value ->
+                copyToClipboard(context, label, value)
+                showToast("$label copied")
+            },
+            onOpenWebsite = { rawUrl ->
+                val url = if (rawUrl.startsWith("http://") || rawUrl.startsWith("https://")) rawUrl else "https://$rawUrl"
+                runCatching {
+                    context.startActivity(Intent(Intent.ACTION_VIEW, android.net.Uri.parse(url)))
+                }.onFailure {
+                    showToast("Unable to open website")
+                }
+            },
             onEmail = { addr ->
                 runCatching {
                     context.startActivity(
@@ -597,62 +609,63 @@ fun PhoneAppRoot(initialDialNumber: String = "") {
     }
 
     if (showScreeningDialog) {
-        AlertDialog(
+        com.yilai.stuff.core.StuffPopup(
             onDismissRequest = { showScreeningDialog = false },
-            title = { Text("Screen unknown callers", fontWeight = FontWeight.SemiBold) },
-            text = {
-                Column {
-                    listOf(
-                        "off" to "Off",
-                        "silence" to "Silence unknown callers",
-                        "block" to "Block unknown callers"
-                    ).forEach { (mode, label) ->
-                        Row(
-                            verticalAlignment = Alignment.CenterVertically,
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .clickable {
-                                    writeScreeningMode(context, mode)
-                                    screeningMode = mode
-                                    if (mode != "off" &&
-                                        roleManager?.isRoleAvailable(android.app.role.RoleManager.ROLE_CALL_SCREENING) == true &&
-                                        roleManager.isRoleHeld(android.app.role.RoleManager.ROLE_CALL_SCREENING) != true
-                                    ) {
-                                        screeningRoleLauncher.launch(
-                                            roleManager.createRequestRoleIntent(android.app.role.RoleManager.ROLE_CALL_SCREENING)
-                                        )
-                                    }
-                                    showScreeningDialog = false
-                                }
-                                .padding(vertical = 10.dp)
-                        ) {
-                            RadioButton(selected = screeningMode == mode, onClick = null)
-                            Spacer(Modifier.width(10.dp))
-                            Text(label, style = MaterialTheme.typography.bodyLarge)
+            title = "Screen unknown callers",
+            primaryLabel = "Done",
+            onPrimaryClick = { showScreeningDialog = false },
+        ) {
+            listOf(
+                "off" to "Off",
+                "silence" to "Silence unknown callers",
+                "block" to "Block unknown callers"
+            ).forEach { (mode, label) ->
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clickable {
+                            writeScreeningMode(context, mode)
+                            screeningMode = mode
+                            if (mode != "off" &&
+                                roleManager?.isRoleAvailable(android.app.role.RoleManager.ROLE_CALL_SCREENING) == true &&
+                                roleManager.isRoleHeld(android.app.role.RoleManager.ROLE_CALL_SCREENING) != true
+                            ) {
+                                screeningRoleLauncher.launch(
+                                    roleManager.createRequestRoleIntent(android.app.role.RoleManager.ROLE_CALL_SCREENING)
+                                )
+                            }
+                            showScreeningDialog = false
                         }
-                    }
-                    Text(
-                        "Calls from numbers not in your contacts. Silence lets them ring without sound; block rejects them.",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        modifier = Modifier.padding(top = 8.dp)
-                    )
+                        .padding(vertical = 10.dp)
+                ) {
+                    RadioButton(selected = screeningMode == mode, onClick = null)
+                    Spacer(Modifier.width(10.dp))
+                    Text(label, style = MaterialTheme.typography.bodyLarge)
                 }
-            },
-            confirmButton = { TextButton(onClick = { showScreeningDialog = false }) { Text("Done") } }
-        )
+            }
+            Text(
+                "Calls from numbers not in your contacts. Silence lets them ring without sound; block rejects them.",
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.padding(top = 8.dp)
+            )
+        }
     }
 
     if (showAddDialog) {
         AddEditContactDialog(
             title = "New contact",
-            initialName = "",
-            initialPhones = listOf(addDialogPrefillPhone).filter { it.isNotBlank() },
-            initialEmails = emptyList(),
+            initialDraft = ContactDraft(
+                displayName = "",
+                phones = listOf(addDialogPrefillPhone)
+                    .filter { it.isNotBlank() }
+                    .map { ContactFieldValue(it, "Mobile", android.provider.ContactsContract.CommonDataKinds.Phone.TYPE_MOBILE) }
+            ),
             onDismiss = { showAddDialog = false },
-            onSave = { name, phones, emails ->
+            onSave = { draft ->
                 scope.launch {
-                    val ok = withContext(Dispatchers.IO) { repo.addContact(name, phones, emails) }
+                    val ok = withContext(Dispatchers.IO) { repo.addContact(draft) }
                     if (ok) {
                         showAddDialog = false
                         refreshDataAsync()
@@ -668,13 +681,31 @@ fun PhoneAppRoot(initialDialNumber: String = "") {
     editingContact?.let { contact ->
         AddEditContactDialog(
             title = "Edit contact",
-            initialName = contact.displayName,
-            initialPhones = contact.numbers,
-            initialEmails = contact.emails,
+            initialDraft = ContactDraft(
+                displayName = contact.displayName,
+                phones = contact.labeledPhones.ifEmpty {
+                    contact.numbers.map {
+                        ContactFieldValue(it, "Mobile", android.provider.ContactsContract.CommonDataKinds.Phone.TYPE_MOBILE)
+                    }
+                },
+                emails = contact.labeledEmails.ifEmpty {
+                    contact.emails.map {
+                        ContactFieldValue(it, "Home", android.provider.ContactsContract.CommonDataKinds.Email.TYPE_HOME)
+                    }
+                },
+                nickname = contact.nickname,
+                company = contact.company,
+                department = contact.department,
+                jobTitle = contact.jobTitle,
+                address = contact.address,
+                website = contact.website,
+                birthday = contact.birthday,
+                notes = contact.notes
+            ),
             onDismiss = { editingContact = null },
-            onSave = { name, phones, emails ->
+            onSave = { draft ->
                 scope.launch {
-                    val ok = withContext(Dispatchers.IO) { repo.updateContact(contact.id, name, phones, emails) }
+                    val ok = withContext(Dispatchers.IO) { repo.updateContact(contact.id, draft) }
                     if (ok) {
                         editingContact = null
                         refreshDataAsync()
@@ -688,55 +719,47 @@ fun PhoneAppRoot(initialDialNumber: String = "") {
     }
 
     deleteConfirmContact?.let { contact ->
-        AlertDialog(
+        com.yilai.stuff.core.StuffPopup(
             onDismissRequest = { deleteConfirmContact = null },
-            title = { Text("Delete contact?") },
-            text = { Text("Remove ${contact.displayName} from your contacts?") },
-            confirmButton = {
-                TextButton(
-                    onClick = {
-                        val targetId = contact.id
-                        deleteConfirmContact = null
-                        scope.launch {
-                            val ok = withContext(Dispatchers.IO) { repo.deleteContact(targetId) }
-                            if (ok) {
-                                refreshDataAsync()
-                                showToast("Contact deleted")
-                            }
-                        }
-                    },
-                    colors = ButtonDefaults.textButtonColors(contentColor = MaterialTheme.colorScheme.error)
-                ) { Text("Delete") }
+            title = "Delete contact?",
+            message = "Remove ${contact.displayName} from your contacts?",
+            primaryLabel = "Delete",
+            destructive = true,
+            onPrimaryClick = {
+                val targetId = contact.id
+                deleteConfirmContact = null
+                scope.launch {
+                    val ok = withContext(Dispatchers.IO) { repo.deleteContact(targetId) }
+                    if (ok) {
+                        refreshDataAsync()
+                        showToast("Contact deleted")
+                    }
+                }
             },
-            dismissButton = {
-                TextButton(onClick = { deleteConfirmContact = null }) { Text("Cancel") }
-            }
+            secondaryLabel = "Cancel",
+            onSecondaryClick = { deleteConfirmContact = null },
         )
     }
 
     if (showClearRecentsConfirm) {
-        AlertDialog(
+        com.yilai.stuff.core.StuffPopup(
             onDismissRequest = { showClearRecentsConfirm = false },
-            title = { Text("Clear recent calls?") },
-            text = { Text("This will remove all entries from your call history.") },
-            confirmButton = {
-                TextButton(
-                    onClick = {
-                        showClearRecentsConfirm = false
-                        scope.launch {
-                            val ok = withContext(Dispatchers.IO) { repo.clearCallLog() }
-                            if (ok) {
-                                refreshDataAsync()
-                                showToast("Call history cleared")
-                            }
-                        }
-                    },
-                    colors = ButtonDefaults.textButtonColors(contentColor = MaterialTheme.colorScheme.error)
-                ) { Text("Clear all") }
+            title = "Clear recent calls?",
+            message = "This will remove all entries from your call history.",
+            primaryLabel = "Clear all",
+            destructive = true,
+            onPrimaryClick = {
+                showClearRecentsConfirm = false
+                scope.launch {
+                    val ok = withContext(Dispatchers.IO) { repo.clearCallLog() }
+                    if (ok) {
+                        refreshDataAsync()
+                        showToast("Call history cleared")
+                    }
+                }
             },
-            dismissButton = {
-                TextButton(onClick = { showClearRecentsConfirm = false }) { Text("Cancel") }
-            }
+            secondaryLabel = "Cancel",
+            onSecondaryClick = { showClearRecentsConfirm = false },
         )
     }
 }

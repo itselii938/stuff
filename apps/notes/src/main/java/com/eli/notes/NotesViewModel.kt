@@ -4,6 +4,7 @@ import android.content.Context
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.viewModelScope
+import com.eli.notes.data.DrawingStroke
 import com.eli.notes.data.EditorMode
 import com.eli.notes.data.FOLDER_ALL_ID
 import com.eli.notes.data.FOLDER_UNFILED_ID
@@ -49,6 +50,7 @@ data class EditorState(
     val createdAt: Long,
     val updatedAt: Long,
     val isNewBlankDraft: Boolean,
+    val strokes: List<DrawingStroke> = emptyList(),
     val editorMode: EditorMode = EditorMode.EDIT,
     val isDirty: Boolean = false,
     val saveStatus: SaveStatus = SaveStatus.SAVED
@@ -292,6 +294,7 @@ class NotesViewModel(
                     createdAt = note.createdAt,
                     updatedAt = note.updatedAt,
                     isNewBlankDraft = false,
+                    strokes = note.strokes,
                     editorMode = EditorMode.EDIT,
                     isDirty = false,
                     saveStatus = SaveStatus.SAVED
@@ -305,6 +308,7 @@ class NotesViewModel(
             val stillBlankDraft = editor.isNewBlankDraft &&
                 title.isBlank() &&
                 editor.content.isBlank() &&
+                editor.strokes.isEmpty() &&
                 !editor.isPinned
             editor.copy(
                 title = title,
@@ -318,9 +322,25 @@ class NotesViewModel(
             val stillBlankDraft = editor.isNewBlankDraft &&
                 editor.title.isBlank() &&
                 content.isBlank() &&
+                editor.strokes.isEmpty() &&
                 !editor.isPinned
             editor.copy(
                 content = content,
+                isNewBlankDraft = stillBlankDraft
+            )
+        }
+    }
+
+    fun updateEditorStrokes(strokes: List<DrawingStroke>) {
+        updateActiveEditor(bumpTimestamp = true) { editor ->
+            if (editor.strokes == strokes) return@updateActiveEditor editor
+            val stillBlankDraft = editor.isNewBlankDraft &&
+                editor.title.isBlank() &&
+                editor.content.isBlank() &&
+                strokes.isEmpty() &&
+                !editor.isPinned
+            editor.copy(
+                strokes = strokes,
                 isNewBlankDraft = stillBlankDraft
             )
         }
@@ -333,6 +353,7 @@ class NotesViewModel(
             val stillBlankDraft = editor.isNewBlankDraft &&
                 editor.title.isBlank() &&
                 toggled.isBlank() &&
+                editor.strokes.isEmpty() &&
                 !editor.isPinned
             editor.copy(
                 content = toggled,
@@ -575,7 +596,8 @@ class NotesViewModel(
             folderId = editor.folderId,
             isPinned = editor.isPinned,
             createdAt = editor.createdAt,
-            updatedAt = editor.updatedAt
+            updatedAt = editor.updatedAt,
+            strokes = editor.strokes
         )
         var snapshotToSave = NotesStoreSnapshot()
         _uiState.update { state ->
@@ -614,7 +636,8 @@ class NotesViewModel(
                 current.title == flushedEditor.title &&
                 current.content == flushedEditor.content &&
                 current.folderId == flushedEditor.folderId &&
-                current.isPinned == flushedEditor.isPinned
+                current.isPinned == flushedEditor.isPinned &&
+                current.strokes == flushedEditor.strokes
             ) {
                 state.copy(
                     activeEditor = current.copy(
@@ -645,6 +668,7 @@ class NotesViewModel(
         return editor.isNewBlankDraft &&
             editor.title.isBlank() &&
             editor.content.isBlank() &&
+            editor.strokes.isEmpty() &&
             !editor.isPinned
     }
 

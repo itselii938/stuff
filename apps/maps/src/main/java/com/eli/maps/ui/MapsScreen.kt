@@ -1,6 +1,9 @@
 package com.eli.maps.ui
 
 import android.Manifest
+import android.annotation.SuppressLint
+import android.content.ClipData
+import android.content.ClipboardManager
 import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
@@ -10,6 +13,7 @@ import android.location.LocationManager
 import android.net.ConnectivityManager
 import android.net.Network
 import android.net.NetworkCapabilities
+import android.os.Build
 import android.os.Looper
 import android.widget.Toast
 import androidx.activity.compose.rememberLauncherForActivityResult
@@ -24,6 +28,7 @@ import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.statusBars
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.Bookmarks
 import androidx.compose.material.icons.rounded.Download
 import androidx.compose.material.icons.rounded.MyLocation
 import androidx.compose.material3.MaterialTheme
@@ -46,14 +51,21 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.core.content.ContextCompat
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import com.eli.maps.MapPlace
 import com.eli.maps.MapRoute
 import com.eli.maps.MapsClient
 import com.eli.maps.MapsNavigationService
+import com.eli.maps.MapsStorage
+import com.eli.maps.MapsStoreSnapshot
 import com.eli.maps.NavigationStateHolder
 import com.eli.maps.TravelMode
+import com.eli.maps.domain.MapsLogic
 import com.yilai.stuff.core.StuffGlassHost
 import com.yilai.stuff.core.StuffGlassIconButton
+import com.yilai.stuff.core.StuffShareSheet
 import com.yilai.stuff.kit.StuffMiniAppHeader
 import com.yilai.stuff.kit.StuffScreenState
 import com.yilai.stuff.kit.StuffSearchSpec
@@ -63,39 +75,61 @@ import com.yilai.stuff.kit.stuffHeaderHeight
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
+import org.osmdroid.config.Configuration
+import org.osmdroid.events.MapEventsReceiver
 import org.osmdroid.tileprovider.tilesource.TileSourceFactory
+import org.osmdroid.util.BoundingBox
 import org.osmdroid.util.GeoPoint
 import org.osmdroid.views.MapView
+import org.osmdroid.views.overlay.MapEventsOverlay
 import org.osmdroid.views.overlay.Marker
 import org.osmdroid.views.overlay.Polyline
+import java.util.Locale
 
-private const val SearchDebounceMs = 450L
+private const val SearchDebounceMs = 350L
 
 @Composable
 internal fun MapsScreen() {
     val context = LocalContext.current
+    val lifecycleOwner = LocalLifecycleOwner.current
     val scope = rememberCoroutineScope()
     val focusManager = LocalFocusManager.current
     val accent = MaterialTheme.colorScheme.primary
+    val storage = remember(context) { MapsStorage(context) }
+
+    var storeSnapshot by remember { mutableStateOf(storage.load()) }
     var mapViewRef by remember { mutableStateOf<MapView?>(null) }
     var query by remember { mutableStateOf("") }
+    var searchFocused by remember { mutableStateOf(false) }
     var searchState by remember { mutableStateOf<PlaceSearchState>(PlaceSearchState.Idle) }
     var searchAttempt by remember { mutableIntStateOf(0) }
     var selectedPlace by remember { mutableStateOf<MapPlace?>(null) }
-    var activeRoute by remember { mutableStateOf<MapRoute?>(null) }
+    var routes by remember { mutableStateOf<List<MapRoute>>(emptyList()) }
+    var selectedRouteIndex by remember { mutableIntStateOf(0) }
+    var routeLoading by remember { mutableStateOf(false) }
     var travelMode by remember { mutableStateOf(TravelMode.DRIVE) }
     var showOfflineDialog by remember { mutableStateOf(false) }
+    var showSavedSheet by remember { mutableStateOf(false) }
     var locationDenied by remember { mutableStateOf(false) }
 
     val isNavigating by NavigationStateHolder.isNavigating.collectAsState()
     val activeStep by NavigationStateHolder.activeStep.collectAsState()
 
+    @SuppressLint("MissingPermission")
     fun lastKnownPoint(): GeoPoint? {
-        if (!hasFineLocation(context)) return null
-        val lm = context.getSystemService(LocationManager::class.java)
-        val loc = lm.getLastKnownLocation(LocationManager.GPS_PROVIDER)
-            ?: lm.getLastKnownLocation(LocationManager.NETWORK_PROVIDER)
-        return loc?.let { GeoPoint(it.latitude, it.longitude) }
+        if (!hasLocationPermission(context)) return null
+        val lm = context.getSystemService(LocationManager::class.java) ?: return null
+        val providers = buildList {
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) add(LocationManager.FUSED_PROVIDER)
+            add(LocationManager.GPS_PROVIDER)
+            add(LocationManager.NETWORK_PROVIDER)
+            add(LocationManager.PASSIVE_PROVIDER)
+        }
+        for (p in providers) {
+            val loc = runCatching { lm.getLastKnownLocation(p) }.getOrNull()
+            if (loc != null) return GeoPoint(loc.latitude, loc.longitude)
+        }
+        return null
     }
 
     fun currentLocationOrCenter(): GeoPoint =
@@ -103,24 +137,35 @@ internal fun MapsScreen() {
             ?: (mapViewRef?.mapCenter as? GeoPoint)
             ?: GeoPoint(-36.8485, 174.7633)
 
-    /** Pulls one fresh fix on open so the map starts where the phone is, not where it last was. */
-    fun centerOnDevice(mv: MapView?) {
+    @SuppressLint("MissingPermission")
+    fun centerOnDevice(mv: MapView?, showMissingToast: Boolean = false) {
         val target = mv ?: return
-        if (!hasFineLocation(context)) return
+        if (!hasLocationPermission(context)) return
         val lm = context.getSystemService(LocationManager::class.java) ?: return
         val provider = when {
+            Build.VERSION.SDK_INT >= Build.VERSION_CODES.S &&
+                lm.isProviderEnabled(LocationManager.FUSED_PROVIDER) -> LocationManager.FUSED_PROVIDER
             lm.isProviderEnabled(LocationManager.GPS_PROVIDER) -> LocationManager.GPS_PROVIDER
             lm.isProviderEnabled(LocationManager.NETWORK_PROVIDER) -> LocationManager.NETWORK_PROVIDER
             else -> null
-        } ?: return
-        lastKnownPoint()?.let { target.controller.setCenter(it) }
+        }
+        val cached = lastKnownPoint()
+        if (cached != null) {
+            target.controller.setZoom(15.5)
+            target.controller.animateTo(cached)
+        }
+        if (provider == null) {
+            if (cached == null && showMissingToast) {
+                Toast.makeText(context, "Location unavailable on this device.", Toast.LENGTH_SHORT).show()
+            }
+            return
+        }
         runCatching {
             lm.requestSingleUpdate(
                 provider,
                 object : LocationListener {
                     override fun onLocationChanged(location: Location) {
                         target.controller.animateTo(GeoPoint(location.latitude, location.longitude))
-                        android.util.Log.i("StuffMaps", "centered on ${location.latitude},${location.longitude}")
                     }
                 },
                 Looper.getMainLooper()
@@ -133,7 +178,7 @@ internal fun MapsScreen() {
     ) { granted ->
         if (granted.values.any { it }) {
             locationDenied = false
-            centerOnDevice(mapViewRef)
+            centerOnDevice(mapViewRef, showMissingToast = true)
         } else {
             locationDenied = true
         }
@@ -141,8 +186,8 @@ internal fun MapsScreen() {
 
     LaunchedEffect(Unit) {
         delay(500)
-        if (hasFineLocation(context)) {
-            centerOnDevice(mapViewRef)
+        if (hasLocationPermission(context)) {
+            centerOnDevice(mapViewRef, showMissingToast = false)
         } else {
             locPermLauncher.launch(
                 arrayOf(Manifest.permission.ACCESS_FINE_LOCATION, Manifest.permission.ACCESS_COARSE_LOCATION)
@@ -163,13 +208,25 @@ internal fun MapsScreen() {
             if (places.isEmpty()) PlaceSearchState.Empty else PlaceSearchState.Results(places)
         } catch (e: CancellationException) {
             throw e
-        } catch (e: Exception) {
+        } catch (_: Exception) {
             PlaceSearchState.Failed(offline = !isOnline(context))
         }
     }
 
-    // Tiles come from the cache when there is no network, so the map keeps its last shape
-    // instead of turning into a grey grid.
+    DisposableEffect(lifecycleOwner, mapViewRef) {
+        val observer = LifecycleEventObserver { _, event ->
+            when (event) {
+                Lifecycle.Event.ON_RESUME -> mapViewRef?.onResume()
+                Lifecycle.Event.ON_PAUSE -> mapViewRef?.onPause()
+                else -> Unit
+            }
+        }
+        lifecycleOwner.lifecycle.addObserver(observer)
+        onDispose {
+            lifecycleOwner.lifecycle.removeObserver(observer)
+        }
+    }
+
     DisposableEffect(Unit) {
         val cm = context.getSystemService(ConnectivityManager::class.java)
         val callback = object : ConnectivityManager.NetworkCallback() {
@@ -182,56 +239,117 @@ internal fun MapsScreen() {
             }
         }
         runCatching { cm?.registerDefaultNetworkCallback(callback) }
-        onDispose { runCatching { cm?.unregisterNetworkCallback(callback) } }
+        onDispose {
+            runCatching { cm?.unregisterNetworkCallback(callback) }
+            mapViewRef?.onDetach()
+        }
     }
 
-    fun renderMapOverlays(mv: MapView, place: MapPlace?, route: MapRoute?, routeColor: Color) {
+    fun renderMapOverlays(
+        mv: MapView,
+        place: MapPlace?,
+        allRoutes: List<MapRoute>,
+        selectedIdx: Int,
+        routeColor: Color,
+        onLongPressPoint: (GeoPoint) -> Unit
+    ) {
         mv.overlays.clear()
-        if (route != null) {
-            val poly = Polyline().apply {
-                setPoints(route.points)
-                outlinePaint.color = routeColor.toArgb()
-                outlinePaint.strokeWidth = 12f
+        val eventsOverlay = MapEventsOverlay(object : MapEventsReceiver {
+            override fun singleTapConfirmedHelper(p: GeoPoint?): Boolean = false
+            override fun longPressHelper(p: GeoPoint?): Boolean {
+                if (p != null) onLongPressPoint(p)
+                return true
             }
-            mv.overlays.add(poly)
+        })
+        mv.overlays.add(eventsOverlay)
+
+        allRoutes.forEachIndexed { idx, route ->
+            if (idx != selectedIdx && route.points.isNotEmpty()) {
+                mv.overlays.add(
+                    Polyline().apply {
+                        setPoints(route.points)
+                        outlinePaint.color = routeColor.copy(alpha = 0.35f).toArgb()
+                        outlinePaint.strokeWidth = 9f
+                    }
+                )
+            }
+        }
+        allRoutes.getOrNull(selectedIdx)?.takeIf { it.points.isNotEmpty() }?.let { active ->
+            mv.overlays.add(
+                Polyline().apply {
+                    setPoints(active.points)
+                    outlinePaint.color = routeColor.toArgb()
+                    outlinePaint.strokeWidth = 13f
+                }
+            )
         }
         if (place != null) {
-            val marker = Marker(mv).apply {
-                position = GeoPoint(place.lat, place.lon)
-                title = place.displayName
-            }
-            mv.overlays.add(marker)
+            mv.overlays.add(
+                Marker(mv).apply {
+                    position = GeoPoint(place.lat, place.lon)
+                    title = place.displayName
+                }
+            )
         }
         mv.invalidate()
     }
 
-    fun buildRouteTo(place: MapPlace, mode: TravelMode = travelMode) {
-        scope.launch {
-            val from = currentLocationOrCenter()
-            val to = GeoPoint(place.lat, place.lon)
-            val r = MapsClient.route(from, to, mode)
-            if (r != null) {
-                activeRoute = r
-                mapViewRef?.let { mv ->
-                    renderMapOverlays(mv, place, r, accent)
-                    mv.controller.animateTo(to)
-                }
-            } else {
-                Toast.makeText(context, "Could not calculate route", Toast.LENGTH_SHORT).show()
-            }
-        }
-    }
-
-    fun selectPlace(place: MapPlace) {
+    fun selectPlace(place: MapPlace, recordRecent: String? = null) {
         selectedPlace = place
-        activeRoute = null
+        routes = emptyList()
+        selectedRouteIndex = 0
+        if (!recordRecent.isNullOrBlank()) {
+            val next = MapsStoreSnapshot(
+                savedPlaces = storeSnapshot.savedPlaces,
+                recentSearches = MapsLogic.pushRecentSearch(storeSnapshot.recentSearches, recordRecent)
+            )
+            storeSnapshot = next
+            storage.save(next)
+        }
         query = ""
+        searchFocused = false
         focusManager.clearFocus()
         mapViewRef?.let { mv ->
             val pt = GeoPoint(place.lat, place.lon)
             mv.controller.setZoom(15.0)
             mv.controller.animateTo(pt)
-            renderMapOverlays(mv, place, null, accent)
+            renderMapOverlays(mv, place, emptyList(), 0, accent) { dropPt ->
+                scope.launch {
+                    val dropped = MapsClient.reverseGeocode(dropPt.latitude, dropPt.longitude)
+                    selectPlace(dropped)
+                }
+            }
+        }
+    }
+
+    fun buildRouteTo(place: MapPlace, mode: TravelMode = travelMode) {
+        if (routeLoading) return
+        routeLoading = true
+        scope.launch {
+            val from = currentLocationOrCenter()
+            val to = GeoPoint(place.lat, place.lon)
+            val fetched = MapsClient.routes(from, to, mode)
+            routeLoading = false
+            if (fetched.isNotEmpty()) {
+                routes = fetched
+                selectedRouteIndex = 0
+                mapViewRef?.let { mv ->
+                    renderMapOverlays(mv, place, fetched, 0, accent) { dropPt ->
+                        scope.launch {
+                            val dropped = MapsClient.reverseGeocode(dropPt.latitude, dropPt.longitude)
+                            selectPlace(dropped)
+                        }
+                    }
+                    val pts = fetched.first().points
+                    if (pts.size >= 2) {
+                        runCatching { mv.zoomToBoundingBox(BoundingBox.fromGeoPoints(pts), true, 120) }
+                    } else {
+                        mv.controller.animateTo(to)
+                    }
+                }
+            } else {
+                Toast.makeText(context, "Could not calculate route", Toast.LENGTH_SHORT).show()
+            }
         }
     }
 
@@ -251,7 +369,13 @@ internal fun MapsScreen() {
                         onQueryChange = { query = it },
                         placeholder = "Search places"
                     ),
+                    onFocusChange = { searchFocused = it },
                     actions = {
+                        StuffGlassIconButton(
+                            icon = Icons.Rounded.Bookmarks,
+                            contentDescription = "Saved places",
+                            onClick = { showSavedSheet = true }
+                        )
                         StuffGlassIconButton(
                             icon = Icons.Rounded.Download,
                             contentDescription = "Offline maps",
@@ -260,7 +384,8 @@ internal fun MapsScreen() {
                     }
                 )
 
-                if (showBanner || locationDenied || query.isNotBlank()) {
+                val showRecents = searchFocused && query.isBlank() && storeSnapshot.recentSearches.isNotEmpty()
+                if (showBanner || locationDenied || query.isNotBlank() || showRecents) {
                     Column(
                         modifier = Modifier
                             .align(Alignment.TopCenter)
@@ -301,11 +426,13 @@ internal fun MapsScreen() {
                                 compact = true
                             )
                         }
-                        if (query.isNotBlank()) {
+                        if (query.isNotBlank() || showRecents) {
                             PlaceSearchPanel(
                                 state = searchState,
                                 query = query.trim(),
-                                onPlaceClick = ::selectPlace,
+                                recentSearches = storeSnapshot.recentSearches,
+                                onRecentClick = { recent -> query = recent },
+                                onPlaceClick = { place -> selectPlace(place, recordRecent = query.trim()) },
                                 onRetry = { searchAttempt++ }
                             )
                         }
@@ -325,7 +452,7 @@ internal fun MapsScreen() {
                         icon = Icons.Rounded.MyLocation,
                         contentDescription = "My location",
                         onClick = {
-                            if (!hasFineLocation(context)) {
+                            if (!hasLocationPermission(context)) {
                                 locPermLauncher.launch(
                                     arrayOf(
                                         Manifest.permission.ACCESS_FINE_LOCATION,
@@ -333,30 +460,91 @@ internal fun MapsScreen() {
                                     )
                                 )
                             } else {
-                                val pt = currentLocationOrCenter()
-                                mapViewRef?.controller?.setZoom(16.0)
-                                mapViewRef?.controller?.animateTo(pt)
+                                centerOnDevice(mapViewRef, showMissingToast = true)
                             }
                         }
                     )
 
                     selectedPlace?.let { place ->
+                        val isSaved = MapsLogic.isSavedPlace(storeSnapshot.savedPlaces, place.lat, place.lon)
                         SelectedPlaceCard(
                             place = place,
-                            route = activeRoute,
+                            isSaved = isSaved,
+                            routes = routes,
+                            selectedRouteIndex = selectedRouteIndex,
+                            routeLoading = routeLoading,
                             travelMode = travelMode,
                             onTravelModeChange = { mode ->
                                 travelMode = mode
-                                if (activeRoute != null) buildRouteTo(place, mode)
+                                if (routes.isNotEmpty()) buildRouteTo(place, mode)
+                            },
+                            onSelectRouteIndex = { idx ->
+                                selectedRouteIndex = idx
+                                mapViewRef?.let { mv ->
+                                    renderMapOverlays(mv, place, routes, idx, accent) { dropPt ->
+                                        scope.launch {
+                                            val dropped = MapsClient.reverseGeocode(dropPt.latitude, dropPt.longitude)
+                                            selectPlace(dropped)
+                                        }
+                                    }
+                                }
+                            },
+                            onToggleSave = {
+                                val nextSaved = MapsLogic.toggleSavedPlace(
+                                    storeSnapshot.savedPlaces,
+                                    place.displayName,
+                                    place.lat,
+                                    place.lon
+                                )
+                                val next = storeSnapshot.copy(savedPlaces = nextSaved)
+                                storeSnapshot = next
+                                storage.save(next)
+                            },
+                            onShare = {
+                                val text = "${place.displayName}\nhttps://maps.openstreetmap.org/?mlat=${place.lat}&mlon=${place.lon}"
+                                StuffShareSheet.shareText(context, text, place.displayName)
+                            },
+                            onCopy = {
+                                val coords = String.format(Locale.US, "%.5f, %.5f", place.lat, place.lon)
+                                val cm = context.getSystemService(ClipboardManager::class.java)
+                                cm?.setPrimaryClip(ClipData.newPlainText("Location", "${place.displayName} ($coords)"))
+                                Toast.makeText(context, "Location copied", Toast.LENGTH_SHORT).show()
+                            },
+                            onClose = {
+                                selectedPlace = null
+                                routes = emptyList()
+                                mapViewRef?.let { mv ->
+                                    renderMapOverlays(mv, null, emptyList(), 0, accent) { dropPt ->
+                                        scope.launch {
+                                            val dropped = MapsClient.reverseGeocode(dropPt.latitude, dropPt.longitude)
+                                            selectPlace(dropped)
+                                        }
+                                    }
+                                }
                             },
                             onDirections = { buildRouteTo(place) },
                             onStartNavigation = {
-                                activeRoute?.let { r ->
+                                routes.getOrNull(selectedRouteIndex)?.let { r ->
                                     NavigationStateHolder.currentSteps = r.steps
-                                    ContextCompat.startForegroundService(
-                                        context,
-                                        Intent(context, MapsNavigationService::class.java)
-                                    )
+                                    val navIntent = Intent(context, MapsNavigationService::class.java).apply {
+                                        putStringArrayListExtra(
+                                            MapsNavigationService.EXTRA_STEP_INSTRUCTIONS,
+                                            ArrayList(r.steps.map { it.instruction })
+                                        )
+                                        putExtra(
+                                            MapsNavigationService.EXTRA_STEP_DISTANCES,
+                                            r.steps.map { it.distanceMeters }.toDoubleArray()
+                                        )
+                                        putExtra(
+                                            MapsNavigationService.EXTRA_STEP_LATS,
+                                            r.steps.map { it.location.latitude }.toDoubleArray()
+                                        )
+                                        putExtra(
+                                            MapsNavigationService.EXTRA_STEP_LONS,
+                                            r.steps.map { it.location.longitude }.toDoubleArray()
+                                        )
+                                    }
+                                    ContextCompat.startForegroundService(context, navIntent)
                                 }
                             }
                         )
@@ -367,17 +555,46 @@ internal fun MapsScreen() {
             AndroidView(
                 modifier = sourceModifier.fillMaxSize(),
                 factory = { ctx ->
+                    Configuration.getInstance().userAgentValue = ctx.packageName
                     MapView(ctx).apply {
                         setTileSource(TileSourceFactory.MAPNIK)
                         setMultiTouchControls(true)
                         controller.setZoom(13.0)
                         controller.setCenter(lastKnownPoint() ?: GeoPoint(-36.8485, 174.7633))
                         setUseDataConnection(context.getSystemService(ConnectivityManager::class.java)?.activeNetwork != null)
+                        renderMapOverlays(this, selectedPlace, routes, selectedRouteIndex, accent) { dropPt ->
+                            scope.launch {
+                                val dropped = MapsClient.reverseGeocode(dropPt.latitude, dropPt.longitude)
+                                selectPlace(dropped)
+                            }
+                        }
                         mapViewRef = this
                     }
                 }
             )
         }
+    }
+
+    if (showSavedSheet) {
+        SavedPlacesSheet(
+            savedPlaces = storeSnapshot.savedPlaces,
+            onSelect = { saved ->
+                selectPlace(MapPlace(saved.displayName, saved.lat, saved.lon))
+            },
+            onRemove = { saved ->
+                val next = storeSnapshot.copy(
+                    savedPlaces = MapsLogic.toggleSavedPlace(
+                        storeSnapshot.savedPlaces,
+                        saved.displayName,
+                        saved.lat,
+                        saved.lon
+                    )
+                )
+                storeSnapshot = next
+                storage.save(next)
+            },
+            onDismiss = { showSavedSheet = false }
+        )
     }
 
     if (showOfflineDialog) {
@@ -388,8 +605,10 @@ internal fun MapsScreen() {
     }
 }
 
-private fun hasFineLocation(context: Context): Boolean =
+private fun hasLocationPermission(context: Context): Boolean =
     ContextCompat.checkSelfPermission(context, Manifest.permission.ACCESS_FINE_LOCATION) ==
+        PackageManager.PERMISSION_GRANTED ||
+        ContextCompat.checkSelfPermission(context, Manifest.permission.ACCESS_COARSE_LOCATION) ==
         PackageManager.PERMISSION_GRANTED
 
 private fun isOnline(context: Context): Boolean = runCatching {

@@ -219,9 +219,21 @@ fun DayHeader(date: LocalDate, eventCount: Int) {
 }
 
 @Composable
-fun EventRow(event: CalendarEventItem, onDelete: () -> Unit) {
+fun EventRow(
+    event: CalendarEventItem,
+    showDate: Boolean = false,
+    onClick: (() -> Unit)? = null,
+    onDelete: () -> Unit
+) {
     val subtitle = buildString {
-        append(CalendarLogic.formatEventTimeRange(event.startMillis, event.endMillis))
+        if (showDate) {
+            append(CalendarLogic.formatEventDate(event.startMillis))
+            append("  ·  ")
+        }
+        append(CalendarLogic.formatEventSchedule(event))
+        if (event.isFromSystemCalendar) {
+            append("  ·  System calendar")
+        }
         if (event.notes.isNotBlank()) {
             append("  ·  ")
             append(event.notes)
@@ -252,7 +264,8 @@ fun EventRow(event: CalendarEventItem, onDelete: () -> Unit) {
                     .background(MaterialTheme.colorScheme.primary)
             )
         },
-        trailing = trailing
+        trailing = trailing,
+        onClick = onClick
     )
 }
 

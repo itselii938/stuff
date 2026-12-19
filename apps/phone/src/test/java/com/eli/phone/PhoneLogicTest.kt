@@ -65,4 +65,37 @@ class PhoneLogicTest {
         assertEquals("Yesterday", sections[1].label)
         assertEquals(1, sections[1].clusters.size)
     }
+
+    @Test
+    fun filterAndT9_matchNicknameCompanyJobTitleEmailAndNotes() {
+        val richContacts = listOf(
+            PhoneContact(
+                id = 10L,
+                displayName = "Hannah Lee",
+                numbers = listOf("021 777 8888"),
+                emails = listOf("hannah@acme.nz"),
+                nickname = "Han",
+                company = "Acme Robotics",
+                department = "Hardware",
+                jobTitle = "Lead Engineer",
+                notes = "Met at Auckland summit"
+            ),
+            PhoneContact(
+                id = 11L,
+                displayName = "David Park",
+                numbers = listOf("022 333 4444"),
+                emails = listOf("david@studio.io"),
+                company = "North Studio"
+            )
+        )
+
+        assertEquals(listOf("Hannah Lee"), PhoneLogic.filterContacts(richContacts, "acme").map { it.displayName })
+        assertEquals(listOf("Hannah Lee"), PhoneLogic.filterContacts(richContacts, "engineer").map { it.displayName })
+        assertEquals(listOf("Hannah Lee"), PhoneLogic.filterContacts(richContacts, "auckland").map { it.displayName })
+        assertEquals(listOf("David Park"), PhoneLogic.filterContacts(richContacts, "studio.io").map { it.displayName })
+
+        // T9 for "Acme" (2263) and "Han" (426)
+        assertEquals(listOf("Hannah Lee"), PhoneLogic.matchT9(richContacts, "2263").map { it.displayName })
+        assertEquals(listOf("Hannah Lee"), PhoneLogic.matchT9(richContacts, "426").map { it.displayName })
+    }
 }

@@ -140,42 +140,21 @@ fun LocalModelsDialog(
         }
     }
 
-    AlertDialog(
+    com.yilai.stuff.core.StuffPopup(
         onDismissRequest = onDismiss,
-        shape = StuffRadii.largeShape,
-        containerColor = MaterialTheme.colorScheme.surface,
-        title = {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                ) {
-                    Icon(
-                        imageVector = Icons.Rounded.Memory,
-                        contentDescription = null,
-                        tint = MaterialTheme.colorScheme.primary,
-                    )
-                    Text("Local AI Models", style = MaterialTheme.typography.titleLarge)
-                }
-                if (engineState is LocalEngineState.Loaded) {
-                    TextButton(onClick = { viewModel.unloadLocalModel() }) {
-                        Text("Unload", style = MaterialTheme.typography.labelMedium)
-                    }
-                }
-            }
+        title = "Local AI Models",
+        primaryLabel = if (!isLocalMode) "Use Local Chat" else "Done",
+        onPrimaryClick = {
+            if (!isLocalMode) viewModel.enterLocalMode()
+            onDismiss()
         },
-        text = {
-            Column(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .heightIn(max = 520.dp)
-                    .verticalScroll(rememberScrollState()),
-                verticalArrangement = Arrangement.spacedBy(12.dp),
-            ) {
+        secondaryLabel = if (!isLocalMode) "Close" else null,
+        onSecondaryClick = if (!isLocalMode) onDismiss else null,
+        tertiaryLabel = if (engineState is LocalEngineState.Loaded) "Unload" else null,
+        onTertiaryClick = if (engineState is LocalEngineState.Loaded) {
+            { viewModel.unloadLocalModel() }
+        } else null,
+    ) {
                 if (crashedModelId != null) {
                     CrashSentinelBanner(
                         crashedModelId = crashedModelId.orEmpty(),
@@ -373,61 +352,21 @@ fun LocalModelsDialog(
                         onTempFallbackToggle = { viewModel.setLocalTempFallback(it) },
                     )
                 }
-            }
-        },
-        dismissButton = {
-            if (!isLocalMode) {
-                TextButton(onClick = onDismiss) {
-                    Text("Close")
-                }
-            }
-        },
-        confirmButton = {
-            if (!isLocalMode) {
-                Button(
-                    onClick = {
-                        viewModel.enterLocalMode()
-                        onDismiss()
-                    },
-                    shape = StuffRadii.smallShape,
-                ) {
-                    Text("Use Local Chat")
-                }
-            } else {
-                TextButton(onClick = onDismiss) {
-                    Text("Done")
-                }
-            }
-        },
-    )
+    }
 
     pendingDeleteEntry?.let { entry ->
-        AlertDialog(
+        com.yilai.stuff.core.StuffPopup(
             onDismissRequest = { pendingDeleteEntry = null },
-            shape = StuffRadii.largeShape,
-            title = { Text("Delete ${entry.spec.displayName}?") },
-            text = {
-                Text(
-                    "Removes ${DownloadValidator.formatBytes(entry.downloadedBytes)} from private app storage. Your local chat history is preserved.",
-                    style = MaterialTheme.typography.bodySmall,
-                )
+            title = "Delete ${entry.spec.displayName}?",
+            message = "Removes ${DownloadValidator.formatBytes(entry.downloadedBytes)} from private app storage. Your local chat history is preserved.",
+            primaryLabel = "Delete",
+            destructive = true,
+            onPrimaryClick = {
+                viewModel.deleteDownloadedModel(entry.spec.id)
+                pendingDeleteEntry = null
             },
-            dismissButton = {
-                TextButton(onClick = { pendingDeleteEntry = null }) {
-                    Text("Cancel")
-                }
-            },
-            confirmButton = {
-                TextButton(
-                    onClick = {
-                        viewModel.deleteDownloadedModel(entry.spec.id)
-                        pendingDeleteEntry = null
-                    },
-                    colors = ButtonDefaults.textButtonColors(contentColor = MaterialTheme.colorScheme.error),
-                ) {
-                    Text("Delete")
-                }
-            },
+            secondaryLabel = "Cancel",
+            onSecondaryClick = { pendingDeleteEntry = null },
         )
     }
 }
@@ -443,29 +382,14 @@ fun MeteredDownloadConfirmDialog(
     onConfirm: (downloadOverCellularNow: Boolean) -> Unit,
 ) {
     val sizeText = if (spec.expectedBytes > 0L) DownloadValidator.formatBytes(spec.expectedBytes) else "large model file"
-    AlertDialog(
+    com.yilai.stuff.core.StuffPopup(
         onDismissRequest = onDismiss,
-        shape = StuffRadii.largeShape,
-        title = { Text("Metered connection detected") },
-        text = {
-            Text(
-                "${spec.displayName} is ~$sizeText. Download over cellular/metered data now, or queue it until unmetered Wi-Fi is available?",
-                style = MaterialTheme.typography.bodyMedium,
-            )
-        },
-        dismissButton = {
-            TextButton(onClick = { onConfirm(false) }) {
-                Text("Wait for Wi-Fi")
-            }
-        },
-        confirmButton = {
-            Button(
-                onClick = { onConfirm(true) },
-                shape = StuffRadii.smallShape,
-            ) {
-                Text("Download Now")
-            }
-        },
+        title = "Metered connection detected",
+        message = "${spec.displayName} is ~$sizeText. Download over cellular/metered data now, or queue it until unmetered Wi-Fi is available?",
+        primaryLabel = "Download Now",
+        onPrimaryClick = { onConfirm(true) },
+        secondaryLabel = "Wait for Wi-Fi",
+        onSecondaryClick = { onConfirm(false) },
     )
 }
 

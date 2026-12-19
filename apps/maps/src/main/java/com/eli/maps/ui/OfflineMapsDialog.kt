@@ -35,41 +35,37 @@ internal fun OfflineMapsDialog(
         if (bbox == null || cm == null) 0 else cm.possibleTilesInArea(bbox, 11, chosenZoomMax)
     }
 
-    AlertDialog(
+    com.yilai.stuff.core.StuffPopup(
         onDismissRequest = onDismiss,
-        title = { Text("Offline maps") },
-        text = {
-            Text(
-                "Download tiles for the visible area? Zoom 11 to $chosenZoomMax, about $tileEstimate tiles."
-            )
+        title = "Offline maps",
+        message = "Download tiles for the visible area? Zoom 11 to $chosenZoomMax, about $tileEstimate tiles.",
+        primaryLabel = "Download",
+        onPrimaryClick = {
+            onDismiss()
+            if (mapView == null || bbox == null || cm == null) return@StuffPopup
+            val mainHandler = Handler(Looper.getMainLooper())
+            fun showToast(msg: String) {
+                mainHandler.post { Toast.makeText(context, msg, Toast.LENGTH_SHORT).show() }
+            }
+            runCatching {
+                cm.downloadAreaAsync(context, bbox, 11, chosenZoomMax, object : CacheManager.CacheManagerCallback {
+                    override fun onTaskComplete() {
+                        showToast("Downloaded $tileEstimate tiles.")
+                    }
+                    override fun updateProgress(progress: Int, currentZoomLevel: Int, zoomMin: Int, zoomMax: Int) {}
+                    override fun downloadStarted() {
+                        showToast("Downloading $tileEstimate tiles.")
+                    }
+                    override fun setPossibleTilesInArea(total: Int) {}
+                    override fun onTaskFailed(errors: Int) {
+                        showToast("Download finished with $errors errors.")
+                    }
+                })
+            }.onFailure {
+                showToast("Download failed.")
+            }
         },
-        confirmButton = {
-            Button(onClick = {
-                onDismiss()
-                if (mapView == null || bbox == null || cm == null) return@Button
-                val mainHandler = Handler(Looper.getMainLooper())
-                fun showToast(msg: String) {
-                    mainHandler.post { Toast.makeText(context, msg, Toast.LENGTH_SHORT).show() }
-                }
-                runCatching {
-                    cm.downloadAreaAsync(context, bbox, 11, chosenZoomMax, object : CacheManager.CacheManagerCallback {
-                        override fun onTaskComplete() {
-                            showToast("Downloaded $tileEstimate tiles.")
-                        }
-                        override fun updateProgress(progress: Int, currentZoomLevel: Int, zoomMin: Int, zoomMax: Int) {}
-                        override fun downloadStarted() {
-                            showToast("Downloading $tileEstimate tiles.")
-                        }
-                        override fun setPossibleTilesInArea(total: Int) {}
-                        override fun onTaskFailed(errors: Int) {
-                            showToast("Download finished with $errors errors.")
-                        }
-                    })
-                }.onFailure {
-                    showToast("Download failed.")
-                }
-            }) { Text("Download") }
-        },
-        dismissButton = { TextButton(onClick = onDismiss) { Text("Cancel") } }
+        secondaryLabel = "Cancel",
+        onSecondaryClick = onDismiss,
     )
 }

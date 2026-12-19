@@ -429,175 +429,137 @@ fun NotesHomeScreen(
         FolderDialogState.None -> Unit
 
         FolderDialogState.Manage -> {
-            AlertDialog(
+            com.yilai.stuff.core.StuffPopup(
                 onDismissRequest = { folderDialogState = FolderDialogState.None },
-                title = { Text("Folders") },
-                text = {
-                    Column(
-                        verticalArrangement = Arrangement.spacedBy(8.dp),
-                        modifier = Modifier.testTag("manage_folders_dialog")
-                    ) {
-                        if (uiState.folders.isEmpty()) {
-                            Text(
-                                text = "No folders.",
-                                style = MaterialTheme.typography.bodyMedium,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant
-                            )
-                        } else {
-                            uiState.folders.forEach { folder ->
-                                Row(
-                                    verticalAlignment = Alignment.CenterVertically,
-                                    modifier = Modifier.fillMaxWidth()
+                title = "Folders",
+                primaryLabel = "New folder",
+                onPrimaryClick = {
+                    onClearFolderError()
+                    folderNameDraft = ""
+                    folderDialogState = FolderDialogState.CreateOrRename(editingFolder = null)
+                },
+                secondaryLabel = "Close",
+                onSecondaryClick = { folderDialogState = FolderDialogState.None },
+            ) {
+                Column(
+                    verticalArrangement = Arrangement.spacedBy(8.dp),
+                    modifier = Modifier.testTag("manage_folders_dialog")
+                ) {
+                    if (uiState.folders.isEmpty()) {
+                        Text(
+                            text = "No folders.",
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    } else {
+                        uiState.folders.forEach { folder ->
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                modifier = Modifier.fillMaxWidth()
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Rounded.Folder,
+                                    contentDescription = null,
+                                    tint = MaterialTheme.colorScheme.primary
+                                )
+                                Spacer(modifier = Modifier.width(8.dp))
+                                Text(
+                                    text = "${folder.name} (${uiState.folderCounts[folder.id] ?: 0})",
+                                    style = MaterialTheme.typography.bodyLarge,
+                                    modifier = Modifier.weight(1f),
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                                IconButton(
+                                    onClick = {
+                                        onClearFolderError()
+                                        folderNameDraft = folder.name
+                                        folderDialogState = FolderDialogState.CreateOrRename(folder)
+                                    },
+                                    modifier = Modifier.testTag("folder_rename_${folder.id}")
                                 ) {
-                                    Icon(
-                                        imageVector = Icons.Rounded.Folder,
-                                        contentDescription = null,
-                                        tint = MaterialTheme.colorScheme.primary
-                                    )
-                                    Spacer(modifier = Modifier.width(8.dp))
-                                    Text(
-                                        text = "${folder.name} (${uiState.folderCounts[folder.id] ?: 0})",
-                                        style = MaterialTheme.typography.bodyLarge,
-                                        modifier = Modifier.weight(1f),
-                                        maxLines = 1,
-                                        overflow = TextOverflow.Ellipsis
-                                    )
-                                    IconButton(
-                                        onClick = {
-                                            onClearFolderError()
-                                            folderNameDraft = folder.name
-                                            folderDialogState = FolderDialogState.CreateOrRename(folder)
-                                        },
-                                        modifier = Modifier.testTag("folder_rename_${folder.id}")
-                                    ) {
-                                        Icon(Icons.Rounded.Edit, contentDescription = "Rename folder")
-                                    }
-                                    IconButton(
-                                        onClick = {
-                                            folderDialogState = FolderDialogState.ConfirmDelete(folder)
-                                        },
-                                        modifier = Modifier.testTag("folder_delete_${folder.id}")
-                                    ) {
-                                        Icon(Icons.Rounded.DeleteOutline, contentDescription = "Delete folder")
-                                    }
+                                    Icon(Icons.Rounded.Edit, contentDescription = "Rename folder")
+                                }
+                                IconButton(
+                                    onClick = {
+                                        folderDialogState = FolderDialogState.ConfirmDelete(folder)
+                                    },
+                                    modifier = Modifier.testTag("folder_delete_${folder.id}")
+                                ) {
+                                    Icon(Icons.Rounded.DeleteOutline, contentDescription = "Delete folder")
                                 }
                             }
                         }
                     }
-                },
-                confirmButton = {
-                    TextButton(
-                        onClick = {
-                            onClearFolderError()
-                            folderNameDraft = ""
-                            folderDialogState = FolderDialogState.CreateOrRename(editingFolder = null)
-                        },
-                        modifier = Modifier.testTag("manage_folders_add")
-                    ) {
-                        Text("New folder")
-                    }
-                },
-                dismissButton = {
-                    TextButton(onClick = { folderDialogState = FolderDialogState.None }) {
-                        Text("Close")
-                    }
                 }
-            )
+            }
         }
 
         is FolderDialogState.CreateOrRename -> {
             val isRename = dialog.editingFolder != null
-            AlertDialog(
+            com.yilai.stuff.core.StuffPopup(
                 onDismissRequest = {
                     onClearFolderError()
                     folderDialogState = FolderDialogState.None
                 },
-                title = { Text(if (isRename) "Rename Folder" else "New Folder") },
-                text = {
-                    Column {
-                        OutlinedTextField(
-                            value = folderNameDraft,
-                            onValueChange = {
-                                folderNameDraft = it
-                                if (uiState.folderDialogError != null) {
-                                    onClearFolderError()
-                                }
-                            },
-                            label = { Text("Folder name") },
-                            singleLine = true,
-                            isError = uiState.folderDialogError != null,
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .testTag("folder_name_input")
-                        )
+                title = if (isRename) "Rename Folder" else "New Folder",
+                primaryLabel = if (isRename) "Save" else "Create",
+                onPrimaryClick = {
+                    val ok = if (isRename) {
+                        onRenameFolder(dialog.editingFolder.id, folderNameDraft)
+                    } else {
+                        onCreateFolder(folderNameDraft)
+                    }
+                    if (ok) {
+                        folderDialogState = FolderDialogState.None
+                    }
+                },
+                secondaryLabel = "Cancel",
+                onSecondaryClick = {
+                    onClearFolderError()
+                    folderDialogState = FolderDialogState.None
+                },
+            ) {
+                OutlinedTextField(
+                    value = folderNameDraft,
+                    onValueChange = {
+                        folderNameDraft = it
                         if (uiState.folderDialogError != null) {
-                            Spacer(modifier = Modifier.height(6.dp))
-                            Text(
-                                text = uiState.folderDialogError,
-                                color = MaterialTheme.colorScheme.error,
-                                style = MaterialTheme.typography.bodySmall,
-                                modifier = Modifier.testTag("folder_name_error")
-                            )
-                        }
-                    }
-                },
-                confirmButton = {
-                    TextButton(
-                        onClick = {
-                            val ok = if (isRename) {
-                                onRenameFolder(dialog.editingFolder.id, folderNameDraft)
-                            } else {
-                                onCreateFolder(folderNameDraft)
-                            }
-                            if (ok) {
-                                folderDialogState = FolderDialogState.None
-                            }
-                        },
-                        modifier = Modifier.testTag("folder_dialog_confirm")
-                    ) {
-                        Text(if (isRename) "Save" else "Create")
-                    }
-                },
-                dismissButton = {
-                    TextButton(
-                        onClick = {
                             onClearFolderError()
-                            folderDialogState = FolderDialogState.None
-                        },
-                        modifier = Modifier.testTag("folder_dialog_cancel")
-                    ) {
-                        Text("Cancel")
-                    }
+                        }
+                    },
+                    label = { Text("Folder name") },
+                    singleLine = true,
+                    isError = uiState.folderDialogError != null,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .testTag("folder_name_input")
+                )
+                if (uiState.folderDialogError != null) {
+                    Spacer(modifier = Modifier.height(6.dp))
+                    Text(
+                        text = uiState.folderDialogError,
+                        color = MaterialTheme.colorScheme.error,
+                        style = MaterialTheme.typography.bodySmall,
+                        modifier = Modifier.testTag("folder_name_error")
+                    )
                 }
-            )
+            }
         }
 
         is FolderDialogState.ConfirmDelete -> {
-            AlertDialog(
+            com.yilai.stuff.core.StuffPopup(
                 onDismissRequest = { folderDialogState = FolderDialogState.None },
-                title = { Text("Delete \"${dialog.folder.name}\"?") },
-                text = {
-                    Text("Notes in this folder will be moved to Unfiled.")
+                title = "Delete \"${dialog.folder.name}\"?",
+                message = "Notes in this folder will be moved to Unfiled.",
+                primaryLabel = "Delete",
+                destructive = true,
+                onPrimaryClick = {
+                    onDeleteFolder(dialog.folder.id)
+                    folderDialogState = FolderDialogState.None
                 },
-                confirmButton = {
-                    TextButton(
-                        onClick = {
-                            onDeleteFolder(dialog.folder.id)
-                            folderDialogState = FolderDialogState.None
-                        },
-                        modifier = Modifier.testTag("folder_delete_confirm")
-                    ) {
-                        Text("Delete")
-                    }
-                },
-                dismissButton = {
-                    TextButton(
-                        onClick = { folderDialogState = FolderDialogState.None },
-                        modifier = Modifier.testTag("folder_delete_cancel")
-                    ) {
-                        Text("Cancel")
-                    }
-                }
+                secondaryLabel = "Cancel",
+                onSecondaryClick = { folderDialogState = FolderDialogState.None },
             )
         }
     }

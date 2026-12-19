@@ -1,5 +1,6 @@
 package com.yilai.stuff.core.profiles
 
+import android.app.Activity
 import android.app.ActivityManager
 import android.app.Application
 import android.app.Service
@@ -11,11 +12,19 @@ import android.os.Binder
 import android.os.IBinder
 import android.os.Parcel
 import android.os.Process
+import android.security.keystore.KeyGenParameterSpec
+import android.security.keystore.KeyProperties
+import android.util.Base64
 import org.json.JSONObject
 import java.io.File
 import java.io.RandomAccessFile
+import java.security.KeyStore
 import java.util.UUID
 import java.util.concurrent.ConcurrentHashMap
+import javax.crypto.Cipher
+import javax.crypto.KeyGenerator
+import javax.crypto.SecretKey
+import javax.crypto.spec.GCMParameterSpec
 
 internal object StuffFileLock {
     private val jvmLocks = ConcurrentHashMap<String, Any>()
@@ -117,6 +126,7 @@ object StuffSessionStore {
     fun clearSession(context: Context) = StuffFileLock.withLock(lockFile(context)) {
         lastInteractionHintMs = 0L
         saveLocked(file(context), StuffActiveSession())
+        StuffSessionBiometricStore.clear(context)
     }
 
     fun recordForeground(context: Context, nowMs: Long = System.currentTimeMillis()) =
@@ -236,7 +246,7 @@ class StuffSessionKeyService : Service() {
                 val key = data.createByteArray()
                 try {
                     val session = StuffSessionStore.read(this@StuffSessionKeyService)
-                    if (session.isUnlocked && targetProfile != null && session.activeProfileId == targetProfile) {
+                    if (session.isLoggedIn && targetProfile != null && session.activeProfileId == targetProfile) {
                         if (key != null && key.isNotEmpty()) {
                             StuffSessionKeyHolder.set(targetProfile, key)
                         } else {
@@ -326,6 +336,137 @@ class StuffSessionKeyService : Service() {
                 copy?.fill(0)
             }
         }
+    }
+}
+
+/**
+ * Seals the active session's unwrapped DEK using an Android Keystore AES-256-GCM key bound to
+ * `(sessionId, profileId)` via GCM AAD so biometric unlock in `:boot` survives process reclamation
+ * without ever writing plaintext key material to disk.
+ */
+object StuffSessionBiometricStore {
+    private const val KEYSTORE_PROVIDER = "AndroidKeyStore"
+    private const val KEY_ALIAS = "stuff_session_lock_v1"
+    private const val AES_GCM = "AES/GCM/NoPadding"
+    private const val GCM_TAG_BITS = 128
+    private const val FILE_NAME = "session_lock.bin"
+
+    private fun file(context: Context): File = File(StuffSystemContext.systemDir(context), FILE_NAME)
+
+    private fun getOrCreateKey(): SecretKey {
+        val ks = KeyStore.getInstance(KEYSTORE_PROVIDER).apply { load(null) }
+        (ks.getKey(KEY_ALIAS, null) as? SecretKey)?.let { return it }
+        val gen = KeyGenerator.getInstance(KeyProperties.KEY_ALGORITHM_AES, KEYSTORE_PROVIDER)
+        gen.init(
+            KeyGenParameterSpec.Builder(
+                KEY_ALIAS,
+                KeyProperties.PURPOSE_ENCRYPT or KeyProperties.PURPOSE_DECRYPT,
+            )
+                .setBlockModes(KeyProperties.BLOCK_MODE_GCM)
+                .setEncryptionPaddings(KeyProperties.ENCRYPTION_PADDING_NONE)
+                .setKeySize(256)
+                .build()
+        )
+        return gen.generateKey()
+    }
+
+    private fun existingKey(): SecretKey? {
+        val ks = KeyStore.getInstance(KEYSTORE_PROVIDER).apply { load(null) }
+        return ks.getKey(KEY_ALIAS, null) as? SecretKey
+    }
+
+    private fun aad(sessionId: String, profileId: String): ByteArray =
+        "$sessionId|$profileId".toByteArray(Charsets.UTF_8)
+
+    fun seal(context: Context, sessionId: String, profileId: String, rawDek: ByteArray?): Boolean {
+        if (sessionId.isBlank() || profileId.isBlank() || rawDek == null || rawDek.isEmpty()) {
+            clear(context)
+            return false
+        }
+        return runCatching {
+            val key = getOrCreateKey()
+            val cipher = Cipher.getInstance(AES_GCM)
+            cipher.init(Cipher.ENCRYPT_MODE, key)
+            cipher.updateAAD(aad(sessionId, profileId))
+            val ct = cipher.doFinal(rawDek)
+            val iv = cipher.iv
+            val payload = JSONObject()
+                .put("sessionId", sessionId)
+                .put("profileId", profileId)
+                .put("iv", Base64.encodeToString(iv, Base64.NO_WRAP))
+                .put("ct", Base64.encodeToString(ct, Base64.NO_WRAP))
+                .toString()
+            val target = file(context)
+            target.parentFile?.mkdirs()
+            val tmp = File(target.parentFile, "$FILE_NAME.${Process.myPid()}.tmp")
+            tmp.writeText(payload)
+            if (!tmp.renameTo(target)) {
+                target.writeText(payload)
+                tmp.delete()
+            }
+            true
+        }.getOrDefault(false)
+    }
+
+    fun hasSealed(context: Context, sessionId: String, profileId: String): Boolean {
+        if (sessionId.isBlank() || profileId.isBlank()) return false
+        val target = file(context)
+        if (!target.exists()) return false
+        return runCatching {
+            val obj = JSONObject(target.readText())
+            obj.optString("sessionId") == sessionId &&
+                obj.optString("profileId") == profileId &&
+                obj.optString("iv").isNotBlank() &&
+                obj.optString("ct").isNotBlank()
+        }.getOrDefault(false)
+    }
+
+    fun unseal(context: Context, sessionId: String, profileId: String): ByteArray? {
+        if (sessionId.isBlank() || profileId.isBlank()) return null
+        val target = file(context)
+        if (!target.exists()) return null
+        return runCatching {
+            val obj = JSONObject(target.readText())
+            if (obj.optString("sessionId") != sessionId || obj.optString("profileId") != profileId) {
+                return@runCatching null
+            }
+            val iv = Base64.decode(obj.optString("iv"), Base64.NO_WRAP)
+            val ct = Base64.decode(obj.optString("ct"), Base64.NO_WRAP)
+            val key = existingKey() ?: return@runCatching null
+            val cipher = Cipher.getInstance(AES_GCM)
+            cipher.init(Cipher.DECRYPT_MODE, key, GCMParameterSpec(GCM_TAG_BITS, iv))
+            cipher.updateAAD(aad(sessionId, profileId))
+            cipher.doFinal(ct)
+        }.getOrNull()
+    }
+
+    fun clear(context: Context) {
+        runCatching {
+            val target = file(context)
+            target.delete()
+            File(target.parentFile, "$FILE_NAME.${Process.myPid()}.tmp").delete()
+        }
+    }
+}
+
+/**
+ * Pure JVM gating logic for when biometric unlock may be offered on `:boot`.
+ * Strictly limited to `MODE_LOCK` on an active locked PIN session; `MODE_LOGOUT` and
+ * `MODE_SWITCH` remain PIN-only.
+ */
+object StuffBiometricLockPolicy {
+    fun canOfferBiometric(
+        mode: String,
+        session: StuffActiveSession,
+        profile: StuffProfile?,
+        hardwareAvailable: Boolean,
+        hasKeyMaterial: Boolean,
+    ): Boolean {
+        if (mode != StuffSessionSupervisor.MODE_LOCK) return false
+        if (!session.isLocked) return false
+        if (profile == null || profile.isGuest || !profile.hasPin || !profile.biometricEnabled) return false
+        if (session.activeProfileId != profile.id) return false
+        return hardwareAvailable && hasKeyMaterial
     }
 }
 
@@ -434,6 +575,20 @@ object StuffSessionSupervisor {
     fun lockActiveSession(context: Context) {
         val active = StuffProfileRegistry.activeProfile(context)
         if (active == null || !active.hasPin) return
+        val currentSession = StuffSessionStore.read(context)
+        if (currentSession.isLoggedIn &&
+            currentSession.activeProfileId == active.id &&
+            !StuffSessionBiometricStore.hasSealed(context, currentSession.sessionId, active.id)
+        ) {
+            val dek = StuffSessionKeyHolder.copyDek()
+            if (dek != null && dek.isNotEmpty()) {
+                try {
+                    StuffSessionBiometricStore.seal(context, currentSession.sessionId, active.id, dek)
+                } finally {
+                    dek.fill(0)
+                }
+            }
+        }
         StuffAdminElevation.clear()
         StuffSessionStore.markLocked(context)
         launchBoot(context, MODE_LOCK)
@@ -457,6 +612,7 @@ object StuffSessionSupervisor {
         val prevId = prev.activeProfileId
         StuffAdminElevation.clear()
         StuffSessionKeyHolder.clear()
+        StuffSessionBiometricStore.clear(context)
         StuffSessionStore.clearSession(context)
 
         val pkg = context.packageName
@@ -538,6 +694,14 @@ object StuffSessionSupervisor {
             }
         }
         runCatching { context.startActivity(intent) }
+    }
+
+    /** Returns to the Stuff home shell instead of dropping to the Android launcher. */
+    fun returnToShell(activity: Activity, finishActivity: Boolean = true) {
+        launchShell(activity, clearTask = false)
+        if (finishActivity) {
+            activity.finish()
+        }
     }
 
     /** Brings the running session task (shell or miniapp) back to the front, or launches the shell. */

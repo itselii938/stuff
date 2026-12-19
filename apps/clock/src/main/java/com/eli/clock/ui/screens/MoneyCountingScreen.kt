@@ -107,19 +107,18 @@ fun MoneyCountingScreen(viewModel: MoneyCountingViewModel = viewModel()) {
     }
 
     pendingDelete?.let { session ->
-        AlertDialog(
+        com.yilai.stuff.core.StuffPopup(
             onDismissRequest = { pendingDelete = null },
-            title = { Text("Delete this session?") },
-            text = { Text(String.format(Locale.UK, "The $%.2f session is removed from this device.", session.totalEarned)) },
-            confirmButton = {
-                TextButton(onClick = {
-                    viewModel.deleteSession(session)
-                    pendingDelete = null
-                }) { Text("Delete", color = MaterialTheme.colorScheme.error) }
+            title = "Delete this session?",
+            message = String.format(Locale.UK, "The $%.2f session is removed from this device.", session.totalEarned),
+            primaryLabel = "Delete",
+            destructive = true,
+            onPrimaryClick = {
+                viewModel.deleteSession(session)
+                pendingDelete = null
             },
-            dismissButton = {
-                TextButton(onClick = { pendingDelete = null }) { Text("Cancel") }
-            }
+            secondaryLabel = "Cancel",
+            onSecondaryClick = { pendingDelete = null },
         )
     }
 }

@@ -13,15 +13,50 @@ enum class CallDirection {
     UNKNOWN
 }
 
+data class ContactFieldValue(
+    val value: String,
+    val label: String = "Other",
+    val type: Int = 0
+)
+
+data class ContactDraft(
+    val displayName: String,
+    val phones: List<ContactFieldValue> = emptyList(),
+    val emails: List<ContactFieldValue> = emptyList(),
+    val nickname: String = "",
+    val company: String = "",
+    val department: String = "",
+    val jobTitle: String = "",
+    val address: String = "",
+    val website: String = "",
+    val birthday: String = "",
+    val notes: String = ""
+)
+
 data class PhoneContact(
     val id: Long,
     val displayName: String,
     val numbers: List<String>,
     val emails: List<String> = emptyList(),
     val isFavorite: Boolean = false,
-    val photoUri: String? = null
+    val photoUri: String? = null,
+    val labeledPhones: List<ContactFieldValue> = numbers.map { ContactFieldValue(it, "Mobile", 2) },
+    val labeledEmails: List<ContactFieldValue> = emails.map { ContactFieldValue(it, "Home", 1) },
+    val nickname: String = "",
+    val company: String = "",
+    val department: String = "",
+    val jobTitle: String = "",
+    val address: String = "",
+    val website: String = "",
+    val birthday: String = "",
+    val notes: String = ""
 ) {
     val primaryNumber: String get() = numbers.firstOrNull().orEmpty()
+    val organizationSummary: String
+        get() = listOf(jobTitle, company, department)
+            .map { it.trim() }
+            .filter { it.isNotEmpty() }
+            .joinToString(" · ")
 }
 
 data class CallLogEntry(
@@ -69,6 +104,9 @@ object PhoneLogic {
         if (q.isEmpty()) return emptyList()
         return contacts.filter { contact ->
             toT9Digits(contact.displayName).contains(q) ||
+                (contact.nickname.isNotBlank() && toT9Digits(contact.nickname).contains(q)) ||
+                (contact.company.isNotBlank() && toT9Digits(contact.company).contains(q)) ||
+                (contact.jobTitle.isNotBlank() && toT9Digits(contact.jobTitle).contains(q)) ||
                 contact.numbers.any { num -> toT9Digits(num).contains(q) }
         }
     }
@@ -79,6 +117,12 @@ object PhoneLogic {
         val digitsQuery = q.filter { it.isDigit() || it == '+' }
         return contacts.filter { contact ->
             contact.displayName.lowercase().contains(q) ||
+                contact.nickname.lowercase().contains(q) ||
+                contact.company.lowercase().contains(q) ||
+                contact.department.lowercase().contains(q) ||
+                contact.jobTitle.lowercase().contains(q) ||
+                contact.notes.lowercase().contains(q) ||
+                contact.emails.any { it.lowercase().contains(q) } ||
                 contact.numbers.any { num ->
                     num.lowercase().contains(q) ||
                         (digitsQuery.isNotEmpty() && num.filter { it.isDigit() || it == '+' }.contains(digitsQuery))

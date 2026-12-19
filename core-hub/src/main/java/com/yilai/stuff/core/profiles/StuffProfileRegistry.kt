@@ -355,6 +355,9 @@ object StuffProfileRegistry {
         val next = StuffProfilePolicy.deleteProfile(current, profileId)
         saveLocked(f, next)
         StuffStorage.deleteProfileStorage(context, profileId)
+        if (StuffSessionStore.activeProfileId(context) == profileId) {
+            StuffSessionBiometricStore.clear(context)
+        }
         runCatching { onDeleteProfileKey?.invoke(profileId) }
     }
 
@@ -382,6 +385,9 @@ object StuffProfileRegistry {
             }
         }
         update(context) { StuffProfilePolicy.clearPin(it, profileId) }
+        if (isActive) {
+            StuffSessionBiometricStore.clear(context)
+        }
     }
 
     fun verifyPin(context: Context, profileId: String, pin: String): ByteArray? {

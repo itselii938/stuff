@@ -406,49 +406,43 @@ internal fun AuthenticatorScreen(repo: TotpVaultRepository) {
         var issuer by remember { mutableStateOf("") }
         var accountName by remember { mutableStateOf("") }
         var secret by remember { mutableStateOf("") }
-        AlertDialog(
+        com.yilai.stuff.core.StuffPopup(
             onDismissRequest = { showManualDialog = false },
-            title = { Text("Add 2FA Account") },
-            text = {
-                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    OutlinedTextField(value = issuer, onValueChange = { issuer = it }, label = { Text("Issuer (e.g. GitHub)") }, singleLine = true)
-                    OutlinedTextField(value = accountName, onValueChange = { accountName = it }, label = { Text("Account / Email") }, singleLine = true)
-                    OutlinedTextField(value = secret, onValueChange = { secret = it }, label = { Text("Base32 Secret") }, singleLine = true)
-                }
+            title = "Add 2FA Account",
+            primaryLabel = "Add",
+            primaryEnabled = TotpEngine.decodeBase32(secret).isNotEmpty(),
+            onPrimaryClick = {
+                val acc = TotpAccount(
+                    id = UUID.randomUUID().toString(),
+                    issuer = issuer.trim().ifBlank { "Account" },
+                    accountName = accountName.trim().ifBlank { "default" },
+                    secretBase32 = secret.replace(" ", "").uppercase()
+                )
+                accounts = repo.addOrUpdate(acc)
+                showManualDialog = false
             },
-            confirmButton = {
-                TextButton(
-                    enabled = TotpEngine.decodeBase32(secret).isNotEmpty(),
-                    onClick = {
-                        val acc = TotpAccount(
-                            id = UUID.randomUUID().toString(),
-                            issuer = issuer.trim().ifBlank { "Account" },
-                            accountName = accountName.trim().ifBlank { "default" },
-                            secretBase32 = secret.replace(" ", "").uppercase()
-                        )
-                        accounts = repo.addOrUpdate(acc)
-                        showManualDialog = false
-                    }
-                ) { Text("Add") }
-            },
-            dismissButton = { TextButton(onClick = { showManualDialog = false }) { Text("Cancel") } }
-        )
+            secondaryLabel = "Cancel",
+            onSecondaryClick = { showManualDialog = false },
+        ) {
+            OutlinedTextField(value = issuer, onValueChange = { issuer = it }, label = { Text("Issuer (e.g. GitHub)") }, singleLine = true, modifier = Modifier.fillMaxWidth())
+            OutlinedTextField(value = accountName, onValueChange = { accountName = it }, label = { Text("Account / Email") }, singleLine = true, modifier = Modifier.fillMaxWidth())
+            OutlinedTextField(value = secret, onValueChange = { secret = it }, label = { Text("Base32 Secret") }, singleLine = true, modifier = Modifier.fillMaxWidth())
+        }
     }
 
     deleteAccount?.let { acc ->
-        AlertDialog(
+        com.yilai.stuff.core.StuffPopup(
             onDismissRequest = { deleteAccount = null },
-            title = { Text("Delete ${acc.issuer}?") },
-            text = { Text("The account and its secret are removed from this device.") },
-            confirmButton = {
-                TextButton(onClick = {
-                    accounts = repo.delete(acc.id)
-                    deleteAccount = null
-                }) { Text("Delete", color = MaterialTheme.colorScheme.error) }
+            title = "Delete ${acc.issuer}?",
+            message = "The account and its secret are removed from this device.",
+            primaryLabel = "Delete",
+            destructive = true,
+            onPrimaryClick = {
+                accounts = repo.delete(acc.id)
+                deleteAccount = null
             },
-            dismissButton = {
-                TextButton(onClick = { deleteAccount = null }) { Text("Cancel") }
-            }
+            secondaryLabel = "Cancel",
+            onSecondaryClick = { deleteAccount = null },
         )
     }
 
@@ -462,44 +456,42 @@ internal fun AuthenticatorScreen(repo: TotpVaultRepository) {
 
     if (backupMode != null && backupUri != null) {
         var pw by remember { mutableStateOf("") }
-        AlertDialog(
+        com.yilai.stuff.core.StuffPopup(
             onDismissRequest = { backupMode = null; backupUri = null },
-            title = { Text(if (backupMode == "export") "Encrypt .stuffvault" else "Decrypt .stuffvault") },
-            text = {
-                OutlinedTextField(
-                    value = pw,
-                    onValueChange = { pw = it },
-                    label = { Text("Passphrase") },
-                    visualTransformation = PasswordVisualTransformation(),
-                    singleLine = true
-                )
-            },
-            confirmButton = {
-                TextButton(
-                    enabled = pw.length >= 4,
-                    onClick = {
-                        val uri = backupUri!!
-                        val mode = backupMode!!
-                        backupMode = null
-                        backupUri = null
-                        runCatching {
-                            if (mode == "export") {
-                                val bytes = repo.exportStuffVault(pw)
-                                context.contentResolver.openOutputStream(uri)?.use { it.write(bytes) }
-                                Toast.makeText(context, "Exported 2FA backup", Toast.LENGTH_SHORT).show()
-                            } else {
-                                val bytes = context.contentResolver.openInputStream(uri)?.use { it.readBytes() } ?: byteArrayOf()
-                                val count = repo.importStuffVault(bytes, pw)
-                                accounts = repo.loadAll()
-                                Toast.makeText(context, "Imported $count accounts", Toast.LENGTH_SHORT).show()
-                            }
-                        }.onFailure {
-                            Toast.makeText(context, "Failed: ${it.message}", Toast.LENGTH_SHORT).show()
-                        }
+            title = if (backupMode == "export") "Encrypt .stuffvault" else "Decrypt .stuffvault",
+            primaryLabel = "Confirm",
+            primaryEnabled = pw.length >= 4,
+            onPrimaryClick = {
+                val uri = backupUri!!
+                val mode = backupMode!!
+                backupMode = null
+                backupUri = null
+                runCatching {
+                    if (mode == "export") {
+                        val bytes = repo.exportStuffVault(pw)
+                        context.contentResolver.openOutputStream(uri)?.use { it.write(bytes) }
+                        Toast.makeText(context, "Exported 2FA backup", Toast.LENGTH_SHORT).show()
+                    } else {
+                        val bytes = context.contentResolver.openInputStream(uri)?.use { it.readBytes() } ?: byteArrayOf()
+                        val count = repo.importStuffVault(bytes, pw)
+                        accounts = repo.loadAll()
+                        Toast.makeText(context, "Imported $count accounts", Toast.LENGTH_SHORT).show()
                     }
-                ) { Text("Confirm") }
+                }.onFailure {
+                    Toast.makeText(context, "Failed: ${it.message}", Toast.LENGTH_SHORT).show()
+                }
             },
-            dismissButton = { TextButton(onClick = { backupMode = null; backupUri = null }) { Text("Cancel") } }
-        )
+            secondaryLabel = "Cancel",
+            onSecondaryClick = { backupMode = null; backupUri = null },
+        ) {
+            OutlinedTextField(
+                value = pw,
+                onValueChange = { pw = it },
+                label = { Text("Passphrase") },
+                visualTransformation = PasswordVisualTransformation(),
+                singleLine = true,
+                modifier = Modifier.fillMaxWidth()
+            )
+        }
     }
 }

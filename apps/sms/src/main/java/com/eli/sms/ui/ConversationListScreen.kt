@@ -522,51 +522,39 @@ fun ConversationListScreen(
 
     pendingDelete?.let { target ->
         val permanent = state.activeFilter == ConversationFilter.BIN || target.isBinned
-        AlertDialog(
+        val label = target.displayName.ifBlank { target.addresses.joinToString(", ") }
+        com.yilai.stuff.core.StuffPopup(
             onDismissRequest = { pendingDelete = null },
-            title = { Text(if (permanent) "Delete permanently?" else "Delete conversation?") },
-            text = {
-                val label = target.displayName.ifBlank { target.addresses.joinToString(", ") }
-                Text(
-                    if (permanent) {
-                        "Permanently delete messages with $label? This cannot be undone."
-                    } else {
-                        "Move conversation with $label to Bin?"
-                    }
-                )
+            title = if (permanent) "Delete permanently?" else "Delete conversation?",
+            message = if (permanent) {
+                "Permanently delete messages with $label? This cannot be undone."
+            } else {
+                "Move conversation with $label to Bin?"
             },
-            confirmButton = {
-                TextButton(
-                    onClick = {
-                        onDeleteThread(target.threadId)
-                        pendingDelete = null
-                    },
-                    colors = ButtonDefaults.textButtonColors(contentColor = MaterialTheme.colorScheme.error)
-                ) { Text("Delete") }
+            primaryLabel = "Delete",
+            destructive = true,
+            onPrimaryClick = {
+                onDeleteThread(target.threadId)
+                pendingDelete = null
             },
-            dismissButton = {
-                TextButton(onClick = { pendingDelete = null }) { Text("Cancel") }
-            }
+            secondaryLabel = "Cancel",
+            onSecondaryClick = { pendingDelete = null },
         )
     }
 
     if (emptyBinConfirm) {
-        AlertDialog(
+        com.yilai.stuff.core.StuffPopup(
             onDismissRequest = { emptyBinConfirm = false },
-            title = { Text("Empty Bin?") },
-            text = { Text("Permanently delete all conversations in Bin? This cannot be undone.") },
-            confirmButton = {
-                TextButton(
-                    onClick = {
-                        onEmptyBin()
-                        emptyBinConfirm = false
-                    },
-                    colors = ButtonDefaults.textButtonColors(contentColor = MaterialTheme.colorScheme.error)
-                ) { Text("Empty Bin") }
+            title = "Empty Bin?",
+            message = "Permanently delete all conversations in Bin? This cannot be undone.",
+            primaryLabel = "Empty Bin",
+            destructive = true,
+            onPrimaryClick = {
+                onEmptyBin()
+                emptyBinConfirm = false
             },
-            dismissButton = {
-                TextButton(onClick = { emptyBinConfirm = false }) { Text("Cancel") }
-            }
+            secondaryLabel = "Cancel",
+            onSecondaryClick = { emptyBinConfirm = false },
         )
     }
 }

@@ -29,4 +29,35 @@ class CalendarLogicTest {
         assertEquals("2", next?.id)
         assertNull(CalendarLogic.nextUpcomingEvent(listOf(e1), CalendarLogic.combineDateAndTime(d1, 10, 0, zone)))
     }
+
+    @Test
+    fun allDayEvents_sortFirstFormatAsAllDayAndComputeReminderTriggers() {
+        val zone = ZoneOffset.UTC
+        val d1 = LocalDate.of(2026, 11, 25)
+        val timed = CalendarEventItem(
+            id = "t1",
+            title = "Meeting",
+            notes = "Room B",
+            startMillis = CalendarLogic.combineDateAndTime(d1, 9, 0, zone),
+            endMillis = CalendarLogic.combineDateAndTime(d1, 10, 0, zone),
+            remindMinutesBefore = 15,
+            isAllDay = false
+        )
+        val allDay = CalendarEventItem(
+            id = "a1",
+            title = "Public holiday",
+            notes = "",
+            startMillis = CalendarLogic.combineDateAndTime(d1, 10, 0, zone),
+            endMillis = CalendarLogic.combineDateAndTime(d1, 23, 59, zone),
+            remindMinutesBefore = -1,
+            isAllDay = true
+        )
+
+        val sorted = CalendarLogic.eventsForDate(listOf(timed, allDay), d1, zone)
+        assertEquals(listOf("a1", "t1"), sorted.map { it.id })
+        assertEquals("All day", CalendarLogic.formatEventSchedule(allDay, zone))
+        assertEquals(timed.startMillis - 15 * 60_000L, CalendarLogic.reminderTriggerMillis(timed))
+        assertNull(CalendarLogic.reminderTriggerMillis(allDay))
+        assertEquals(listOf("t1"), CalendarLogic.filterEvents(listOf(timed, allDay), "room").map { it.id })
+    }
 }
