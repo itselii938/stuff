@@ -75,7 +75,6 @@ import com.yilai.stuff.kit.stuffHeaderHeight
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
-import org.osmdroid.config.Configuration
 import org.osmdroid.events.MapEventsReceiver
 import org.osmdroid.tileprovider.tilesource.TileSourceFactory
 import org.osmdroid.util.BoundingBox
@@ -109,6 +108,8 @@ internal fun MapsScreen() {
     var routeLoading by remember { mutableStateOf(false) }
     var travelMode by remember { mutableStateOf(TravelMode.DRIVE) }
     var showOfflineDialog by remember { mutableStateOf(false) }
+    val offlineController = remember { OfflineDownloadController() }
+    var offlineDownloadState by remember { mutableStateOf(OfflineDownloadState()) }
     var showSavedSheet by remember { mutableStateOf(false) }
     var locationDenied by remember { mutableStateOf(false) }
 
@@ -241,6 +242,7 @@ internal fun MapsScreen() {
         runCatching { cm?.registerDefaultNetworkCallback(callback) }
         onDispose {
             runCatching { cm?.unregisterNetworkCallback(callback) }
+            offlineController.cancel()
             mapViewRef?.onDetach()
         }
     }
@@ -555,7 +557,6 @@ internal fun MapsScreen() {
             AndroidView(
                 modifier = sourceModifier.fillMaxSize(),
                 factory = { ctx ->
-                    Configuration.getInstance().userAgentValue = ctx.packageName
                     MapView(ctx).apply {
                         setTileSource(TileSourceFactory.MAPNIK)
                         setMultiTouchControls(true)
@@ -600,6 +601,9 @@ internal fun MapsScreen() {
     if (showOfflineDialog) {
         OfflineMapsDialog(
             mapView = mapViewRef,
+            controller = offlineController,
+            downloadState = offlineDownloadState,
+            onDownloadStateChange = { offlineDownloadState = it },
             onDismiss = { showOfflineDialog = false }
         )
     }

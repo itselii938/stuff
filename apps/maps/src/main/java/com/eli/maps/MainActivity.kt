@@ -9,6 +9,7 @@ import com.eli.maps.ui.MapsScreen
 import com.yilai.stuff.core.StuffResume
 import com.yilai.stuff.core.StuffThemeRoot
 import org.osmdroid.config.Configuration
+import java.io.File
 
 open class MainActivity : ComponentActivity() {
     override fun attachBaseContext(newBase: android.content.Context) {
@@ -18,8 +19,17 @@ open class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(StuffResume.inject(this, savedInstanceState))
         enableEdgeToEdge()
-        Configuration.getInstance().load(applicationContext, PreferenceManager.getDefaultSharedPreferences(applicationContext))
-        Configuration.getInstance().userAgentValue = "StuffSuperApp/1.6"
+        val osmConfig = Configuration.getInstance()
+        osmConfig.load(applicationContext, PreferenceManager.getDefaultSharedPreferences(applicationContext))
+        val osmBase = File(filesDir, "osmdroid")
+        val osmCache = File(osmBase, "tiles")
+        runCatching {
+            osmBase.mkdirs()
+            osmCache.mkdirs()
+            osmConfig.osmdroidBasePath = osmBase
+            osmConfig.osmdroidTileCache = osmCache
+        }
+        osmConfig.userAgentValue = "StuffSuperApp/1.6 (https://github.com/itselii938/stuff)"
         setContent {
             StuffThemeRoot {
                 MapsScreen()

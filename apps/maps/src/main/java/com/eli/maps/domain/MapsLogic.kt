@@ -276,4 +276,43 @@ object MapsLogic {
         val deduped = recents.filterNot { it.equals(clean, ignoreCase = true) }
         return (listOf(clean) + deduped).take(maxItems)
     }
+
+    fun chooseOfflineZoomMax(
+        zoomMin: Int,
+        maxPreferred: Int,
+        maxTiles: Int,
+        countForZoom: (Int) -> Int
+    ): Int {
+        var zMax = maxPreferred.coerceAtLeast(zoomMin)
+        while (zMax > zoomMin && countForZoom(zMax) > maxTiles) {
+            zMax--
+        }
+        return zMax
+    }
+
+    fun formatCacheSize(bytes: Long): String {
+        val safe = bytes.coerceAtLeast(0L)
+        if (safe < 1024L) return "$safe B"
+        val kb = safe / 1024.0
+        if (kb < 1024.0) return "${kb.toInt().coerceAtLeast(1)} KB"
+        val mb = kb / 1024.0
+        return String.format(java.util.Locale.US, "%.1f MB", mb)
+    }
+
+    fun offlineMapsMessage(
+        allowsBulkDownload: Boolean,
+        zoomMin: Int,
+        zoomMax: Int,
+        tileEstimate: Int,
+        cachedBytes: Long?
+    ): String {
+        if (!allowsBulkDownload) {
+            return if (cachedBytes != null && cachedBytes > 0L) {
+                "OpenStreetMap tiles can't be bulk downloaded. Viewed areas are saved on this phone (${formatCacheSize(cachedBytes)} cached)."
+            } else {
+                "OpenStreetMap tiles can't be bulk downloaded. Viewed areas are saved on this phone as you browse."
+            }
+        }
+        return "Download tiles for the visible area? Zoom $zoomMin to $zoomMax, about $tileEstimate tiles."
+    }
 }

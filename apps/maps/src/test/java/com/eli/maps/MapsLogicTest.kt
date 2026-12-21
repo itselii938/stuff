@@ -74,4 +74,48 @@ class MapsLogicTest {
         assertEquals(15, recents.size)
         assertEquals("place 10", recents.first())
     }
+
+    @Test
+    fun offlineMapsHelpers_respectPolicyAndFormatCache() {
+        assertEquals("0 B", MapsLogic.formatCacheSize(-5))
+        assertEquals("512 B", MapsLogic.formatCacheSize(512))
+        assertEquals("12 KB", MapsLogic.formatCacheSize(12 * 1024L))
+        assertEquals("1.5 MB", MapsLogic.formatCacheSize((1.5 * 1024 * 1024).toLong()))
+
+        val disallowedWithCache = MapsLogic.offlineMapsMessage(
+            allowsBulkDownload = false,
+            zoomMin = 11,
+            zoomMax = 14,
+            tileEstimate = 300,
+            cachedBytes = 1_572_864L
+        )
+        assertTrue(disallowedWithCache.contains("can't be bulk downloaded"))
+        assertTrue(disallowedWithCache.contains("1.5 MB cached"))
+
+        val disallowedEmpty = MapsLogic.offlineMapsMessage(
+            allowsBulkDownload = false,
+            zoomMin = 11,
+            zoomMax = 14,
+            tileEstimate = 300,
+            cachedBytes = 0L
+        )
+        assertTrue(disallowedEmpty.contains("as you browse"))
+
+        val allowed = MapsLogic.offlineMapsMessage(
+            allowsBulkDownload = true,
+            zoomMin = 11,
+            zoomMax = 14,
+            tileEstimate = 365,
+            cachedBytes = null
+        )
+        assertEquals("Download tiles for the visible area? Zoom 11 to 14, about 365 tiles.", allowed)
+
+        val chosen = MapsLogic.chooseOfflineZoomMax(
+            zoomMin = 11,
+            maxPreferred = 15,
+            maxTiles = 1200,
+            countForZoom = { z -> when (z) { 15 -> 1600; 14 -> 400; else -> 100 } }
+        )
+        assertEquals(14, chosen)
+    }
 }
