@@ -1,5 +1,6 @@
 package com.eli.music
 
+import android.Manifest
 import android.app.Application
 import android.content.BroadcastReceiver
 import android.content.ComponentName
@@ -20,6 +21,8 @@ import androidx.core.net.toUri
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import com.yilai.stuff.core.StuffLiveCardStore
+import com.yilai.stuff.core.StuffPermissionBroker
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
@@ -96,11 +99,17 @@ class MusicViewModel(
             instance ?: synchronized(this) {
                 instance ?: MusicViewModel(app).also { instance = it }
             }
+
+        fun peek(): MusicViewModel? = instance
     }
 
     private val repository = MusicRepository(application)
     private val statsStore = ListeningStatsStore(application)
     private val audioManager = application.getSystemService(AudioManager::class.java)
+    private val initialLoadDone = CompletableDeferred<Unit>()
+    private var lastRestoredTrack: AudioTrack? = null
+    private var lastRestoredQueueUris: List<String> = emptyList()
+    private var lastRestoredPositionMs: Long = 0L
 
     private val _uiState = MutableStateFlow(MusicUiState())
     val uiState: StateFlow<MusicUiState> = _uiState.asStateFlow()
@@ -121,18 +130,28 @@ class MusicViewModel(
     private val serviceConnection = object : ServiceConnection {
         override fun onServiceConnected(name: ComponentName?, service: IBinder?) {
             val svc = (service as? MusicPlaybackService.LocalBinder)?.getService() ?: return
-            svc.onActionPlay = { play() }
-            svc.onActionPause = { pause() }
-            svc.onActionPlayPause = { togglePlayPause() }
-            svc.onActionNext = { skipNext() }
-            svc.onActionPrev = { skipPrevious() }
-            svc.onActionSeekTo = { seekTo(it) }
-            svc.onActionStop = { stopPlayback() }
-            playbackService = svc
+            attachPlaybackService(svc)
             syncMediaNotification()
         }
 
         override fun onServiceDisconnected(name: ComponentName?) {
+            playbackService = null
+        }
+    }
+
+    fun attachPlaybackService(svc: MusicPlaybackService) {
+        svc.onActionPlay = { play() }
+        svc.onActionPause = { pause() }
+        svc.onActionPlayPause = { handleExternalAction(MusicPlaybackService.ACTION_PLAY_PAUSE) }
+        svc.onActionNext = { handleExternalAction(MusicPlaybackService.ACTION_NEXT) }
+        svc.onActionPrev = { handleExternalAction(MusicPlaybackService.ACTION_PREV) }
+        svc.onActionSeekTo = { pos -> handleExternalAction(MusicPlaybackService.ACTION_SEEK_TO, pos) }
+        svc.onActionStop = { stopPlayback() }
+        playbackService = svc
+    }
+
+    fun detachPlaybackService(svc: MusicPlaybackService) {
+        if (playbackService === svc) {
             playbackService = null
         }
     }
@@ -190,16 +209,36 @@ class MusicViewModel(
             serviceBound = true
         }
         viewModelScope.launch(Dispatchers.IO) {
-            _listeningStats.value = statsStore.loadSummary()
-            val persisted = repository.loadPersistedState()
-            importedTracks = persisted.importedTracks
-            _uiState.update {
-                it.copy(
-                    playlists = persisted.playlists,
-                    allTracks = persisted.importedTracks,
-                    favoriteUris = persisted.favoriteUris,
-                    eqPreset = persisted.eqPreset
+            try {
+                _listeningStats.value = statsStore.loadSummary()
+                val persisted = repository.loadPersistedState()
+                importedTracks = persisted.importedTracks
+                lastRestoredTrack = persisted.lastTrack
+                lastRestoredQueueUris = persisted.lastQueueUris
+                lastRestoredPositionMs = persisted.lastPositionMs
+                val restored = MusicNotificationProgress.resolveRestoredQueue(
+                    availableTracks = persisted.importedTracks,
+                    lastTrack = persisted.lastTrack,
+                    lastQueueUris = persisted.lastQueueUris,
+                    lastPositionMs = persisted.lastPositionMs
                 )
+                _uiState.update { state ->
+                    val shouldRestoreQueue = state.queue.isEmpty() && restored.queue.isNotEmpty()
+                    state.copy(
+                        playlists = persisted.playlists,
+                        allTracks = persisted.importedTracks,
+                        favoriteUris = persisted.favoriteUris,
+                        eqPreset = persisted.eqPreset,
+                        queue = if (shouldRestoreQueue) restored.queue else state.queue,
+                        currentQueueIndex = if (shouldRestoreQueue) restored.currentIndex else state.currentQueueIndex,
+                        positionMs = if (shouldRestoreQueue) restored.positionMs else state.positionMs,
+                        durationMs = if (shouldRestoreQueue) {
+                            restored.queue.getOrNull(restored.currentIndex)?.durationMs ?: state.durationMs
+                        } else state.durationMs
+                    )
+                }
+            } finally {
+                initialLoadDone.complete(Unit)
             }
         }
     }
@@ -219,7 +258,29 @@ class MusicViewModel(
                 if (_uiState.value.hasAudioPermission) repository.scanDeviceAudio() else emptyList()
             }
             val merged = (mediaTracks + importedTracks).distinctBy { it.uriString }
-            _uiState.update { it.copy(allTracks = merged, isScanning = false) }
+            _uiState.update { state ->
+                val expandRestored = lastRestoredQueueUris.size > state.queue.size &&
+                    !state.isPlaying &&
+                    (state.queue.isEmpty() || state.queue.size == 1)
+                if (expandRestored) {
+                    val restored = MusicNotificationProgress.resolveRestoredQueue(
+                        availableTracks = merged,
+                        lastTrack = state.currentTrack ?: lastRestoredTrack,
+                        lastQueueUris = lastRestoredQueueUris,
+                        lastPositionMs = state.positionMs.takeIf { it > 0L } ?: lastRestoredPositionMs
+                    )
+                    state.copy(
+                        allTracks = merged,
+                        isScanning = false,
+                        queue = restored.queue,
+                        currentQueueIndex = restored.currentIndex,
+                        positionMs = restored.positionMs,
+                        durationMs = restored.queue.getOrNull(restored.currentIndex)?.durationMs ?: state.durationMs
+                    )
+                } else {
+                    state.copy(allTracks = merged, isScanning = false)
+                }
+            }
         }
     }
 
@@ -277,6 +338,7 @@ class MusicViewModel(
             )
         }
         startMediaPlayer(shuffled.first())
+        persistStateAsync()
     }
 
     fun playTrack(track: AudioTrack, queueSource: List<AudioTrack> = _uiState.value.visibleTracks) {
@@ -296,6 +358,7 @@ class MusicViewModel(
             )
         }
         startMediaPlayer(track)
+        persistStateAsync()
     }
 
     fun playNext(track: AudioTrack) {
@@ -330,6 +393,7 @@ class MusicViewModel(
         val track = _uiState.value.queue.getOrNull(index) ?: return
         _uiState.update { it.copy(currentQueueIndex = index, positionMs = 0L, durationMs = track.durationMs) }
         startMediaPlayer(track)
+        persistStateAsync()
     }
 
     fun toggleFavorite(track: AudioTrack) {
@@ -415,7 +479,7 @@ class MusicViewModel(
         bassBoost = null
     }
 
-    private fun startMediaPlayer(track: AudioTrack) {
+    private fun startMediaPlayer(track: AudioTrack, startPositionMs: Long = 0L) {
         stopMediaPlayerOnly()
         val app = getApplication<Application>()
         audioManager?.requestAudioFocus(focusRequest)
@@ -434,16 +498,23 @@ class MusicViewModel(
                 if (speed != 1.0f) {
                     runCatching { mp.playbackParams = PlaybackParams().setSpeed(speed) }
                 }
+                val resolvedDuration = mp.duration.toLong().coerceAtLeast(track.durationMs)
+                val maxSeek = (resolvedDuration - 1_000L).coerceAtLeast(0L)
+                val seekTarget = startPositionMs.coerceIn(0L, maxSeek)
+                if (seekTarget > 0L) {
+                    runCatching { mp.seekTo(seekTarget.toInt()) }
+                }
                 attachAudioEffects(mp.audioSessionId)
                 mp.start()
                 _uiState.update {
                     it.copy(
                         isPlaying = true,
-                        durationMs = mp.duration.toLong().coerceAtLeast(track.durationMs),
-                        positionMs = 0L
+                        durationMs = resolvedDuration,
+                        positionMs = seekTarget
                     )
                 }
                 syncMediaNotification()
+                persistStateAsync()
                 startTicker()
             }
             player.setOnCompletionListener { onTrackCompleted() }
@@ -496,11 +567,89 @@ class MusicViewModel(
         }
     }
 
+    fun handleExternalAction(action: String, seekPositionMs: Long = -1L) {
+        if (action == MusicPlaybackService.ACTION_STOP) {
+            stopPlayback()
+            return
+        }
+        val stateNow = _uiState.value
+        if (initialLoadDone.isCompleted && stateNow.queue.isNotEmpty()) {
+            dispatchReadyExternalAction(action, seekPositionMs)
+            return
+        }
+        viewModelScope.launch {
+            ensureSessionReadyForExternalAction()
+            dispatchReadyExternalAction(action, seekPositionMs)
+        }
+    }
+
+    private suspend fun ensureSessionReadyForExternalAction() {
+        initialLoadDone.await()
+        val app = getApplication<Application>()
+        val granted = StuffPermissionBroker.hasEffectivePermission(
+            app,
+            "music",
+            Manifest.permission.READ_MEDIA_AUDIO
+        )
+        if (_uiState.value.hasAudioPermission != granted) {
+            _uiState.update { it.copy(hasAudioPermission = granted) }
+        }
+        val needsScan = granted && _uiState.value.allTracks.none { !it.isImported }
+        if (needsScan) {
+            val mediaTracks = withContext(Dispatchers.IO) { repository.scanDeviceAudio() }
+            val merged = (mediaTracks + importedTracks).distinctBy { it.uriString }
+            _uiState.update { state ->
+                val restored = MusicNotificationProgress.resolveRestoredQueue(
+                    availableTracks = merged,
+                    lastTrack = state.currentTrack ?: lastRestoredTrack,
+                    lastQueueUris = lastRestoredQueueUris,
+                    lastPositionMs = state.positionMs.takeIf { it > 0L } ?: lastRestoredPositionMs
+                )
+                state.copy(
+                    allTracks = merged,
+                    queue = if (!state.isPlaying && restored.queue.size > state.queue.size) restored.queue else state.queue,
+                    currentQueueIndex = if (!state.isPlaying && restored.queue.size > state.queue.size) restored.currentIndex else state.currentQueueIndex,
+                    positionMs = if (state.queue.isEmpty()) restored.positionMs else state.positionMs,
+                    durationMs = if (state.queue.isEmpty()) {
+                        restored.queue.getOrNull(restored.currentIndex)?.durationMs ?: state.durationMs
+                    } else state.durationMs
+                )
+            }
+        } else if (_uiState.value.queue.isEmpty()) {
+            val restored = MusicNotificationProgress.resolveRestoredQueue(
+                availableTracks = _uiState.value.allTracks,
+                lastTrack = lastRestoredTrack,
+                lastQueueUris = lastRestoredQueueUris,
+                lastPositionMs = lastRestoredPositionMs
+            )
+            if (restored.queue.isNotEmpty()) {
+                _uiState.update { state ->
+                    state.copy(
+                        queue = restored.queue,
+                        currentQueueIndex = restored.currentIndex,
+                        positionMs = restored.positionMs,
+                        durationMs = restored.queue.getOrNull(restored.currentIndex)?.durationMs ?: state.durationMs
+                    )
+                }
+            }
+        }
+    }
+
+    private fun dispatchReadyExternalAction(action: String, seekPositionMs: Long) {
+        when (action) {
+            MusicPlaybackService.ACTION_PLAY_PAUSE -> togglePlayPause()
+            MusicPlaybackService.ACTION_NEXT -> skipNext()
+            MusicPlaybackService.ACTION_PREV -> skipPrevious()
+            MusicPlaybackService.ACTION_SEEK_TO -> if (seekPositionMs >= 0L) seekTo(seekPositionMs)
+            MusicPlaybackService.ACTION_STOP -> stopPlayback()
+        }
+    }
+
     fun togglePlayPause() {
         val player = mediaPlayer
         val state = _uiState.value
         if (player == null) {
-            state.currentTrack?.let { startMediaPlayer(it) }
+            state.currentTrack?.let { startMediaPlayer(it, startPositionMs = state.positionMs) }
                 ?: state.visibleTracks.firstOrNull()?.let { playTrack(it) }
             return
         }
@@ -538,6 +687,7 @@ class MusicViewModel(
             )
         }
         syncMediaNotification()
+        persistStateAsync()
     }
 
     fun skipNext() {
@@ -549,8 +699,9 @@ class MusicViewModel(
             shuffle = state.shuffleEnabled
         ) ?: return
         val track = state.queue[nextIdx]
-        _uiState.update { it.copy(currentQueueIndex = nextIdx, positionMs = 0L) }
+        _uiState.update { it.copy(currentQueueIndex = nextIdx, positionMs = 0L, durationMs = track.durationMs) }
         startMediaPlayer(track)
+        persistStateAsync()
     }
 
     fun skipPrevious() {
@@ -565,8 +716,9 @@ class MusicViewModel(
             repeatMode = state.repeatMode
         ) ?: return
         val track = state.queue[prevIdx]
-        _uiState.update { it.copy(currentQueueIndex = prevIdx, positionMs = 0L) }
+        _uiState.update { it.copy(currentQueueIndex = prevIdx, positionMs = 0L, durationMs = track.durationMs) }
         startMediaPlayer(track)
+        persistStateAsync()
     }
 
     fun seekTo(positionMs: Long) {
@@ -574,6 +726,7 @@ class MusicViewModel(
         runCatching { mediaPlayer?.seekTo(clamped.toInt()) }
         _uiState.update { it.copy(positionMs = clamped) }
         syncMediaNotification()
+        persistStateAsync()
     }
 
     fun toggleShuffle() {
@@ -655,12 +808,25 @@ class MusicViewModel(
 
     private fun persistStateAsync() {
         val state = _uiState.value
+        val lastTrack = state.currentTrack ?: lastRestoredTrack
+        val lastQueueUris = if (state.queue.isNotEmpty()) {
+            state.queue.map { it.uriString }.take(200)
+        } else {
+            lastRestoredQueueUris
+        }
+        val lastPos = if (state.currentTrack != null) state.positionMs else lastRestoredPositionMs
+        lastRestoredTrack = lastTrack
+        lastRestoredQueueUris = lastQueueUris
+        lastRestoredPositionMs = lastPos
         viewModelScope.launch(Dispatchers.IO) {
             repository.savePersistedState(
                 playlists = state.playlists,
                 importedTracks = importedTracks,
                 favoriteUris = state.favoriteUris,
-                eqPreset = state.eqPreset
+                eqPreset = state.eqPreset,
+                lastTrack = lastTrack,
+                lastQueueUris = lastQueueUris,
+                lastPositionMs = lastPos
             )
         }
     }
@@ -702,11 +868,8 @@ class MusicViewModel(
 
     /** Full stop, used by the notification's dismiss and stop actions. */
     fun stopPlayback() {
-        tickerJob?.cancel()
-        stopMediaPlayerOnly()
-        _uiState.update { it.copy(isPlaying = false, positionMs = 0L) }
+        stopFromService()
         val app = getApplication<Application>()
-        StuffLiveCardStore.updateMusic(app, null, null, false, null)
         runCatching {
             app.startService(
                 Intent(app, MusicPlaybackService::class.java).apply {
@@ -714,6 +877,16 @@ class MusicViewModel(
                 }
             )
         }
+    }
+
+    /** Stops playback without re-sending ACTION_STOP to the service. */
+    fun stopFromService() {
+        tickerJob?.cancel()
+        stopMediaPlayerOnly()
+        _uiState.update { it.copy(isPlaying = false, positionMs = 0L) }
+        val app = getApplication<Application>()
+        StuffLiveCardStore.updateMusic(app, null, null, false, null)
+        persistStateAsync()
     }
 
     private fun stopMediaPlayerOnly() {

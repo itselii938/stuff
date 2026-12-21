@@ -86,50 +86,26 @@ class MusicPlaybackService : Service() {
     }
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
-        when (val act = intent?.action) {
-            ACTION_PLAY_PAUSE -> dispatchControl(act, onActionPlayPause)
-            ACTION_NEXT -> dispatchControl(act, onActionNext)
-            ACTION_PREV -> dispatchControl(act, onActionPrev)
+        val act = intent?.action ?: return START_NOT_STICKY
+        val vm = MusicViewModel.obtain(application)
+        vm.attachPlaybackService(this)
+        when (act) {
+            ACTION_PLAY_PAUSE, ACTION_NEXT, ACTION_PREV -> {
+                vm.handleExternalAction(act)
+            }
             ACTION_SEEK_TO -> {
                 val posMs = intent.getLongExtra(EXTRA_SEEK_POSITION_MS, -1L)
                 if (posMs >= 0L) {
-                    if (onActionSeekTo != null) {
-                        onActionSeekTo?.invoke(posMs)
-                    } else {
-                        runCatching {
-                            sendBroadcast(
-                                Intent(BROADCAST_CONTROL).apply {
-                                    setPackage(packageName)
-                                    putExtra(EXTRA_CONTROL_ACTION, ACTION_SEEK_TO)
-                                    putExtra(EXTRA_SEEK_POSITION_MS, posMs)
-                                }
-                            )
-                        }
-                    }
+                    vm.handleExternalAction(act, posMs)
                 }
             }
             ACTION_STOP -> {
-                dispatchControl(act, onActionStop)
+                vm.stopFromService()
                 stopNotificationAndSession()
                 stopSelf()
             }
         }
         return START_NOT_STICKY
-    }
-
-    private fun dispatchControl(action: String, localCallback: (() -> Unit)?) {
-        if (localCallback != null) {
-            localCallback.invoke()
-        } else {
-            runCatching {
-                sendBroadcast(
-                    Intent(BROADCAST_CONTROL).apply {
-                        setPackage(packageName)
-                        putExtra(EXTRA_CONTROL_ACTION, action)
-                    }
-                )
-            }
-        }
     }
 
     override fun onBind(intent: Intent?): IBinder = binder
@@ -383,6 +359,7 @@ class MusicPlaybackService : Service() {
     }
 
     override fun onDestroy() {
+        MusicViewModel.peek()?.detachPlaybackService(this)
         com.yilai.stuff.core.StuffLiveCapsuleStore.remove(this, "music")
         foregroundStarted = false
         mediaSession?.isActive = false

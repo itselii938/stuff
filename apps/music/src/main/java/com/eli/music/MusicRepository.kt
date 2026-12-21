@@ -20,7 +20,10 @@ class MusicRepository(private val context: Context) {
         val playlists: List<MusicPlaylist>,
         val importedTracks: List<AudioTrack>,
         val favoriteUris: Set<String> = emptySet(),
-        val eqPreset: EqualizerPreset = EqualizerPreset.NORMAL
+        val eqPreset: EqualizerPreset = EqualizerPreset.NORMAL,
+        val lastTrack: AudioTrack? = null,
+        val lastQueueUris: List<String> = emptyList(),
+        val lastPositionMs: Long = 0L
     )
 
     fun scanDeviceAudio(): List<AudioTrack> {
@@ -192,7 +195,35 @@ class MusicRepository(private val context: Context) {
             val eqPreset = runCatching {
                 EqualizerPreset.valueOf(root.optString("eqPreset", EqualizerPreset.NORMAL.name))
             }.getOrDefault(EqualizerPreset.NORMAL)
-            PersistedMusicState(playlists, imported, favs, eqPreset)
+            PersistedMusicState(
+                playlists = playlists,
+                importedTracks = imported,
+                favoriteUris = favs,
+                eqPreset = eqPreset,
+                lastTrack = root.optJSONObject("lastTrack")?.let { obj ->
+                    val uri = obj.optString("uriString").takeIf { it.isNotBlank() } ?: return@let null
+                    AudioTrack(
+                        id = obj.optString("id").ifBlank { "last" },
+                        uriString = uri,
+                        title = obj.optString("title").ifBlank { "Unknown Track" },
+                        artist = obj.optString("artist").ifBlank { "Unknown Artist" },
+                        album = obj.optString("album").ifBlank { "Unknown Album" },
+                        durationMs = obj.optLong("durationMs", 0L),
+                        albumArtUri = obj.optString("albumArtUri").takeIf { it.isNotBlank() },
+                        dateAddedSec = obj.optLong("dateAddedSec", 0L),
+                        isImported = obj.optBoolean("isImported", false),
+                        folderName = obj.optString("folderName").ifBlank { "Music" }
+                    )
+                },
+                lastQueueUris = buildList {
+                    val arr = root.optJSONArray("lastQueueUris") ?: JSONArray()
+                    for (i in 0 until arr.length()) {
+                        val u = arr.optString(i)
+                        if (u.isNotBlank()) add(u)
+                    }
+                },
+                lastPositionMs = root.optLong("lastPositionMs", 0L).coerceAtLeast(0L)
+            )
         }.getOrDefault(PersistedMusicState(emptyList(), emptyList()))
     }
 
@@ -201,7 +232,10 @@ class MusicRepository(private val context: Context) {
         playlists: List<MusicPlaylist>,
         importedTracks: List<AudioTrack>,
         favoriteUris: Set<String> = emptySet(),
-        eqPreset: EqualizerPreset = EqualizerPreset.NORMAL
+        eqPreset: EqualizerPreset = EqualizerPreset.NORMAL,
+        lastTrack: AudioTrack? = null,
+        lastQueueUris: List<String> = emptyList(),
+        lastPositionMs: Long = 0L
     ) {
         runCatching {
             stateFile.parentFile?.mkdirs()
@@ -238,6 +272,27 @@ class MusicRepository(private val context: Context) {
                 put("importedTracks", impArray)
                 put("favoriteUris", JSONArray(favoriteUris.toList()))
                 put("eqPreset", eqPreset.name)
+                if (lastTrack != null) {
+                    put(
+                        "lastTrack",
+                        JSONObject().apply {
+                            put("id", lastTrack.id)
+                            put("uriString", lastTrack.uriString)
+                            put("title", lastTrack.title)
+                            put("artist", lastTrack.artist)
+                            put("album", lastTrack.album)
+                            put("durationMs", lastTrack.durationMs)
+                            put("albumArtUri", lastTrack.albumArtUri ?: "")
+                            put("dateAddedSec", lastTrack.dateAddedSec)
+                            put("isImported", lastTrack.isImported)
+                            put("folderName", lastTrack.folderName)
+                        }
+                    )
+                }
+                if (lastQueueUris.isNotEmpty()) {
+                    put("lastQueueUris", JSONArray(lastQueueUris.take(200)))
+                }
+                put("lastPositionMs", lastPositionMs.coerceAtLeast(0L))
             }
             val tmp = File(stateFile.parentFile, "music_state.json.tmp")
             tmp.writeText(root.toString())

@@ -60,6 +60,8 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.StrokeCap
@@ -163,7 +165,7 @@ fun StuffDynamicIsland(
         if (!hasLiveTicker) return@LaunchedEffect
         while (true) {
             nowMs = System.currentTimeMillis()
-            delay(1_000L)
+            delay(500L)
         }
     }
 
@@ -193,8 +195,14 @@ fun StuffDynamicIsland(
 
     val safeIndex = selectedIndex.coerceIn(0, activeCapsules.lastIndex)
     val active = activeCapsules[safeIndex]
-    val accent = Color(active.accentArgb)
+    val accent = Color(StuffLiveCapsuleProgress.visibleAccentArgb(active.accentArgb))
     val timerText = formatCapsuleTimer(active, nowMs)
+    LaunchedEffect(active.id, active.positionMs, active.positionUpdatedAtMs, active.isRunning) {
+        nowMs = System.currentTimeMillis()
+    }
+    val collapsedMusicProgress = if (active.appId == "music") {
+        StuffLiveCapsuleProgress.effectiveProgress(active, nowMs)?.coerceIn(0f, 1f)
+    } else null
 
     if (!expanded) {
         Box(
@@ -220,10 +228,32 @@ fun StuffDynamicIsland(
                             },
                         ),
                 ) {
-                    Row(
-                        modifier = Modifier.padding(horizontal = 12.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
+                    Box(contentAlignment = Alignment.Center) {
+                        if (collapsedMusicProgress != null) {
+                            Canvas(modifier = Modifier.matchParentSize()) {
+                                val fillW = size.width * collapsedMusicProgress
+                                drawRect(
+                                    color = accent.copy(alpha = if (active.isRunning) 0.42f else 0.24f),
+                                    topLeft = Offset.Zero,
+                                    size = Size(fillW, size.height),
+                                )
+                                val barH = 2.5.dp.toPx()
+                                drawRect(
+                                    color = Color.White.copy(alpha = 0.14f),
+                                    topLeft = Offset(0f, size.height - barH),
+                                    size = Size(size.width, barH),
+                                )
+                                drawRect(
+                                    color = accent.copy(alpha = if (active.isRunning) 0.95f else 0.60f),
+                                    topLeft = Offset(0f, size.height - barH),
+                                    size = Size(fillW, barH),
+                                )
+                            }
+                        }
+                        Row(
+                            modifier = Modifier.padding(horizontal = 12.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
                         Icon(
                             imageVector = capsuleIcon(active.iconKey),
                             contentDescription = active.title,
@@ -251,6 +281,7 @@ fun StuffDynamicIsland(
                             timerText = timerText,
                             nowMs = nowMs,
                         )
+                        }
                     }
                 }
 
@@ -290,6 +321,19 @@ fun StuffDynamicIsland(
     }
 
     var dragOffsetY by remember(active.id) { mutableFloatStateOf(0f) }
+    var musicScrubbing by remember(active.id) { mutableStateOf(false) }
+    var musicScrubFraction by remember(active.id) { mutableFloatStateOf(0f) }
+    var pendingSeekFraction by remember(active.id) { mutableStateOf<Float?>(null) }
+    LaunchedEffect(active.positionMs, active.positionUpdatedAtMs) {
+        pendingSeekFraction = null
+    }
+    val expandedMusicProgress = if (active.appId == "music") {
+        when {
+            musicScrubbing -> musicScrubFraction.coerceIn(0f, 1f)
+            pendingSeekFraction != null -> pendingSeekFraction!!.coerceIn(0f, 1f)
+            else -> StuffLiveCapsuleProgress.effectiveProgress(active, nowMs)?.coerceIn(0f, 1f)
+        }
+    } else null
     val collapseThresholdPx = with(density) { 48.dp.toPx() }
     val collapse: () -> Unit = {
         expanded = false
@@ -356,17 +400,47 @@ fun StuffDynamicIsland(
                     )
                 },
         ) {
-            Column(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(
-                        top = layout.expandedContentTopDp.dp,
-                        start = 18.dp,
-                        end = 18.dp,
-                        bottom = 16.dp,
-                    ),
-                verticalArrangement = Arrangement.spacedBy(12.dp),
-            ) {
+            Box(modifier = Modifier.fillMaxWidth()) {
+                if (expandedMusicProgress != null) {
+                    Canvas(modifier = Modifier.matchParentSize()) {
+                        val fillW = size.width * expandedMusicProgress
+                        drawRect(
+                            color = accent.copy(alpha = if (active.isRunning) 0.30f else 0.18f),
+                            topLeft = Offset.Zero,
+                            size = Size(fillW, size.height),
+                        )
+                        if (expandedMusicProgress > 0.01f && expandedMusicProgress < 0.99f) {
+                            val edgeW = 2.dp.toPx()
+                            drawRect(
+                                color = accent.copy(alpha = if (active.isRunning) 0.55f else 0.30f),
+                                topLeft = Offset((fillW - edgeW).coerceAtLeast(0f), 0f),
+                                size = Size(edgeW, size.height),
+                            )
+                        }
+                        val barH = 3.5.dp.toPx()
+                        drawRect(
+                            color = Color.White.copy(alpha = 0.12f),
+                            topLeft = Offset(0f, size.height - barH),
+                            size = Size(size.width, barH),
+                        )
+                        drawRect(
+                            color = accent.copy(alpha = if (active.isRunning) 0.95f else 0.60f),
+                            topLeft = Offset(0f, size.height - barH),
+                            size = Size(fillW, barH),
+                        )
+                    }
+                }
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(
+                            top = layout.expandedContentTopDp.dp,
+                            start = 18.dp,
+                            end = 18.dp,
+                            bottom = 16.dp,
+                        ),
+                    verticalArrangement = Arrangement.spacedBy(12.dp),
+                ) {
                 if (activeCapsules.size >= 2) {
                     Row(
                         modifier = Modifier.fillMaxWidth(),
@@ -498,6 +572,17 @@ fun StuffDynamicIsland(
                     accent = accent,
                     timerText = timerText,
                     nowMs = nowMs,
+                    musicScrubbing = musicScrubbing,
+                    musicScrubFraction = musicScrubFraction,
+                    pendingSeekFraction = pendingSeekFraction,
+                    onMusicScrubChange = { fraction ->
+                        musicScrubbing = true
+                        musicScrubFraction = fraction
+                    },
+                    onMusicScrubFinished = { fraction ->
+                        musicScrubbing = false
+                        pendingSeekFraction = fraction
+                    },
                     isReplying = replyingCapsuleId == active.id,
                     replyText = replyText,
                     onReplyTextChange = { replyText = it },
@@ -519,6 +604,7 @@ fun StuffDynamicIsland(
                         replyText = ""
                     },
                 )
+                }
             }
         }
     }
@@ -608,6 +694,11 @@ private fun ExpandedCapsuleControls(
     accent: Color,
     timerText: String?,
     nowMs: Long,
+    musicScrubbing: Boolean,
+    musicScrubFraction: Float,
+    pendingSeekFraction: Float?,
+    onMusicScrubChange: (Float) -> Unit,
+    onMusicScrubFinished: (Float) -> Unit,
     isReplying: Boolean,
     replyText: String,
     onReplyTextChange: (String) -> Unit,
@@ -630,22 +721,22 @@ private fun ExpandedCapsuleControls(
             val liveProgress = StuffLiveCapsuleProgress.effectiveProgress(capsule, nowMs)
             val durMs = capsule.durationMs?.takeIf { it > 0L }
             val posMs = StuffLiveCapsuleProgress.effectivePositionMs(capsule, nowMs)
-            var scrubbing by remember(capsule.id) { mutableStateOf(false) }
-            var scrubFraction by remember(capsule.id) { mutableFloatStateOf(liveProgress ?: 0f) }
-            val shownFraction = if (scrubbing) scrubFraction else (liveProgress ?: 0f)
+            val shownFraction = when {
+                musicScrubbing -> musicScrubFraction
+                pendingSeekFraction != null -> pendingSeekFraction
+                else -> liveProgress ?: 0f
+            }
 
             if (liveProgress != null || durMs != null) {
                 Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
                     Slider(
                         value = shownFraction.coerceIn(0f, 1f),
-                        onValueChange = {
-                            scrubbing = true
-                            scrubFraction = it
-                        },
+                        onValueChange = { onMusicScrubChange(it) },
                         onValueChangeFinished = {
-                            scrubbing = false
+                            val finalFraction = musicScrubFraction.coerceIn(0f, 1f)
+                            onMusicScrubFinished(finalFraction)
                             if (durMs != null) {
-                                val targetMs = (scrubFraction.coerceIn(0f, 1f) * durMs).toLong()
+                                val targetMs = (finalFraction * durMs).toLong()
                                 runCatching {
                                     val seekIntent = Intent("com.eli.music.ACTION_SEEK_TO").apply {
                                         component = ComponentName(context.packageName, "com.eli.music.MusicPlaybackService")
@@ -658,14 +749,18 @@ private fun ExpandedCapsuleControls(
                         colors = SliderDefaults.colors(
                             thumbColor = Color.White,
                             activeTrackColor = accent,
-                            inactiveTrackColor = Color.White.copy(alpha = 0.16f),
+                            inactiveTrackColor = Color.White.copy(alpha = 0.22f),
                         ),
                         modifier = Modifier
                             .fillMaxWidth()
                             .height(26.dp),
                     )
                     if (durMs != null) {
-                        val displayPos = if (scrubbing) (scrubFraction.coerceIn(0f, 1f) * durMs).toLong() else (posMs ?: 0L)
+                        val displayPos = if (musicScrubbing || pendingSeekFraction != null) {
+                            (shownFraction.coerceIn(0f, 1f) * durMs).toLong()
+                        } else {
+                            posMs ?: 0L
+                        }
                         Row(
                             modifier = Modifier.fillMaxWidth(),
                             horizontalArrangement = Arrangement.SpaceBetween,
@@ -673,13 +768,13 @@ private fun ExpandedCapsuleControls(
                             Text(
                                 text = formatDurationMs(displayPos),
                                 fontSize = 10.sp,
-                                color = Color.White.copy(alpha = 0.6f),
+                                color = Color.White.copy(alpha = 0.72f),
                                 style = TextStyle(fontFeatureSettings = "tnum"),
                             )
                             Text(
                                 text = formatDurationMs(durMs),
                                 fontSize = 10.sp,
-                                color = Color.White.copy(alpha = 0.6f),
+                                color = Color.White.copy(alpha = 0.72f),
                                 style = TextStyle(fontFeatureSettings = "tnum"),
                             )
                         }

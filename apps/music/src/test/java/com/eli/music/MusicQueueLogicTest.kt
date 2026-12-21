@@ -72,4 +72,37 @@ class MusicQueueLogicTest {
         assertEquals(0xFF112233.toInt(), MusicNotificationProgress.resolveAccentArgb(0xFF112233.toInt(), 0xFF1A3FAE.toInt()))
         assertEquals(0xFF1A3FAE.toInt(), MusicNotificationProgress.resolveAccentArgb(null, 0xFF1A3FAE.toInt()))
     }
+
+    @Test
+    fun resolveRestoredQueue_restoresLastTrackQueueAndClampsPosition() {
+        val restored = MusicNotificationProgress.resolveRestoredQueue(
+            availableTracks = sample,
+            lastTrack = sample[1],
+            lastQueueUris = listOf("u3", "u2"),
+            lastPositionMs = 999_000L
+        )
+        assertEquals(listOf("u3", "u2"), restored.queue.map { it.uriString })
+        assertEquals(1, restored.currentIndex)
+        assertEquals(65_000L, restored.positionMs)
+
+        val fallbackToLastOnly = MusicNotificationProgress.resolveRestoredQueue(
+            availableTracks = emptyList(),
+            lastTrack = sample[0],
+            lastQueueUris = listOf("missing1", "u1"),
+            lastPositionMs = 12_000L
+        )
+        assertEquals(listOf("u1"), fallbackToLastOnly.queue.map { it.uriString })
+        assertEquals(0, fallbackToLastOnly.currentIndex)
+        assertEquals(12_000L, fallbackToLastOnly.positionMs)
+
+        val fallbackToLibrary = MusicNotificationProgress.resolveRestoredQueue(
+            availableTracks = sample,
+            lastTrack = null,
+            lastQueueUris = emptyList(),
+            lastPositionMs = 5_000L
+        )
+        assertEquals(3, fallbackToLibrary.queue.size)
+        assertEquals(0, fallbackToLibrary.currentIndex)
+        assertEquals(5_000L, fallbackToLibrary.positionMs)
+    }
 }

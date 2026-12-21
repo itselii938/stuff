@@ -277,4 +277,25 @@ object StuffLiveCapsuleProgress {
         }
         return capsule.progress?.coerceIn(0f, 1f)
     }
+
+    /**
+     * Lifts very dark accent colours (such as Paper Ink #17181A or dark album art) so fills,
+     * progress bars and icons stay clearly visible on the pure-black dynamic island surface.
+     */
+    fun visibleAccentArgb(accentArgb: Long): Long {
+        val rgb = accentArgb and 0x00FFFFFFL
+        var r = ((rgb shr 16) and 0xFFL).toInt()
+        var g = ((rgb shr 8) and 0xFFL).toInt()
+        var b = (rgb and 0xFFL).toInt()
+        val lum = (0.2126f * r + 0.7152f * g + 0.0722f * b) / 255f
+        val minLum = 0.34f
+        if (lum < minLum) {
+            val targetLum = 0.50f
+            val blend = ((targetLum - lum) / (1f - lum)).coerceIn(0f, 0.72f)
+            r = (r + ((255 - r) * blend)).toInt().coerceIn(0, 255)
+            g = (g + ((255 - g) * blend)).toInt().coerceIn(0, 255)
+            b = (b + ((255 - b) * blend)).toInt().coerceIn(0, 255)
+        }
+        return 0xFF000000L or (r.toLong() shl 16) or (g.toLong() shl 8) or b.toLong()
+    }
 }
