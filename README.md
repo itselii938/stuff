@@ -2,7 +2,13 @@
 
 An Android launcher that behaves like the OS shell, with the apps living inside it. One install gives you a home screen, a quick panel, a settings surface, an app drawer, a dynamic island and about thirty mini-apps, each of which is a real Android module rather than a shortcut to something else.
 
-`minSdk 33`, `compileSdk 37`, `targetSdk 37`, JDK 17, AGP 9.5.3, Kotlin 2.4.0. Public domain.
+`minSdk 33`, `compileSdk 37`, `targetSdk 37`, JDK 17, AGP 9.5.3, Kotlin 2.4.0.
+
+## Licence
+
+Current development, and every build from this commit onward, is [MITNC-1.1](LICENSE): MIT terms for everyone except AI labs that train on public work and then lock the public out. It is source-available, not OSI open source, so it does not go to F-Droid or into GPL/AGPL projects. Independent developers can still use their own AI tools on it.
+
+Releases up to and including tag `v1.6.1` were published under the Unlicense, and the F-Droid recipe stays pinned to that tag so the public-domain release keeps building from its own tag.
 
 ## The two builds
 
