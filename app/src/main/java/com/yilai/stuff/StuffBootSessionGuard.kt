@@ -9,6 +9,7 @@ import android.view.Window
 import com.yilai.minios.StuffRecoveryActivity
 import com.yilai.minios.boot.StuffBootActivity
 import com.yilai.minios.recovery.StuffRecoveryEnvActivity
+import com.yilai.stuff.core.StuffLockedSessionExemptions
 import com.yilai.stuff.core.profiles.StuffSessionStore
 import com.yilai.stuff.core.profiles.StuffSessionSupervisor
 
@@ -72,7 +73,10 @@ class StuffBootSessionGuard : Application.ActivityLifecycleCallbacks {
     private fun isExempt(activity: Activity): Boolean =
         activity is StuffBootActivity ||
             activity is StuffRecoveryActivity ||
-            activity is StuffRecoveryEnvActivity
+            activity is StuffRecoveryEnvActivity ||
+            // The type check stays first: boot and recovery must never depend on a name a
+            // miniapp could shadow. Everything else is an exact class name match.
+            StuffLockedSessionExemptions.isExempt(activity.javaClass.name)
 
     override fun onActivityStarted(activity: Activity) = Unit
     override fun onActivityPaused(activity: Activity) = Unit
