@@ -50,6 +50,7 @@ import com.yilai.lock.service.AppLockAccessibilityService
 import com.yilai.lock.service.OverlayShieldManager
 import com.yilai.lock.ui.components.AppIconImage
 import com.yilai.lock.ui.theme.LockTheme
+import com.yilai.stuff.core.StuffChromeSuppression
 
 class LockActivity : FragmentActivity() {
 
@@ -60,12 +61,16 @@ class LockActivity : FragmentActivity() {
 
     private var hasPromptedCurrentSession = false
     private var unlockedSuccessfully = false
+    private var shellChromeHeld = false
 
     private lateinit var biometricPrompt: BiometricPrompt
     private lateinit var promptInfo: BiometricPrompt.PromptInfo
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        // Held before setContent, so the shell chrome is never composed on this screen for even
+        // one frame. LockTheme is StuffThemeRoot underneath, which is how the handle got here.
+        holdShellChrome()
         if (Build.VERSION.SDK_INT >= 34) {
             overrideActivityTransition(OVERRIDE_TRANSITION_OPEN, 0, 0)
         } else {
@@ -143,6 +148,7 @@ class LockActivity : FragmentActivity() {
     override fun onDestroy() {
         LockUiRegistry.unregister(this)
         OverlayShieldManager.hide()
+        releaseShellChrome()
         if (!unlockedSuccessfully && targetPackage.isNotBlank()) {
             UnlockSessionManager.onLockUiHidden(targetPackage)
         }
@@ -171,6 +177,7 @@ class LockActivity : FragmentActivity() {
                     UnlockSessionManager.markUnlocked(targetPackage)
                 }
                 OverlayShieldManager.hide()
+                releaseShellChrome()
                 finishWithoutAnimation()
             },
             onCanceled = { bounceToHome() },
@@ -198,6 +205,23 @@ class LockActivity : FragmentActivity() {
                 statusMessage = msg
             }
         )
+    }
+
+    /**
+     * The shell behind this screen draws no SuperHub handle, shade, island, or banner while it is
+     * up. One hold for the life of the screen: the flag is what keeps a second call from holding
+     * twice and leaving the chrome off after the screen is gone.
+     */
+    private fun holdShellChrome() {
+        if (shellChromeHeld) return
+        shellChromeHeld = true
+        StuffChromeSuppression.show()
+    }
+
+    private fun releaseShellChrome() {
+        if (!shellChromeHeld) return
+        shellChromeHeld = false
+        StuffChromeSuppression.hide()
     }
 
     private fun bounceToHome() {

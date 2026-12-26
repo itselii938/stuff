@@ -22,6 +22,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.eli.clock.logic.AlarmScheduler
 import com.eli.clock.ui.theme.ClockTheme
+import com.yilai.stuff.core.StuffChromeSuppression
 import java.text.SimpleDateFormat
 import java.util.*
 import kotlin.math.sqrt
@@ -36,10 +37,16 @@ class AlarmActivity : ComponentActivity(), SensorEventListener {
     private var shakeCount = mutableStateOf(0)
     private val SHAKE_THRESHOLD = 12f
     private val REQUIRED_SHAKES = 30
+    private var shellChromeHeld = false
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
+
+        // An alarm reaches the user past a locked session, so it is an exempt screen. The shell
+        // keeps its handle, shade, island, and banners out of the alarm for the same reason.
+        StuffChromeSuppression.show()
+        shellChromeHeld = true
 
         scheduler = AlarmScheduler(this)
         val alarmId = intent.getIntExtra("ALARM_ID", -1)
@@ -107,6 +114,10 @@ class AlarmActivity : ComponentActivity(), SensorEventListener {
         super.onDestroy()
         ringtone?.stop()
         sensorManager?.unregisterListener(this)
+        if (shellChromeHeld) {
+            shellChromeHeld = false
+            StuffChromeSuppression.hide()
+        }
     }
 }
 
