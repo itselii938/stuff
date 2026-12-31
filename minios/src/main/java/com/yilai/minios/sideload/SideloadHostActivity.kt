@@ -32,6 +32,7 @@ import com.yilai.stuff.core.StuffLiveCapsule
 import com.yilai.stuff.core.StuffLiveCapsuleStore
 import com.yilai.stuff.core.StuffThemeRoot
 import com.yilai.stuff.core.profiles.StuffProfileContext
+import com.yilai.stuff.core.sideload.StuffSideloadSlots
 import com.yilai.stuff.core.stuffImmerse
 import com.yilai.stuff.kit.StuffMiniAppHeader
 import java.io.File
@@ -46,11 +47,11 @@ open class SideloadHostActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
-        val appId = intent.getStringExtra("sideload_app_id").orEmpty()
-        val appName = intent.getStringExtra("sideload_app_name").orEmpty().ifBlank { "Sideloaded App" }
-        val rootPath = intent.getStringExtra("sideload_root_dir").orEmpty()
-        val entry = intent.getStringExtra("sideload_entry").orEmpty().ifBlank { "index.html" }
-        val caps = intent.getStringArrayListExtra("sideload_caps")?.toSet().orEmpty()
+        val appId = intent.getStringExtra(StuffSideloadSlots.EXTRA_APP_ID).orEmpty()
+        val appName = intent.getStringExtra(StuffSideloadSlots.EXTRA_APP_NAME).orEmpty().ifBlank { "Sideloaded App" }
+        val rootPath = intent.getStringExtra(StuffSideloadSlots.EXTRA_ROOT_DIR).orEmpty()
+        val entry = intent.getStringExtra(StuffSideloadSlots.EXTRA_ENTRY).orEmpty().ifBlank { "index.html" }
+        val caps = intent.getStringArrayListExtra(StuffSideloadSlots.EXTRA_CAPS)?.toSet().orEmpty()
         val rootDir = File(rootPath)
         val canonicalRoot = runCatching { rootDir.canonicalPath }.getOrDefault("")
         StuffImmersionStore.load(this)

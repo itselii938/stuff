@@ -43,7 +43,7 @@ Field rules:
 - **Extracted size limit**: 48 MB maximum total extracted bytes.
 - **Path traversal**: Every ZIP entry is resolved against the app's directory using `canonicalPath`; any path escaping the root fails installation.
 - **Profile isolation**: Installed per-profile under `profiles/<profileId>/sideloaded/<id>/`. Guest profiles cannot install or run sideloaded apps.
-- **Process pool**: Web sideloads run in 4 pooled isolated processes (`:iso_sideload_0` through `:iso_sideload_3`) under `SideloadHostActivity`.
+- **Process pool**: Web sideloads run in 4 pooled isolated processes (`:iso_sideload_0` through `:iso_sideload_3`) under the `SideloadHostActivity0..3` host classes. There is no cap on installed apps: a slot is picked each time an app is opened, preferring a process that is not already hosting another sideloaded app. The app's identity is the `sideload_app_id` extra in its launch intent, never the host class.
 
 ## 4. Origin, CSP, and WebView Restrictions
 
@@ -77,6 +77,8 @@ Every method checks its capability before acting:
 
 - **Local `.stuffapp` install**: If `signature` and `publicKey` are present in `manifest.json`, Stuff verifies the Ed25519 signature over the **entry file bytes only** and records `signatureVerified` in `.stuff_record.json`. Launch is **not** blocked when unsigned or unverified for local user-picked `.stuffapp` files.
 - **Wrapped APKs (`kind: "apk"`)**: Certificate SHA-256 pinning (`certSha256`) **is** enforced against the installed Android package's signing certificate.
+- **APK copies**: Wrapping an installed app or importing a loose `.apk` copies the APK into `profiles/<profileId>/sideloaded/<id>/base.apk`. Stuff's copy is what it manages; the system install is only needed to run the app. If the system install is gone when the app is opened, Stuff installs its own copy again (through a `PackageInstaller` session, so the user must allow Stuff to install unknown apps). Uninstalling the app from Stuff also asks the system to remove the installed package.
+- **Files handed over by other apps**: Stuff accepts `.stuffapp` files from file managers (`ACTION_VIEW`, MIME `application/octet-stream`, `application/zip` or `application/x-stuffapp`, plus a `.*\.stuffapp` path pattern) and from the share sheet (`ACTION_SEND`). The file is copied into memory, validated, and only installs after Stuff's confirmation screen.
 - **Verified App Store**: Verified store catalogs use fail-closed Ed25519 verification of the catalog against pinned Stuff root keys, developer allowlist checks, full-ZIP SHA-256 verification, and developer Ed25519 verification over the entire `.stuffapp` ZIP bytes before installation.
 
 ## 7. Unsupported Features
@@ -88,9 +90,9 @@ Every method checks its capability before acting:
 
 ## 8. Install, Update, and Uninstall
 
-- **Install**: Open the Commands app -> Sideload tab and pick a `.stuffapp` ZIP, or wrap an installed Android app from the same tab. Installed apps appear in the app drawer and in Settings -> Storage under Mini apps.
-- **Update**: Re-installing a `.stuffapp` with the same `id` replaces the extracted directory while preserving the app's assigned process slot (`0..3`).
-- **Uninstall**: Uninstall removes `profiles/<profileId>/sideloaded/<id>/` and refreshes `MiniAppRegistry`.
+- **Install**: Open the Commands app -> Sideload tab and pick a `.stuffapp` ZIP, an `.apk` file, or wrap an installed Android app from the same tab. A `.stuffapp` can also be opened from a file manager's "Open with Stuff" or shared to Stuff. Installed apps appear in the app drawer and in Settings -> Storage under Mini apps.
+- **Update**: Re-installing a `.stuffapp` with the same `id` replaces the extracted directory. Process slots are assigned at launch, so there is nothing to preserve.
+- **Uninstall**: Uninstall removes `profiles/<profileId>/sideloaded/<id>/` (including the APK copy for `kind: "apk"`, asking the system to remove that installed package too) and refreshes `MiniAppRegistry`.
 
 ## 9. Copy-Paste Starter
 

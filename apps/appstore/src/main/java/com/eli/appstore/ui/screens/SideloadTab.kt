@@ -1,7 +1,10 @@
 package com.eli.appstore.ui.screens
 
+import android.content.Context
 import android.content.Intent
 import android.content.pm.ApplicationInfo
+import android.net.Uri
+import android.provider.Settings
 import android.widget.Toast
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
@@ -25,6 +28,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -37,9 +41,15 @@ import com.yilai.stuff.core.MiniAppWindowLauncher
 import com.yilai.stuff.core.StuffPopup
 import com.yilai.stuff.core.StuffRadii
 import com.yilai.stuff.core.sideload.SideloadedAppRecord
+import com.yilai.stuff.core.sideload.StuffSideloadApkInstaller
 import com.yilai.stuff.core.sideload.StuffSideloadManifest
 import com.yilai.stuff.core.sideload.StuffSideloadStore
+import com.yilai.stuff.core.sideload.StuffSideloadVerifier
 import com.yilai.stuff.kit.StuffSectionLabel
+import java.io.File
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 
 /**
  * Sideload tab of the store: install local `.stuffapp` bundles, wrap installed APKs, and manage
@@ -49,6 +59,7 @@ import com.yilai.stuff.kit.StuffSectionLabel
 @Composable
 internal fun SideloadTab() {
     val context = LocalContext.current
+    val scope = rememberCoroutineScope()
     val allowed = remember(context) { StuffSideloadStore.isAllowedForActiveProfile(context) }
     var installed by remember(context) { mutableStateOf(StuffSideloadStore.listInstalled(context)) }
     var pendingBundle by remember { mutableStateOf<Triple<ByteArray, StuffSideloadManifest, String>?>(null) }
@@ -78,6 +89,28 @@ internal fun SideloadTab() {
         pendingBundle = Triple(bytes, inspected.first, inspected.second)
     }
 
+    val apkPicker = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.OpenDocument()
+    ) { uri ->
+        if (uri == null) return@rememberLauncherForActivityResult
+        scope.launch {
+            val result: Result<SideloadedAppRecord> = withContext(Dispatchers.IO) {
+                runCatching {
+                    val input = context.contentResolver.openInputStream(uri)
+                        ?: throw IllegalStateException("Could not read that file")
+                    input.use { StuffSideloadStore.importApkStream(context, it).getOrThrow() }
+                }
+            }
+            result.onSuccess { rec ->
+                refresh()
+                val copy = StuffSideloadStore.apkCopyFor(rec)
+                if (copy != null) installApkCopy(context, copy, rec.manifest.packageName, rec.manifest.name)
+            }.onFailure { err ->
+                Toast.makeText(context, err.message ?: "Could not import APK", Toast.LENGTH_LONG).show()
+            }
+        }
+    }
+
     Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
         StuffSectionLabel("Sideload")
 
@@ -102,10 +135,20 @@ internal fun SideloadTab() {
                         OutlinedButton(onClick = { bundlePicker.launch(arrayOf("*/*")) }) {
                             Text("Install .stuffapp")
                         }
+                        OutlinedButton(onClick = {
+                            apkPicker.launch(arrayOf("application/vnd.android.package-archive", "application/octet-stream"))
+                        }) {
+                            Text("Install APK")
+                        }
                         OutlinedButton(onClick = { showApkPicker = true }) {
                             Text("Wrap APK")
                         }
                     }
+                    Text(
+                        "Installed bundles and wrapped APKs are copied into Stuff's own storage. A wrapped APK still needs its system install to run; if that is removed, opening the app reinstalls it from Stuff's copy.",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
                 }
             }
         }
@@ -262,5 +305,26 @@ private fun SideloadedAppCard(
                 }
             }
         }
+    }
+}
+
+/** Kicks off the system install prompt for a copy that lives inside Stuff's storage. */
+private fun installApkCopy(context: Context, apkCopy: File, packageName: String, label: String) {
+    if (StuffSideloadVerifier.installedApkCertSha256(context, packageName) != null) {
+        Toast.makeText(context, "$label is already installed", Toast.LENGTH_SHORT).show()
+        return
+    }
+    if (!StuffSideloadApkInstaller.canInstall(context)) {
+        Toast.makeText(context, "Allow Stuff to install unknown apps, then try again", Toast.LENGTH_LONG).show()
+        runCatching {
+            context.startActivity(
+                Intent(Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES, Uri.parse("package:${context.packageName}"))
+                    .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+            )
+        }
+        return
+    }
+    StuffSideloadApkInstaller.install(context, apkCopy, packageName).onFailure { err ->
+        Toast.makeText(context, "Could not install $label: ${err.message}", Toast.LENGTH_LONG).show()
     }
 }

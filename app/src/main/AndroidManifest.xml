@@ -3,6 +3,7 @@
     xmlns:tools="http://schemas.android.com/tools">
 
     <uses-permission android:name="android.permission.REQUEST_DELETE_PACKAGES" />
+    <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES" />
     <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
     <uses-permission android:name="android.permission.QUERY_ALL_PACKAGES" tools:ignore="QueryAllPackagesPermission" />
 
@@ -165,6 +166,64 @@
         <activity android:name=".SideloadHostActivity1" android:exported="false" android:process=":iso_sideload_1" android:taskAffinity="${applicationId}.task.sideload1" android:theme="@style/Theme.Launcher" />
         <activity android:name=".SideloadHostActivity2" android:exported="false" android:process=":iso_sideload_2" android:taskAffinity="${applicationId}.task.sideload2" android:theme="@style/Theme.Launcher" />
         <activity android:name=".SideloadHostActivity3" android:exported="false" android:process=":iso_sideload_3" android:taskAffinity="${applicationId}.task.sideload3" android:theme="@style/Theme.Launcher" />
+        <!-- The one exported entry point for .stuffapp files: "Open with Stuff" and "Share to Stuff".
+             Any app can hand it a URI; it copies the file, checks the bundle and shows a
+             confirmation before anything is installed. -->
+        <activity
+            android:name=".SideloadOpenActivity"
+            android:exported="true"
+            android:excludeFromRecents="true"
+            android:label="@string/app_name"
+            android:taskAffinity="${applicationId}.task.sideloadopen"
+            android:theme="@style/Theme.Launcher">
+            <intent-filter>
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <data android:scheme="content" />
+                <data android:mimeType="application/octet-stream" />
+                <data android:pathPattern=".*\\.stuffapp" />
+            </intent-filter>
+            <intent-filter>
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <data android:scheme="content" />
+                <data android:mimeType="application/zip" />
+                <data android:pathPattern=".*\\.stuffapp" />
+            </intent-filter>
+            <intent-filter>
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <data android:scheme="content" />
+                <data android:mimeType="application/x-stuffapp" />
+            </intent-filter>
+            <intent-filter>
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <data android:scheme="file" />
+                <data android:mimeType="application/octet-stream" />
+                <data android:pathPattern=".*\\.stuffapp" />
+            </intent-filter>
+            <intent-filter>
+                <action android:name="android.intent.action.SEND" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <data android:mimeType="application/octet-stream" />
+            </intent-filter>
+            <intent-filter>
+                <action android:name="android.intent.action.SEND" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <data android:mimeType="application/zip" />
+            </intent-filter>
+            <intent-filter>
+                <action android:name="android.intent.action.SEND" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <data android:mimeType="application/x-stuffapp" />
+            </intent-filter>
+        </activity>
+        <receiver android:name=".SideloadInstallResultReceiver" android:exported="false">
+            <intent-filter>
+                <action android:name="com.yilai.stuff.action.SIDELOAD_APK_RESULT" />
+            </intent-filter>
+        </receiver>
         <activity android:name=".PaoIsolatedActivity" android:exported="false" android:process=":iso_pao" android:taskAffinity="${applicationId}.task.pao" android:label="@string/pao_app_name" android:theme="@style/Theme.Pao" />
         <activity android:name=".CameraIsolatedActivity" android:exported="false" android:process=":iso_camera" android:taskAffinity="${applicationId}.task.camera" android:label="@string/camera_app_name" android:theme="@style/Theme.Camera" />
         <activity android:name=".PhotosIsolatedActivity" android:exported="false" android:process=":iso_photos" android:taskAffinity="${applicationId}.task.photos" android:label="@string/photos_app_name" android:theme="@style/Theme.Photos" />

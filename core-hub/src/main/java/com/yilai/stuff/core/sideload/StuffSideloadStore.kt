@@ -1,6 +1,11 @@
 package com.yilai.stuff.core.sideload
 
 import android.content.Context
+import android.content.Intent
+import android.content.pm.PackageInfo
+import android.content.pm.PackageManager
+import android.net.Uri
+import android.os.Build
 import com.yilai.stuff.core.MiniAppRole
 import com.yilai.stuff.core.MiniAppSpec
 import com.yilai.stuff.core.profiles.StuffProfileRegistry
@@ -16,7 +21,6 @@ data class SideloadedAppRecord(
     val signatureVerified: Boolean,
     val rootDir: File,
     val installedAtMs: Long,
-    val slot: Int,
     val versionCode: Int = 0,
     val developerId: String = "",
     val verifiedDeveloper: Boolean = false
@@ -24,7 +28,11 @@ data class SideloadedAppRecord(
 
 object StuffSideloadStore {
     private const val RECORD_FILE = ".stuff_record.json"
-    private const val MAX_ZIP_BYTES = 24L * 1024L * 1024L
+    const val MAX_ZIP_BYTES = 24L * 1024L * 1024L
+    private const val MAX_APK_BYTES = 256L * 1024L * 1024L
+
+    /** The APK a wrapped or imported app runs from, kept inside the app's own Stuff-storage dir. */
+    const val APK_COPY_NAME = "base.apk"
 
     fun isAllowedForActiveProfile(context: Context): Boolean {
         val active = StuffProfileRegistry.activeProfile(context)
@@ -53,7 +61,6 @@ object StuffSideloadStore {
                 signatureVerified = rec.optBoolean("signatureVerified", false),
                 rootDir = dir,
                 installedAtMs = rec.optLong("installedAtMs", 0L),
-                slot = rec.optInt("slot", 0).coerceIn(0, 3),
                 versionCode = rec.optInt("versionCode", 0),
                 developerId = rec.optString("developerId", ""),
                 verifiedDeveloper = rec.optBoolean("verifiedDeveloper", false)
@@ -107,10 +114,6 @@ object StuffSideloadStore {
             return Result.failure(IllegalArgumentException("Expected a web .stuffapp bundle"))
         }
         val targetDir = File(sideloadRoot(context), manifest.id)
-        val existingSlot = runCatching {
-            val prevRec = File(targetDir, RECORD_FILE)
-            if (prevRec.exists()) JSONObject(prevRec.readText()).optInt("slot", -1).takeIf { it in 0..3 } else null
-        }.getOrNull()
         if (targetDir.exists()) targetDir.deleteRecursively()
         targetDir.mkdirs()
         val canonicalRoot = targetDir.canonicalPath
@@ -152,14 +155,12 @@ object StuffSideloadStore {
                 manifest.publicKeyBase64
             )
         } else false
-        val slot = existingSlot ?: (listInstalled(context).size % 4)
         val record = SideloadedAppRecord(
             manifest = manifest,
             sha256 = sha,
             signatureVerified = sigOk,
             rootDir = targetDir,
             installedAtMs = System.currentTimeMillis(),
-            slot = slot,
             versionCode = versionCode,
             developerId = developerId,
             verifiedDeveloper = verifiedDeveloper
@@ -168,6 +169,10 @@ object StuffSideloadStore {
         return Result.success(record)
     }
 
+    /**
+     * Wraps an already installed app. The APK itself is copied into Stuff's storage and from then
+     * on that copy is what Stuff manages; the system install is only needed to be able to run it.
+     */
     fun wrapInstalledApk(
         context: Context,
         packageName: String,
@@ -176,48 +181,137 @@ object StuffSideloadStore {
         if (!isAllowedForActiveProfile(context)) {
             return Result.failure(IllegalStateException("Guest profile cannot wrap sideloaded apps"))
         }
+        val pm = context.packageManager
+        val appInfo = runCatching { pm.getApplicationInfo(packageName, 0) }.getOrNull()
+            ?: return Result.failure(IllegalArgumentException("$packageName is not installed"))
+        val source = File(appInfo.sourceDir.orEmpty())
+        if (!source.isFile) {
+            return Result.failure(IllegalStateException("Could not read the APK of $packageName"))
+        }
         val cert = StuffSideloadVerifier.installedApkCertSha256(context, packageName)
             ?: return Result.failure(IllegalArgumentException("Could not read signing certificate for $packageName"))
-        val safeId = "apk." + packageName.lowercase().replace(Regex("[^a-z0-9._-]"), "_").take(34)
+        return importApkCopy(context, source, packageName, label, cert)
+    }
+
+    /** Copies a loose `.apk` stream into Stuff's storage; metadata is read from the copy. */
+    fun importApkStream(context: Context, input: InputStream): Result<SideloadedAppRecord> {
+        if (!isAllowedForActiveProfile(context)) {
+            return Result.failure(IllegalStateException("Guest profile cannot import APKs"))
+        }
+        val tmp = File(context.cacheDir, "stuff-import-${System.nanoTime()}.apk")
+        return try {
+            var total = 0L
+            tmp.outputStream().use { out ->
+                val buf = ByteArray(64 * 1024)
+                while (true) {
+                    val n = input.read(buf)
+                    if (n <= 0) break
+                    total += n
+                    if (total > MAX_APK_BYTES) {
+                        return Result.failure(IllegalArgumentException("APK exceeds the 256 MB limit"))
+                    }
+                    out.write(buf, 0, n)
+                }
+            }
+            importApkCopy(context, tmp, null, null, null)
+        } catch (e: Exception) {
+            Result.failure(e)
+        } finally {
+            runCatching { tmp.delete() }
+        }
+    }
+
+    private fun importApkCopy(
+        context: Context,
+        sourceApk: File,
+        packageName: String?,
+        label: String?,
+        certSha256: String?
+    ): Result<SideloadedAppRecord> {
+        val archive = archiveInfo(context, sourceApk)
+            ?: return Result.failure(IllegalArgumentException("Not a readable APK"))
+        val pkg = packageName?.takeIf { it.isNotBlank() } ?: archive.packageName
+            ?: return Result.failure(IllegalArgumentException("APK has no package name"))
+        val cert = certSha256 ?: archiveCertSha256(archive)
+            ?: return Result.failure(IllegalArgumentException("Could not read signing certificate"))
+        val displayName = label?.takeIf { it.isNotBlank() }
+            ?: archive.applicationInfo?.nonLocalizedLabel?.toString()?.takeIf { it.isNotBlank() }
+            ?: pkg
+        val safeId = "apk." + pkg.lowercase().replace(Regex("[^a-z0-9._-]"), "_").take(34)
         val manifest = StuffSideloadManifest(
             id = safeId,
-            name = label.ifBlank { packageName },
-            version = "1.0",
+            name = displayName,
+            version = archive.versionName?.takeIf { it.isNotBlank() } ?: "1.0",
             kind = StuffSideloadManifest.KIND_APK,
             entry = "",
-            packageName = packageName,
+            packageName = pkg,
             certSha256 = cert
         )
         val targetDir = File(sideloadRoot(context), manifest.id)
-        if (!targetDir.exists()) targetDir.mkdirs()
+        if (targetDir.exists()) targetDir.deleteRecursively()
+        targetDir.mkdirs()
+        val dest = File(targetDir, APK_COPY_NAME)
+        val copied = runCatching {
+            sourceApk.inputStream().use { input -> dest.outputStream().use { out -> input.copyTo(out) } }
+        }
+        if (copied.isFailure) {
+            targetDir.deleteRecursively()
+            return Result.failure(copied.exceptionOrNull() ?: IllegalStateException("Could not copy APK"))
+        }
+        val sha = runCatching { StuffSideloadVerifier.sha256Hex(dest) }.getOrDefault("")
         File(targetDir, "manifest.json").writeText(manifest.toJson().toString())
         val record = SideloadedAppRecord(
             manifest = manifest,
-            sha256 = cert,
+            sha256 = sha,
             signatureVerified = true,
             rootDir = targetDir,
-            installedAtMs = System.currentTimeMillis(),
-            slot = 0
+            installedAtMs = System.currentTimeMillis()
         )
         writeRecord(targetDir, record)
         return Result.success(record)
     }
 
+    /** Stuff's own APK copy for a wrapped or imported app, or null if there is none. */
+    fun apkCopyFor(record: SideloadedAppRecord): File? =
+        File(record.rootDir, APK_COPY_NAME).takeIf { it.isFile }
+
+    fun recordById(context: Context, appId: String): SideloadedAppRecord? =
+        runCatching { listInstalled(context).firstOrNull { it.manifest.id == appId } }.getOrNull()
+
     fun uninstall(context: Context, appId: String): Boolean {
         val dir = File(sideloadRoot(context), appId)
-        return if (dir.exists()) dir.deleteRecursively() else false
+        val record = if (dir.exists()) recordById(context, appId) else null
+        val deleted = if (dir.exists()) dir.deleteRecursively() else false
+        if (deleted && record?.manifest?.kind == StuffSideloadManifest.KIND_APK) {
+            val pkg = record.manifest.packageName
+            if (pkg.isNotBlank()) offerSystemUninstall(context, pkg)
+        }
+        return deleted
+    }
+
+    /**
+     * Wrapped APKs still have to be installed by Android to run. Removing one from Stuff also asks
+     * the system to remove that install, so the two copies do not drift apart.
+     */
+    private fun offerSystemUninstall(context: Context, packageName: String) {
+        if (StuffSideloadVerifier.installedApkCertSha256(context, packageName) == null) return
+        runCatching {
+            context.startActivity(
+                Intent(Intent.ACTION_DELETE, Uri.parse("package:$packageName"))
+                    .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+            )
+        }
     }
 
     fun toMiniAppSpecs(context: Context, defaultIconRes: Int): List<MiniAppSpec> {
         return listInstalled(context).map { rec ->
             val m = rec.manifest
-            val slotClass = "com.yilai.stuff.SideloadHostActivity${rec.slot}"
             MiniAppSpec(
                 id = m.id,
                 name = m.name,
                 defaultFolder = "Sideloaded",
-                mainActivityClass = slotClass,
-                isolatedActivityClass = slotClass,
+                mainActivityClass = StuffSideloadSlots.POOLED_CLASS,
+                isolatedActivityClass = StuffSideloadSlots.POOLED_CLASS,
                 iconRes = defaultIconRes,
                 defaultIsolated = true,
                 role = MiniAppRole.SIDELOADED,
@@ -226,18 +320,34 @@ object StuffSideloadStore {
                 sideloadCertSha256 = m.certSha256.ifBlank { null },
                 sideloadRootDir = rec.rootDir.absolutePath,
                 sideloadEntry = m.entry,
-                sideloadSlot = rec.slot,
                 sideloadCapabilities = m.capabilities
             )
         }
     }
+
+    private fun archiveInfo(context: Context, apk: File): PackageInfo? = runCatching {
+        val pm = context.packageManager
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+            pm.getPackageArchiveInfo(
+                apk.absolutePath,
+                PackageManager.PackageInfoFlags.of(PackageManager.GET_SIGNING_CERTIFICATES.toLong())
+            )
+        } else {
+            @Suppress("DEPRECATION")
+            pm.getPackageArchiveInfo(apk.absolutePath, PackageManager.GET_SIGNING_CERTIFICATES)
+        }
+    }.getOrNull()
+
+    private fun archiveCertSha256(info: PackageInfo): String? =
+        runCatching {
+            info.signingInfo?.apkContentsSigners?.firstOrNull()?.let { StuffSideloadVerifier.sha256Hex(it.toByteArray()) }
+        }.getOrNull()
 
     private fun writeRecord(dir: File, record: SideloadedAppRecord) {
         val obj = JSONObject().apply {
             put("sha256", record.sha256)
             put("signatureVerified", record.signatureVerified)
             put("installedAtMs", record.installedAtMs)
-            put("slot", record.slot)
             put("versionCode", record.versionCode)
             put("developerId", record.developerId)
             put("verifiedDeveloper", record.verifiedDeveloper)

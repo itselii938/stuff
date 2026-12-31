@@ -142,7 +142,6 @@ data class MiniAppSpec(
     val sideloadCertSha256: String? = null,
     val sideloadRootDir: String? = null,
     val sideloadEntry: String? = null,
-    val sideloadSlot: Int = 0,
     val sideloadCapabilities: Set<String> = emptySet()
 )
 
@@ -208,8 +207,27 @@ object MiniAppRegistry {
             r == MiniAppRole.USER || r == MiniAppRole.SIDELOADED
         }
 
+    /** Bundled apps only: a sideloaded app runs on a pooled host class and is found by intent. */
     fun byActivityClass(className: String): MiniAppSpec? =
-        _apps.firstOrNull { it.mainActivityClass == className || it.isolatedActivityClass == className }
+        _apps.firstOrNull {
+            it.role != MiniAppRole.SIDELOADED &&
+                (it.mainActivityClass == className || it.isolatedActivityClass == className)
+        }
+
+    /**
+     * The spec that owns an activity instance. Sideloaded apps all run on one of four pooled host
+     * classes, so the class name says nothing about which app is on screen; the launch intent does.
+     */
+    fun specForActivity(activity: android.app.Activity): MiniAppSpec? {
+        val hosted = runCatching {
+            activity.intent?.getStringExtra(com.yilai.stuff.core.sideload.StuffSideloadSlots.EXTRA_APP_ID)
+        }.getOrNull()
+        if (!hosted.isNullOrBlank()) {
+            val spec = byId(hosted)
+            if (spec?.role == MiniAppRole.SIDELOADED) return spec
+        }
+        return byActivityClass(activity.javaClass.name)
+    }
 
     fun defaultIsolatedIds(): Set<String> =
         _apps.filter { it.defaultIsolated }.mapTo(mutableSetOf()) { it.id }

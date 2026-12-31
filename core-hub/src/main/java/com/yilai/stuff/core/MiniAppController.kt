@@ -60,7 +60,7 @@ object MiniAppController {
 
     /** Called from the activity lifecycle so a disabled mini-app can never render its UI. */
     fun blockIfDisabled(activity: Activity): Boolean {
-        val spec = MiniAppRegistry.byActivityClass(activity.javaClass.name) ?: return false
+        val spec = MiniAppRegistry.specForActivity(activity) ?: return false
         if (spec.role != MiniAppRole.USER) return false
         if (isEnabled(activity, spec.id)) return false
         runCatching {
@@ -138,6 +138,8 @@ object MiniAppController {
 
     private fun ownerOf(className: String): MiniAppSpec? =
         MiniAppRegistry.allApps
+            // Sideloaded apps have no components of their own; they share pooled host classes.
+            .filter { it.role != MiniAppRole.SIDELOADED }
             .filter { spec ->
                 className == spec.mainActivityClass ||
                     className == spec.isolatedActivityClass ||
