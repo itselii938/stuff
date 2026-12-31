@@ -204,6 +204,7 @@ open class MainActivity : FragmentActivity() {
             return
         }
         StuffHubPrefs.refresh(this)
+        viewModel.refreshApps()
         com.yilai.stuff.core.StuffChannels.current.onReturnFromApp(this)
     }
 

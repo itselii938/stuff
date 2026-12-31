@@ -743,7 +743,7 @@ fun StuffHubSettingsScreen(
     val launcherSettings by viewModel.settings.collectAsState()
     val allApps by viewModel.allApps.collectAsState()
     val dockApps by viewModel.dockApps.collectAsState()
-    val allMiniApps = remember { MiniAppRegistry.allApps }
+    val allMiniApps = remember(allApps) { MiniAppRegistry.allApps }
 
     var activeSectionName by rememberSaveable { mutableStateOf(SettingsSection.MAIN.name) }
     var manualOpen by rememberSaveable { mutableStateOf(initialManual) }
@@ -2229,13 +2229,6 @@ fun StuffHubSettingsScreen(
                             verticalArrangement = Arrangement.spacedBy(12.dp)
                         ) {
                             item { StuffStorageCard() }
-
-                            item {
-                                com.yilai.minios.sideload.StuffSideloadSettingsCard(
-                                    defaultIconRes = com.yilai.stuff.core.MiniAppRegistry.byId("settings")?.iconRes ?: 0,
-                                    onAppsChanged = { viewModel.refreshApps() }
-                                )
-                            }
 
                             item {
                                 Card(

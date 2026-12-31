@@ -23,21 +23,28 @@ import android.widget.Toast
  */
 object MiniAppController {
 
+    /** USER and SIDELOADED apps belong to the user; OS and SYSTEM ones are furniture. */
+    private fun isSwitchable(spec: MiniAppSpec): Boolean =
+        spec.role == MiniAppRole.USER || spec.role == MiniAppRole.SIDELOADED
+
     fun isEnabled(context: Context, appId: String): Boolean {
         val spec = MiniAppRegistry.byId(appId) ?: return true
-        if (spec.role != MiniAppRole.USER) return true
+        if (!isSwitchable(spec)) return true
         return appId !in StuffHubPrefs.refresh(context).disabledAppIds
     }
 
     fun setEnabled(context: Context, appId: String, enabled: Boolean) {
         val spec = MiniAppRegistry.byId(appId) ?: return
-        // OS and SYSTEM apps are furniture. They are not the user's to switch off.
-        if (spec.role != MiniAppRole.USER) return
+        if (!isSwitchable(spec)) return
         StuffHubPrefs.setDisabled(context, appId, enabled)
         if (!enabled) {
             runCatching { MiniAppWindowLauncher.closeMiniAppTask(context, appId) }
-            stopServices(context, spec)
         }
+        // Sideloaded apps share the pooled SideloadHostActivity classes and have no components of
+        // their own, so their off state lives in the pref alone. Flipping a shared class would
+        // turn off whichever other sideloaded app holds the same slot.
+        if (spec.role != MiniAppRole.USER) return
+        if (!enabled) stopServices(context, spec)
         applyComponentState(context, spec, enabled)
     }
 

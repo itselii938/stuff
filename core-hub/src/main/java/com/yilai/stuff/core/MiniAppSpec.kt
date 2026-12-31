@@ -156,13 +156,25 @@ object MiniAppRegistry {
     val allApps: List<MiniAppSpec>
         get() = _apps
 
+    private val _revision = kotlinx.coroutines.flow.MutableStateFlow(0)
+
+    /**
+     * Goes up every time [allApps] actually changes. The shell's view model and the settings
+     * screen each own a registry snapshot, so a `.stuffapp` installed from another screen has to
+     * announce itself instead of waiting for the next process start.
+     */
+    val revision: kotlinx.coroutines.flow.StateFlow<Int> = _revision
+
     fun registerAll(apps: List<MiniAppSpec>) {
         require(apps.count { it.controlsMiniOs } <= 1) {
             "more than one app claims controlsMiniOs: " +
                 apps.filter { it.controlsMiniOs }.joinToString { it.id }
         }
         _builtinApps = apps.toList()
-        _apps = _builtinApps
+        if (_apps != _builtinApps) {
+            _apps = _builtinApps
+            _revision.value = _revision.value + 1
+        }
     }
 
     fun syncSideloaded(context: android.content.Context, defaultIconRes: Int) {
@@ -170,7 +182,11 @@ object MiniAppRegistry {
         val extra = com.yilai.stuff.core.sideload.StuffSideloadStore
             .toMiniAppSpecs(context, defaultIconRes)
             .filter { it.id !in builtinIds }
-        _apps = _builtinApps + extra
+        val next = _builtinApps + extra
+        if (next != _apps) {
+            _apps = next
+            _revision.value = _revision.value + 1
+        }
     }
 
     fun byId(id: String): MiniAppSpec? = _apps.firstOrNull { it.id == id }

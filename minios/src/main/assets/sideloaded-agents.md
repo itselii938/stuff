@@ -54,6 +54,7 @@ Field rules:
   default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:;
   ```
 - WebView settings disable `domStorageEnabled` (`localStorage`/`sessionStorage`), `allowFileAccess`, `allowContentAccess`, and mixed content. Use `window.Stuff.storageGet` / `storageSet` instead of `localStorage`.
+- Every served HTML document gets one inline `<script>` injected at the top of `<head>`, before any of your own scripts. It defines the `window.Stuff` object (the native bridge itself is hidden as `window.StuffNative`) and replaces the `window.sessionStorage` getter with one that throws `TypeError`, the same error `localStorage` throws.
 
 ## 5. `window.Stuff` JS Bridge & Allowed Capabilities
 
@@ -87,7 +88,7 @@ Every method checks its capability before acting:
 
 ## 8. Install, Update, and Uninstall
 
-- **Install**: Open Stuff Settings -> Apps / Sideloaded (or App Store Verified tab) and pick a `.stuffapp` ZIP.
+- **Install**: Open the Commands app -> Sideload tab and pick a `.stuffapp` ZIP, or wrap an installed Android app from the same tab. Installed apps appear in the app drawer and in Settings -> Storage under Mini apps.
 - **Update**: Re-installing a `.stuffapp` with the same `id` replaces the extracted directory while preserving the app's assigned process slot (`0..3`).
 - **Uninstall**: Uninstall removes `profiles/<profileId>/sideloaded/<id>/` and refreshes `MiniAppRegistry`.
 

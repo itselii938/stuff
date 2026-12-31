@@ -1,4 +1,4 @@
-package com.yilai.minios.sideload
+package com.eli.appstore.ui.screens
 
 import android.content.Intent
 import android.content.pm.ApplicationInfo
@@ -14,10 +14,9 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
@@ -32,16 +31,23 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import com.eli.appstore.R
 import com.yilai.stuff.core.MiniAppRegistry
 import com.yilai.stuff.core.MiniAppWindowLauncher
+import com.yilai.stuff.core.StuffPopup
+import com.yilai.stuff.core.StuffRadii
+import com.yilai.stuff.core.sideload.SideloadedAppRecord
 import com.yilai.stuff.core.sideload.StuffSideloadManifest
 import com.yilai.stuff.core.sideload.StuffSideloadStore
+import com.yilai.stuff.kit.StuffSectionLabel
 
+/**
+ * Sideload tab of the store: install local `.stuffapp` bundles, wrap installed APKs, and manage
+ * what is already sideloaded. Lives here rather than in Storage because installing an app is a
+ * store action, not a cleanup one.
+ */
 @Composable
-fun StuffSideloadSettingsCard(
-    defaultIconRes: Int,
-    onAppsChanged: () -> Unit = {}
-) {
+internal fun SideloadTab() {
     val context = LocalContext.current
     val allowed = remember(context) { StuffSideloadStore.isAllowedForActiveProfile(context) }
     var installed by remember(context) { mutableStateOf(StuffSideloadStore.listInstalled(context)) }
@@ -50,8 +56,7 @@ fun StuffSideloadSettingsCard(
 
     fun refresh() {
         installed = StuffSideloadStore.listInstalled(context)
-        MiniAppRegistry.syncSideloaded(context, defaultIconRes)
-        onAppsChanged()
+        MiniAppRegistry.syncSideloaded(context, R.mipmap.ic_miniapp_appstore)
     }
 
     val bundlePicker = rememberLauncherForActivityResult(
@@ -73,65 +78,71 @@ fun StuffSideloadSettingsCard(
         pendingBundle = Triple(bytes, inspected.first, inspected.second)
     }
 
-    Card(
-        shape = RoundedCornerShape(20.dp),
-        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow)
-    ) {
-        Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-            Text("Sideloaded apps", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
-            if (!allowed) {
-                Text(
-                    "Guest profile cannot install or wrap sideloaded apps.",
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                )
-            } else {
-                Text(
-                    "Install sandboxed .stuffapp web bundles or wrap installed Android apps for this profile.",
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                )
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    OutlinedButton(onClick = { bundlePicker.launch(arrayOf("*/*")) }) {
-                        Text("Install .stuffapp")
-                    }
-                    OutlinedButton(onClick = { showApkPicker = true }) {
-                        Text("Wrap APK")
-                    }
-                }
-                installed.forEach { rec ->
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.SpaceBetween
-                    ) {
-                        Column(Modifier.weight(1f)) {
-                            Text(rec.manifest.name, style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.Medium)
-                            Text(
-                                "${rec.manifest.kind.uppercase()} · ${rec.sha256.take(12)}",
-                                style = MaterialTheme.typography.bodySmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant
-                            )
+    Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        StuffSectionLabel("Sideload")
+
+        Card(
+            shape = StuffRadii.mediumShape,
+            colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow)
+        ) {
+            Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                if (!allowed) {
+                    Text(
+                        "Guest profile cannot install or wrap sideloaded apps.",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                } else {
+                    Text(
+                        "Install sandboxed .stuffapp web bundles or wrap installed Android apps for this profile.",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        OutlinedButton(onClick = { bundlePicker.launch(arrayOf("*/*")) }) {
+                            Text("Install .stuffapp")
                         }
-                        Row {
-                            TextButton(onClick = { MiniAppWindowLauncher.launch(context, rec.manifest.id) }) {
-                                Text("Open")
-                            }
-                            TextButton(onClick = {
-                                StuffSideloadStore.uninstall(context, rec.manifest.id)
-                                refresh()
-                            }) {
-                                Text("Uninstall", color = MaterialTheme.colorScheme.error)
-                            }
+                        OutlinedButton(onClick = { showApkPicker = true }) {
+                            Text("Wrap APK")
                         }
                     }
                 }
             }
         }
+
+        if (!allowed) return@Column
+
+        if (installed.isEmpty()) {
+            Card(
+                shape = StuffRadii.mediumShape,
+                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow)
+            ) {
+                Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                    Text("Nothing sideloaded yet", style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.Medium)
+                    Text(
+                        "Installed bundles and wrapped apps show up in the app drawer like any other mini-app.",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
+            }
+        } else {
+            StuffSectionLabel("Installed")
+            installed.forEach { rec ->
+                SideloadedAppCard(
+                    record = rec,
+                    onOpen = { MiniAppWindowLauncher.launch(context, rec.manifest.id) },
+                    onUninstall = {
+                        StuffSideloadStore.uninstall(context, rec.manifest.id)
+                        refresh()
+                    }
+                )
+            }
+        }
     }
 
     pendingBundle?.let { (bytes, manifest, sha256) ->
-        com.yilai.stuff.core.StuffPopup(
+        StuffPopup(
             onDismissRequest = { pendingBundle = null },
             title = "Install ${manifest.name}?",
             primaryLabel = "Install",
@@ -177,7 +188,7 @@ fun StuffSideloadSettingsCard(
                 .distinctBy { it.first }
                 .sortedBy { it.second.lowercase() }
         }
-        com.yilai.stuff.core.StuffPopup(
+        StuffPopup(
             onDismissRequest = { showApkPicker = false },
             title = "Wrap installed app",
             secondaryLabel = "Close",
@@ -205,6 +216,49 @@ fun StuffSideloadSettingsCard(
                         Text(label, style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.Medium)
                         Text(pkg, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                     }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun SideloadedAppCard(
+    record: SideloadedAppRecord,
+    onOpen: () -> Unit,
+    onUninstall: () -> Unit
+) {
+    Card(
+        shape = StuffRadii.mediumShape,
+        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow)
+    ) {
+        Column(Modifier.fillMaxWidth()) {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(start = 16.dp, end = 8.dp, top = 12.dp, bottom = 4.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Column(Modifier.weight(1f)) {
+                    Text(record.manifest.name, style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.Medium)
+                    Text(
+                        "${record.manifest.kind.uppercase()} · ${record.sha256.take(12)}",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
+            }
+            HorizontalDivider()
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 8.dp, vertical = 2.dp),
+                horizontalArrangement = Arrangement.End,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                TextButton(onClick = onOpen) { Text("Open") }
+                TextButton(onClick = onUninstall) {
+                    Text("Uninstall", color = MaterialTheme.colorScheme.error)
                 }
             }
         }
