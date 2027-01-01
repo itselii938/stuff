@@ -219,12 +219,22 @@ fun AppDrawer(
     val mathResult = remember(searchQuery) {
         if (searchQuery.isBlank()) null else com.yilai.stuff.core.StuffSpotlightMath.evaluate(searchQuery)
     }
-    val matchingHubItems = remember(searchQuery, isExpanded) {
-        if (searchQuery.isBlank()) emptyList()
-        else com.yilai.stuff.core.StuffSuperHubStore.readAll(context).filter {
-            it.title.contains(searchQuery, ignoreCase = true) ||
-                it.text.contains(searchQuery, ignoreCase = true)
-        }.take(3)
+    var matchingHubItems by remember { mutableStateOf<List<com.yilai.stuff.core.StuffSuperHubItem>>(emptyList()) }
+    LaunchedEffect(searchQuery, isExpanded) {
+        val q = searchQuery.trim()
+        if (q.isBlank() || !isExpanded) {
+            matchingHubItems = emptyList()
+            return@LaunchedEffect
+        }
+        kotlinx.coroutines.delay(150L)
+        matchingHubItems = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+            runCatching {
+                com.yilai.stuff.core.StuffSuperHubStore.readAll(context).filter {
+                    it.title.contains(q, ignoreCase = true) ||
+                        it.text.contains(q, ignoreCase = true)
+                }.take(3)
+            }.getOrDefault(emptyList())
+        }
     }
 
     StuffGlassHost(
@@ -347,7 +357,7 @@ fun AppDrawer(
                         start = 16.dp,
                         end = 16.dp,
                         top = topInset + 16.dp,
-                        bottom = (if (imeVisible) imeBottomDp else bottomInset) + 84.dp
+                        bottom = (if (imeVisible) imeBottomDp else bottomInset) + 112.dp
                     ),
                     verticalArrangement = Arrangement.spacedBy(6.dp, Alignment.Bottom),
                     modifier = Modifier.fillMaxSize()
@@ -653,6 +663,7 @@ fun AppDrawer(
                                             },
                                             showPinToDockOption = dockApps.none { it.appId == app.appId },
                                             onPinToDock = { viewModel.pinToDock(app.appId) },
+                                            onUninstalled = { viewModel.refreshApps() },
                                             onClick = { launchOrOpenSettings(app) }
                                         )
                                     }
@@ -705,7 +716,7 @@ fun AppDrawer(
                     ) {
                         LazyVerticalGrid(
                             columns = GridCells.Fixed(4),
-                            contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = topInset + 16.dp, bottom = bottomInset + 80.dp),
+                            contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = topInset + 16.dp, bottom = bottomInset + 116.dp),
                             modifier = Modifier.fillMaxSize()
                         ) {
                             if (pageIndex == 0 && folders.isNotEmpty()) {
@@ -989,27 +1000,35 @@ fun AppDrawer(
 @Composable
 private fun rememberGlobalNoteMatches(context: Context, query: String): List<Pair<String, String>> {
     val q = query.trim()
-    if (q.length < 2) return emptyList()
-    return remember(q) {
-        val file = java.io.File(context.filesDir, "notes/notes_store.json")
-        if (!file.exists()) return@remember emptyList()
-        runCatching {
-            val root = org.json.JSONObject(file.readText())
-            val arr = root.optJSONArray("notes") ?: return@runCatching emptyList()
-            buildList {
-                for (i in 0 until arr.length()) {
-                    val o = arr.getJSONObject(i)
-                    val id = o.optString("id")
-                    val title = o.optString("title").ifBlank { "Untitled" }
-                    val content = o.optString("content")
-                    if (title.contains(q, ignoreCase = true) || content.contains(q, ignoreCase = true)) {
-                        add(id to title)
+    var matches by remember { mutableStateOf<List<Pair<String, String>>>(emptyList()) }
+    LaunchedEffect(q) {
+        if (q.length < 2) {
+            matches = emptyList()
+            return@LaunchedEffect
+        }
+        kotlinx.coroutines.delay(150L)
+        matches = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+            val file = java.io.File(context.filesDir, "notes/notes_store.json")
+            if (!file.exists()) return@withContext emptyList()
+            runCatching {
+                val root = org.json.JSONObject(file.readText())
+                val arr = root.optJSONArray("notes") ?: return@runCatching emptyList()
+                buildList {
+                    for (i in 0 until arr.length()) {
+                        val o = arr.getJSONObject(i)
+                        val id = o.optString("id")
+                        val title = o.optString("title").ifBlank { "Untitled" }
+                        val content = o.optString("content")
+                        if (title.contains(q, ignoreCase = true) || content.contains(q, ignoreCase = true)) {
+                            add(id to title)
+                        }
+                        if (size >= 5) break
                     }
-                    if (size >= 5) break
                 }
-            }
-        }.getOrDefault(emptyList())
+            }.getOrDefault(emptyList())
+        }
     }
+    return matches
 }
 
 private fun launchWebSearch(context: Context, query: String) {
@@ -1045,6 +1064,7 @@ fun AppIconWithReorder(
     showPinToDockOption: Boolean,
     onPinToDock: () -> Unit,
     onReorder: (Int, Int, Int, Int) -> Unit,
+    onUninstalled: (() -> Unit)? = null,
     onClick: () -> Unit
 ) {
     var isDragHovered by remember(pageIndex, index) { mutableStateOf(false) }
@@ -1109,6 +1129,7 @@ fun AppIconWithReorder(
             onPinToHome = onPinToHome,
             showPinToDockOption = showPinToDockOption,
             onPinToDock = onPinToDock,
+            onUninstalled = onUninstalled,
             onClick = onClick
         )
     }

@@ -302,7 +302,7 @@ fun MainLayout(
                                     .toInt().coerceIn(0, rows - 1)
                                 when (payload) {
                                     is DragPayload.HomeFolder -> viewModel.moveFolder(payload.folderId, IntOffset(col, row), page = targetPage)
-                                    is DragPayload.FolderApp -> viewModel.moveAppOutOfFolder(payload.folderId, payload.appId, IntOffset(col, row))
+                                    is DragPayload.FolderApp -> viewModel.moveAppOutOfFolder(payload.folderId, payload.appId, IntOffset(col, row), page = targetPage)
                                     else -> {
                                         // Only merge into a folder when the drag rested over the
                                         // target icon long enough; a quick drop just reorders.

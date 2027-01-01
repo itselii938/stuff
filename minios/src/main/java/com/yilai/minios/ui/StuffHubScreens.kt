@@ -61,6 +61,7 @@ import androidx.compose.material.icons.filled.SystemUpdate
 import androidx.compose.material.icons.rounded.Apps
 import androidx.compose.material.icons.rounded.ArrowDropDown
 import androidx.compose.material.icons.rounded.AutoAwesome
+import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.CleaningServices
 import androidx.compose.material.icons.rounded.Code
@@ -154,6 +155,7 @@ import com.yilai.stuff.core.StuffThemeMode
 import java.io.File
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.drop
 import kotlinx.coroutines.flow.sample
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -249,7 +251,7 @@ fun StuffOnboardingScreen(onComplete: () -> Unit) {
 
             LazyColumn(
                 modifier = Modifier.weight(1f),
-                contentPadding = PaddingValues(bottom = 96.dp),
+                contentPadding = PaddingValues(bottom = 140.dp),
                 verticalArrangement = Arrangement.spacedBy(12.dp)
             ) {
                 items(groups) { group ->
@@ -323,7 +325,17 @@ fun StuffOnboardingScreen(onComplete: () -> Unit) {
                                         }
                                     }
                                 ) {
-                                    Text(if (Environment.isExternalStorageManager()) "Files ✓" else "All Files")
+                                    if (Environment.isExternalStorageManager()) {
+                                        Icon(
+                                            imageVector = Icons.Rounded.Check,
+                                            contentDescription = null,
+                                            modifier = Modifier.size(16.dp)
+                                        )
+                                        Spacer(Modifier.width(4.dp))
+                                        Text("Files")
+                                    } else {
+                                        Text("All Files")
+                                    }
                                 }
                                 OutlinedButton(
                                     onClick = {
@@ -830,12 +842,16 @@ fun StuffHubSettingsScreen(
         }
     }
 
-    BackHandler(enabled = activeSection != SettingsSection.MAIN) {
-        activeSectionName = when (activeSection) {
-            SettingsSection.SUPERHUB -> SettingsSection.APPEARANCE.name
-            SettingsSection.SEARCH_SETTINGS -> SettingsSection.HOME_DOCK.name
-            SettingsSection.AI_FEATURES -> SettingsSection.ACCOUNT.name
-            else -> SettingsSection.MAIN.name
+    BackHandler(enabled = activeSection != SettingsSection.MAIN || backupOpen || manualOpen) {
+        when {
+            activeSection == SettingsSection.CLEANUP && backupOpen -> backupOpen = false
+            activeSection == SettingsSection.ABOUT && manualOpen -> manualOpen = false
+            else -> activeSectionName = when (activeSection) {
+                SettingsSection.SUPERHUB -> SettingsSection.APPEARANCE.name
+                SettingsSection.SEARCH_SETTINGS -> SettingsSection.HOME_DOCK.name
+                SettingsSection.AI_FEATURES -> SettingsSection.ACCOUNT.name
+                else -> SettingsSection.MAIN.name
+            }
         }
     }
 
@@ -959,6 +975,20 @@ fun StuffHubSettingsScreen(
     if (activeSection == SettingsSection.MAIN) {
         val q = searchQuery.trim()
         val installedApps by viewModel.allApps.collectAsState()
+        val settingHits = remember(q, allEntries) {
+            if (q.isBlank()) {
+                emptyList()
+            } else {
+                val catalogSections = searchStuffSettings(q).map { it.sectionName }.toSet()
+                allEntries.filter { entry ->
+                    entry.title.contains(q, ignoreCase = true) ||
+                        entry.subtitle.contains(q, ignoreCase = true) ||
+                        entry.keywords.contains(q, ignoreCase = true) ||
+                        entry.section.name in catalogSections ||
+                        SettingsDeepIndex.matches(entry.section, q)
+                }
+            }
+        }
         val appHits = remember(q, installedApps) {
             if (q.isBlank()) {
                 emptyList()
@@ -973,7 +1003,8 @@ fun StuffHubSettingsScreen(
             }
         }
         val launchFirstHit: () -> Unit = {
-            appHits.firstOrNull()?.let { viewModel.launchApp(context, it) }
+            settingHits.firstOrNull()?.let { activeSectionName = it.section.name }
+                ?: appHits.firstOrNull()?.let { viewModel.launchApp(context, it) }
         }
 
         val topInset = androidx.compose.foundation.layout.WindowInsets.statusBars
@@ -1017,7 +1048,7 @@ fun StuffHubSettingsScreen(
                         StuffFloatingSearchBar(
                             query = searchQuery,
                             onQueryChange = { searchQuery = it },
-                            placeholder = "Search apps",
+                            placeholder = "Search settings and apps",
                             modifier = Modifier
                                 .align(Alignment.BottomCenter)
                                 .fillMaxWidth(settingsSearchWidth)
@@ -1063,20 +1094,26 @@ fun StuffHubSettingsScreen(
                                 onSelect = { activeSectionName = entry.section.name }
                             )
                         }
-                    } else if (appHits.isEmpty()) {
+                    } else if (settingHits.isEmpty() && appHits.isEmpty()) {
                         item {
                             Box(
                                 modifier = Modifier.fillMaxWidth().padding(vertical = 32.dp),
                                 contentAlignment = Alignment.Center
                             ) {
                                 Text(
-                                    "No apps match",
+                                    "No matches",
                                     style = MaterialTheme.typography.bodyMedium,
                                     color = MaterialTheme.colorScheme.onSurfaceVariant
                                 )
                             }
                         }
                     } else {
+                        items(settingHits, key = { "setting:" + it.section.name }) { entry ->
+                            SettingsEntryCard(
+                                entry = entry,
+                                onSelect = { activeSectionName = entry.section.name }
+                            )
+                        }
                         items(appHits, key = { "app:" + it.uniqueKey }) { app ->
                             HubSearchResultRow(
                                 label = app.label,
@@ -1126,11 +1163,15 @@ fun StuffHubSettingsScreen(
                 com.yilai.stuff.core.StuffFloatingTopBar(
                     title = activeSection.title,
                     onBack = {
-                        activeSectionName = when (activeSection) {
-                            SettingsSection.SUPERHUB -> SettingsSection.APPEARANCE.name
-                            SettingsSection.SEARCH_SETTINGS -> SettingsSection.HOME_DOCK.name
-                            SettingsSection.AI_FEATURES -> SettingsSection.ACCOUNT.name
-                            else -> SettingsSection.MAIN.name
+                        when {
+                            activeSection == SettingsSection.CLEANUP && backupOpen -> backupOpen = false
+                            activeSection == SettingsSection.ABOUT && manualOpen -> manualOpen = false
+                            else -> activeSectionName = when (activeSection) {
+                                SettingsSection.SUPERHUB -> SettingsSection.APPEARANCE.name
+                                SettingsSection.SEARCH_SETTINGS -> SettingsSection.HOME_DOCK.name
+                                SettingsSection.AI_FEATURES -> SettingsSection.ACCOUNT.name
+                                else -> SettingsSection.MAIN.name
+                            }
                         }
                     }
                 )
@@ -1444,7 +1485,7 @@ fun StuffHubSettingsScreen(
                                             )
                                         }
                                         if (hubState.dynamicIslandEnabled) {
-                                            var islandY by remember {
+                                            var islandY by remember(hubState.dynamicIslandOffsetY) {
                                                 mutableFloatStateOf(
                                                     hubState.dynamicIslandOffsetY.coerceIn(
                                                         com.yilai.stuff.core.StuffIslandGeometry.NUDGE_RANGE.start,
@@ -1452,9 +1493,10 @@ fun StuffHubSettingsScreen(
                                                     )
                                                 )
                                             }
-                                            LaunchedEffect(Unit) {
+                                            LaunchedEffect(hubState.dynamicIslandOffsetY) {
                                                 androidx.compose.runtime.snapshotFlow { islandY }
                                                     .distinctUntilChanged()
+                                                    .drop(1)
                                                     .sample(90)
                                                     .distinctUntilChanged()
                                                     .collect { y ->
@@ -2532,38 +2574,56 @@ fun StuffHubSettingsScreen(
                                             modifier = Modifier
                                                 .fillMaxWidth()
                                                 .clickable {
-                                                    runCatching {
-                                                        val guideText = context.assets.open("sideloaded-agents.md")
-                                                            .bufferedReader()
-                                                            .use { it.readText() }
-                                                        val cacheFile = java.io.File(context.cacheDir, "SIDELOADED_AGENTS.md")
-                                                        cacheFile.writeText(guideText)
-                                                        val uri = androidx.core.content.FileProvider.getUriForFile(
-                                                            context,
-                                                            "${context.packageName}.fileprovider",
-                                                            cacheFile
-                                                        )
-                                                        val sendIntent = android.content.Intent(android.content.Intent.ACTION_SEND).apply {
-                                                            type = "text/markdown"
-                                                            putExtra(android.content.Intent.EXTRA_STREAM, uri)
-                                                            putExtra(android.content.Intent.EXTRA_SUBJECT, "SIDELOADED_AGENTS.md")
-                                                            addFlags(android.content.Intent.FLAG_GRANT_READ_URI_PERMISSION)
-                                                        }
-                                                        com.yilai.stuff.core.StuffShareSheet.shareIntent(
-                                                            context,
-                                                            sendIntent,
-                                                            "Share SIDELOADED guide"
-                                                        )
-                                                    }.onFailure {
-                                                        runCatching {
-                                                            val fallbackText = context.assets.open("sideloaded-agents.md")
+                                                    scope.launch(kotlinx.coroutines.Dispatchers.IO) {
+                                                        val fileResult = runCatching {
+                                                            val guideText = context.assets.open("sideloaded-agents.md")
                                                                 .bufferedReader()
                                                                 .use { it.readText() }
-                                                            com.yilai.stuff.core.StuffShareSheet.shareText(
+                                                            val cacheFile = java.io.File(context.cacheDir, "SIDELOADED_AGENTS.md")
+                                                            cacheFile.writeText(guideText)
+                                                            val uri = androidx.core.content.FileProvider.getUriForFile(
                                                                 context,
-                                                                fallbackText,
-                                                                "SIDELOADED_AGENTS.md"
+                                                                "${context.packageName}.fileprovider",
+                                                                cacheFile
                                                             )
+                                                            val sendIntent = android.content.Intent(android.content.Intent.ACTION_SEND).apply {
+                                                                type = "text/markdown"
+                                                                putExtra(android.content.Intent.EXTRA_STREAM, uri)
+                                                                putExtra(android.content.Intent.EXTRA_SUBJECT, "SIDELOADED_AGENTS.md")
+                                                                clipData = android.content.ClipData.newRawUri("SIDELOADED_AGENTS.md", uri)
+                                                                addFlags(android.content.Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                                                            }
+                                                            sendIntent
+                                                        }
+                                                        val fallbackText = if (fileResult.isFailure) {
+                                                            runCatching {
+                                                                context.assets.open("sideloaded-agents.md")
+                                                                    .bufferedReader()
+                                                                    .use { it.readText() }
+                                                            }.getOrNull()
+                                                        } else null
+                                                        kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Main) {
+                                                            fileResult.onSuccess { sendIntent ->
+                                                                com.yilai.stuff.core.StuffShareSheet.shareIntent(
+                                                                    context,
+                                                                    sendIntent,
+                                                                    "Share SIDELOADED guide"
+                                                                )
+                                                            }.onFailure {
+                                                                if (fallbackText != null) {
+                                                                    com.yilai.stuff.core.StuffShareSheet.shareText(
+                                                                        context,
+                                                                        fallbackText,
+                                                                        "SIDELOADED_AGENTS.md"
+                                                                    )
+                                                                } else {
+                                                                    android.widget.Toast.makeText(
+                                                                        context,
+                                                                        "Could not share SIDELOADED guide",
+                                                                        android.widget.Toast.LENGTH_SHORT
+                                                                    ).show()
+                                                                }
+                                                            }
                                                         }
                                                     }
                                                 }

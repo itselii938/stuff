@@ -30,7 +30,6 @@ import androidx.compose.material.icons.rounded.Logout
 import androidx.compose.material.icons.rounded.PersonOutline
 import androidx.compose.material.icons.rounded.Shield
 import androidx.compose.material.icons.rounded.SwapHoriz
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
@@ -182,7 +181,9 @@ internal fun StuffProfilesSettingsContent(
     var refreshTick by remember { mutableIntStateOf(0) }
     val registry = remember(refreshTick) { StuffProfileRegistry.load(context) }
     val activeId = remember(refreshTick) { StuffSessionStore.activeProfileId(context) }
-    val activeProfile = remember(registry, activeId) { registry.byId(activeId) ?: registry.profiles.first() }
+    val activeProfile = remember(registry, activeId) {
+        registry.byId(activeId) ?: registry.profiles.firstOrNull()
+    } ?: return
     val adminUnlocked = remember(refreshTick) { StuffAdminElevation.isElevated(context) }
     val hasAdminPin = remember(registry) { registry.profiles.any { it.isAdmin && it.hasPin } }
     val adminCount = remember(registry) { registry.profiles.count { it.isAdmin } }
@@ -192,6 +193,7 @@ internal fun StuffProfilesSettingsContent(
     var showAddProfile by remember { mutableStateOf(false) }
     var editingProfile by remember { mutableStateOf<StuffProfile?>(null) }
     var deletingProfile by remember { mutableStateOf<StuffProfile?>(null) }
+    var clearingPinProfile by remember { mutableStateOf<StuffProfile?>(null) }
 
     LazyColumn(
         modifier = Modifier.fillMaxSize(),
@@ -338,13 +340,7 @@ internal fun StuffProfilesSettingsContent(
                                 )
                             }
                             TextButton(
-                                onClick = {
-                                    StuffProfileRegistry.clearPin(context, activeProfile.id)
-                                    StuffSessionKeyHolder.clear()
-                                    StuffSessionKeyService.pushToBoot(context, activeProfile.id, null)
-                                    refreshTick++
-                                    Toast.makeText(context, "PIN removed", Toast.LENGTH_SHORT).show()
-                                }
+                                onClick = { clearingPinProfile = activeProfile }
                             ) {
                                 Text("Remove PIN", color = MaterialTheme.colorScheme.error)
                             }
@@ -695,15 +691,40 @@ internal fun StuffProfilesSettingsContent(
                 refreshTick++
             },
             onResetPin = {
-                StuffProfileRegistry.clearPin(context, target.id)
                 editingProfile = null
-                refreshTick++
-                Toast.makeText(context, "${target.name} PIN cleared", Toast.LENGTH_SHORT).show()
+                clearingPinProfile = target
             },
             onRequestDelete = {
                 editingProfile = null
                 deletingProfile = target
             },
+        )
+    }
+
+    clearingPinProfile?.let { target ->
+        val isActive = target.id == activeProfile.id
+        com.yilai.stuff.core.StuffPopup(
+            onDismissRequest = { clearingPinProfile = null },
+            title = if (isActive) "Remove PIN?" else "Clear ${target.name} PIN?",
+            message = "Vault keys for ${target.name} will be re-sealed with the device keystore instead of a PIN.",
+            primaryLabel = if (isActive) "Remove PIN" else "Clear PIN",
+            destructive = true,
+            onPrimaryClick = {
+                StuffProfileRegistry.clearPin(context, target.id)
+                if (isActive) {
+                    StuffSessionKeyHolder.clear()
+                    StuffSessionKeyService.pushToBoot(context, target.id, null)
+                }
+                clearingPinProfile = null
+                refreshTick++
+                Toast.makeText(
+                    context,
+                    if (isActive) "PIN removed" else "${target.name} PIN cleared",
+                    Toast.LENGTH_SHORT
+                ).show()
+            },
+            secondaryLabel = "Cancel",
+            onSecondaryClick = { clearingPinProfile = null },
         )
     }
 
@@ -715,10 +736,18 @@ internal fun StuffProfilesSettingsContent(
             primaryLabel = "Delete",
             destructive = true,
             onPrimaryClick = {
-                runCatching { StuffProfileRegistry.deleteProfile(context, target.id) }
+                val res = runCatching { StuffProfileRegistry.deleteProfile(context, target.id) }
                 deletingProfile = null
                 refreshTick++
-                Toast.makeText(context, "${target.name} deleted", Toast.LENGTH_SHORT).show()
+                res.onSuccess {
+                    Toast.makeText(context, "${target.name} deleted", Toast.LENGTH_SHORT).show()
+                }.onFailure { err ->
+                    Toast.makeText(
+                        context,
+                        "Could not delete ${target.name}: ${err.message ?: err.javaClass.simpleName}",
+                        Toast.LENGTH_LONG
+                    ).show()
+                }
             },
             secondaryLabel = "Cancel",
             onSecondaryClick = { deletingProfile = null },

@@ -15,7 +15,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.MaterialTheme
@@ -26,6 +25,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -35,7 +35,28 @@ import androidx.compose.ui.unit.dp
 import com.yilai.stuff.core.MiniAppRegistry
 import com.yilai.stuff.core.MiniAppWindowLauncher
 import com.yilai.stuff.core.sideload.StuffSideloadManifest
+import com.yilai.stuff.core.sideload.SideloadedAppRecord
 import com.yilai.stuff.core.sideload.StuffSideloadStore
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import java.io.ByteArrayOutputStream
+
+private const val MAX_STUFFAPP_BYTES = 25L * 1024 * 1024
+
+private fun readStreamCapped(input: java.io.InputStream, maxBytes: Long): ByteArray {
+    val out = ByteArrayOutputStream()
+    val buf = ByteArray(16 * 1024)
+    var total = 0L
+    while (true) {
+        val read = input.read(buf)
+        if (read < 0) break
+        total += read
+        if (total > maxBytes) error("Bundle exceeds ${maxBytes / (1024 * 1024)} MB limit")
+        out.write(buf, 0, read)
+    }
+    return out.toByteArray()
+}
 
 @Composable
 fun StuffSideloadSettingsCard(
@@ -43,9 +64,11 @@ fun StuffSideloadSettingsCard(
     onAppsChanged: () -> Unit = {}
 ) {
     val context = LocalContext.current
+    val scope = rememberCoroutineScope()
     val allowed = remember(context) { StuffSideloadStore.isAllowedForActiveProfile(context) }
     var installed by remember(context) { mutableStateOf(StuffSideloadStore.listInstalled(context)) }
     var pendingBundle by remember { mutableStateOf<Triple<ByteArray, StuffSideloadManifest, String>?>(null) }
+    var pendingUninstall by remember { mutableStateOf<SideloadedAppRecord?>(null) }
     var showApkPicker by remember { mutableStateOf(false) }
 
     fun refresh() {
@@ -58,19 +81,24 @@ fun StuffSideloadSettingsCard(
         contract = ActivityResultContracts.OpenDocument()
     ) { uri ->
         if (uri == null) return@rememberLauncherForActivityResult
-        val bytes = runCatching {
-            context.contentResolver.openInputStream(uri)?.use { it.readBytes() }
-        }.getOrNull()
-        if (bytes == null) {
-            Toast.makeText(context, "Could not read bundle", Toast.LENGTH_SHORT).show()
-            return@rememberLauncherForActivityResult
+        scope.launch {
+            val readResult = withContext(Dispatchers.IO) {
+                runCatching {
+                    val stream = context.contentResolver.openInputStream(uri) ?: error("Could not read bundle")
+                    stream.use { readStreamCapped(it, MAX_STUFFAPP_BYTES) }
+                }
+            }
+            val bytes = readResult.getOrElse { err ->
+                Toast.makeText(context, err.message ?: "Could not read bundle", Toast.LENGTH_LONG).show()
+                return@launch
+            }
+            val inspected = withContext(Dispatchers.IO) { StuffSideloadStore.inspectBundle(bytes) }
+            if (inspected == null) {
+                Toast.makeText(context, "Invalid .stuffapp bundle (missing manifest.json)", Toast.LENGTH_LONG).show()
+                return@launch
+            }
+            pendingBundle = Triple(bytes, inspected.first, inspected.second)
         }
-        val inspected = StuffSideloadStore.inspectBundle(bytes)
-        if (inspected == null) {
-            Toast.makeText(context, "Invalid .stuffapp bundle (missing manifest.json)", Toast.LENGTH_LONG).show()
-            return@rememberLauncherForActivityResult
-        }
-        pendingBundle = Triple(bytes, inspected.first, inspected.second)
     }
 
     Card(
@@ -117,10 +145,7 @@ fun StuffSideloadSettingsCard(
                             TextButton(onClick = { MiniAppWindowLauncher.launch(context, rec.manifest.id) }) {
                                 Text("Open")
                             }
-                            TextButton(onClick = {
-                                StuffSideloadStore.uninstall(context, rec.manifest.id)
-                                refresh()
-                            }) {
+                            TextButton(onClick = { pendingUninstall = rec }) {
                                 Text("Uninstall", color = MaterialTheme.colorScheme.error)
                             }
                         }
@@ -159,6 +184,27 @@ fun StuffSideloadSettingsCard(
             }
             val capList = manifest.capabilities.joinToString().ifBlank { "none" }
             Text("Capabilities: $capList", style = MaterialTheme.typography.bodySmall)
+        }
+    }
+
+    pendingUninstall?.let { rec ->
+        com.yilai.stuff.core.StuffPopup(
+            onDismissRequest = { pendingUninstall = null },
+            title = "Uninstall ${rec.manifest.name}?",
+            primaryLabel = "Uninstall",
+            onPrimaryClick = {
+                pendingUninstall = null
+                StuffSideloadStore.uninstall(context, rec.manifest.id)
+                refresh()
+            },
+            secondaryLabel = "Cancel",
+            onSecondaryClick = { pendingUninstall = null },
+        ) {
+            Text(
+                "Removes this sideloaded app and its local data from the active profile.",
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
         }
     }
 

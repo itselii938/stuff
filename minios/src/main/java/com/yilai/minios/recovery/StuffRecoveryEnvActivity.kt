@@ -20,6 +20,7 @@ import android.widget.Toast
 import com.yilai.stuff.core.StuffBootGate
 import com.yilai.stuff.core.StuffChannels
 import com.yilai.stuff.core.StuffCrashLog
+import com.yilai.stuff.core.StuffCrashScrub
 import com.yilai.stuff.core.profiles.StuffProfileIds
 import com.yilai.stuff.core.profiles.StuffProfileRegistry
 import com.yilai.stuff.core.profiles.StuffSessionStore
@@ -47,6 +48,7 @@ class StuffRecoveryEnvActivity : Activity() {
     private var targetProfileName: String = "Stuff"
     private var hasMultipleProfiles: Boolean = false
     private var canDeleteTargetProfile: Boolean = false
+    private var reinstallInProgress: Boolean = false
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -202,11 +204,16 @@ class StuffRecoveryEnvActivity : Activity() {
      */
     private fun startReinstall() {
         val reinstaller = StuffChannels.current.reinstaller ?: return
+        if (reinstallInProgress) return
+        reinstallInProgress = true
         reinstallStatus.text = "Checking for the newest build"
         Thread {
             val message = runCatching { runBlocking { reinstaller.reinstall(this@StuffRecoveryEnvActivity) } }
                 .getOrElse { "Reinstall failed: ${it.message ?: it.javaClass.simpleName}" }
-            runOnUiThread { if (!isFinishing) reinstallStatus.text = message }
+            runOnUiThread {
+                reinstallInProgress = false
+                if (!isFinishing && !isDestroyed) reinstallStatus.text = message
+            }
         }.start()
     }
 
@@ -218,8 +225,17 @@ class StuffRecoveryEnvActivity : Activity() {
                 .setNegativeButton("Cancel", null)
                 .setPositiveButton("Delete profile") { _, _ ->
                     runCatching { StuffProfileRegistry.deleteProfile(this, targetProfileId) }
-                    StuffSessionSupervisor.requestLogout(this)
-                    finish()
+                        .onSuccess {
+                            StuffSessionSupervisor.requestLogout(this)
+                            finish()
+                        }
+                        .onFailure { err ->
+                            Toast.makeText(
+                                this,
+                                "Could not delete $targetProfileName: ${err.message ?: err.javaClass.simpleName}",
+                                Toast.LENGTH_LONG
+                            ).show()
+                        }
                 }
                 .show()
         }
@@ -316,9 +332,9 @@ class StuffRecoveryEnvActivity : Activity() {
         val text = buildString {
             append("Stuff ").append(StuffCrashLog.version(this@StuffRecoveryEnvActivity))
             append("\npackage: ").append(packageName)
-            append("\ntier: ").append(StuffBootGate.tier(this@StuffRecoveryEnvActivity))
-            StuffBootGate.crashes(this@StuffRecoveryEnvActivity).forEach {
-                append("\n\n").append(it.summary())
+            append("\ntier: ").append(StuffBootGate.tier(this@StuffRecoveryEnvActivity, targetProfileId))
+            StuffBootGate.crashes(this@StuffRecoveryEnvActivity, targetProfileId).forEach {
+                append("\n\n").append(StuffCrashScrub.reportText(it))
             }
         }
         val clipboard = getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager

@@ -23,7 +23,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.DropdownMenu
@@ -80,6 +79,7 @@ fun AppIcon(
     showRemoveFromDockOption: Boolean = false,
     onRemoveFromDock: (() -> Unit)? = null,
     onDragStarted: (() -> Unit)? = null,
+    onUninstalled: (() -> Unit)? = null,
     onClick: () -> Unit
 ) {
     val context = LocalContext.current
@@ -115,6 +115,7 @@ fun AppIcon(
                     com.yilai.stuff.core.sideload.StuffSideloadStore.uninstall(context, app.appId)
                     val fallbackIcon = com.yilai.stuff.core.MiniAppRegistry.byId("settings")?.iconRes ?: 0
                     com.yilai.stuff.core.MiniAppRegistry.syncSideloaded(context, fallbackIcon)
+                    onUninstalled?.invoke()
                     Toast.makeText(context, "Uninstalled ${app.label}", Toast.LENGTH_SHORT).show()
                 } else {
                     val intent = Intent(Intent.ACTION_DELETE).apply {
@@ -213,7 +214,7 @@ fun AppIcon(
             } else app.iconBitmap?.let { bitmap ->
                 Image(
                     bitmap = bitmap,
-                    contentDescription = app.label,
+                    contentDescription = null,
                     modifier = Modifier
                         .size(56.dp)
                         .padding(4.dp)

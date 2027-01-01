@@ -110,8 +110,8 @@ fun StuffPinPad(
                 }
             }
             Row(horizontalArrangement = Arrangement.spacedBy(20.dp)) {
-                // Bottom-left: Biometric button when available, else Backspace.
-                if (showBiometric && onBiometricClick != null) {
+                // Bottom-left: Biometric button when available and PIN is empty, else Backspace so Backspace is always reachable while typing.
+                if (showBiometric && onBiometricClick != null && pin.isEmpty()) {
                     PinActionKey(
                         contentDescription = "Unlock with biometrics",
                         enabled = true,
@@ -146,7 +146,7 @@ fun StuffPinPad(
                     }
                 )
 
-                // Bottom-right: Submit check when length >= minLength, else Backspace if biometric occupies left.
+                // Bottom-right: Submit check when length >= minLength, else empty slot.
                 if (pin.length >= minLength) {
                     PinActionKey(
                         contentDescription = "Confirm PIN",
@@ -159,19 +159,6 @@ fun StuffPinPad(
                             contentDescription = null,
                             tint = scheme.onPrimary,
                             modifier = Modifier.size(24.dp),
-                        )
-                    }
-                } else if (showBiometric) {
-                    PinActionKey(
-                        contentDescription = "Backspace",
-                        enabled = pin.isNotEmpty(),
-                        onClick = { if (pin.isNotEmpty()) onPinChange(pin.dropLast(1)) },
-                    ) {
-                        Icon(
-                            imageVector = Icons.Rounded.Backspace,
-                            contentDescription = null,
-                            tint = if (pin.isNotEmpty()) scheme.onSurface else scheme.onSurfaceVariant.copy(alpha = 0.4f),
-                            modifier = Modifier.size(22.dp),
                         )
                     }
                 } else {

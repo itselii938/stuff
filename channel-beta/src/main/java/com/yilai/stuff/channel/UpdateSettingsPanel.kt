@@ -38,6 +38,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.yilai.stuff.channel.telemetry.StuffTelemetry
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 
 private fun formatBytes(bytes: Long): String {
@@ -94,9 +95,9 @@ fun UpdateSettingsPanel(
                                     }
 
                                     val statusText = when {
-                                        preparingOta -> "Preparing update…"
+                                        preparingOta -> "Preparing..."
                                         otaStatus != null -> otaStatus
-                                        availableRelease != null -> "An update is Available."
+                                        availableRelease != null -> "An update is available."
                                         else -> null
                                     }
                                     if (statusText != null) {
@@ -140,7 +141,7 @@ fun UpdateSettingsPanel(
                                         Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
                                             if (preparingOta) {
                                                 LinearProgressIndicator(modifier = Modifier.fillMaxWidth())
-                                                Text("Preparing update…", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                                Text("Preparing...", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                                             } else if (otaTotal > 0L && otaBytes <= otaTotal) {
                                                 val shown = (otaProgress ?: 0f).coerceIn(0f, 1f)
                                                 LinearProgressIndicator(progress = { shown }, modifier = Modifier.fillMaxWidth())
@@ -201,9 +202,9 @@ fun UpdateSettingsPanel(
                                                     StuffOtaUpdater.downloadAndInstall(
                                                         context,
                                                         rel,
-                                                        onProgress = { p -> otaProgress = p },
-                                                        onBytes = { read, total -> otaBytes = read; otaTotal = total },
-                                                        onPreparing = { preparingOta = true }
+                                                        onProgress = { p -> scope.launch(Dispatchers.Main) { otaProgress = p } },
+                                                        onBytes = { read, total -> scope.launch(Dispatchers.Main) { otaBytes = read; otaTotal = total } },
+                                                        onPreparing = { scope.launch(Dispatchers.Main) { preparingOta = true } }
                                                     )
                                                         .onSuccess {
                                                             installingOta = false
@@ -233,7 +234,13 @@ fun UpdateSettingsPanel(
                                             },
                                             modifier = Modifier.fillMaxWidth()
                                         ) {
-                                            Text(if (installingOta) "Downloading…" else "Download and install")
+                                            Text(
+                                                when {
+                                                    preparingOta -> "Preparing..."
+                                                    installingOta -> "Downloading..."
+                                                    else -> "Download and install"
+                                                }
+                                            )
                                         }
                                         TextButton(
                                             enabled = !installingOta,

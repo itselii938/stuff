@@ -44,6 +44,7 @@ import com.yilai.stuff.core.MiniAppWindowLauncher
 import com.yilai.stuff.core.StuffLiveCardStore
 import com.yilai.stuff.core.StuffLiveCardsSnapshot
 import com.yilai.stuff.core.StuffLocationHelper
+import com.yilai.stuff.core.StuffPermissionBroker
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.FlowPreview
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -502,9 +503,9 @@ class LauncherViewModel(context: Context) : ViewModel() {
         viewModelScope.launch { repository.updateQuickPanelConfig(config) }
     }
 
-    fun createFolder(name: String, appIds: List<String>, position: IntOffset = IntOffset(0, 0)) {
+    fun createFolder(name: String, appIds: List<String>, position: IntOffset = IntOffset(0, 0), page: Int = 0) {
         viewModelScope.launch {
-            repository.createFolder(name, appIds, position.x, position.y, HOME_COLUMNS, HOME_ROWS)
+            repository.createFolder(name, appIds, position.x, position.y, HOME_COLUMNS, HOME_ROWS, page)
         }
     }
 
@@ -556,9 +557,9 @@ class LauncherViewModel(context: Context) : ViewModel() {
         viewModelScope.launch { repository.resetDockToDefault() }
     }
 
-    fun moveAppOutOfFolder(sourceFolderId: String, appId: String, position: IntOffset) {
+    fun moveAppOutOfFolder(sourceFolderId: String, appId: String, position: IntOffset, page: Int = 0) {
         viewModelScope.launch {
-            repository.moveAppOutOfFolder(sourceFolderId, appId, position.x, position.y, HOME_COLUMNS, HOME_ROWS)
+            repository.moveAppOutOfFolder(sourceFolderId, appId, position.x, position.y, HOME_COLUMNS, HOME_ROWS, page)
         }
     }
 
@@ -579,6 +580,7 @@ class LauncherViewModel(context: Context) : ViewModel() {
     }
 
     private fun performFileSearch(query: String): List<FileSearchResult> {
+        if (!StuffPermissionBroker.allowsDeviceSharedData(appContext)) return emptyList()
         val results = mutableListOf<FileSearchResult>()
         val escaped = query
             .replace("\\", "\\\\")
@@ -774,6 +776,7 @@ class LauncherViewModel(context: Context) : ViewModel() {
             try {
                 refreshLatestNoteWidget()
                 refreshCalendarNextEventWidget()
+                _liveCards.value = StuffLiveCardStore.read(appContext)
                 refreshWeatherWidgetIfNeeded(forceWeather)
                 _liveCards.value = StuffLiveCardStore.read(appContext)
             } finally {
@@ -788,13 +791,6 @@ class LauncherViewModel(context: Context) : ViewModel() {
                 setClassName(appContext.packageName, "com.eli.music.MusicPlaybackService")
             }
             appContext.startService(intent)
-            if (action == "com.eli.music.ACTION_PLAY_PAUSE") {
-                val cur = _liveCards.value
-                if (!cur.musicTitle.isNullOrBlank()) {
-                    StuffLiveCardStore.updateMusic(appContext, cur.musicTitle, cur.musicSubtitle, !cur.musicPlaying)
-                    _liveCards.value = StuffLiveCardStore.read(appContext)
-                }
-            }
         }
         viewModelScope.launch {
             kotlinx.coroutines.delay(300L)
@@ -804,9 +800,16 @@ class LauncherViewModel(context: Context) : ViewModel() {
 
     private fun refreshLatestNoteWidget() {
         val file = File(appContext.filesDir, "notes/notes_store.json")
-        if (!file.exists()) return
+        if (!file.exists()) {
+            StuffLiveCardStore.updateLatestNote(appContext, null, null)
+            return
+        }
         runCatching {
-            val arr = JSONObject(file.readText()).optJSONArray("notes") ?: return
+            val arr = JSONObject(file.readText()).optJSONArray("notes")
+            if (arr == null || arr.length() == 0) {
+                StuffLiveCardStore.updateLatestNote(appContext, null, null)
+                return
+            }
             var bestUpdated = Long.MIN_VALUE
             var bestPinned = false
             var bestTitle: String? = null
@@ -835,7 +838,10 @@ class LauncherViewModel(context: Context) : ViewModel() {
     private fun refreshCalendarNextEventWidget() {
         val hasCal = ContextCompat.checkSelfPermission(appContext, Manifest.permission.READ_CALENDAR) ==
             PackageManager.PERMISSION_GRANTED
-        if (!hasCal) return
+        if (!hasCal) {
+            StuffLiveCardStore.updateNextEvent(appContext, null, null)
+            return
+        }
         val now = System.currentTimeMillis()
         val end = now + 7L * 24L * 60L * 60L * 1000L
         runCatching {
@@ -861,6 +867,7 @@ class LauncherViewModel(context: Context) : ViewModel() {
         }
     }
 
+    @Volatile
     private var lastWeatherAttemptMs = 0L
 
     private suspend fun refreshWeatherWidgetIfNeeded(force: Boolean) {

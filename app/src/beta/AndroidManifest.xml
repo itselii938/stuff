@@ -26,5 +26,13 @@
                 <action android:name="android.intent.action.TIMEZONE_CHANGED" />
             </intent-filter>
         </receiver>
+
+        <receiver
+            android:name="com.yilai.stuff.channel.StuffOtaSessionReceiver"
+            android:exported="false">
+            <intent-filter>
+                <action android:name="com.yilai.stuff.action.OTA_SESSION_STATUS" />
+            </intent-filter>
+        </receiver>
     </application>
 </manifest>

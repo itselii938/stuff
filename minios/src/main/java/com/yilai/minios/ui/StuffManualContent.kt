@@ -308,7 +308,7 @@ internal fun StuffManualContent(
                     )
                 }
                 if (searchQuery.isNotEmpty()) {
-                    IconButton(onClick = { searchQuery = "" }, modifier = Modifier.size(22.dp)) {
+                    IconButton(onClick = { searchQuery = "" }, modifier = Modifier.size(48.dp)) {
                         Icon(
                             imageVector = Icons.Rounded.Close,
                             contentDescription = "Clear search",

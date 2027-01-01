@@ -130,25 +130,22 @@ class StuffShareActivity : ComponentActivity() {
                                 Toast.makeText(this, "Opened Notes (copied to clipboard)", Toast.LENGTH_SHORT).show()
                             }
                             "sms" -> {
-                                val smsIntent = Intent(Intent.ACTION_SENDTO, Uri.parse("smsto:")).apply {
-                                    setPackage(packageName)
+                                com.yilai.stuff.core.MiniAppWindowLauncher.launch(this, "sms") {
+                                    action = Intent.ACTION_SENDTO
+                                    data = Uri.parse("smsto:")
                                     if (sharedText.isNotBlank()) putExtra("sms_body", sharedText)
-                                    addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                                    addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP)
                                 }
-                                runCatching { startActivity(smsIntent) }
-                                    .onFailure { StuffHandoffs.openMiniApp(this, "sms") }
                             }
                             "lan" -> {
                                 val url = sharedText.trim()
-                                val lanIntent = Intent(Intent.ACTION_VIEW).apply {
-                                    setClassName(packageName, "com.eli.lan.MainActivity")
+                                com.yilai.stuff.core.MiniAppWindowLauncher.launch(this, "lan") {
+                                    action = Intent.ACTION_VIEW
                                     if (url.startsWith("http://") || url.startsWith("https://")) {
                                         data = Uri.parse(url)
                                     }
-                                    addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                                    addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP)
                                 }
-                                runCatching { startActivity(lanIntent) }
-                                    .onFailure { StuffHandoffs.openMiniApp(this, "lan") }
                             }
                             "shallowfind" -> {
                                 com.yilai.stuff.core.MiniAppWindowLauncher.launch(this, "shallowfind") {
@@ -204,6 +201,7 @@ class StuffShareActivity : ComponentActivity() {
                             if (sharedSubject.isNotBlank()) putExtra(Intent.EXTRA_SUBJECT, sharedSubject)
                             if (sharedUri != null) {
                                 putExtra(Intent.EXTRA_STREAM, sharedUri)
+                                clipData = ClipData.newRawUri("shared", sharedUri)
                                 addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
                             }
                         }
@@ -218,21 +216,28 @@ class StuffShareActivity : ComponentActivity() {
                         finish()
                     },
                     onStageSuperHub = {
-                        if (sharedUri != null) {
-                            com.yilai.stuff.core.StuffSuperHubStore.addUri(
-                                this,
-                                sharedUri.toString(),
-                                mime,
-                                sharedSubject.ifBlank { sharedUri.lastPathSegment.orEmpty() }
-                            )
-                        } else if (sharedText.isNotBlank()) {
-                            com.yilai.stuff.core.StuffSuperHubStore.addText(
-                                this,
-                                sharedText,
-                                sharedSubject
-                            )
+                        when {
+                            sharedUri != null -> {
+                                com.yilai.stuff.core.StuffSuperHubStore.addUri(
+                                    this,
+                                    sharedUri.toString(),
+                                    mime,
+                                    sharedSubject.ifBlank { sharedUri.lastPathSegment.orEmpty() }
+                                )
+                                Toast.makeText(this, "Staged in SuperHub", Toast.LENGTH_SHORT).show()
+                            }
+                            sharedText.isNotBlank() -> {
+                                com.yilai.stuff.core.StuffSuperHubStore.addText(
+                                    this,
+                                    sharedText,
+                                    sharedSubject
+                                )
+                                Toast.makeText(this, "Staged in SuperHub", Toast.LENGTH_SHORT).show()
+                            }
+                            else -> {
+                                Toast.makeText(this, "Nothing to stage", Toast.LENGTH_SHORT).show()
+                            }
                         }
-                        Toast.makeText(this, "Staged in SuperHub", Toast.LENGTH_SHORT).show()
                         finish()
                     },
                     onDismiss = { finish() }

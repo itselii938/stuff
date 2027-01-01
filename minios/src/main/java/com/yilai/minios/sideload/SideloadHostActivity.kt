@@ -31,6 +31,8 @@ import java.io.File
 import java.net.URLConnection
 
 open class SideloadHostActivity : ComponentActivity() {
+    private var activeWebView: WebView? = null
+
     override fun attachBaseContext(newBase: Context) {
         super.attachBaseContext(StuffProfileContext.wrap(newBase, null))
     }
@@ -75,6 +77,7 @@ open class SideloadHostActivity : ComponentActivity() {
                                         mixedContentMode = WebSettings.MIXED_CONTENT_NEVER_ALLOW
                                     }
                                     bridge.attachView(this)
+                                    activeWebView = this
                                     addJavascriptInterface(bridge, "Stuff")
                                     webViewClient = object : WebViewClient() {
                                         override fun shouldInterceptRequest(
@@ -86,7 +89,9 @@ open class SideloadHostActivity : ComponentActivity() {
                                                 return WebResourceResponse("text/plain", "utf-8", 403, "Blocked", emptyMap(), "".byteInputStream())
                                             }
                                             val rel = uri.path?.trimStart('/').orEmpty().ifBlank { entry }
-                                            if (canonicalRoot.isBlank()) return null
+                                            if (canonicalRoot.isBlank()) {
+                                                return WebResourceResponse("text/plain", "utf-8", 403, "Forbidden", emptyMap(), "".byteInputStream())
+                                            }
                                             val file = File(rootDir, rel)
                                             val canonical = runCatching { file.canonicalPath }.getOrDefault("")
                                             if (!canonical.startsWith(canonicalRoot + File.separator) || !file.exists() || !file.isFile) {
@@ -107,6 +112,18 @@ open class SideloadHostActivity : ComponentActivity() {
                 }
             }
         }
+    }
+
+    override fun onDestroy() {
+        activeWebView?.let { wv ->
+            runCatching {
+                wv.removeJavascriptInterface("Stuff")
+                wv.stopLoading()
+                wv.destroy()
+            }
+        }
+        activeWebView = null
+        super.onDestroy()
     }
 
     private fun guessMime(name: String): String {
@@ -172,7 +189,9 @@ private class StuffSideloadJsBridge(
     fun copyText(text: String): Boolean {
         if ("clipboard" !in capabilities) return false
         val cm = activity.getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager ?: return false
-        cm.setPrimaryClip(ClipData.newPlainText(appName, text))
+        activity.runOnUiThread {
+            runCatching { cm.setPrimaryClip(ClipData.newPlainText(appName, text)) }
+        }
         return true
     }
 

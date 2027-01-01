@@ -324,13 +324,22 @@ class SettingsRepository(private val context: Context) {
         }
     }
 
-    suspend fun createFolder(name: String, appIds: List<String>, col: Int, row: Int, columns: Int = 4, rows: Int = 5) {
+    suspend fun createFolder(
+        name: String,
+        appIds: List<String>,
+        col: Int,
+        row: Int,
+        columns: Int = 4,
+        rows: Int = 5,
+        page: Int = 0
+    ) {
         context.dataStore.edit { preferences ->
             val current = decodePinnedApps(preferences[PINNED_APPS].orEmpty()).toMutableList()
             val folders = decodeFolders(preferences[FOLDERS].orEmpty()).toMutableList()
-            val occupied = current.map { it.col to it.row } +
-                folders.map { it.col to it.row } +
-                widgetCoveredCells(preferences, columns)
+            val targetPage = page.coerceIn(0, 5)
+            val occupied = current.filter { it.page == targetPage }.map { it.col to it.row } +
+                folders.filter { it.page == targetPage }.map { it.col to it.row } +
+                widgetCoveredCells(preferences, columns, page = targetPage)
             val targetCol = col.coerceIn(0, columns - 1)
             val targetRow = row.coerceIn(0, rows - 1)
             val cell = if ((targetCol to targetRow) in occupied) {
@@ -345,10 +354,15 @@ class SettingsRepository(private val context: Context) {
                     name = name.ifBlank { "Folder" },
                     appIds = appIds.distinct(),
                     col = cell.first,
-                    row = cell.second
+                    row = cell.second,
+                    page = targetPage
                 )
             )
             preferences[FOLDERS] = encodeFolders(folders)
+            val existingPages = preferences[HOME_PAGE_COUNT] ?: 1
+            if (targetPage + 1 > existingPages) {
+                preferences[HOME_PAGE_COUNT] = (targetPage + 1).coerceIn(1, 6)
+            }
         }
     }
 
@@ -423,17 +437,18 @@ class SettingsRepository(private val context: Context) {
                 folders.removeAt(idx)
                 if (remaining.size == 1) {
                     current.removeAll { it.packageName == remaining[0] }
-                    current.add(PinnedApp(remaining[0], folder.col, folder.row))
+                    current.add(PinnedApp(remaining[0], folder.col, folder.row, folder.page))
                 }
             } else {
                 folders[idx] = folder.copy(appIds = remaining)
             }
 
             if (pinToHome && current.none { it.packageName == appId }) {
-                val occupied = current.map { it.col to it.row } + folders.map { it.col to it.row }
+                val occupied = current.filter { it.page == folder.page }.map { it.col to it.row } +
+                    folders.filter { it.page == folder.page }.map { it.col to it.row }
                 val cell = findNearestFreeCellFromPairs(occupied, folder.col, folder.row, columns, rows)
                 if (cell != null) {
-                    current.add(PinnedApp(appId, cell.first, cell.second))
+                    current.add(PinnedApp(appId, cell.first, cell.second, folder.page))
                 }
             }
 
@@ -741,23 +756,25 @@ class SettingsRepository(private val context: Context) {
         targetCol: Int,
         targetRow: Int,
         columns: Int = 4,
-        rows: Int = 5
+        rows: Int = 5,
+        page: Int = 0
     ) {
         context.dataStore.edit { preferences ->
             val current = decodePinnedApps(preferences[PINNED_APPS].orEmpty()).toMutableList()
             val folders = decodeFolders(preferences[FOLDERS].orEmpty()).toMutableList()
+            val targetPage = page.coerceIn(0, 5)
 
             val srcIdx = folders.indexOfFirst { it.id == sourceFolderId }
             if (srcIdx >= 0) {
                 val src = folders[srcIdx]
-                // If dropped right back onto its own folder cell, no-op
-                if (src.col == targetCol && src.row == targetRow) return@edit
+                // If dropped right back onto its own folder cell on the same page, no-op
+                if (src.page == targetPage && src.col == targetCol && src.row == targetRow) return@edit
                 val remaining = src.appIds.filter { it != appId }
                 if (remaining.size <= 1) {
                     folders.removeAt(srcIdx)
                     if (remaining.size == 1) {
                         current.removeAll { it.packageName == remaining[0] }
-                        current.add(PinnedApp(remaining[0], src.col, src.row))
+                        current.add(PinnedApp(remaining[0], src.col, src.row, src.page))
                     }
                 } else {
                     folders[srcIdx] = src.copy(appIds = remaining)
@@ -768,7 +785,7 @@ class SettingsRepository(private val context: Context) {
             val row = targetRow.coerceIn(0, rows - 1)
 
             // Target cell has another folder -> add directly into that folder
-            val dstFolderIdx = folders.indexOfFirst { it.col == col && it.row == row }
+            val dstFolderIdx = folders.indexOfFirst { it.page == targetPage && it.col == col && it.row == row }
             if (dstFolderIdx >= 0) {
                 val dst = folders[dstFolderIdx]
                 if (appId !in dst.appIds) {
@@ -777,7 +794,7 @@ class SettingsRepository(private val context: Context) {
                 current.removeAll { it.packageName == appId }
             } else {
                 // Target cell has another pinned app -> create a new folder with both
-                val occupantIdx = current.indexOfFirst { it.packageName != appId && it.col == col && it.row == row }
+                val occupantIdx = current.indexOfFirst { it.packageName != appId && it.page == targetPage && it.col == col && it.row == row }
                 if (occupantIdx >= 0) {
                     val occupant = current[occupantIdx]
                     current.removeAll { it.packageName == appId || it.packageName == occupant.packageName }
@@ -787,17 +804,22 @@ class SettingsRepository(private val context: Context) {
                             name = "Folder",
                             appIds = listOf(occupant.packageName, appId).distinct(),
                             col = col,
-                            row = row
+                            row = row,
+                            page = targetPage
                         )
                     )
                 } else {
                     current.removeAll { it.packageName == appId }
-                    current.add(PinnedApp(appId, col, row))
+                    current.add(PinnedApp(appId, col, row, targetPage))
                 }
             }
 
             preferences[PINNED_APPS] = encodePinnedApps(current)
             preferences[FOLDERS] = encodeFolders(folders)
+            val existingPages = preferences[HOME_PAGE_COUNT] ?: 1
+            if (targetPage + 1 > existingPages) {
+                preferences[HOME_PAGE_COUNT] = (targetPage + 1).coerceIn(1, 6)
+            }
         }
     }
 

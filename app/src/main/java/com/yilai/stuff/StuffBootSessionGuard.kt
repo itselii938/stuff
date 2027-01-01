@@ -22,8 +22,8 @@ class StuffBootSessionGuard : Application.ActivityLifecycleCallbacks {
 
     override fun onActivityCreated(activity: Activity, savedInstanceState: Bundle?) {
         if (isExempt(activity)) return
-        val session = runCatching { StuffSessionStore.read(activity) }.getOrNull() ?: return
-        if (!session.isLoggedIn) {
+        val session = runCatching { StuffSessionStore.read(activity) }.getOrNull()
+        if (session == null || !session.isLoggedIn) {
             activity.finish()
             StuffSessionSupervisor.launchBoot(activity, StuffSessionSupervisor.MODE_BOOT)
             return
@@ -43,7 +43,7 @@ class StuffBootSessionGuard : Application.ActivityLifecycleCallbacks {
     override fun onActivityResumed(activity: Activity) {
         if (isExempt(activity)) return
         val session = runCatching { StuffSessionStore.read(activity) }.getOrNull()
-        if (session != null && !session.isLoggedIn) {
+        if (session == null || !session.isLoggedIn) {
             activity.finish()
             StuffSessionSupervisor.launchBoot(activity, StuffSessionSupervisor.MODE_BOOT)
             return

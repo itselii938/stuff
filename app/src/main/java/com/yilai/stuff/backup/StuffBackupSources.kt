@@ -193,6 +193,8 @@ internal class FilesSource(
             val relative = keys.next()
             val bytes = StuffBackup.unb64(data.optString(relative)) ?: error("bad file $relative")
             val target = targetFileFor(context, relative)
+            val root = targetRootFor(context, relative)
+            ensureContained(target, root, relative)
             target.parentFile?.mkdirs()
             target.writeBytes(bytes)
             count++
@@ -211,9 +213,19 @@ internal class FilesSource(
     private fun targetFileFor(context: Context, relative: String): File {
         if (relative.startsWith("shared_prefs/") && relative.endsWith(".xml")) {
             val logical = relative.removePrefix("shared_prefs/").removeSuffix(".xml")
+            require(logical.isNotBlank() && !logical.contains('/') && !logical.contains('\\') && !logical.contains("..")) {
+                "unsafe path $relative"
+            }
             return StuffStorage.prefFile(context, logical)
         }
         return File(dataDir(context), relative)
+    }
+
+    private fun targetRootFor(context: Context, relative: String): File {
+        if (relative.startsWith("shared_prefs/") && relative.endsWith(".xml")) {
+            return File(com.yilai.stuff.core.profiles.StuffSystemContext.rawDataDir(context), "shared_prefs")
+        }
+        return dataDir(context)
     }
 
     private fun relativeToData(context: Context, file: File): String {
@@ -298,6 +310,7 @@ internal class DatabaseSource(
         passphrase: String?,
     ): Result<Int> = runCatching {
         var count = 0
+        val failures = mutableListOf<String>()
         val dbFile = context.getDatabasePath(database)
         dbFile.parentFile?.mkdirs()
         val tables = entry.body.optJSONObject("tables") ?: JSONObject()
@@ -308,6 +321,10 @@ internal class DatabaseSource(
                     val names = tables.keys()
                     while (names.hasNext()) {
                         val name = names.next()
+                        if (!SAFE_TABLE_NAME.matches(name)) {
+                            failures += "unsafe table $name"
+                            continue
+                        }
                         val node = tables.optJSONObject(name) ?: continue
                         val rows = node.optJSONArray("rows") ?: JSONArray()
                         val sql = node.optString("sql")
@@ -323,8 +340,11 @@ internal class DatabaseSource(
                             row.keys().forEach { key ->
                                 if (key in columns) put(values, key, row.get(key))
                             }
-                            db.insert(name, null, values)
-                            count++
+                            if (db.insert(name, null, values) != -1L) {
+                                count++
+                            } else {
+                                failures += "insert failed in $name[$index]"
+                            }
                         }
                     }
                     db.setTransactionSuccessful()
@@ -338,11 +358,31 @@ internal class DatabaseSource(
             while (keys.hasNext()) {
                 val relative = keys.next()
                 val bytes = StuffBackup.unb64(files.optString(relative)) ?: continue
+                if (relative.startsWith("shared_prefs/") && relative.endsWith(".xml")) {
+                    val logical = relative.removePrefix("shared_prefs/").removeSuffix(".xml")
+                    if (logical.isBlank() || logical.contains('/') || logical.contains('\\') || logical.contains("..")) {
+                        failures += "unsafe path $relative"
+                        continue
+                    }
+                }
                 val target = extraFile(context, relative)
-                target.parentFile?.mkdirs()
-                target.writeBytes(bytes)
+                val root = if (relative.startsWith("shared_prefs/") && relative.endsWith(".xml")) {
+                    File(com.yilai.stuff.core.profiles.StuffSystemContext.rawDataDir(context), "shared_prefs")
+                } else {
+                    dataDir(context)
+                }
+                val safe = runCatching { ensureContained(target, root, relative) }.getOrNull()
+                if (safe == null) {
+                    failures += "unsafe path $relative"
+                    continue
+                }
+                safe.parentFile?.mkdirs()
+                safe.writeBytes(bytes)
                 count++
             }
+        }
+        if (failures.isNotEmpty()) {
+            error(failures.take(3).joinToString("; "))
         }
         count
     }
@@ -464,6 +504,16 @@ internal class SealedSource(
             1
         }
     }
+}
+
+private val SAFE_TABLE_NAME = Regex("^[A-Za-z_][A-Za-z0-9_]*$")
+
+private fun ensureContained(target: File, root: File, label: String): File {
+    val rootCanonical = root.canonicalFile
+    val targetCanonical = target.canonicalFile
+    val rootPrefix = rootCanonical.path.let { if (it.endsWith(File.separator)) it else "$it${File.separator}" }
+    require(targetCanonical.path.startsWith(rootPrefix)) { "unsafe path $label" }
+    return targetCanonical
 }
 
 private fun dataDir(context: Context): File = StuffStorage.activeProfileRoot(context)

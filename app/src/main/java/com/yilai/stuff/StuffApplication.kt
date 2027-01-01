@@ -54,8 +54,17 @@ class StuffApplication : ScreenTimeApp(), Configuration.Provider {
                                 val tmp = java.io.File(filesDir, "$name.reseal.tmp")
                                 tmp.writeBytes(resealed)
                                 if (!tmp.renameTo(file)) {
-                                    file.writeBytes(resealed)
-                                    tmp.delete()
+                                    val moved = runCatching {
+                                        java.nio.file.Files.move(
+                                            tmp.toPath(),
+                                            file.toPath(),
+                                            java.nio.file.StandardCopyOption.REPLACE_EXISTING,
+                                            java.nio.file.StandardCopyOption.ATOMIC_MOVE
+                                        )
+                                    }.isSuccess
+                                    if (!moved) {
+                                        error("Atomic rename failed for $name; temp file preserved at ${tmp.name}")
+                                    }
                                 }
                             } finally {
                                 plain.fill(0)

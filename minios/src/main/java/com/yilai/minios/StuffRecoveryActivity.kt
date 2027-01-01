@@ -229,7 +229,7 @@ class StuffRecoveryActivity : Activity() {
         val out = mutableListOf<android.view.View>()
         for (rung in 1 until StuffBootGate.TIER_RECOVERY) {
             val done = rung in reached
-            val current = rung == last || (rung == tier)
+            val current = last < StuffBootGate.TIER_RECOVERY && rung == last
             val marker = when {
                 current -> "stopped"
                 done -> "tried"
@@ -300,6 +300,7 @@ class StuffRecoveryActivity : Activity() {
         kotlinx.coroutines.CoroutineScope(kotlinx.coroutines.Dispatchers.IO).launch {
             val line = runCatching { channel.submitCrash(app, crash) }.getOrNull()
             runOnUiThread {
+                if (isFinishing || isDestroyed) return@runOnUiThread
                 // Null means this build had nothing to say (reporting off, or no install id). Saying
                 // "not sent" there would be a line about a feature the user turned off.
                 if (line == null) {

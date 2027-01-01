@@ -185,7 +185,8 @@ fun HomeScreen(
                 .setSubtitle("Confirm identity to unlock launcher")
                 .setNegativeButtonText("Use PIN")
                 .build()
-            biometricPrompt.authenticate(promptInfo)
+            runCatching { biometricPrompt.authenticate(promptInfo) }
+                .onFailure { showPinChallenge = true }
         } else {
             showPinChallenge = true
         }
@@ -259,6 +260,7 @@ fun HomeScreen(
                                     labelColor = labelColor,
                                     labelShadow = labelShadow,
                                     enableDrag = false,
+                                    onUninstalled = { viewModel.refreshApps() },
                                     onClick = { viewModel.launchApp(context, app) }
                                 )
                             }
@@ -382,6 +384,7 @@ fun HomeScreen(
                                             onRemove = { viewModel.unpinApp(app.appId) },
                                             showPinToDockOption = dockApps.none { it.appId == app.appId },
                                             onPinToDock = { viewModel.pinToDock(app.appId) },
+                                            onUninstalled = { viewModel.refreshApps() },
                                             onClick = { viewModel.launchApp(context, app) }
                                         )
                                     }
@@ -587,6 +590,7 @@ fun HomeScreen(
                                         onPinToHome = { viewModel.pinApp(app.appId, IntOffset(0, 0)) },
                                         showRemoveFromDockOption = true,
                                         onRemoveFromDock = { viewModel.unpinFromDock(app.appId) },
+                                        onUninstalled = { viewModel.refreshApps() },
                                         onClick = { viewModel.launchApp(context, app) }
                                     )
                                 }
@@ -779,10 +783,12 @@ private fun HomeWidgetLayer(
                         border = Color.White.copy(alpha = 0.14f)
                     )
                 } else null
+                val city = snapshot.weatherCity?.trim().orEmpty()
+                val weatherTitle = if (city.isNotEmpty()) "${snapshot.weatherTemp} • $city" else snapshot.weatherTemp.orEmpty()
                 add(
                     BottomWidgetItem(
                         appId = "weather",
-                        title = "${snapshot.weatherTemp} • ${snapshot.weatherCity.orEmpty()}",
+                        title = weatherTitle,
                         subtitle = snapshot.weatherSummary ?: "Weather",
                         skin = skin
                     )
@@ -1064,7 +1070,7 @@ private fun AppWidgetLayer(
                             Text(
                                 "Widget unavailable",
                                 style = MaterialTheme.typography.labelMedium,
-                                color = Color.White.copy(alpha = 0.6f)
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
                             )
                         }
                     }

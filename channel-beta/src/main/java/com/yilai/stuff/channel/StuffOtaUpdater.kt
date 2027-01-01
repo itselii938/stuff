@@ -6,6 +6,8 @@ import android.net.Uri
 import android.provider.Settings
 import androidx.core.content.FileProvider
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import okhttp3.OkHttpClient
 import okhttp3.Request
@@ -49,6 +51,8 @@ object StuffOtaUpdater {
 
     /** Refuse anything larger than this, mostly as a zip-bomb guard. */
     private const val MAX_APK_BYTES = 400L * 1024 * 1024
+
+    private val transferMutex = Mutex()
 
     private val client = OkHttpClient.Builder()
         .connectTimeout(20, TimeUnit.SECONDS)
@@ -209,26 +213,28 @@ object StuffOtaUpdater {
         context: Context,
         release: StuffOtaRelease
     ): Result<File> = withContext(Dispatchers.IO) {
-        runCatching {
-            val updatesDir = updatesDir(context)
-            val apkFile = File(updatesDir, "stuff-${release.versionCode}.apk")
-            val markerFile = File(updatesDir, "stuff-${release.versionCode}.ready")
+        transferMutex.withLock {
+            runCatching {
+                val updatesDir = updatesDir(context)
+                val apkFile = File(updatesDir, "stuff-${release.versionCode}.apk")
+                val markerFile = File(updatesDir, "stuff-${release.versionCode}.ready")
 
-            updatesDir.listFiles()?.forEach { old ->
-                if (old.name != apkFile.name && old.name != markerFile.name) {
-                    runCatching { old.delete() }
+                updatesDir.listFiles()?.forEach { old ->
+                    if (old.name != apkFile.name && old.name != markerFile.name) {
+                        runCatching { old.delete() }
+                    }
                 }
+                val cached = markerFile.isFile &&
+                    markerFile.readText().trim() == release.fingerprint() &&
+                    apkFile.isFile && apkFile.length() > 0L
+                if (!cached) {
+                    markerFile.delete()
+                    val viaDelta = tryDelta(context, release, updatesDir, apkFile, {}, { _, _ -> })
+                    if (!viaDelta) downloadArchive(release, updatesDir, apkFile, {}, { _, _ -> })
+                    markerFile.writeText(release.fingerprint())
+                }
+                apkFile
             }
-            val cached = markerFile.isFile &&
-                markerFile.readText().trim() == release.fingerprint() &&
-                apkFile.isFile && apkFile.length() > 0L
-            if (!cached) {
-                markerFile.delete()
-                val viaDelta = tryDelta(context, release, updatesDir, apkFile, {}, { _, _ -> })
-                if (!viaDelta) downloadArchive(release, updatesDir, apkFile, {}, { _, _ -> })
-                markerFile.writeText(release.fingerprint())
-            }
-            apkFile
         }
     }
 
@@ -240,48 +246,50 @@ object StuffOtaUpdater {
         onPreparing: () -> Unit = {}
     ): Result<Unit> =
         withContext(Dispatchers.IO) {
-            runCatching {
-                // Ask for install permission before moving 60 MB, not after.
-                if (!context.packageManager.canRequestPackageInstalls()) {
-                    requestInstallPermission(context)
-                    error("Grant install permission for ${appLabel(context)}, then tap Install again.")
-                }
-
-                val updatesDir = updatesDir(context)
-                val apkFile = File(updatesDir, "stuff-${release.versionCode}.apk")
-                val markerFile = File(updatesDir, "stuff-${release.versionCode}.ready")
-
-                updatesDir.listFiles()?.forEach { old ->
-                    if (old.name != apkFile.name && old.name != markerFile.name) {
-                        runCatching { old.delete() }
+            transferMutex.withLock {
+                runCatching {
+                    // Ask for install permission before moving 60 MB, not after.
+                    if (!context.packageManager.canRequestPackageInstalls()) {
+                        requestInstallPermission(context)
+                        error("Grant install permission for ${appLabel(context)}, then tap Install again.")
                     }
-                }
 
-                val cached = markerFile.isFile &&
-                    markerFile.readText().trim() == release.fingerprint() &&
-                    apkFile.isFile && apkFile.length() > 0L
-                if (!cached) {
-                    markerFile.delete()
-                    val viaDelta = tryDelta(context, release, updatesDir, apkFile, onProgress, onBytes)
-                    if (!viaDelta) downloadArchive(release, updatesDir, apkFile, onProgress, onBytes)
-                    markerFile.writeText(release.fingerprint())
-                } else {
-                    onProgress(1f)
-                }
+                    val updatesDir = updatesDir(context)
+                    val apkFile = File(updatesDir, "stuff-${release.versionCode}.apk")
+                    val markerFile = File(updatesDir, "stuff-${release.versionCode}.ready")
 
-                onPreparing()
-                val apkUri = FileProvider.getUriForFile(context, "${context.packageName}.fileprovider", apkFile)
-                val uriReadable = runCatching {
-                    context.contentResolver.openAssetFileDescriptor(apkUri, "r")?.use { true } ?: false
-                }.getOrDefault(false)
-                if (uriReadable) {
-                    val installIntent = Intent(Intent.ACTION_VIEW).apply {
-                        setDataAndType(apkUri, "application/vnd.android.package-archive")
-                        addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                    updatesDir.listFiles()?.forEach { old ->
+                        if (old.name != apkFile.name && old.name != markerFile.name) {
+                            runCatching { old.delete() }
+                        }
                     }
-                    context.startActivity(installIntent)
-                } else {
-                    installViaPackageInstallerSession(context, apkFile)
+
+                    val cached = markerFile.isFile &&
+                        markerFile.readText().trim() == release.fingerprint() &&
+                        apkFile.isFile && apkFile.length() > 0L
+                    if (!cached) {
+                        markerFile.delete()
+                        val viaDelta = tryDelta(context, release, updatesDir, apkFile, onProgress, onBytes)
+                        if (!viaDelta) downloadArchive(release, updatesDir, apkFile, onProgress, onBytes)
+                        markerFile.writeText(release.fingerprint())
+                    } else {
+                        onProgress(1f)
+                    }
+
+                    onPreparing()
+                    val apkUri = FileProvider.getUriForFile(context, "${context.packageName}.fileprovider", apkFile)
+                    val uriReadable = runCatching {
+                        context.contentResolver.openAssetFileDescriptor(apkUri, "r")?.use { true } ?: false
+                    }.getOrDefault(false)
+                    if (uriReadable) {
+                        val installIntent = Intent(Intent.ACTION_VIEW).apply {
+                            setDataAndType(apkUri, "application/vnd.android.package-archive")
+                            addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                        }
+                        context.startActivity(installIntent)
+                    } else {
+                        installViaPackageInstallerSession(context, apkFile)
+                    }
                 }
             }
         }
@@ -512,20 +520,28 @@ object StuffOtaUpdater {
      * installer.
      */
     internal fun prepareApk(archive: File, apkFile: File): File {
-        if (!isZipArchive(archive)) error("Download was not an APK")
-        if (isApkArchive(archive)) {
-            if (apkFile.exists()) apkFile.delete()
-            check(archive.renameTo(apkFile)) { "Failed to prepare downloaded APK" }
-        } else {
-            val extracted = extractApkFromZip(archive, apkFile)
-                ?: error("No APK found inside the downloaded archive")
-            if (extracted != apkFile) {
-                if (apkFile.exists()) apkFile.delete()
-                check(extracted.renameTo(apkFile)) { "Failed to prepare downloaded APK" }
-            }
+        if (!isZipArchive(archive)) {
+            archive.delete()
+            error("Download was not an APK")
         }
-        check(isApkArchive(apkFile)) { "Downloaded file is not an installable APK" }
-        return apkFile
+        try {
+            if (isApkArchive(archive)) {
+                if (apkFile.exists()) apkFile.delete()
+                check(archive.renameTo(apkFile)) { "Failed to prepare downloaded APK" }
+            } else {
+                val extracted = extractApkFromZip(archive, apkFile)
+                    ?: error("No APK found inside the downloaded archive")
+                if (extracted != apkFile) {
+                    if (apkFile.exists()) apkFile.delete()
+                    check(extracted.renameTo(apkFile)) { "Failed to prepare downloaded APK" }
+                }
+            }
+            check(isApkArchive(apkFile)) { "Downloaded file is not an installable APK" }
+            return apkFile
+        } catch (t: Throwable) {
+            apkFile.delete()
+            throw t
+        }
     }
 
     internal fun isZipArchive(file: File): Boolean {
@@ -551,32 +567,48 @@ object StuffOtaUpdater {
 
     internal fun extractApkFromZip(zipFile: File, destApkFile: File): File? {
         destApkFile.parentFile?.mkdirs()
-        if (destApkFile.exists()) destApkFile.delete()
-        var extracted: File? = null
-        java.util.zip.ZipFile(zipFile).use { zip ->
-            val entry = zip.entries().asSequence().firstOrNull { entry ->
-                !entry.isDirectory &&
-                    !entry.name.contains("..") &&
-                    !entry.name.startsWith("/") &&
-                    entry.name.endsWith(".apk", ignoreCase = true)
-            } ?: return null
-            zip.getInputStream(entry).use { input ->
-                destApkFile.outputStream().use { output ->
-                    val buffer = ByteArray(64 * 1024)
-                    var written = 0L
-                    while (true) {
-                        val read = input.read(buffer)
-                        if (read < 0) break
-                        if (read == 0) continue
-                        written += read
-                        if (written > MAX_APK_BYTES) error("APK inside the archive is too large")
-                        output.write(buffer, 0, read)
+        val tmpFile = File(destApkFile.parentFile, "${destApkFile.name}.tmp")
+        tmpFile.delete()
+        return try {
+            var found = false
+            java.util.zip.ZipFile(zipFile).use { zip ->
+                val entry = zip.entries().asSequence().firstOrNull { entry ->
+                    !entry.isDirectory &&
+                        !entry.name.contains("..") &&
+                        !entry.name.startsWith("/") &&
+                        entry.name.endsWith(".apk", ignoreCase = true)
+                } ?: return null
+                zip.getInputStream(entry).use { input ->
+                    tmpFile.outputStream().use { output ->
+                        val buffer = ByteArray(64 * 1024)
+                        var written = 0L
+                        while (true) {
+                            val read = input.read(buffer)
+                            if (read < 0) break
+                            if (read == 0) continue
+                            written += read
+                            if (written > MAX_APK_BYTES) error("APK inside the archive is too large")
+                            output.write(buffer, 0, read)
+                        }
                     }
                 }
+                found = tmpFile.length() > 0L
             }
-            if (destApkFile.length() > 0L) extracted = destApkFile
+            if (!found || !isApkArchive(tmpFile)) {
+                tmpFile.delete()
+                return null
+            }
+            if (destApkFile.exists()) destApkFile.delete()
+            if (!tmpFile.renameTo(destApkFile)) {
+                tmpFile.delete()
+                error("Could not move extracted APK into place")
+            }
+            destApkFile
+        } catch (t: Throwable) {
+            tmpFile.delete()
+            destApkFile.delete()
+            throw t
         }
-        return extracted
     }
 
     private fun formatMegabytes(bytes: Long): String =
