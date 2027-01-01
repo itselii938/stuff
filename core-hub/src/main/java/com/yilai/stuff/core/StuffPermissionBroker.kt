@@ -242,13 +242,17 @@ fun rememberStuffMultiplePermissionsLauncher(
     var pendingPermissions by remember { mutableStateOf<List<String>?>(null) }
     var pendingGroups by remember { mutableStateOf<List<StuffPermissionGroup>>(emptyList()) }
     var pendingOsPermissions by remember { mutableStateOf<List<String>>(emptyList()) }
+    var pendingOsGroups by remember { mutableStateOf<List<StuffPermissionGroup>>(emptyList()) }
+    var deviceSharedBlockedNotice by remember { mutableStateOf<Map<String, Boolean>?>(null) }
 
     val osLauncher = rememberLauncherForActivityResult(
         ActivityResultContracts.RequestMultiplePermissions()
     ) { osResults ->
         val requested = pendingOsPermissions
+        val groupsToNotify = pendingOsGroups
         pendingOsPermissions = emptyList()
-        pendingGroups.forEach { group ->
+        pendingOsGroups = emptyList()
+        groupsToNotify.forEach { group ->
             val granted = group.androidPermissions.all { perm ->
                 osResults[perm] ?: StuffPermissionBroker.isOsGranted(context, perm)
             }
@@ -258,6 +262,23 @@ fun rememberStuffMultiplePermissionsLauncher(
             mergeOsPermissionResults(requested, osResults) {
                 StuffPermissionBroker.isOsGranted(context, it)
             }
+        )
+    }
+
+    val blockedResult = deviceSharedBlockedNotice
+    if (blockedResult != null) {
+        StuffPopup(
+            onDismissRequest = {
+                deviceSharedBlockedNotice = null
+                latestOnResult(blockedResult)
+            },
+            title = "Device-shared data is off",
+            message = "Device-shared data is off for this profile. Ask an Admin to turn it on in Profile settings.",
+            primaryLabel = "OK",
+            onPrimaryClick = {
+                deviceSharedBlockedNotice = null
+                latestOnResult(blockedResult)
+            },
         )
     }
 
@@ -291,6 +312,7 @@ fun rememberStuffMultiplePermissionsLauncher(
                 is DialogResolution.Complete -> latestOnResult(resolution.results)
                 is DialogResolution.RequestOs -> {
                     pendingOsPermissions = activePerms
+                    pendingOsGroups = activeGroups
                     osLauncher.launch(resolution.missingPermissions.toTypedArray())
                 }
             }
@@ -312,8 +334,8 @@ fun rememberStuffMultiplePermissionsLauncher(
     return remember(miniAppId, context) {
         StuffPermissionLauncher { perms ->
             val allowShared = StuffPermissionBroker.allowsDeviceSharedData(context)
-            val refused = undeclaredPermissions(miniAppId, perms) +
-                perms.filter { isDeviceSharedBlocked(it, allowShared) }
+            val deviceSharedRefused = perms.filter { isDeviceSharedBlocked(it, allowShared) }
+            val refused = undeclaredPermissions(miniAppId, perms) + deviceSharedRefused
             val asked = perms.filterNot { it in refused }
             val refusedResult = refused.associateWith { false }
             when (val plan = planPermissionLaunch(
@@ -322,10 +344,17 @@ fun rememberStuffMultiplePermissionsLauncher(
                 decisionForGroup = { StuffHubPrefs.getPermissionDecision(context, miniAppId, it) },
                 allowDeviceSharedData = allowShared
             )) {
-                PermissionLaunchPlan.Empty -> latestOnResult(refusedResult)
+                PermissionLaunchPlan.Empty -> {
+                    if (deviceSharedRefused.isNotEmpty()) {
+                        deviceSharedBlockedNotice = refusedResult
+                    } else {
+                        latestOnResult(refusedResult)
+                    }
+                }
                 is PermissionLaunchPlan.DirectResult -> latestOnResult(plan.results + refusedResult)
                 is PermissionLaunchPlan.RequestOs -> {
                     pendingOsPermissions = asked
+                    pendingOsGroups = resolvePermissionGroups(asked)
                     osLauncher.launch(plan.missingPermissions.toTypedArray())
                 }
                 is PermissionLaunchPlan.ShowDialog -> {
@@ -374,6 +403,7 @@ fun requestStuffPermissionsDialog(
     val desc = primaryGroup?.description ?: "Allow $appName to use requested permissions?"
     android.app.AlertDialog.Builder(activity)
         .setTitle("Allow $appName to use $groupLabel?")
+        .setMessage(desc)
         .setPositiveButton("Allow") { _, _ ->
             groups.forEach {
                 StuffHubPrefs.setPermissionDecision(activity, miniAppId, it, InternalPermissionDecision.ALLOW)
@@ -393,5 +423,6 @@ fun requestStuffPermissionsDialog(
             }
             onDenied()
         }
+        .setOnCancelListener { onDenied() }
         .show()
 }

@@ -48,8 +48,13 @@ data class StuffLiveCapsule(
 object StuffLiveCapsuleStore {
     const val ACTION_CAPSULES_CHANGED = "com.yilai.stuff.action.CAPSULES_CHANGED"
     private const val FILE_NAME = "stuff_live_capsules.json"
+    private const val LOCK_FILE_NAME = "stuff_live_capsules.lock"
     private const val STALE_MS = 6L * 60L * 60L * 1000L
     private const val CHRONO_STALE_MS = 12L * 60L * 60L * 1000L
+    private const val RUNNING_COUNTDOWN_GRACE_MS = 10L * 60L * 1000L
+    private const val RUNNING_CHRONO_MAX_IDLE_MS = 24L * 60L * 60L * 1000L
+
+    private fun lockFile(context: Context): File = File(context.applicationContext.filesDir, LOCK_FILE_NAME)
 
     @Synchronized
     fun readAll(context: Context): List<StuffLiveCapsule> {
@@ -74,8 +79,15 @@ object StuffLiveCapsuleStore {
 
     internal fun isExpired(capsule: StuffLiveCapsule, nowMs: Long): Boolean {
         val age = nowMs - capsule.updatedAtMs
-        return if (capsule.chronometerBaseMs != null) {
-            !capsule.isRunning && age > CHRONO_STALE_MS
+        val base = capsule.chronometerBaseMs
+        return if (base != null) {
+            if (!capsule.isRunning) {
+                age > CHRONO_STALE_MS
+            } else if (capsule.chronometerCountDown) {
+                nowMs > base + RUNNING_COUNTDOWN_GRACE_MS
+            } else {
+                age > RUNNING_CHRONO_MAX_IDLE_MS
+            }
         } else {
             age > STALE_MS
         }
@@ -84,31 +96,40 @@ object StuffLiveCapsuleStore {
     @Synchronized
     fun upsert(context: Context, capsule: StuffLiveCapsule) {
         val appCtx = context.applicationContext
-        val current = readAll(appCtx).filterNot { it.id == capsule.id }
-        val next = (current + capsule.copy(updatedAtMs = System.currentTimeMillis()))
-            .sortedWith(
-                compareByDescending<StuffLiveCapsule> { it.priority }
-                    .thenByDescending { it.updatedAtMs }
-            )
-        writeAll(appCtx, next)
+        com.yilai.stuff.core.profiles.StuffFileLock.withLock(lockFile(appCtx)) {
+            val current = readAll(appCtx).filterNot { it.id == capsule.id }
+            val next = (current + capsule.copy(updatedAtMs = System.currentTimeMillis()))
+                .sortedWith(
+                    compareByDescending<StuffLiveCapsule> { it.priority }
+                        .thenByDescending { it.updatedAtMs }
+                )
+            writeAll(appCtx, next)
+        }
         notifyChanged(appCtx)
     }
 
     @Synchronized
     fun remove(context: Context, capsuleId: String) {
         val appCtx = context.applicationContext
-        val current = readAll(appCtx)
-        val next = current.filterNot { it.id == capsuleId }
-        if (next.size != current.size) {
-            writeAll(appCtx, next)
-            notifyChanged(appCtx)
+        val changed = com.yilai.stuff.core.profiles.StuffFileLock.withLock(lockFile(appCtx)) {
+            val current = readAll(appCtx)
+            val next = current.filterNot { it.id == capsuleId }
+            if (next.size != current.size) {
+                writeAll(appCtx, next)
+                true
+            } else {
+                false
+            }
         }
+        if (changed) notifyChanged(appCtx)
     }
 
     @Synchronized
     fun clear(context: Context) {
         val appCtx = context.applicationContext
-        writeAll(appCtx, emptyList())
+        com.yilai.stuff.core.profiles.StuffFileLock.withLock(lockFile(appCtx)) {
+            writeAll(appCtx, emptyList())
+        }
         notifyChanged(appCtx)
     }
 
@@ -153,10 +174,9 @@ object StuffLiveCapsuleStore {
             file.parentFile?.mkdirs()
             val arr = JSONArray()
             capsules.forEach { arr.put(encodeCapsule(it)) }
-            val tmp = File(file.parentFile, "$FILE_NAME.tmp")
+            val tmp = File(file.parentFile, "$FILE_NAME.${android.os.Process.myPid()}.tmp")
             tmp.writeText(arr.toString())
             if (!tmp.renameTo(file)) {
-                file.writeText(arr.toString())
                 tmp.delete()
             }
         }
@@ -239,7 +259,11 @@ object StuffLiveCapsuleStore {
             badgeText = obj.optString("badgeText"),
             iconKey = obj.optString("iconKey", "default"),
             accentArgb = obj.optLong("accentArgb", 0xFF4F8BFF),
-            progress = if (obj.has("progress")) obj.optDouble("progress").toFloat() else null,
+            progress = if (obj.has("progress") && !obj.isNull("progress")) {
+                obj.optDouble("progress").takeIf { it.isFinite() }?.toFloat()?.coerceIn(0f, 1f)
+            } else {
+                null
+            },
             durationMs = if (obj.has("durationMs")) obj.optLong("durationMs") else null,
             positionMs = if (obj.has("positionMs")) obj.optLong("positionMs") else null,
             positionUpdatedAtMs = if (obj.has("positionUpdatedAtMs")) obj.optLong("positionUpdatedAtMs") else null,
@@ -275,7 +299,7 @@ object StuffLiveCapsuleProgress {
         if (pos != null && dur != null) {
             return (pos.toFloat() / dur.toFloat()).coerceIn(0f, 1f)
         }
-        return capsule.progress?.coerceIn(0f, 1f)
+        return capsule.progress?.takeIf { it.isFinite() }?.coerceIn(0f, 1f)
     }
 
     /**

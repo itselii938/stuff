@@ -136,7 +136,8 @@ fun StuffMiniAppHeader(
         val horizontal = StuffSpace.gutter
         val bandTop = StuffSpace.header + StuffSpace.gapTight
 
-        val fieldWidth = lerp(maxWidth - horizontal * 2, bubble, t)
+        val expandedWidth = (maxWidth - horizontal * 2).coerceAtLeast(bubble)
+        val fieldWidth = lerp(expandedWidth, bubble, t)
         val fieldX = lerp(horizontal, maxWidth - horizontal - bubble, t)
         val fieldY = lerp(bandTop, (StuffSpace.header - bubble) / 2f, t)
         val fieldRadius = lerp(StuffRadii.pill, StuffRadii.large, t)

@@ -25,6 +25,8 @@ object StuffDelta {
         require(newSize in 1..(400L * 1024 * 1024)) { "Bad patch size" }
         require(opCount in 1..20_000_000) { "Bad op count" }
 
+        val tableEnd = 17L + opCount.toLong() * 25L
+        require(tableEnd <= patch.size.toLong()) { "Truncated patch table" }
         var pos = 17
         val types = ByteArray(opCount)
         val dsts = LongArray(opCount)
@@ -36,33 +38,42 @@ object StuffDelta {
             dsts[i] = table.long
             srcs[i] = table.long
             lens[i] = table.long
+            require(dsts[i] >= 0L && lens[i] >= 0L && dsts[i] + lens[i] <= newSize) { "Patch op out of bounds" }
+            if (types[i].toInt() == 0) {
+                require(srcs[i] >= 0L) { "Patch source offset negative" }
+            }
             pos += 25
         }
 
-        val literals = InflaterInputStream(ByteArrayInputStream(patch, pos, patch.size - pos))
-        RandomAccessFile(oldApk, "r").use { old ->
-            RandomAccessFile(outFile, "rw").use { out ->
-                out.setLength(newSize)
-                val buffer = ByteArray(256 * 1024)
-                for (i in 0 until opCount) {
-                    val length = lens[i].toInt()
-                    out.seek(dsts[i])
-                    if (types[i].toInt() == 0) {
-                        old.seek(srcs[i])
-                        var left = length
-                        while (left > 0) {
-                            val read = old.read(buffer, 0, minOf(left, buffer.size))
-                            if (read <= 0) error("Patch asked for bytes past the old APK")
-                            out.write(buffer, 0, read)
-                            left -= read
-                        }
-                    } else {
-                        var left = length
-                        while (left > 0) {
-                            val read = literals.read(buffer, 0, minOf(left, buffer.size))
-                            if (read <= 0) error("Patch literals ran out")
-                            out.write(buffer, 0, read)
-                            left -= read
+        val oldSize = oldApk.length()
+        InflaterInputStream(ByteArrayInputStream(patch, pos, patch.size - pos)).use { literals ->
+            RandomAccessFile(oldApk, "r").use { old ->
+                RandomAccessFile(outFile, "rw").use { out ->
+                    out.setLength(newSize)
+                    val buffer = ByteArray(256 * 1024)
+                    for (i in 0 until opCount) {
+                        val lengthLong = lens[i]
+                        require(lengthLong <= Int.MAX_VALUE.toLong()) { "Patch op too large" }
+                        val length = lengthLong.toInt()
+                        out.seek(dsts[i])
+                        if (types[i].toInt() == 0) {
+                            require(srcs[i] + lengthLong <= oldSize) { "Patch asked for bytes past the old APK" }
+                            old.seek(srcs[i])
+                            var left = length
+                            while (left > 0) {
+                                val read = old.read(buffer, 0, minOf(left, buffer.size))
+                                if (read <= 0) error("Patch asked for bytes past the old APK")
+                                out.write(buffer, 0, read)
+                                left -= read
+                            }
+                        } else {
+                            var left = length
+                            while (left > 0) {
+                                val read = literals.read(buffer, 0, minOf(left, buffer.size))
+                                if (read <= 0) error("Patch literals ran out")
+                                out.write(buffer, 0, read)
+                                left -= read
+                            }
                         }
                     }
                 }

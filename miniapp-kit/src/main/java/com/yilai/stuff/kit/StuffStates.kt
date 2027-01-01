@@ -55,7 +55,8 @@ sealed interface StuffScreenState {
     data class Denied(
         val message: String,
         val onGrant: () -> Unit,
-        val onNotNow: (() -> Unit)? = null
+        val onNotNow: (() -> Unit)? = null,
+        val actionLabel: String = "Grant"
     ) : StuffScreenState
 }
 
@@ -88,7 +89,7 @@ fun StuffStateView(
                 )
             }
             TextButton(onClick = state.onGrant) {
-                Text("Grant", style = StuffType.secondary, color = MaterialTheme.colorScheme.primary)
+                Text(state.actionLabel, style = StuffType.secondary, color = MaterialTheme.colorScheme.primary)
             }
             if (state.onNotNow != null) {
                 TextButton(onClick = state.onNotNow) {
@@ -119,7 +120,7 @@ fun StuffStateView(
         is StuffScreenState.Denied -> {
             glyph = androidx.compose.material.icons.Icons.Rounded.Lock
             message = state.message
-            actionLabel = "Grant"
+            actionLabel = state.actionLabel
             action = state.onGrant
         }
         else -> return
@@ -155,6 +156,16 @@ fun StuffStateView(
                 )
             ) {
                 Text(actionLabel, style = StuffType.secondary.copy(fontSize = 14.sp))
+            }
+            if (state is StuffScreenState.Denied && state.onNotNow != null) {
+                Spacer(Modifier.height(StuffSpace.gapTight))
+                TextButton(onClick = state.onNotNow) {
+                    Text(
+                        "Not now",
+                        style = StuffType.secondary,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
             }
         }
     }

@@ -191,10 +191,9 @@ object StuffNotificationStore {
                     }
                 )
             }
-            val tmp = File(file.parentFile, "${file.name}.tmp")
+            val tmp = File(file.parentFile, "${file.name}.${android.os.Process.myPid()}.tmp")
             tmp.writeText(arr.toString())
             if (!tmp.renameTo(file)) {
-                file.writeText(arr.toString())
                 tmp.delete()
             }
         }

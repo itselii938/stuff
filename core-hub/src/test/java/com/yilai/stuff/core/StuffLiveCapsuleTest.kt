@@ -107,4 +107,49 @@ class StuffLiveCapsuleTest {
         val trackB = trackA.copy(title = "B", durationMs = 200_000L, positionMs = 0L, positionUpdatedAtMs = 5_000L)
         assertEquals(0.0f, StuffLiveCapsuleProgress.effectiveProgress(trackB, 5_000L) ?: -1f, 0.001f)
     }
+
+    @Test
+    fun effectiveProgress_sanitizesNonFiniteValues() {
+        val nanCap = StuffLiveCapsule(
+            id = "nan",
+            appId = "music",
+            priority = 10,
+            title = "NaN",
+            progress = Float.NaN
+        )
+        assertEquals(null, StuffLiveCapsuleProgress.effectiveProgress(nanCap, 1_000L))
+        val infCap = nanCap.copy(progress = Float.POSITIVE_INFINITY)
+        assertEquals(null, StuffLiveCapsuleProgress.effectiveProgress(infCap, 1_000L))
+    }
+
+    @Test
+    fun isExpired_expiresStaleRunningCountdownAndIdleChronometer() {
+        val now = 48L * 60L * 60L * 1000L
+        val staleCountdown = StuffLiveCapsule(
+            id = "timer_stale",
+            appId = "clock",
+            priority = 80,
+            title = "Timer",
+            chronometerBaseMs = now - (11L * 60L * 1000L),
+            chronometerCountDown = true,
+            isRunning = true,
+            updatedAtMs = now - (12L * 60L * 1000L)
+        )
+        assertTrue(StuffLiveCapsuleStore.isExpired(staleCountdown, now))
+
+        val recentCountdown = staleCountdown.copy(chronometerBaseMs = now - (2L * 60L * 1000L))
+        assertFalse(StuffLiveCapsuleStore.isExpired(recentCountdown, now))
+
+        val idleStopwatch = StuffLiveCapsule(
+            id = "sw_idle",
+            appId = "clock",
+            priority = 60,
+            title = "Stopwatch",
+            chronometerBaseMs = 1_000L,
+            chronometerCountDown = false,
+            isRunning = true,
+            updatedAtMs = now - (25L * 60L * 60L * 1000L)
+        )
+        assertTrue(StuffLiveCapsuleStore.isExpired(idleStopwatch, now))
+    }
 }

@@ -309,7 +309,7 @@ fun StuffDynamicIsland(
                             Icon(
                                 imageVector = capsuleIcon(secondary.iconKey),
                                 contentDescription = secondary.title,
-                                tint = Color(secondary.accentArgb),
+                                tint = Color(StuffLiveCapsuleProgress.visibleAccentArgb(secondary.accentArgb)),
                                 modifier = Modifier.size(15.dp),
                             )
                         }
@@ -468,7 +468,7 @@ fun StuffDynamicIsland(
                                     Icon(
                                         imageVector = capsuleIcon(item.iconKey),
                                         contentDescription = null,
-                                        tint = Color(item.accentArgb),
+                                        tint = Color(StuffLiveCapsuleProgress.visibleAccentArgb(item.accentArgb)),
                                         modifier = Modifier.size(14.dp),
                                     )
                                     Text(

@@ -51,12 +51,13 @@ object StuffMiniOs {
         if (headlessStarted) return
         headlessStarted = true
         val overrides = StuffBootGate.overrides(context)
+        val hubState = runCatching { StuffHubPrefs.refresh(context) }.getOrDefault(StuffHubPrefs.stateFlow.value)
         runCatching { StuffChannels.current.install(context) }
         if (android.app.Application.getProcessName() != context.packageName) return
         if (!overrides.pushOff) {
             runCatching {
                 StuffPush.ensureChannels(context)
-                if (StuffHubPrefs.stateFlow.value.aiSessionToken.isNotBlank()) {
+                if (hubState.aiSessionToken.isNotBlank()) {
                     StuffPush.schedule(context)
                 }
             }
@@ -66,7 +67,7 @@ object StuffMiniOs {
         }
         // The AI side is miniOS's to start, not the chat screen's. The daemon, the model and the
         // queue still live in `:ai` and `:worker`; this is the only place that asks for them.
-        if (StuffHubPrefs.stateFlow.value.aiFeaturesEnabled) {
+        if (hubState.aiFeaturesEnabled) {
             runCatching { StuffAiRuntime.ensureRunning() }
         }
     }

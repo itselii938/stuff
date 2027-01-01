@@ -53,6 +53,7 @@ object StuffForeground {
     internal const val EXTRA_DEEP_LINK_ACTION = "deep_link_action"
     internal const val EXTRA_DEEP_LINK_DATA = "deep_link_data"
     internal const val EXTRA_DEEP_LINK_EXTRAS = "deep_link_extras"
+    internal const val EXTRA_SENDER_PID = "sender_pid"
 
     private var started = 0
     private var attached = false
@@ -84,6 +85,8 @@ object StuffForeground {
                 override fun onReceive(context: Context, intent: Intent) {
                     if (intent.action != ACTION_IN_APP_BANNER) return
                     if (!isForeground) return
+                    val senderPid = intent.getIntExtra(EXTRA_SENDER_PID, -1)
+                    if (senderPid == android.os.Process.myPid()) return
                     val appId = intent.getStringExtra(EXTRA_APP_ID).orEmpty()
                     val title = intent.getStringExtra(EXTRA_TITLE).orEmpty()
                     val body = intent.getStringExtra(EXTRA_BODY).orEmpty()
@@ -146,7 +149,7 @@ data class StuffBanner(
 )
 
 object StuffBanners {
-    private var seq = 0L
+    private val seq = java.util.concurrent.atomic.AtomicLong(0L)
     private val _current = MutableStateFlow<StuffBanner?>(null)
     val current: StateFlow<StuffBanner?> = _current
 
@@ -158,7 +161,7 @@ object StuffBanners {
         deepLinkData: String? = null,
         deepLinkExtras: Bundle? = null
     ) {
-        _current.value = StuffBanner(++seq, appId, title, body, deepLinkAction, deepLinkData, deepLinkExtras)
+        _current.value = StuffBanner(seq.incrementAndGet(), appId, title, body, deepLinkAction, deepLinkData, deepLinkExtras)
     }
 
     fun postAcrossProcesses(
@@ -183,6 +186,7 @@ object StuffBanners {
         }
         val intent = Intent(StuffForeground.ACTION_IN_APP_BANNER).apply {
             setPackage(context.packageName)
+            putExtra(StuffForeground.EXTRA_SENDER_PID, android.os.Process.myPid())
             putExtra(StuffForeground.EXTRA_APP_ID, appId)
             putExtra(StuffForeground.EXTRA_TITLE, title)
             putExtra(StuffForeground.EXTRA_BODY, body)

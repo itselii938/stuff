@@ -25,6 +25,7 @@ object TotpEngine {
         periodSec: Int = 30,
         algorithm: String = "SHA1"
     ): String {
+        require(digits in 6..8) { "TOTP digits must be in 6..8" }
         val key = decodeBase32(secretBase32)
         if (key.isEmpty()) return "0".repeat(digits)
         val counter = (timeMillis / 1000L) / periodSec.coerceAtLeast(1)
@@ -95,8 +96,17 @@ object TotpEngine {
             "&digits=${account.digits}&period=${account.periodSec}&algorithm=${account.algorithm}"
     }
 
+    private val BASE32_REGEX = Regex("^[A-Z2-7]+=*$")
+
     fun decodeBase32(input: String): ByteArray {
-        val cleaned = input.uppercase().replace("=", "").replace(Regex("[^A-Z2-7]"), "")
+        val normalized = input.uppercase().replace(" ", "").replace("-", "")
+        if (normalized.isEmpty() || !BASE32_REGEX.matches(normalized)) return ByteArray(0)
+        val firstPad = normalized.indexOf('=')
+        if (firstPad >= 0) {
+            val padCount = normalized.length - firstPad
+            if (padCount !in setOf(1, 3, 4, 6) || normalized.length % 8 != 0) return ByteArray(0)
+        }
+        val cleaned = normalized.replace("=", "")
         if (cleaned.isEmpty()) return ByteArray(0)
         val out = ArrayList<Byte>(cleaned.length * 5 / 8)
         var buffer = 0
@@ -105,7 +115,7 @@ object TotpEngine {
             val v = when (ch) {
                 in 'A'..'Z' -> ch - 'A'
                 in '2'..'7' -> ch - '2' + 26
-                else -> continue
+                else -> return ByteArray(0)
             }
             buffer = (buffer shl 5) or v
             bitsLeft += 5

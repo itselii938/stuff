@@ -170,8 +170,8 @@ fun StuffLiquidGlassSurface(
         val hub by StuffHubPrefs.stateFlow.collectAsState()
         val dark = StuffThemeHelper.isDarkTheme()
         // 0 = crystal clear pane, 1 = heavier frosted pane (stored range 0.15..0.90).
-        val solid = ((hub.glassDarkness.coerceIn(0.15f, 0.90f) - 0.15f) / 0.75f).coerceIn(0f, 1f)
-        val userBlur = hub.glassBlurDp.coerceIn(0f, 30f)
+        val solid = ((hub.glassDarkness.sanitized(0.58f, 0.15f, 0.90f) - 0.15f) / 0.75f).coerceIn(0f, 1f)
+        val userBlur = hub.glassBlurDp.sanitized(20f, 0f, 30f)
         val effectiveBlur = when (variant) {
             StuffGlassVariant.REGULAR -> userBlur
             StuffGlassVariant.SHEET -> userBlur
@@ -304,6 +304,7 @@ fun StuffLiquidGlassSurface(
         val hairline = glassHairline(dark)
         Box(
             modifier = modifier
+                .clip(glassShape)
                 .hazeGlass(
                     // Callers that sit inside a *different* hazeSource subtree (the app drawer
                     // sheet lives inside the drawer's own source) must pass an explicit input:
@@ -320,7 +321,6 @@ fun StuffLiquidGlassSurface(
                     },
                     interactionTransformPivot = GlassTransformPivot.Center
                 )
-                .clip(glassShape)
         ) {
             content()
             Box(
@@ -814,6 +814,7 @@ fun StuffFloatingNavBar(
 fun StuffFloatingPillRow(
     modifier: Modifier = Modifier,
     hazeState: HazeState? = LocalStuffHazeState.current,
+    scrollable: Boolean = true,
     content: @Composable RowScope.() -> Unit
 ) {
     StuffLiquidGlassSurface(
@@ -824,9 +825,11 @@ fun StuffFloatingPillRow(
     ) {
         CompositionLocalProvider(LocalMinimumInteractiveComponentSize provides 0.dp) {
             Row(
-                modifier = Modifier
-                    .horizontalScroll(rememberScrollState())
-                    .padding(horizontal = 4.dp, vertical = 4.dp),
+                modifier = (if (scrollable) {
+                    Modifier.horizontalScroll(rememberScrollState())
+                } else {
+                    Modifier.fillMaxWidth()
+                }).padding(horizontal = 4.dp, vertical = 4.dp),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(2.dp),
                 content = content

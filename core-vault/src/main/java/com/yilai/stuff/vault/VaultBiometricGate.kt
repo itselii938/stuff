@@ -18,7 +18,10 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -59,7 +62,11 @@ fun VaultBiometricGate(
                 }
 
                 override fun onAuthenticationError(errorCode: Int, errString: CharSequence) {
-                    authError = errString.toString()
+                    if (errorCode != BiometricPrompt.ERROR_USER_CANCELED &&
+                        errorCode != BiometricPrompt.ERROR_NEGATIVE_BUTTON
+                    ) {
+                        authError = errString.toString()
+                    }
                 }
             }
         )
@@ -73,6 +80,16 @@ fun VaultBiometricGate(
 
     LaunchedEffect(canAuth) {
         if (canAuth && !unlocked) prompt()
+    }
+
+    DisposableEffect(activity, canAuth) {
+        val observer = LifecycleEventObserver { _, event ->
+            if (event == Lifecycle.Event.ON_STOP && !activity.isChangingConfigurations && canAuth) {
+                unlocked = false
+            }
+        }
+        activity.lifecycle.addObserver(observer)
+        onDispose { activity.lifecycle.removeObserver(observer) }
     }
 
     if (unlocked) {

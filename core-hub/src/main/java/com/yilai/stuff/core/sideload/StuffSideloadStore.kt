@@ -100,27 +100,31 @@ object StuffSideloadStore {
         if (zipBytes.size > MAX_ZIP_BYTES) {
             return Result.failure(IllegalArgumentException("Bundle exceeds 24 MB limit"))
         }
-        val inspected = inspectBundle(zipBytes)
+        val inspected = runCatching { inspectBundle(zipBytes) }.getOrNull()
             ?: return Result.failure(IllegalArgumentException("Missing or invalid manifest.json"))
         val (manifest, sha) = inspected
         if (manifest.kind != StuffSideloadManifest.KIND_WEB) {
             return Result.failure(IllegalArgumentException("Expected a web .stuffapp bundle"))
         }
-        val targetDir = File(sideloadRoot(context), manifest.id)
+        val root = sideloadRoot(context)
+        val targetDir = File(root, manifest.id)
         val existingSlot = runCatching {
             val prevRec = File(targetDir, RECORD_FILE)
             if (prevRec.exists()) JSONObject(prevRec.readText()).optInt("slot", -1).takeIf { it in 0..3 } else null
         }.getOrNull()
-        if (targetDir.exists()) targetDir.deleteRecursively()
-        targetDir.mkdirs()
-        val canonicalRoot = targetDir.canonicalPath
+        val pid = runCatching { android.os.Process.myPid() }.getOrDefault(0)
+        val stagingDir = File(root, ".${manifest.id}.staging.$pid")
+        val backupDir = File(root, ".${manifest.id}.bak.$pid")
+        if (stagingDir.exists()) stagingDir.deleteRecursively()
+        stagingDir.mkdirs()
+        val canonicalRoot = stagingDir.canonicalPath
         var totalExtracted = 0L
         runCatching {
             ZipInputStream(zipBytes.inputStream()).use { zis ->
                 while (true) {
                     val entry = zis.nextEntry ?: break
                     if (entry.isDirectory) continue
-                    val outFile = File(targetDir, entry.name)
+                    val outFile = File(stagingDir, entry.name)
                     val canonicalDest = outFile.canonicalPath
                     if (!canonicalDest.startsWith(canonicalRoot + File.separator)) {
                         throw SecurityException("Blocked unsafe path in bundle: ${entry.name}")
@@ -135,12 +139,12 @@ object StuffSideloadStore {
                 }
             }
         }.onFailure { err ->
-            targetDir.deleteRecursively()
+            stagingDir.deleteRecursively()
             return Result.failure(err)
         }
-        val entryFile = File(targetDir, manifest.entry)
+        val entryFile = File(stagingDir, manifest.entry)
         if (!entryFile.exists()) {
-            targetDir.deleteRecursively()
+            stagingDir.deleteRecursively()
             return Result.failure(IllegalArgumentException("Entry file '${manifest.entry}' not found"))
         }
         val sigOk = if (verifiedDeveloper) {
@@ -152,7 +156,8 @@ object StuffSideloadStore {
                 manifest.publicKeyBase64
             )
         } else false
-        val slot = existingSlot ?: (listInstalled(context).size % 4)
+        val usedSlots = listInstalled(context).map { it.slot }.toSet()
+        val slot = existingSlot ?: pickLowestUnusedSlot(usedSlots)
         val record = SideloadedAppRecord(
             manifest = manifest,
             sha256 = sha,
@@ -164,7 +169,20 @@ object StuffSideloadStore {
             developerId = developerId,
             verifiedDeveloper = verifiedDeveloper
         )
-        writeRecord(targetDir, record)
+        writeRecord(stagingDir, record)
+        // Swap staging into targetDir only after extraction and validation succeed.
+        if (backupDir.exists()) backupDir.deleteRecursively()
+        val hadExisting = targetDir.exists()
+        if (hadExisting && !targetDir.renameTo(backupDir)) {
+            stagingDir.deleteRecursively()
+            return Result.failure(IllegalStateException("Could not prepare existing app directory for update"))
+        }
+        if (!stagingDir.renameTo(targetDir)) {
+            if (hadExisting) backupDir.renameTo(targetDir)
+            stagingDir.deleteRecursively()
+            return Result.failure(IllegalStateException("Could not move staged bundle into place"))
+        }
+        if (backupDir.exists()) backupDir.deleteRecursively()
         return Result.success(record)
     }
 
@@ -203,8 +221,20 @@ object StuffSideloadStore {
         return Result.success(record)
     }
 
+    internal fun pickLowestUnusedSlot(usedSlots: Set<Int>): Int =
+        (0..3).firstOrNull { it !in usedSlots } ?: 0
+
+    internal fun isSafeUninstallTarget(root: File, appId: String): Boolean {
+        if (!StuffSideloadManifest.isValidId(appId)) return false
+        val rootPath = runCatching { root.canonicalPath }.getOrNull() ?: return false
+        val targetPath = runCatching { File(root, appId).canonicalPath }.getOrNull() ?: return false
+        return targetPath.startsWith(rootPath + File.separator)
+    }
+
     fun uninstall(context: Context, appId: String): Boolean {
-        val dir = File(sideloadRoot(context), appId)
+        val root = sideloadRoot(context)
+        if (!isSafeUninstallTarget(root, appId)) return false
+        val dir = File(root, appId)
         return if (dir.exists()) dir.deleteRecursively() else false
     }
 

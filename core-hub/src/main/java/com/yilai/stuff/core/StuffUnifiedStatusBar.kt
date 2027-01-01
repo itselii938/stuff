@@ -848,7 +848,7 @@ private fun Modifier.statusElementFade(color: Color): Modifier = drawWithCache {
             )
         )
     }
-    val featherColor = Color.Black
+    val featherColor = color
     val center = Offset(size.width / 2f, size.height * 0.35f)
     val radius = maxOf(drawWidth, drawHeight) * 0.62f
     val brush = Brush.radialGradient(
@@ -995,7 +995,7 @@ private fun CompactLiveCapsulePill(
     nowMs: Long,
     onClick: () -> Unit
 ) {
-    val accent = Color(capsule.accentArgb)
+    val accent = Color(StuffLiveCapsuleProgress.visibleAccentArgb(capsule.accentArgb))
     val label = remember(capsule, nowMs) {
         formatCapsuleCompactText(capsule, nowMs)
     }
@@ -1127,7 +1127,7 @@ fun StuffLiveDeckOverlay(
                         )
                     } else {
                         capsules.forEach { capsule ->
-                            val accent = Color(capsule.accentArgb)
+                            val accent = Color(StuffLiveCapsuleProgress.visibleAccentArgb(capsule.accentArgb))
                             val timerText = formatCapsuleTimer(capsule, nowMs)
                             val liveProgress = StuffLiveCapsuleProgress.effectiveProgress(capsule, nowMs)
                             var swipeOffsetX by remember(capsule.id) { mutableFloatStateOf(0f) }

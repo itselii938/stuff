@@ -305,10 +305,12 @@ object StuffProfileRegistry {
         }
         return runCatching {
             StuffProfileRegistryState.fromJson(JSONObject(f.readText()))
-        }.getOrElse {
-            val def = StuffProfileRegistryState.defaultState()
-            saveLocked(f, def)
-            def
+        }.getOrElse { err ->
+            val quarantine = File(f.parentFile, "profiles.bad.json")
+            if (!f.renameTo(quarantine)) {
+                runCatching { f.copyTo(quarantine, overwrite = true) }
+            }
+            throw IllegalStateException("Profile registry is corrupt; quarantined to ${quarantine.name}", err)
         }
     }
 
@@ -376,8 +378,22 @@ object StuffProfileRegistry {
 
     fun clearPin(context: Context, profileId: String) {
         val isActive = StuffSessionStore.activeProfileId(context) == profileId
+        val target = load(context).byId(profileId)
+            ?: throw IllegalArgumentException("Unknown profile: $profileId")
+        val hasWrappedDek = !target.wrappedDekB64.isNullOrBlank()
         val oldDek = if (isActive) StuffSessionKeyHolder.copyDek() else null
-        if (oldDek != null && oldDek.isNotEmpty()) {
+        if (hasWrappedDek) {
+            check(oldDek != null && oldDek.isNotEmpty()) {
+                "Unlock this profile before removing its PIN so encrypted vaults can be re-sealed"
+            }
+            val reSealer = onReSealVaults
+                ?: throw IllegalStateException("Vault re-sealer is not registered; refusing to clear PIN")
+            try {
+                reSealer(context, profileId, oldDek, null)
+            } finally {
+                oldDek.fill(0)
+            }
+        } else if (oldDek != null && oldDek.isNotEmpty()) {
             try {
                 onReSealVaults?.invoke(context, profileId, oldDek, null)
             } finally {

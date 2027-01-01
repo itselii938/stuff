@@ -119,7 +119,7 @@ class StuffTaskBrandingCallback : Application.ActivityLifecycleCallbacks {
             val original = activity.window.callback
             activity.window.callback = object : Window.Callback by original {
                 override fun dispatchKeyEvent(event: KeyEvent): Boolean {
-                    if (event.keyCode == KeyEvent.KEYCODE_BACK && event.action == KeyEvent.ACTION_UP && !event.isLongPress) {
+                    if (event.keyCode == KeyEvent.KEYCODE_BACK && event.action == KeyEvent.ACTION_UP && !event.isLongPress && !event.isCanceled) {
                         StuffResume.pressBack(activity, component.onBackPressedDispatcher)
                         return true
                     }

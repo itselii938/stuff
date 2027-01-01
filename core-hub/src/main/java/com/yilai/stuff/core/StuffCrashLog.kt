@@ -221,10 +221,9 @@ object StuffCrashLog {
         val arr = JSONArray().apply { next.forEach { put(it.toJson()) } }
         runCatching {
             val file = crashFile(context)
-            val tmp = File(file.parentFile, "$FILE.tmp")
+            val tmp = File(file.parentFile, "$FILE.${android.os.Process.myPid()}.tmp")
             tmp.writeText(arr.toString())
             if (!tmp.renameTo(file)) {
-                file.writeText(arr.toString())
                 tmp.delete()
             }
         }

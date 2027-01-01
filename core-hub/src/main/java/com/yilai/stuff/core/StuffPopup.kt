@@ -90,18 +90,10 @@ fun StuffPopup(
             fontWeight = FontWeight.SemiBold,
             color = scheme.onSurface,
         )
-        if (!message.isNullOrBlank()) {
-            Spacer(Modifier.height(8.dp))
-            Text(
-                text = rememberImmersed(message),
-                fontSize = 14.sp,
-                lineHeight = 20.sp,
-                color = scheme.onSurfaceVariant,
-            )
-        }
-        if (content != null) {
-            Spacer(Modifier.height(14.dp))
-            val contentMod = if (scrollableContent) {
+        val hasMessage = !message.isNullOrBlank()
+        if (hasMessage || content != null) {
+            Spacer(Modifier.height(if (hasMessage) 8.dp else 14.dp))
+            val bodyMod = if (scrollableContent) {
                 Modifier
                     .fillMaxWidth()
                     .weight(1f, fill = false)
@@ -112,10 +104,24 @@ fun StuffPopup(
                     .weight(1f, fill = false)
             }
             Column(
-                modifier = contentMod,
+                modifier = bodyMod,
                 verticalArrangement = Arrangement.spacedBy(10.dp),
-                content = content,
-            )
+            ) {
+                if (hasMessage) {
+                    Text(
+                        text = rememberImmersed(message!!),
+                        fontSize = 14.sp,
+                        lineHeight = 20.sp,
+                        color = scheme.onSurfaceVariant,
+                    )
+                    if (content != null) {
+                        Spacer(Modifier.height(4.dp))
+                    }
+                }
+                if (content != null) {
+                    content()
+                }
+            }
         }
         if (primaryLabel != null || secondaryLabel != null || tertiaryLabel != null) {
             Spacer(Modifier.height(18.dp))
@@ -251,6 +257,7 @@ fun StuffPopupSheet(
                         onDragStopped = { velocity ->
                             if (dragOffsetY.value > 180f || velocity > 900f) {
                                 onDismissRequest()
+                                scope.launch { dragOffsetY.snapTo(0f) }
                             } else {
                                 scope.launch {
                                     dragOffsetY.animateTo(0f, StuffSprings.spatialFast())

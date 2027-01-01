@@ -140,7 +140,7 @@ class StuffProfileContext(
     override fun getDataDir(): File = profileRoot
 
     override fun getDir(name: String, mode: Int): File {
-        if (name.contains('/') || name.contains("..")) {
+        if (name.isBlank() || name.contains('/') || name.contains('\\') || name.contains("..")) {
             throw SecurityException("Illegal dir name: $name")
         }
         return File(profileRoot, "app_$name").apply { mkdirs() }

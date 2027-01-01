@@ -80,7 +80,6 @@ object StuffBootRecovery {
                 )
             }
             if (overrides.islandOff) {
-                StuffHubPrefs.setDynamicIslandIdlePill(context, true)
                 StuffHubPrefs.setDynamicIsland(context, false)
             }
             if (overrides.pathTracerOff) StuffHubPrefs.setPathTracedUi(context, false)

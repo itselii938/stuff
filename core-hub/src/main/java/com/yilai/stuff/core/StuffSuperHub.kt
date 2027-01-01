@@ -238,10 +238,9 @@ object StuffSuperHubStore {
                     }
                 )
             }
-            val tmp = File(file.parentFile, "$FILE_NAME.tmp")
+            val tmp = File(file.parentFile, "$FILE_NAME.${android.os.Process.myPid()}.tmp")
             tmp.writeText(arr.toString())
             if (!tmp.renameTo(file)) {
-                file.writeText(arr.toString())
                 tmp.delete()
             }
         }

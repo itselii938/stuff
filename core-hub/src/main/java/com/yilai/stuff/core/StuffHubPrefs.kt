@@ -229,9 +229,9 @@ class StuffHubProvider : ContentProvider() {
                 }
                 METHOD_SET_GLASS -> {
                     val darkness = extras?.getFloat(KEY_GLASS_DARKNESS, current.glassDarkness)
-                        ?.coerceIn(0.15f, 0.90f) ?: current.glassDarkness
+                        ?.sanitized(current.glassDarkness, 0.15f, 0.90f) ?: current.glassDarkness
                     val blur = extras?.getFloat(KEY_GLASS_BLUR, current.glassBlurDp)
-                        ?.coerceIn(0f, 30f) ?: current.glassBlurDp
+                        ?.sanitized(current.glassBlurDp, 0f, 30f) ?: current.glassBlurDp
                     current.copy(glassDarkness = darkness, glassBlurDp = blur)
                 }
                 METHOD_SET_PALETTE -> {
@@ -684,8 +684,8 @@ class StuffHubProvider : ContentProvider() {
                 dynamicColor = root.optBoolean("dynamicColor", false),
                 accent = accent,
                 surfacePalette = surfacePalette,
-                glassDarkness = root.optDouble("glassDarkness", 0.58).toFloat().coerceIn(0.15f, 0.90f),
-                glassBlurDp = root.optDouble("glassBlurDp", 20.0).toFloat().let { if (it == 14f) 20f else it }.coerceIn(0f, 30f),
+                glassDarkness = root.optDouble("glassDarkness", 0.58).toFloat().sanitized(0.58f, 0.15f, 0.90f),
+                glassBlurDp = root.optDouble("glassBlurDp", 20.0).toFloat().let { if (it == 14f) 20f else it }.sanitized(20f, 0f, 30f),
                 onboardingDone = root.optBoolean("onboardingDone", false),
                 lastSeenMinor = root.optString("lastSeenMinor", ""),
                 devOptionsUnlocked = root.optBoolean("devOptionsUnlocked", false),

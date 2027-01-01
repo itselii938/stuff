@@ -103,7 +103,11 @@ object StuffImmersionStore {
 
     fun load(context: Context): StuffImmersionState {
         val file = storeFile(context)
-        if (!file.exists()) return _stateFlow.value
+        if (!file.exists()) {
+            val fresh = StuffImmersionState()
+            _stateFlow.value = fresh
+            return fresh
+        }
         val parsed = runCatching {
             val obj = JSONObject(file.readText())
             val enabled = obj.optBoolean("enabled", false)
@@ -155,7 +159,13 @@ object StuffImmersionStore {
                 put("words", langsObj)
                 put("mutedWords", JSONArray(state.mutedWords.toList()))
             }
-            storeFile(context).writeText(root.toString())
+            val target = storeFile(context)
+            target.parentFile?.mkdirs()
+            val tmp = File(target.parentFile, "${target.name}.${android.os.Process.myPid()}.tmp")
+            tmp.writeText(root.toString())
+            if (!tmp.renameTo(target)) {
+                tmp.delete()
+            }
             val intent = Intent(ACTION_IMMERSION_CHANGED).apply {
                 setPackage(context.packageName)
             }

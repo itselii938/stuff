@@ -29,6 +29,12 @@ object StuffResume {
     private const val DOUBLE_BACK_WINDOW_MS = 350L
     private const val TTL_MS = 24L * 60L * 60L * 1_000L
     private const val DIR = "resume"
+    private const val KEY_VERSION_CODE = "__stuff_resume_version_code"
+    private const val KEY_SDK_INT = "__stuff_resume_sdk_int"
+
+    private fun appVersionCode(context: Context): Long = runCatching {
+        context.packageManager.getPackageInfo(context.packageName, 0).longVersionCode
+    }.getOrDefault(-1L)
 
     private val lastBackAt = HashMap<String, Long>()
     private val lastBackWasRoot = HashMap<String, Boolean>()
@@ -176,13 +182,21 @@ object StuffResume {
         if (bundle.isEmpty) return
         val file = fileFor(activity, key, create = true) ?: return
         runCatching {
+            val stamped = Bundle(bundle).apply {
+                putLong(KEY_VERSION_CODE, appVersionCode(activity))
+                putInt(KEY_SDK_INT, android.os.Build.VERSION.SDK_INT)
+            }
             val parcel = Parcel.obtain()
             try {
-                parcel.writeBundle(bundle)
+                parcel.writeBundle(stamped)
                 val bytes = parcel.marshall()
                 if (bytes.size > 2_000_000) return
-                file.writeBytes(bytes)
-                file.setLastModified(System.currentTimeMillis())
+                val tmp = File(file.parentFile, "${file.name}.${android.os.Process.myPid()}.tmp")
+                tmp.writeBytes(bytes)
+                tmp.setLastModified(System.currentTimeMillis())
+                if (!tmp.renameTo(file)) {
+                    tmp.delete()
+                }
             } finally {
                 parcel.recycle()
             }
@@ -203,7 +217,17 @@ object StuffResume {
             try {
                 parcel.unmarshall(bytes, 0, bytes.size)
                 parcel.setDataPosition(0)
-                parcel.readBundle(activity.classLoader)
+                val restored = parcel.readBundle(activity.classLoader) ?: return@runCatching null
+                // Force unparceling inside runCatching so corrupt/incompatible entries fail cleanly.
+                restored.keySet()
+                val savedVersion = restored.getLong(KEY_VERSION_CODE, -1L)
+                val savedSdk = restored.getInt(KEY_SDK_INT, -1)
+                if (savedVersion != appVersionCode(activity) || savedSdk != android.os.Build.VERSION.SDK_INT) {
+                    return@runCatching null
+                }
+                restored.remove(KEY_VERSION_CODE)
+                restored.remove(KEY_SDK_INT)
+                restored
             } finally {
                 parcel.recycle()
             }
