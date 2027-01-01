@@ -53,6 +53,12 @@ object MapCatalog {
         return if (pos > 0) list[pos - 1].index else null
     }
 
+    fun nextCampaignMapIndex(mapIndex: Int): Int? {
+        val list = CAMPAIGN_MAPS
+        val pos = list.indexOfFirst { it.index == mapIndex }
+        return if (pos >= 0 && pos < list.lastIndex) list[pos + 1].index else null
+    }
+
     fun campaignOpNumber(mapIndex: Int): Int {
         val pos = CAMPAIGN_MAPS.indexOfFirst { it.index == mapIndex }
         return if (pos >= 0) pos + 1 else mapIndex + 1

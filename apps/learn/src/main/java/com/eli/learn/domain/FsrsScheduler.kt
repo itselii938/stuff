@@ -1,5 +1,7 @@
 package com.eli.learn.domain
 
+import java.time.Instant
+import java.time.ZoneId
 import kotlin.math.exp
 import kotlin.math.ln
 import kotlin.math.max
@@ -16,7 +18,8 @@ object FsrsScheduler {
     private val LEARNING_STEPS_MS = longArrayOf(1L * MIN_MS, 10L * MIN_MS)
     private const val RELEARN_STEP_MS = 10L * MIN_MS
 
-    fun epochDay(nowMs: Long): Long = nowMs / DAY_MS
+    fun epochDay(nowMs: Long): Long =
+        Instant.ofEpochMilli(nowMs).atZone(ZoneId.systemDefault()).toLocalDate().toEpochDay()
 
     fun schedule(
         progress: CardProgress,

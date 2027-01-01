@@ -217,4 +217,36 @@ class SimulationWorldTest {
         assertTrue(store.getMapProgress(0).stars >= 1)
         assertTrue(store.isMapUnlocked(1))
     }
+
+    @Test
+    fun nextCampaignMapIndexSkipsSandboxAndAdvancesThroughEndgame() {
+        assertEquals(1, MapCatalog.nextCampaignMapIndex(0))
+        // OP-06 (index 5) must skip Sandbox indices 6 and 7 -> OP-07 (index 8)
+        assertEquals(8, MapCatalog.nextCampaignMapIndex(5))
+        // Sandbox indices are not in CAMPAIGN_MAPS
+        assertNull(MapCatalog.nextCampaignMapIndex(6))
+        assertNull(MapCatalog.nextCampaignMapIndex(7))
+        // OP-16 (index 17) -> OP-17 (index 18) -> OP-18 (index 19) -> null
+        assertEquals(18, MapCatalog.nextCampaignMapIndex(17))
+        assertEquals(19, MapCatalog.nextCampaignMapIndex(18))
+        assertNull(MapCatalog.nextCampaignMapIndex(19))
+    }
+
+    @Test
+    fun burnDotLethalAtHqKillsEnemyWithoutLeakingLives() {
+        val world = SimulationWorld(MapCatalog.MAPS[0])
+        val startLives = world.lives
+        val enemy = world.spawnEnemy(EnemyId.INFANTRY, 0, startDist = world.laneFollowers[0].totalLength - 0.1f)
+        enemy.hp = 1f
+        enemy.burnTimer = 2f
+        enemy.burnDps = 1000f
+
+        world.stepSimulation(SimulationWorld.FIXED_DT)
+
+        assertTrue("Enemy killed by burn DoT must be dead", enemy.isDead)
+        assertFalse("Enemy killed by burn DoT must not reach HQ", enemy.reachedEnd)
+        assertEquals("Lives must not decrease when burn DoT kills enemy before movement", startLives, world.lives)
+        assertEquals("Kill count should increment for burn DoT kill", 1, world.totalKills)
+        assertTrue("Dead enemy should be removed from active list", world.enemies.isEmpty())
+    }
 }

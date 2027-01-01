@@ -50,12 +50,14 @@ class GameScreen(
     }
 
     // Dynamic contextual hitboxes
+    private val inspPanelRect = Rectangle()
     private val inspClose = Rectangle()
     private val inspPriority = Rectangle()
     private val inspUpgradeA = Rectangle()
     private val inspUpgradeB = Rectangle()
     private val inspSell = Rectangle()
 
+    private val obsPanelRect = Rectangle()
     private val obsClearBtn = Rectangle()
     private val obsCancelBtn = Rectangle()
 
@@ -86,6 +88,12 @@ class GameScreen(
     override fun show() {
         super.show()
         game.audio.setBgmMode(BgmMode.PREP)
+    }
+
+    override fun pause() {
+        if (!world.isWin && !world.isLose) {
+            world.isPaused = true
+        }
     }
 
     override fun render(delta: Float) {
@@ -225,9 +233,16 @@ class GameScreen(
         val spec = tower.currentSpec()
         val w = 780f
         val h = 228f
-        val x = 24f
-        // Place opposite the tower vertically so it never obscures the inspected tower
-        val y = if (tower.y < 340f) WorldMetrics.PLAYABLE_HEIGHT - h - 22f else 24f
+        // Place opposite the tower vertically so it never obscures the inspected tower,
+        // and shift right when the sandbox drawer is visible so they never overlap.
+        val isTopPosition = tower.y < 340f
+        val x = if (mapDef.isSandbox && isTopPosition) {
+            if (sandboxDrawerOpen) sbPanelRect.x + sbPanelRect.width + 18f else sbToggleBtn.x + sbToggleBtn.width + 18f
+        } else {
+            24f
+        }
+        val y = if (isTopPosition) WorldMetrics.PLAYABLE_HEIGHT - h - 22f else 24f
+        inspPanelRect.set(x, y, w, h)
 
         TacticalShapes.drawPanel(game.batch, game.assets, x, y, w, h)
 
@@ -304,6 +319,7 @@ class GameScreen(
         val h = 152f
         val x = 24f
         val y = 24f
+        obsPanelRect.set(x, y, w, h)
 
         TacticalShapes.drawPanel(game.batch, game.assets, x, y, w, h)
         val bonus = if (pad.isHighGround) " (Reveals +15% High Ground Pad)" else " (Opens Build Pad)"
@@ -391,7 +407,7 @@ class GameScreen(
         val statsLine = "WAVES: ${world.currentWave}/${mapDef.waves.size}   |   KILLS: ${world.totalKills}   |   DMG: ${world.totalDamageDealt.toInt()}"
         UiText.drawCentered(game.batch, game.assets.monoSmallFont, statsLine, 960f, 636f, Color(0.80f, 0.90f, 0.96f, 1f))
 
-        val hasNextOp = victory && mapDef.index + 1 < MapCatalog.CAMPAIGN_COUNT
+        val hasNextOp = victory && MapCatalog.nextCampaignMapIndex(mapDef.index) != null
         TacticalShapes.drawButton(game.batch, game.assets, modalBtn1.x, modalBtn1.y, modalBtn1.width, modalBtn1.height, active = true)
         UiText.drawCentered(game.batch, game.assets.headingFont, if (hasNextOp) "NEXT OPERATION" else "RETRY OP", 960f, modalBtn1.y + 42f)
 
@@ -457,6 +473,7 @@ class GameScreen(
                 world.upgradeTower(tower, tower.def.branchB.branch)
                 return true
             }
+            if (inspPanelRect.contains(wx, wy)) return true
         }
 
         selectedObstaclePad?.let { obsPad ->
@@ -469,6 +486,7 @@ class GameScreen(
                 game.audio.playSfx(SoundId.UI_CLICK)
                 return true
             }
+            if (obsPanelRect.contains(wx, wy)) return true
         }
 
         // 5. Right Build Dock (tap or start drag)
@@ -629,11 +647,12 @@ class GameScreen(
     }
 
     private fun handleEndModalTouch(wx: Float, wy: Float): Boolean {
-        val hasNextOp = world.isWin && mapDef.index + 1 < MapCatalog.CAMPAIGN_COUNT
+        val nextMapIndex = if (world.isWin) MapCatalog.nextCampaignMapIndex(mapDef.index) else null
+        val hasNextOp = nextMapIndex != null
         when {
             modalBtn1.contains(wx, wy) -> {
                 game.audio.playSfx(SoundId.UI_CLICK)
-                if (hasNextOp) game.startOperation(mapDef.index + 1) else restartOperation()
+                if (nextMapIndex != null) game.startOperation(nextMapIndex) else restartOperation()
             }
             modalBtn2.contains(wx, wy) -> {
                 game.audio.playSfx(SoundId.UI_CLICK)

@@ -172,7 +172,18 @@ class CarSuiteRepository(
         if (!stateFile.exists()) return CarSuiteState()
         val raw = runCatching { stateFile.readText(Charsets.UTF_8) }.getOrNull().orEmpty()
         if (raw.isBlank()) return CarSuiteState()
-        return runCatching { json.decodeFromString<CarSuiteState>(raw) }.getOrElse { CarSuiteState() }
+        return runCatching { json.decodeFromString<CarSuiteState>(raw) }.getOrElse {
+            backupCorruptStateFile()
+            CarSuiteState()
+        }
+    }
+
+    private fun backupCorruptStateFile() {
+        runCatching {
+            val parent = stateFile.parentFile ?: File(".")
+            val backup = File(parent, "${stateFile.name}.corrupt")
+            stateFile.copyTo(backup, overwrite = true)
+        }
     }
 
     private fun writeToDiskUnsafe(state: CarSuiteState) {

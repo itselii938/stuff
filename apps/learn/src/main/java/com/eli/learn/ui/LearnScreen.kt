@@ -15,6 +15,7 @@ import androidx.compose.material.icons.rounded.Settings
 import androidx.compose.material.icons.rounded.Style
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -66,6 +67,7 @@ fun LearnScreen(
     val stats by repository.stats.collectAsState()
     val singleCharHints by repository.singleCharHints.collectAsState()
     val canUndo by repository.canUndo.collectAsState()
+    val immersion by StuffImmersionStore.stateFlow.collectAsState()
 
     var selectedTab by remember(initialTab) { mutableStateOf(initialTab) }
     var studyMode by remember { mutableStateOf(StudyMode.FLASHCARDS) }
@@ -93,6 +95,17 @@ fun LearnScreen(
     }
     var mediaPlayer by remember { mutableStateOf<MediaPlayer?>(null) }
 
+    val activeDeck = decks.firstOrNull { it.id == prefs.activeDeckId } ?: decks.firstOrNull()
+    val activeDeckLang = activeDeck?.lang ?: if (prefs.activeLang == "ko") "ko" else "zh"
+
+    LaunchedEffect(tts, activeDeckLang) {
+        runCatching {
+            val locale = if (activeDeckLang == "ko") Locale.KOREAN else Locale.SIMPLIFIED_CHINESE
+            val res = tts.setLanguage(locale)
+            ttsOffline = (res == TextToSpeech.LANG_MISSING_DATA || res == TextToSpeech.LANG_NOT_SUPPORTED)
+        }
+    }
+
     DisposableEffect(tts) {
         onDispose {
             runCatching { tts.stop(); tts.shutdown() }
@@ -116,7 +129,11 @@ fun LearnScreen(
         runCatching {
             val locale = if (card.lang == "ko") Locale.KOREAN else Locale.SIMPLIFIED_CHINESE
             val res = tts.setLanguage(locale)
-            ttsOffline = (res == TextToSpeech.LANG_MISSING_DATA || res == TextToSpeech.LANG_NOT_SUPPORTED)
+            val missing = (res == TextToSpeech.LANG_MISSING_DATA || res == TextToSpeech.LANG_NOT_SUPPORTED)
+            ttsOffline = missing
+            if (missing) {
+                return@runCatching
+            }
             tts.setSpeechRate(rate)
             tts.speak(card.front, TextToSpeech.QUEUE_FLUSH, null, card.id)
         }
@@ -162,7 +179,6 @@ fun LearnScreen(
         )
     }
 
-    val activeDeck = decks.firstOrNull { it.id == prefs.activeDeckId } ?: decks.firstOrNull()
     val activeDeckId = activeDeck?.id ?: "zh_hsk_1"
     val decksTabDeck: LearnDeck? = remember(decks, prefs.activeLang, prefs.activeDeckId) {
         val visible = if (prefs.activeLang == "custom") {
@@ -177,6 +193,9 @@ fun LearnScreen(
     }
     val deckPool = remember(cards, activeDeckId) {
         cards.filter { it.deckId == activeDeckId }
+    }
+    val browseMatches = remember(cards, progressMap, browseQuery, browseFilter) {
+        filterBrowseCards(cards, progressMap, browseQuery, browseFilter)
     }
 
     val screenState = when (val s = loadState) {
@@ -277,6 +296,7 @@ fun LearnScreen(
                 singleCharHints = singleCharHints,
                 studyMode = studyMode,
                 canUndo = canUndo,
+                mutedWords = immersion.mutedWords,
                 onModeChange = { studyMode = it },
                 onPlayAudio = ::playAudio,
                 onRate = repository::reviewCard,
@@ -284,8 +304,15 @@ fun LearnScreen(
                 onBury = repository::buryCardToday,
                 onSuspend = repository::toggleSuspend,
                 onMuteImmersion = { word ->
+                    val normalized = word.trim().lowercase()
+                    val wasMuted = normalized in immersion.mutedWords
                     StuffImmersionStore.toggleMutedWord(context, word)
-                    Toast.makeText(context, "Muted $word in UI word immersion", Toast.LENGTH_SHORT).show()
+                    val msg = if (wasMuted) {
+                        "Unmuted $word in UI word immersion"
+                    } else {
+                        "Muted $word in UI word immersion"
+                    }
+                    Toast.makeText(context, msg, Toast.LENGTH_SHORT).show()
                 },
                 onEditCard = { card -> editingCard = card },
                 onOpenDecks = {
@@ -295,7 +322,7 @@ fun LearnScreen(
             )
 
             LearnNavTab.BROWSE.id -> browseTabItems(
-                cards = cards,
+                matches = browseMatches,
                 progressMap = progressMap,
                 query = browseQuery,
                 filter = browseFilter,

@@ -5,6 +5,7 @@ import com.eli.learn.domain.CardProgress
 import com.eli.learn.domain.CardState
 import com.eli.learn.domain.FsrsScheduler
 import com.eli.learn.domain.LearnCard
+import com.eli.learn.domain.LearnCardStoreLogic
 import com.eli.learn.domain.LearnDeck
 import com.eli.learn.domain.LearnParsers
 import com.eli.learn.domain.LearnPrefs
@@ -22,9 +23,12 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import org.json.JSONArray
 import org.json.JSONObject
+import java.io.ByteArrayOutputStream
 import java.io.File
 import java.io.InputStream
 
@@ -43,7 +47,9 @@ class LearnRepository(context: Context) {
     private val reviewLogFile = File(learnDir, "review_log.jsonl")
     private val customDecksFile = File(learnDir, "custom_decks.json")
     private val customCardsFile = File(learnDir, "custom_cards.json")
+    private val cardOverridesFile = File(learnDir, "card_overrides.json")
     private val prefsFile = File(learnDir, "prefs.json")
+    private val ioMutex = Mutex()
 
     private val _loadState = MutableStateFlow<LearnRepoState>(LearnRepoState.Loading)
     val loadState: StateFlow<LearnRepoState> = _loadState.asStateFlow()
@@ -74,6 +80,9 @@ class LearnRepository(context: Context) {
     private val undoStack = ArrayDeque<LearnReviewEvent>()
     private var reviewEvents = mutableListOf<LearnReviewEvent>()
     private var lastReviewedCardId: String? = null
+    private var builtInCards: List<LearnCard> = emptyList()
+    private var cardOverrides: Map<String, LearnCard> = emptyMap()
+    private var customCardsList: List<LearnCard> = emptyList()
     private var customDecksMeta = mutableListOf<Pair<String, Pair<String, String>>>() // id -> (title, lang)
 
     init {
@@ -91,9 +100,15 @@ class LearnRepository(context: Context) {
                 val topik = appContext.assets.open("decks/topik_1_6.dat").use {
                     LearnParsers.parseTsvGzip(it, lang = "ko", deckPrefix = "ko_topik")
                 }
-                customDecksMeta = readCustomDecksMeta().toMutableList()
-                val customCards = readCustomCards()
-                val allCards = hsk + topik + customCards
+                val loadedBuiltIn = hsk + topik
+                val loadedDecksMeta = readCustomDecksMeta().toMutableList()
+                val loadedOverrides = readCardOverrides()
+                val loadedCustom = readCustomCards()
+                builtInCards = loadedBuiltIn
+                customDecksMeta = loadedDecksMeta
+                cardOverrides = loadedOverrides
+                customCardsList = loadedCustom
+                val allCards = LearnCardStoreLogic.mergeCards(loadedBuiltIn, loadedOverrides, loadedCustom)
                 val progress = readProgress()
                 reviewEvents = readReviewEvents().toMutableList()
                 val charHints = buildMap<String, String> {
@@ -144,10 +159,13 @@ class LearnRepository(context: Context) {
         val updatedMap = _progressMap.value.toMutableMap().apply { put(cardId, next) }
         _progressMap.value = updatedMap
         recomputeDerived(_cards.value, updatedMap, _prefs.value)
+        val cardsSnapshot = _cards.value
         scope.launch {
-            writeProgress(updatedMap)
-            appendReviewEvent(event)
-            syncImmersion(_cards.value, updatedMap)
+            ioMutex.withLock {
+                writeProgress(updatedMap)
+                appendReviewEvent(event)
+            }
+            syncImmersion(cardsSnapshot, updatedMap)
         }
     }
 
@@ -160,15 +178,18 @@ class LearnRepository(context: Context) {
         } else {
             updatedMap[last.cardId] = last.previous
         }
-        if (reviewEvents.isNotEmpty() && reviewEvents.last().timestampMs == last.timestampMs) {
-            reviewEvents.removeAt(reviewEvents.lastIndex)
-        }
+        reviewEvents = LearnCardStoreLogic.removeReviewEvent(reviewEvents, last.cardId, last.timestampMs).toMutableList()
+        val eventsSnapshot = reviewEvents.toList()
         lastReviewedCardId = null
         _progressMap.value = updatedMap
         recomputeDerived(_cards.value, updatedMap, _prefs.value)
+        val cardsSnapshot = _cards.value
         scope.launch {
-            writeProgress(updatedMap)
-            syncImmersion(_cards.value, updatedMap)
+            ioMutex.withLock {
+                writeProgress(updatedMap)
+                writeReviewEvents(eventsSnapshot)
+            }
+            syncImmersion(cardsSnapshot, updatedMap)
         }
     }
 
@@ -201,19 +222,44 @@ class LearnRepository(context: Context) {
     }
 
     fun addOrUpdateCustomCard(card: LearnCard) {
-        val deckId = card.deckId.ifBlank { "custom_${card.lang}" }
-        if (customDecksMeta.none { it.first == deckId }) {
-            customDecksMeta.add(deckId to ("Custom (${card.lang.uppercase()})" to card.lang))
-            scope.launch { writeCustomDecksMeta(customDecksMeta) }
+        val outcome = LearnCardStoreLogic.applyCardEdit(
+            card = card,
+            builtInCards = builtInCards,
+            currentOverrides = cardOverrides,
+            currentCustomCards = customCardsList
+        )
+        if (outcome.isBuiltInOverride) {
+            cardOverrides = outcome.nextOverrides
+            val overridesSnapshot = cardOverrides
+            val all = LearnCardStoreLogic.mergeCards(builtInCards, cardOverrides, customCardsList)
+            _cards.value = all
+            recomputeDerived(all, _progressMap.value, _prefs.value)
+            scope.launch {
+                ioMutex.withLock {
+                    writeCardOverrides(overridesSnapshot)
+                }
+            }
+        } else {
+            val deckId = outcome.updatedCard.deckId
+            val metaChanged = if (customDecksMeta.none { it.first == deckId }) {
+                customDecksMeta.add(deckId to ("Custom (${outcome.updatedCard.lang.uppercase()})" to outcome.updatedCard.lang))
+                true
+            } else {
+                false
+            }
+            val metaSnapshot = customDecksMeta.toList()
+            customCardsList = outcome.nextCustomCards
+            val customSnapshot = customCardsList
+            val all = LearnCardStoreLogic.mergeCards(builtInCards, cardOverrides, customCardsList)
+            _cards.value = all
+            recomputeDerived(all, _progressMap.value, _prefs.value)
+            scope.launch {
+                ioMutex.withLock {
+                    if (metaChanged) writeCustomDecksMeta(metaSnapshot)
+                    writeCustomCards(customSnapshot)
+                }
+            }
         }
-        val fixed = card.copy(deckId = deckId)
-        val existingCustom = _cards.value.filter { it.deckId == deckId || customDecksMeta.any { d -> d.first == it.deckId } }
-        val nextCustom = (existingCustom.filterNot { it.id == fixed.id } + fixed)
-        val builtIn = _cards.value.filter { c -> customDecksMeta.none { d -> d.first == c.deckId } }
-        val all = builtIn + nextCustom
-        _cards.value = all
-        recomputeDerived(all, _progressMap.value, _prefs.value)
-        scope.launch { writeCustomCards(nextCustom) }
     }
 
     suspend fun importDeckStream(
@@ -221,45 +267,48 @@ class LearnRepository(context: Context) {
         fileName: String,
         lang: String
     ): Result<Int> = withContext(Dispatchers.IO) {
-        runCatching {
-            val deckId = "imp_${System.currentTimeMillis()}"
-            val cleanName = fileName.substringBeforeLast('.').ifBlank { "Imported Deck" }
-            val importedCards: List<LearnCard>
-            val deckTitle: String
+        ioMutex.withLock {
+            runCatching {
+                val deckId = "imp_${System.currentTimeMillis()}"
+                val cleanName = fileName.substringBeforeLast('.').ifBlank { "Imported Deck" }
+                val importedCards: List<LearnCard>
+                val deckTitle: String
 
-            if (fileName.endsWith(".apkg", ignoreCase = true)) {
-                val mediaDir = File(learnDir, "media/$deckId")
-                val res = AnkiApkgImporter.importApkg(
-                    input = input,
-                    deckId = deckId,
-                    fallbackTitle = cleanName,
-                    lang = lang,
-                    tempDir = appContext.cacheDir,
-                    mediaDestDir = mediaDir
-                )
-                deckTitle = res.deckTitle
-                importedCards = res.cards
-            } else {
-                val raw = input.bufferedReader(Charsets.UTF_8).use { it.readText() }
-                deckTitle = cleanName
-                importedCards = if (raw.trimStart().startsWith("[")) {
-                    LearnParsers.parseJsonDeck(raw, deckId, lang)
+                if (fileName.endsWith(".apkg", ignoreCase = true)) {
+                    val mediaDir = File(learnDir, "media/$deckId")
+                    val res = AnkiApkgImporter.importApkg(
+                        input = input,
+                        deckId = deckId,
+                        fallbackTitle = cleanName,
+                        lang = lang,
+                        tempDir = appContext.cacheDir,
+                        mediaDestDir = mediaDir
+                    )
+                    deckTitle = res.deckTitle
+                    importedCards = res.cards
                 } else {
-                    LearnParsers.parseCsvOrTsvDeck(raw, deckId, lang)
+                    val raw = readTextBounded(input, MAX_TEXT_IMPORT_BYTES)
+                    deckTitle = cleanName
+                    importedCards = if (raw.trimStart().startsWith("[")) {
+                        LearnParsers.parseJsonDeck(raw, deckId, lang)
+                    } else {
+                        LearnParsers.parseCsvOrTsvDeck(raw, deckId, lang)
+                    }
                 }
+                check(importedCards.isNotEmpty()) { "No valid cards found in $fileName" }
+                customDecksMeta.add(deckId to (deckTitle to lang))
+                val metaSnapshot = customDecksMeta.toList()
+                writeCustomDecksMeta(metaSnapshot)
+                val prevCustom = readCustomCards()
+                val combinedCustom = prevCustom + importedCards
+                writeCustomCards(combinedCustom)
+                customCardsList = combinedCustom
+                val all = LearnCardStoreLogic.mergeCards(builtInCards, cardOverrides, customCardsList)
+                _cards.value = all
+                recomputeDerived(all, _progressMap.value, _prefs.value)
+                updatePrefs { it.copy(activeDeckId = deckId) }
+                importedCards.size
             }
-            check(importedCards.isNotEmpty()) { "No valid cards found in $fileName" }
-            customDecksMeta.add(deckId to (deckTitle to lang))
-            writeCustomDecksMeta(customDecksMeta)
-            val prevCustom = readCustomCards()
-            val combinedCustom = prevCustom + importedCards
-            writeCustomCards(combinedCustom)
-            val builtIn = _cards.value.filter { c -> customDecksMeta.none { d -> d.first == c.deckId } }
-            val all = builtIn + combinedCustom
-            _cards.value = all
-            recomputeDerived(all, _progressMap.value, _prefs.value)
-            updatePrefs { it.copy(activeDeckId = deckId) }
-            importedCards.size
         }
     }
 
@@ -291,25 +340,8 @@ class LearnRepository(context: Context) {
                 val id = "${prefix}_$lvl"
                 val list = byDeck[id].orEmpty()
                 val unlocked = FsrsScheduler.isLevelUnlocked(lvl, prevKnown, prevTotal, id, prefsNow.unlockedLevelsOverride)
-                var newC = 0
-                var learnC = 0
-                var dueC = 0
-                var knownC = 0
-                list.forEach { c ->
-                    val p = progress[c.id]
-                    if (p == null || p.state == CardState.NEW) newC++
-                    else if (!p.suspended) {
-                        if (p.isKnown) knownC++
-                        if (p.buriedUntilDay < today) {
-                            when (p.state) {
-                                CardState.NEW -> newC++
-                                CardState.LEARNING, CardState.RELEARNING -> learnC++
-                                CardState.REVIEW -> if (p.dueAtMs <= now) dueC++
-                            }
-                        }
-                    }
-                }
-                prevKnown = knownC
+                val counts = LearnCardStoreLogic.computeDeckCounts(list, progress, today, now)
+                prevKnown = counts.knownCount
                 prevTotal = list.size
                 LearnDeck(
                     id = id,
@@ -319,10 +351,10 @@ class LearnRepository(context: Context) {
                     isBuiltIn = true,
                     isUnlocked = unlocked,
                     totalCount = list.size,
-                    newCount = newC,
-                    learningCount = learnC,
-                    dueCount = dueC,
-                    knownCount = knownC
+                    newCount = counts.newCount,
+                    learningCount = counts.learningCount,
+                    dueCount = counts.dueCount,
+                    knownCount = counts.knownCount
                 )
             }
         }
@@ -331,22 +363,11 @@ class LearnRepository(context: Context) {
         val topikDecks = buildBuiltIn("ko", "ko_topik", "TOPIK")
         val customDecks = customDecksMeta.map { (id, meta) ->
             val list = byDeck[id].orEmpty()
-            var newC = 0; var learnC = 0; var dueC = 0; var knownC = 0
-            list.forEach { c ->
-                val p = progress[c.id]
-                if (p == null || p.state == CardState.NEW) newC++
-                else if (!p.suspended) {
-                    if (p.isKnown) knownC++
-                    if (p.buriedUntilDay < today) {
-                        when (p.state) {
-                            CardState.NEW -> newC++
-                            CardState.LEARNING, CardState.RELEARNING -> learnC++
-                            CardState.REVIEW -> if (p.dueAtMs <= now) dueC++
-                        }
-                    }
-                }
-            }
-            LearnDeck(id, meta.first, meta.second, 1, false, true, list.size, newC, learnC, dueC, knownC)
+            val counts = LearnCardStoreLogic.computeDeckCounts(list, progress, today, now)
+            LearnDeck(
+                id, meta.first, meta.second, 1, false, true, list.size,
+                counts.newCount, counts.learningCount, counts.dueCount, counts.knownCount
+            )
         }
         _decks.value = hskDecks + topikDecks + customDecks
         _stats.value = LearnStatsCalculator.compute(allCards, progress, reviewEvents, now)
@@ -373,29 +394,106 @@ class LearnRepository(context: Context) {
         StuffImmersionStore.updateLearnedWords(appContext, "ko", ko)
     }
 
+    private fun writeAtomic(target: File, content: String) {
+        val parent = target.parentFile ?: learnDir
+        if (!parent.exists()) parent.mkdirs()
+        val tmp = File(parent, "${target.name}.tmp")
+        try {
+            tmp.writeText(content, Charsets.UTF_8)
+            if (!tmp.renameTo(target)) {
+                target.writeText(content, Charsets.UTF_8)
+                tmp.delete()
+            }
+        } catch (e: Exception) {
+            tmp.delete()
+            throw e
+        }
+    }
+
+    private fun readTextBounded(input: InputStream, maxBytes: Int): String {
+        val out = ByteArrayOutputStream()
+        val buf = ByteArray(16 * 1024)
+        var total = 0
+        input.use { stream ->
+            while (true) {
+                val read = stream.read(buf)
+                if (read <= 0) break
+                total += read
+                if (total > maxBytes) {
+                    error("Deck file exceeds maximum allowed size (${maxBytes / (1024 * 1024)} MB)")
+                }
+                out.write(buf, 0, read)
+            }
+        }
+        return out.toString(Charsets.UTF_8.name())
+    }
+
+    private fun cardToJson(c: LearnCard): JSONObject = JSONObject().apply {
+        put("id", c.id)
+        put("deckId", c.deckId)
+        put("lang", c.lang)
+        put("level", c.level)
+        put("front", c.front)
+        put("reading", c.reading)
+        put("pos", c.pos)
+        put("back", c.back)
+        put("example", c.example)
+        if (!c.audioPath.isNullOrBlank()) put("audioPath", c.audioPath)
+        if (c.tags.isNotEmpty()) put("tags", JSONArray(c.tags))
+    }
+
+    private fun jsonToCard(o: JSONObject): LearnCard {
+        val tagsArr = o.optJSONArray("tags")
+        val tags = if (tagsArr != null) {
+            buildList {
+                for (i in 0 until tagsArr.length()) {
+                    val t = tagsArr.optString(i)
+                    if (t.isNotBlank()) add(t)
+                }
+            }
+        } else {
+            emptyList()
+        }
+        return LearnCard(
+            id = o.getString("id"),
+            deckId = o.getString("deckId"),
+            lang = o.optString("lang", "zh"),
+            level = o.optInt("level", 1),
+            front = o.getString("front"),
+            reading = o.optString("reading"),
+            pos = o.optString("pos"),
+            back = o.getString("back"),
+            example = o.optString("example"),
+            audioPath = o.optString("audioPath").takeIf { it.isNotBlank() },
+            tags = tags
+        )
+    }
+
     private fun readProgress(): Map<String, CardProgress> {
         if (!progressFile.exists()) return emptyMap()
         return runCatching {
             val root = JSONObject(progressFile.readText())
             buildMap {
                 root.keys().forEach { id ->
-                    val o = root.optJSONObject(id) ?: return@forEach
-                    put(
-                        id,
-                        CardProgress(
-                            cardId = id,
-                            state = runCatching { CardState.valueOf(o.optString("st", "NEW")) }.getOrDefault(CardState.NEW),
-                            stabilityDays = o.optDouble("s", 0.0),
-                            difficulty = o.optDouble("d", 5.0),
-                            reps = o.optInt("r", 0),
-                            lapses = o.optInt("l", 0),
-                            stepIndex = o.optInt("si", 0),
-                            dueAtMs = o.optLong("due", 0L),
-                            lastReviewedAtMs = o.optLong("lr", 0L),
-                            suspended = o.optBoolean("sus", false),
-                            buriedUntilDay = o.optLong("bur", 0L)
+                    runCatching {
+                        val o = root.optJSONObject(id) ?: return@forEach
+                        put(
+                            id,
+                            CardProgress(
+                                cardId = id,
+                                state = runCatching { CardState.valueOf(o.optString("st", "NEW")) }.getOrDefault(CardState.NEW),
+                                stabilityDays = o.optDouble("s", 0.0),
+                                difficulty = o.optDouble("d", 5.0),
+                                reps = o.optInt("r", 0),
+                                lapses = o.optInt("l", 0),
+                                stepIndex = o.optInt("si", 0),
+                                dueAtMs = o.optLong("due", 0L),
+                                lastReviewedAtMs = o.optLong("lr", 0L),
+                                suspended = o.optBoolean("sus", false),
+                                buriedUntilDay = o.optLong("bur", 0L)
+                            )
                         )
-                    )
+                    }
                 }
             }
         }.getOrDefault(emptyMap())
@@ -418,7 +516,7 @@ class LearnRepository(context: Context) {
                     if (p.buriedUntilDay > 0L) put("bur", p.buriedUntilDay)
                 })
             }
-            progressFile.writeText(root.toString())
+            writeAtomic(progressFile, root.toString())
         }
     }
 
@@ -427,22 +525,38 @@ class LearnRepository(context: Context) {
         return runCatching {
             reviewLogFile.readLines().mapNotNull { line ->
                 if (line.isBlank()) return@mapNotNull null
-                val o = JSONObject(line)
-                val cardId = o.optString("id")
-                val q = runCatching { ReviewQuality.valueOf(o.optString("q")) }.getOrNull() ?: return@mapNotNull null
-                LearnReviewEvent(cardId, q, o.optLong("ts", 0L), CardProgress(cardId))
+                runCatching {
+                    val o = JSONObject(line)
+                    val cardId = o.optString("id")
+                    if (cardId.isBlank()) return@runCatching null
+                    val q = runCatching { ReviewQuality.valueOf(o.optString("q")) }.getOrNull() ?: return@runCatching null
+                    val prevState = o.optString("ps").takeIf { it.isNotBlank() }
+                    val wasNew = if (o.has("wn")) o.optBoolean("wn", false) else null
+                    val prev = LearnCardStoreLogic.restorePreviousProgress(cardId, prevState, wasNew)
+                    LearnReviewEvent(cardId, q, o.optLong("ts", 0L), prev)
+                }.getOrNull()
             }
         }.getOrDefault(emptyList())
     }
 
+    private fun encodeReviewEvent(ev: LearnReviewEvent): String = JSONObject().apply {
+        put("id", ev.cardId)
+        put("q", ev.quality.name)
+        put("ts", ev.timestampMs)
+        put("ps", ev.previous.state.name)
+        put("wn", LearnCardStoreLogic.wasNewReview(ev.previous))
+    }.toString()
+
     private fun appendReviewEvent(ev: LearnReviewEvent) {
         runCatching {
-            val line = JSONObject().apply {
-                put("id", ev.cardId)
-                put("q", ev.quality.name)
-                put("ts", ev.timestampMs)
-            }.toString()
-            reviewLogFile.appendText(line + "\n")
+            reviewLogFile.appendText(encodeReviewEvent(ev) + "\n")
+        }
+    }
+
+    private fun writeReviewEvents(events: List<LearnReviewEvent>) {
+        runCatching {
+            val content = if (events.isEmpty()) "" else events.joinToString("\n", postfix = "\n") { encodeReviewEvent(it) }
+            writeAtomic(reviewLogFile, content)
         }
     }
 
@@ -452,8 +566,10 @@ class LearnRepository(context: Context) {
             val arr = JSONArray(customDecksFile.readText())
             buildList {
                 for (i in 0 until arr.length()) {
-                    val o = arr.optJSONObject(i) ?: continue
-                    add(o.getString("id") to (o.getString("title") to o.optString("lang", "zh")))
+                    runCatching {
+                        val o = arr.optJSONObject(i) ?: return@runCatching
+                        add(o.getString("id") to (o.getString("title") to o.optString("lang", "zh")))
+                    }
                 }
             }
         }.getOrDefault(emptyList())
@@ -469,7 +585,31 @@ class LearnRepository(context: Context) {
                     put("lang", meta.second)
                 })
             }
-            customDecksFile.writeText(arr.toString())
+            writeAtomic(customDecksFile, arr.toString())
+        }
+    }
+
+    private fun readCardOverrides(): Map<String, LearnCard> {
+        if (!cardOverridesFile.exists()) return emptyMap()
+        return runCatching {
+            val arr = JSONArray(cardOverridesFile.readText())
+            buildMap {
+                for (i in 0 until arr.length()) {
+                    runCatching {
+                        val o = arr.optJSONObject(i) ?: return@runCatching
+                        val card = jsonToCard(o)
+                        put(card.id, card)
+                    }
+                }
+            }
+        }.getOrDefault(emptyMap())
+    }
+
+    private fun writeCardOverrides(overrides: Map<String, LearnCard>) {
+        runCatching {
+            val arr = JSONArray()
+            overrides.values.forEach { c -> arr.put(cardToJson(c)) }
+            writeAtomic(cardOverridesFile, arr.toString())
         }
     }
 
@@ -479,21 +619,10 @@ class LearnRepository(context: Context) {
             val arr = JSONArray(customCardsFile.readText())
             buildList {
                 for (i in 0 until arr.length()) {
-                    val o = arr.optJSONObject(i) ?: continue
-                    add(
-                        LearnCard(
-                            id = o.getString("id"),
-                            deckId = o.getString("deckId"),
-                            lang = o.optString("lang", "zh"),
-                            level = o.optInt("level", 1),
-                            front = o.getString("front"),
-                            reading = o.optString("reading"),
-                            pos = o.optString("pos"),
-                            back = o.getString("back"),
-                            example = o.optString("example"),
-                            audioPath = o.optString("audioPath").takeIf { it.isNotBlank() }
-                        )
-                    )
+                    runCatching {
+                        val o = arr.optJSONObject(i) ?: return@runCatching
+                        add(jsonToCard(o))
+                    }
                 }
             }
         }.getOrDefault(emptyList())
@@ -502,21 +631,8 @@ class LearnRepository(context: Context) {
     private fun writeCustomCards(cards: List<LearnCard>) {
         runCatching {
             val arr = JSONArray()
-            cards.forEach { c ->
-                arr.put(JSONObject().apply {
-                    put("id", c.id)
-                    put("deckId", c.deckId)
-                    put("lang", c.lang)
-                    put("level", c.level)
-                    put("front", c.front)
-                    put("reading", c.reading)
-                    put("pos", c.pos)
-                    put("back", c.back)
-                    put("example", c.example)
-                    if (!c.audioPath.isNullOrBlank()) put("audioPath", c.audioPath)
-                })
-            }
-            customCardsFile.writeText(arr.toString())
+            cards.forEach { c -> arr.put(cardToJson(c)) }
+            writeAtomic(customCardsFile, arr.toString())
         }
     }
 
@@ -554,7 +670,11 @@ class LearnRepository(context: Context) {
                 put("tts", p.ttsRate.toDouble())
                 put("overrides", JSONArray(p.unlockedLevelsOverride.toList()))
             }
-            prefsFile.writeText(o.toString())
+            writeAtomic(prefsFile, o.toString())
         }
+    }
+
+    companion object {
+        private const val MAX_TEXT_IMPORT_BYTES = 10 * 1024 * 1024
     }
 }

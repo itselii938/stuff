@@ -76,6 +76,7 @@ internal fun FlashcardStudyCard(
     onRate: (ReviewQuality) -> Unit
 ) {
     var revealed by remember(card.id, progress.reps) { mutableStateOf(false) }
+    var rated by remember(card.id, progress.reps) { mutableStateOf(false) }
     val showFrontPinyin = FsrsScheduler.shouldShowPinyinOnFront(card.lang, progress, prefs.pinyinMode)
 
     StuffCard {
@@ -122,7 +123,17 @@ internal fun FlashcardStudyCard(
                         textAlign = TextAlign.Center
                     )
                 }
-                RatingRow(intervals = intervals, onRate = { q -> revealed = false; onRate(q) })
+                RatingRow(
+                    intervals = intervals,
+                    enabled = !rated,
+                    onRate = { q ->
+                        if (!rated) {
+                            rated = true
+                            revealed = false
+                            onRate(q)
+                        }
+                    }
+                )
             } else {
                 Button(
                     onClick = { revealed = true },
@@ -150,6 +161,7 @@ internal fun ClozeQuizStudyCard(
     var typedMode by remember { mutableStateOf(false) }
     var typed by remember(card.id, progress.reps) { mutableStateOf("") }
     var answered by remember(card.id, progress.reps) { mutableStateOf<Boolean?>(null) }
+    var rated by remember(card.id, progress.reps) { mutableStateOf(false) }
     val cloze = remember(card.id) { LearnParsers.buildClozeSentence(card) }
     val choices = remember(card.id, pool.size) { LearnParsers.buildQuizChoices(card, pool) }
 
@@ -221,7 +233,16 @@ internal fun ClozeQuizStudyCard(
                 fontWeight = FontWeight.SemiBold,
                 color = if (answered == true) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.error
             )
-            RatingRow(intervals = intervals, onRate = onRate)
+            RatingRow(
+                intervals = intervals,
+                enabled = !rated,
+                onRate = { q ->
+                    if (!rated) {
+                        rated = true
+                        onRate(q)
+                    }
+                }
+            )
         }
     }
 }
@@ -236,6 +257,7 @@ internal fun ListenStudyCard(
     onRate: (ReviewQuality) -> Unit
 ) {
     var revealed by remember(card.id, progress.reps) { mutableStateOf(false) }
+    var rated by remember(card.id, progress.reps) { mutableStateOf(false) }
 
     StuffCard {
         CardLabel("Listening drill")
@@ -274,7 +296,17 @@ internal fun ListenStudyCard(
                 Text(card.reading, style = StuffType.secondary, color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
             Text(card.back, style = StuffType.title, color = MaterialTheme.colorScheme.primary)
-            RatingRow(intervals = intervals, onRate = { q -> revealed = false; onRate(q) })
+            RatingRow(
+                intervals = intervals,
+                enabled = !rated,
+                onRate = { q ->
+                    if (!rated) {
+                        rated = true
+                        revealed = false
+                        onRate(q)
+                    }
+                }
+            )
         } else {
             OutlinedButton(
                 onClick = { revealed = true },
@@ -294,6 +326,7 @@ internal fun BreakdownStudyCard(
     onPlayAudio: () -> Unit,
     onRate: (ReviewQuality) -> Unit
 ) {
+    var rated by remember(card.id) { mutableStateOf(false) }
     val units = remember(card.id, singleCharHints) {
         if (card.lang == "ko") CharacterBreakdown.decomposeHangul(card.front)
         else CharacterBreakdown.decomposeMandarin(card.front, card.reading, singleCharHints)
@@ -349,13 +382,23 @@ internal fun BreakdownStudyCard(
         if (card.example.isNotBlank()) {
             Text(card.example, style = StuffType.secondary, color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
-        RatingRow(intervals = intervals, onRate = onRate)
+        RatingRow(
+            intervals = intervals,
+            enabled = !rated,
+            onRate = { q ->
+                if (!rated) {
+                    rated = true
+                    onRate(q)
+                }
+            }
+        )
     }
 }
 
 @Composable
 private fun RatingRow(
     intervals: Map<ReviewQuality, String>,
+    enabled: Boolean = true,
     onRate: (ReviewQuality) -> Unit
 ) {
     Row(
@@ -365,6 +408,7 @@ private fun RatingRow(
         ReviewQuality.entries.forEach { q ->
             OutlinedButton(
                 onClick = { onRate(q) },
+                enabled = enabled,
                 shape = StuffRadii.pillShape,
                 contentPadding = PaddingValues(horizontal = 4.dp, vertical = 8.dp),
                 modifier = Modifier

@@ -70,7 +70,7 @@ class MainMenuScreen(game: TowerDefenseGame) : BaseScreen(game) {
         UiText.drawLeft(game.batch, game.assets.titleFont, "DEFENSE", 140f, 735f, Color(0.42f, 0.90f, 1f, 1f))
 
         // Campaign Star Count Badge
-        val totalStars = (0 until MapCatalog.CAMPAIGN_COUNT).sumOf { game.progressStore.getMapProgress(it).stars }
+        val totalStars = MapCatalog.CAMPAIGN_MAPS.sumOf { game.progressStore.getMapProgress(it.index).stars }
         val maxStars = MapCatalog.CAMPAIGN_COUNT * 3
         TacticalShapes.drawPanel(game.batch, game.assets, 140f, 654f, 260f, 44f)
         UiText.drawCentered(game.batch, game.assets.monoSmallFont, "CAMPAIGN STARS: $totalStars / $maxStars", 270f, 676f, Color(1f, 0.85f, 0.32f, 1f))
@@ -88,7 +88,7 @@ class MainMenuScreen(game: TowerDefenseGame) : BaseScreen(game) {
         TacticalShapes.drawButton(game.batch, game.assets, btnSettings.x, btnSettings.y, btnSettings.width, btnSettings.height)
         UiText.drawCentered(game.batch, game.assets.bodyFont, "SETTINGS", btnSettings.x + btnSettings.width * 0.5f, btnSettings.y + btnSettings.height * 0.5f, Color(0.88f, 0.94f, 1f, 1f))
 
-        UiText.drawLeft(game.batch, game.assets.smallFont, "6 Operations  |  6 Towers + 12 Specializations  |  11 Unit & Boss Classes", 140f, 110f, Color(0.70f, 0.78f, 0.86f, 0.9f))
+        UiText.drawLeft(game.batch, game.assets.smallFont, "${MapCatalog.CAMPAIGN_COUNT} Operations  |  6 Towers + 12 Specializations  |  11 Unit & Boss Classes", 140f, 110f, Color(0.70f, 0.78f, 0.86f, 0.9f))
         endDraw()
     }
 

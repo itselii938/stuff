@@ -32,8 +32,35 @@ enum class BrowseFilter(val label: String) {
     SUSPENDED("Suspended")
 }
 
-fun LazyListScope.browseTabItems(
+fun filterBrowseCards(
     cards: List<LearnCard>,
+    progressMap: Map<String, CardProgress>,
+    query: String,
+    filter: BrowseFilter
+): List<LearnCard> {
+    val q = query.trim().lowercase()
+    return cards.asSequence()
+        .filter { card ->
+            val p = progressMap[card.id]
+            val matchesFilter = when (filter) {
+                BrowseFilter.ALL -> true
+                BrowseFilter.NEW -> p == null || p.state == CardState.NEW
+                BrowseFilter.LEARNING -> p != null && (p.state == CardState.LEARNING || p.state == CardState.RELEARNING)
+                BrowseFilter.KNOWN -> p != null && p.isKnown
+                BrowseFilter.LEECH -> p != null && p.isLeech
+                BrowseFilter.SUSPENDED -> p != null && p.suspended
+            }
+            if (!matchesFilter) return@filter false
+            if (q.isEmpty()) return@filter true
+            card.front.lowercase().contains(q) ||
+                card.back.lowercase().contains(q) ||
+                card.reading.lowercase().contains(q)
+        }
+        .toList()
+}
+
+fun LazyListScope.browseTabItems(
+    matches: List<LearnCard>,
     progressMap: Map<String, CardProgress>,
     query: String,
     filter: BrowseFilter,
@@ -53,24 +80,6 @@ fun LazyListScope.browseTabItems(
     }
 
     val q = query.trim().lowercase()
-    val matches = cards.asSequence()
-        .filter { card ->
-            val p = progressMap[card.id]
-            val matchesFilter = when (filter) {
-                BrowseFilter.ALL -> true
-                BrowseFilter.NEW -> p == null || p.state == CardState.NEW
-                BrowseFilter.LEARNING -> p != null && (p.state == CardState.LEARNING || p.state == CardState.RELEARNING)
-                BrowseFilter.KNOWN -> p != null && p.isKnown
-                BrowseFilter.LEECH -> p != null && p.isLeech
-                BrowseFilter.SUSPENDED -> p != null && p.suspended
-            }
-            if (!matchesFilter) return@filter false
-            if (q.isEmpty()) return@filter true
-            card.front.lowercase().contains(q) ||
-                card.back.lowercase().contains(q) ||
-                card.reading.lowercase().contains(q)
-        }
-        .toList()
 
     if (matches.isEmpty()) {
         item(key = "browse_empty") {

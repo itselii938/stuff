@@ -27,7 +27,6 @@ import androidx.compose.material.icons.rounded.EvStation
 import androidx.compose.material.icons.rounded.LocalGasStation
 import androidx.compose.material.icons.rounded.RadioButtonUnchecked
 import androidx.compose.material.icons.rounded.Refresh
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
@@ -129,8 +128,66 @@ fun TripsEvTab(
     var editingReminder by remember { mutableStateOf<MaintenanceReminder?>(null) }
     var showReminderDialog by remember { mutableStateOf(false) }
 
+    var pendingDeleteTrip by remember { mutableStateOf<TripRecord?>(null) }
+    var pendingDeleteEnergy by remember { mutableStateOf<EnergyLogEntry?>(null) }
+    var pendingDeleteReminder by remember { mutableStateOf<MaintenanceReminder?>(null) }
+
     val summary = uiState.summary
     val state = uiState.persistedState
+
+    pendingDeleteTrip?.let { trip ->
+        com.yilai.stuff.core.StuffPopup(
+            onDismissRequest = { pendingDeleteTrip = null },
+            title = "Delete trip?",
+            message = "Remove \"${trip.title}\" from your trip log? This cannot be undone.",
+            primaryLabel = "Delete",
+            destructive = true,
+            onPrimaryClick = {
+                onDeleteTrip(trip.id)
+                pendingDeleteTrip = null
+            },
+            secondaryLabel = "Cancel",
+            onSecondaryClick = { pendingDeleteTrip = null },
+        )
+    }
+
+    pendingDeleteEnergy?.let { entry ->
+        com.yilai.stuff.core.StuffPopup(
+            onDismissRequest = { pendingDeleteEnergy = null },
+            title = "Delete energy log?",
+            message = String.format(
+                Locale.US,
+                "Remove %s (%.2f %s) from your history? This cannot be undone.",
+                entry.type.label,
+                entry.amount,
+                entry.type.unit
+            ),
+            primaryLabel = "Delete",
+            destructive = true,
+            onPrimaryClick = {
+                onDeleteEnergyLog(entry.id)
+                pendingDeleteEnergy = null
+            },
+            secondaryLabel = "Cancel",
+            onSecondaryClick = { pendingDeleteEnergy = null },
+        )
+    }
+
+    pendingDeleteReminder?.let { reminder ->
+        com.yilai.stuff.core.StuffPopup(
+            onDismissRequest = { pendingDeleteReminder = null },
+            title = "Delete maintenance reminder?",
+            message = "Remove \"${reminder.title}\"? This cannot be undone.",
+            primaryLabel = "Delete",
+            destructive = true,
+            onPrimaryClick = {
+                onDeleteReminder(reminder.id)
+                pendingDeleteReminder = null
+            },
+            secondaryLabel = "Cancel",
+            onSecondaryClick = { pendingDeleteReminder = null },
+        )
+    }
 
     if (showTripDialog) {
         TripEditorDialog(
@@ -237,11 +294,13 @@ fun TripsEvTab(
                 modifier = Modifier.padding(14.dp),
                 verticalArrangement = Arrangement.spacedBy(6.dp)
             ) {
+                val tripLabel = if (summary.tripCount == 1) "trip" else "trips"
                 Text(
                     text = String.format(
                         Locale.US,
-                        "%d trips • %.1f km • %s",
+                        "%d %s • %.1f km • %s",
                         summary.tripCount,
+                        tripLabel,
                         summary.totalDistanceKm,
                         CarSuiteFormatters.formatDurationMinutes(summary.totalDurationMinutes)
                     ),
@@ -313,7 +372,7 @@ fun TripsEvTab(
                                 }) {
                                     Icon(Icons.Rounded.Edit, contentDescription = "Edit trip")
                                 }
-                                IconButton(onClick = { onDeleteTrip(trip.id) }) {
+                                IconButton(onClick = { pendingDeleteTrip = trip }) {
                                     Icon(Icons.Rounded.Delete, contentDescription = "Delete trip")
                                 }
                             }
@@ -372,7 +431,7 @@ fun TripsEvTab(
                                 }) {
                                     Icon(Icons.Rounded.Edit, contentDescription = "Edit energy log")
                                 }
-                                IconButton(onClick = { onDeleteEnergyLog(entry.id) }) {
+                                IconButton(onClick = { pendingDeleteEnergy = entry }) {
                                     Icon(Icons.Rounded.Delete, contentDescription = "Delete energy log")
                                 }
                             }
@@ -468,7 +527,7 @@ fun TripsEvTab(
                                     }) {
                                         Icon(Icons.Rounded.Edit, contentDescription = "Edit reminder")
                                     }
-                                    IconButton(onClick = { onDeleteReminder(reminder.id) }) {
+                                    IconButton(onClick = { pendingDeleteReminder = reminder }) {
                                         Icon(Icons.Rounded.Delete, contentDescription = "Delete reminder")
                                     }
                                 }
@@ -530,22 +589,39 @@ private fun TripEditorDialog(
         title = if (initial == null) "Add Trip" else "Edit Trip",
         primaryLabel = "Save",
         onPrimaryClick = {
-            val dist = distanceText.toDoubleOrNull()
-            val dur = durationText.toIntOrNull() ?: 0
-            if (dist == null || dist <= 0.0) {
+            val dist = distanceText.trim().toDoubleOrNull()
+            if (dist == null || !dist.isFinite() || dist <= 0.0) {
                 error = "Enter a valid distance > 0"
                 return@StuffPopup
             }
-            if (dur < 0) {
-                error = "Duration cannot be negative"
+            val trimmedDur = durationText.trim()
+            val dur = if (trimmedDur.isEmpty()) 0 else trimmedDur.toIntOrNull()
+            if (dur == null || dur < 0) {
+                error = "Enter a valid duration >= 0"
+                return@StuffPopup
+            }
+            val trimmedStartOdo = startOdoText.trim()
+            val startOdo = if (trimmedStartOdo.isEmpty()) null else trimmedStartOdo.toDoubleOrNull()
+            if (trimmedStartOdo.isNotEmpty() && (startOdo == null || !startOdo.isFinite() || startOdo < 0.0)) {
+                error = "Enter a valid start odometer >= 0"
+                return@StuffPopup
+            }
+            val trimmedEndOdo = endOdoText.trim()
+            val endOdo = if (trimmedEndOdo.isEmpty()) null else trimmedEndOdo.toDoubleOrNull()
+            if (trimmedEndOdo.isNotEmpty() && (endOdo == null || !endOdo.isFinite() || endOdo < 0.0)) {
+                error = "Enter a valid end odometer >= 0"
+                return@StuffPopup
+            }
+            if (startOdo != null && endOdo != null && endOdo < startOdo) {
+                error = "End odometer must be >= start odometer"
                 return@StuffPopup
             }
             onSave(
                 title,
                 dist,
                 dur,
-                startOdoText.toDoubleOrNull(),
-                endOdoText.toDoubleOrNull(),
+                startOdo,
+                endOdo,
                 notes
             )
         },
@@ -626,17 +702,24 @@ private fun EnergyLogEditorDialog(
         title = if (initial == null) "Add Charging / Fuel Log" else "Edit Energy Log",
         primaryLabel = "Save",
         onPrimaryClick = {
-            val amt = amountText.toDoubleOrNull()
-            val cost = costText.toDoubleOrNull() ?: 0.0
-            if (amt == null || amt <= 0.0) {
+            val amt = amountText.trim().toDoubleOrNull()
+            if (amt == null || !amt.isFinite() || amt <= 0.0) {
                 error = "Enter a valid amount > 0"
                 return@StuffPopup
             }
-            if (cost < 0.0) {
-                error = "Cost cannot be negative"
+            val trimmedCost = costText.trim()
+            val cost = if (trimmedCost.isEmpty()) 0.0 else trimmedCost.toDoubleOrNull()
+            if (cost == null || !cost.isFinite() || cost < 0.0) {
+                error = "Enter a valid cost >= 0"
                 return@StuffPopup
             }
-            onSave(type, amt, cost, odoText.toDoubleOrNull(), note)
+            val trimmedOdo = odoText.trim()
+            val odo = if (trimmedOdo.isEmpty()) null else trimmedOdo.toDoubleOrNull()
+            if (trimmedOdo.isNotEmpty() && (odo == null || !odo.isFinite() || odo < 0.0)) {
+                error = "Enter a valid odometer >= 0"
+                return@StuffPopup
+            }
+            onSave(type, amt, cost, odo, note)
         },
         secondaryLabel = "Cancel",
         onSecondaryClick = onDismiss,
@@ -712,12 +795,36 @@ private fun MaintenanceEditorDialog(
                 error = "Title is required"
                 return@StuffPopup
             }
+            val trimmedIntervalKm = intervalKmText.trim()
+            val intervalKm = if (trimmedIntervalKm.isEmpty()) null else trimmedIntervalKm.toIntOrNull()
+            if (trimmedIntervalKm.isNotEmpty() && (intervalKm == null || intervalKm <= 0)) {
+                error = "Enter a valid interval km > 0"
+                return@StuffPopup
+            }
+            val trimmedIntervalDays = intervalDaysText.trim()
+            val intervalDays = if (trimmedIntervalDays.isEmpty()) null else trimmedIntervalDays.toIntOrNull()
+            if (trimmedIntervalDays.isNotEmpty() && (intervalDays == null || intervalDays <= 0)) {
+                error = "Enter a valid interval days > 0"
+                return@StuffPopup
+            }
+            val trimmedDueOdo = dueOdoText.trim()
+            val dueOdo = if (trimmedDueOdo.isEmpty()) null else trimmedDueOdo.toDoubleOrNull()
+            if (trimmedDueOdo.isNotEmpty() && (dueOdo == null || !dueOdo.isFinite() || dueOdo < 0.0)) {
+                error = "Enter a valid due odometer >= 0"
+                return@StuffPopup
+            }
+            val trimmedDueInDays = dueInDaysText.trim()
+            val dueInDays = if (trimmedDueInDays.isEmpty()) null else trimmedDueInDays.toIntOrNull()
+            if (trimmedDueInDays.isNotEmpty() && (dueInDays == null || dueInDays < 0)) {
+                error = "Enter a valid due in days >= 0"
+                return@StuffPopup
+            }
             onSave(
                 title.trim(),
-                intervalKmText.toIntOrNull(),
-                intervalDaysText.toIntOrNull(),
-                dueOdoText.toDoubleOrNull(),
-                dueInDaysText.toIntOrNull(),
+                intervalKm,
+                intervalDays,
+                dueOdo,
+                dueInDays,
                 notes
             )
         },

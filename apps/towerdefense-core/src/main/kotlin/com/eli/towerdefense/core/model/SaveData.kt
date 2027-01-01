@@ -71,29 +71,34 @@ class GdxPreferencesStore : ProgressStore {
 
     init {
         // One-time gentle migration of beaten flags from v2 SharedPreferences
-        if (!prefs.getBoolean("migrated_v2", false)) {
-            for (i in 0 until 3) {
-                if (legacyPrefs.getBoolean("map_beaten_$i", false)) {
-                    prefs.putBoolean("map_beaten_$i", true)
-                    prefs.putInteger("map_stars_$i", maxOf(1, prefs.getInteger("map_stars_$i", 0)))
+        runCatching {
+            if (!prefs.getBoolean("migrated_v2", false)) {
+                for (i in 0 until 3) {
+                    if (legacyPrefs.getBoolean("map_beaten_$i", false)) {
+                        prefs.putBoolean("map_beaten_$i", true)
+                        prefs.putInteger("map_stars_$i", maxOf(1, prefs.getInteger("map_stars_$i", 0)))
+                    }
                 }
+                prefs.putBoolean("migrated_v2", true)
+                prefs.flush()
             }
-            prefs.putBoolean("migrated_v2", true)
-            prefs.flush()
         }
     }
 
+    private fun sanitizeVolume(value: Float, default: Float): Float =
+        if (value.isFinite()) value.coerceIn(0f, 1f) else default
+
     override fun loadSettings(): GameSettings = GameSettings(
-        sfxVolume = prefs.getFloat("set_sfx", 0.85f).coerceIn(0f, 1f),
-        musicVolume = prefs.getFloat("set_bgm", 0.65f).coerceIn(0f, 1f),
-        hapticsEnabled = prefs.getBoolean("set_haptics", true),
-        panicButtonEnabled = prefs.getBoolean("set_panic", true),
-        autoStartWaves = prefs.getBoolean("set_autowave", false)
+        sfxVolume = sanitizeVolume(runCatching { prefs.getFloat("set_sfx", 0.85f) }.getOrDefault(0.85f), 0.85f),
+        musicVolume = sanitizeVolume(runCatching { prefs.getFloat("set_bgm", 0.65f) }.getOrDefault(0.65f), 0.65f),
+        hapticsEnabled = runCatching { prefs.getBoolean("set_haptics", true) }.getOrDefault(true),
+        panicButtonEnabled = runCatching { prefs.getBoolean("set_panic", true) }.getOrDefault(true),
+        autoStartWaves = runCatching { prefs.getBoolean("set_autowave", false) }.getOrDefault(false)
     )
 
     override fun saveSettings(settings: GameSettings) {
-        prefs.putFloat("set_sfx", settings.sfxVolume.coerceIn(0f, 1f))
-        prefs.putFloat("set_bgm", settings.musicVolume.coerceIn(0f, 1f))
+        prefs.putFloat("set_sfx", sanitizeVolume(settings.sfxVolume, 0.85f))
+        prefs.putFloat("set_bgm", sanitizeVolume(settings.musicVolume, 0.65f))
         prefs.putBoolean("set_haptics", settings.hapticsEnabled)
         prefs.putBoolean("set_panic", settings.panicButtonEnabled)
         prefs.putBoolean("set_autowave", settings.autoStartWaves)
@@ -108,10 +113,10 @@ class GdxPreferencesStore : ProgressStore {
     }
 
     override fun getMapProgress(mapIndex: Int): MapProgress = MapProgress(
-        beaten = prefs.getBoolean("map_beaten_$mapIndex", false),
-        stars = prefs.getInteger("map_stars_$mapIndex", 0),
-        bestWave = prefs.getInteger("map_best_wave_$mapIndex", 0),
-        bestLives = prefs.getInteger("map_best_lives_$mapIndex", 0)
+        beaten = runCatching { prefs.getBoolean("map_beaten_$mapIndex", false) }.getOrDefault(false),
+        stars = runCatching { prefs.getInteger("map_stars_$mapIndex", 0) }.getOrDefault(0),
+        bestWave = runCatching { prefs.getInteger("map_best_wave_$mapIndex", 0) }.getOrDefault(0),
+        bestLives = runCatching { prefs.getInteger("map_best_lives_$mapIndex", 0) }.getOrDefault(0)
     )
 
     override fun recordMapAttempt(mapIndex: Int, waveReached: Int, livesRemaining: Int, maxLives: Int, victory: Boolean) {

@@ -8,6 +8,9 @@ import java.io.InputStream
 import java.util.zip.ZipInputStream
 
 object AnkiApkgImporter {
+    private const val MAX_ENTRIES = 5_000
+    private const val MAX_ENTRY_BYTES = 100L * 1024L * 1024L
+
     private val HTML_TAG_REGEX = Regex("<[^>]+>")
     private val SOUND_TAG_REGEX = Regex("\\[sound:([^\\]]+)\\]")
 
@@ -33,15 +36,32 @@ object AnkiApkgImporter {
             val numberedMediaFiles = HashMap<String, File>()
 
             ZipInputStream(input).use { zis ->
+                var entryCount = 0
+                val buffer = ByteArray(16 * 1024)
                 while (true) {
                     val entry = zis.nextEntry ?: break
+                    entryCount++
+                    if (entryCount > MAX_ENTRIES) {
+                        throw SecurityException(".apkg exceeds maximum entry limit ($MAX_ENTRIES)")
+                    }
                     if (entry.isDirectory) continue
                     val out = File(workDir, entry.name)
                     if (!out.canonicalPath.startsWith(canonicalWork + File.separator)) {
                         throw SecurityException("Unsafe entry in .apkg: ${entry.name}")
                     }
                     out.parentFile?.mkdirs()
-                    out.outputStream().use { zis.copyTo(it) }
+                    var entryBytes = 0L
+                    out.outputStream().use { fos ->
+                        while (true) {
+                            val read = zis.read(buffer)
+                            if (read <= 0) break
+                            entryBytes += read
+                            if (entryBytes > MAX_ENTRY_BYTES) {
+                                throw SecurityException(".apkg entry exceeds size limit: ${entry.name}")
+                            }
+                            fos.write(buffer, 0, read)
+                        }
+                    }
                     when (entry.name) {
                         "collection.anki21" -> anki21 = out
                         "collection.anki2" -> anki2 = out

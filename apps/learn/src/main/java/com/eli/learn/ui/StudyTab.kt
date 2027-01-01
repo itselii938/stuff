@@ -45,6 +45,7 @@ fun LazyListScope.studyTabItems(
     singleCharHints: Map<String, String>,
     studyMode: StudyMode,
     canUndo: Boolean,
+    mutedWords: Set<String> = emptySet(),
     onModeChange: (StudyMode) -> Unit,
     onPlayAudio: (LearnCard, Float) -> Unit,
     onRate: (String, ReviewQuality) -> Unit,
@@ -83,12 +84,14 @@ fun LazyListScope.studyTabItems(
                             leadingIcon = { Icon(Icons.Rounded.Pause, contentDescription = null) },
                             onClick = { menuOpen = false; onSuspend(current.id) }
                         )
+                        val immersionWord = current.back.substringBefore(';').substringBefore(',')
+                        val isMuted = immersionWord.trim().lowercase() in mutedWords
                         DropdownMenuItem(
-                            text = { Text("Mute in UI word immersion") },
+                            text = { Text(if (isMuted) "Unmute in UI word immersion" else "Mute in UI word immersion") },
                             leadingIcon = { Icon(Icons.AutoMirrored.Rounded.VolumeOff, contentDescription = null) },
                             onClick = {
                                 menuOpen = false
-                                onMuteImmersion(current.back.substringBefore(';').substringBefore(','))
+                                onMuteImmersion(immersionWord)
                             }
                         )
                         DropdownMenuItem(

@@ -13,26 +13,22 @@ data class LearnStatsSnapshot(
 )
 
 object LearnStatsCalculator {
-    private const val DAY_MS = 86_400_000L
-
     fun compute(
         cards: List<LearnCard>,
         progressMap: Map<String, CardProgress>,
         events: List<LearnReviewEvent>,
         nowMs: Long
     ): LearnStatsSnapshot {
-        val today = nowMs / DAY_MS
+        val today = FsrsScheduler.epochDay(nowMs)
         val byDay = HashMap<Long, Int>()
-        var todayPassed = 0
         var totalRated = 0
         var passedTotal = 0
 
         events.forEach { ev ->
-            val d = ev.timestampMs / DAY_MS
+            val d = FsrsScheduler.epochDay(ev.timestampMs)
             byDay[d] = (byDay[d] ?: 0) + 1
             totalRated++
             if (ev.quality != ReviewQuality.AGAIN) passedTotal++
-            if (d == today && ev.quality != ReviewQuality.AGAIN) todayPassed++
         }
         val todayReviews = byDay[today] ?: 0
         val retention = if (totalRated == 0) 0 else ((passedTotal * 100.0) / totalRated).toInt()

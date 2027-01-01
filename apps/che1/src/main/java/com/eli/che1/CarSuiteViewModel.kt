@@ -93,15 +93,25 @@ class CarSuiteViewModel(
     private val scope: CoroutineScope
         get() = scopeOverride ?: viewModelScope
 
-    private val _uiState = MutableStateFlow(buildInitialState())
+    private val _uiState = MutableStateFlow(CarSuiteUiState())
     val uiState: StateFlow<CarSuiteUiState> = _uiState.asStateFlow()
 
     private var activeTransport: ObdTransport? = null
     private var scanJob: Job? = null
+    private var connectJob: Job? = null
     private var pollJob: Job? = null
+    private var lastObdPersistMs: Long = 0L
+    private var pendingObdSnapshot: ObdSnapshot? = null
 
     init {
         scope.launch {
+            val loaded = withContext(ioDispatcher) { store.load() }
+            _uiState.update { current ->
+                current.copy(
+                    persistedState = loaded,
+                    summary = CarSuiteAnalytics.summarize(loaded, nowEpochMs = clock())
+                )
+            }
             store.stateFlow.collect { latest ->
                 _uiState.update { current ->
                     current.copy(
@@ -111,14 +121,6 @@ class CarSuiteViewModel(
                 }
             }
         }
-    }
-
-    private fun buildInitialState(): CarSuiteUiState {
-        val loaded = store.load()
-        return CarSuiteUiState(
-            persistedState = loaded,
-            summary = CarSuiteAnalytics.summarize(loaded, nowEpochMs = clock())
-        )
     }
 
     fun selectTab(tab: CarSuiteTab) {
@@ -464,7 +466,8 @@ class CarSuiteViewModel(
     }
 
     private fun connectTransportInternal(transport: ObdTransport) {
-        scope.launch {
+        connectJob?.cancel()
+        connectJob = scope.launch {
             disconnectTransportInternal()
             _uiState.update {
                 it.copy(
@@ -489,12 +492,22 @@ class CarSuiteViewModel(
                         deviceName = transport.name,
                         nowEpochMs = clock()
                     )
-                    store.updateObdSnapshot(initialSnapshot)
+                    if (isActive) {
+                        store.updateObdSnapshot(initialSnapshot)
+                        lastObdPersistMs = clock()
+                        pendingObdSnapshot = null
+                    }
                     banner
                 }
             }
 
             connectOutcome.onSuccess { banner ->
+                if (!isActive) {
+                    withContext(ioDispatcher) {
+                        runCatching { transport.disconnect() }
+                    }
+                    return@launch
+                }
                 activeTransport = transport
                 _uiState.update {
                     it.copy(
@@ -516,6 +529,7 @@ class CarSuiteViewModel(
                 withContext(ioDispatcher) {
                     runCatching { transport.disconnect() }
                 }
+                if (err is kotlinx.coroutines.CancellationException || !isActive) return@launch
                 activeTransport = null
                 _uiState.update {
                     it.copy(
@@ -546,10 +560,22 @@ class CarSuiteViewModel(
                         }
                     }
                     snapshotResult.onSuccess { snap ->
-                        withContext(ioDispatcher) {
-                            store.updateObdSnapshot(snap)
+                        _uiState.update { current ->
+                            current.copy(
+                                persistedState = current.persistedState.copy(lastObdSnapshot = snap)
+                            )
+                        }
+                        pendingObdSnapshot = snap
+                        val now = clock()
+                        if (now - lastObdPersistMs >= OBD_PERSIST_INTERVAL_MS) {
+                            withContext(ioDispatcher) {
+                                store.updateObdSnapshot(snap)
+                            }
+                            lastObdPersistMs = now
+                            pendingObdSnapshot = null
                         }
                     }.onFailure { err ->
+                        flushPendingObdSnapshot()
                         withContext(ioDispatcher) { runCatching { transport.disconnect() } }
                         activeTransport = null
                         _uiState.update {
@@ -587,7 +613,8 @@ class CarSuiteViewModel(
                         snackbarMessage = if (dtcs.isEmpty()) {
                             "No active DTC fault codes found"
                         } else {
-                            "Found ${dtcs.size} DTC fault code(s)"
+                            val word = if (dtcs.size == 1) "code" else "codes"
+                            "Found ${dtcs.size} DTC fault $word"
                         }
                     )
                 }
@@ -630,7 +657,8 @@ class CarSuiteViewModel(
                         snackbarMessage = if (refreshed.isEmpty()) {
                             "DTC fault codes cleared (Mode 04)"
                         } else {
-                            "Clear sent; ${refreshed.size} permanent/pending code(s) remain"
+                            val word = if (refreshed.size == 1) "code remains" else "codes remain"
+                            "Clear sent; ${refreshed.size} permanent/pending $word"
                         }
                     )
                 }
@@ -646,6 +674,8 @@ class CarSuiteViewModel(
     }
 
     fun disconnectObd() {
+        connectJob?.cancel()
+        connectJob = null
         scope.launch {
             disconnectTransportInternal()
             _uiState.update {
@@ -661,9 +691,19 @@ class CarSuiteViewModel(
         }
     }
 
+    private suspend fun flushPendingObdSnapshot() {
+        val pending = pendingObdSnapshot ?: return
+        pendingObdSnapshot = null
+        lastObdPersistMs = clock()
+        withContext(ioDispatcher) {
+            runCatching { store.updateObdSnapshot(pending) }
+        }
+    }
+
     private suspend fun disconnectTransportInternal() {
         pollJob?.cancel()
         pollJob = null
+        flushPendingObdSnapshot()
         val transport = activeTransport
         activeTransport = null
         if (transport != null) {
@@ -684,9 +724,24 @@ class CarSuiteViewModel(
         endOdometerKm: Double? = null,
         notes: String = ""
     ) {
-        if (distanceKm <= 0.0 || durationMinutes < 0) {
+        if (!distanceKm.isFinite() || distanceKm <= 0.0 || durationMinutes < 0) {
             _uiState.update { it.copy(snackbarMessage = "Distance must be > 0 km") }
             return
+        }
+        if (startOdometerKm != null && (!startOdometerKm.isFinite() || startOdometerKm < 0.0)) {
+            _uiState.update { it.copy(snackbarMessage = "Start odometer must be a valid number >= 0") }
+            return
+        }
+        if (endOdometerKm != null && (!endOdometerKm.isFinite() || endOdometerKm < 0.0)) {
+            _uiState.update { it.copy(snackbarMessage = "End odometer must be a valid number >= 0") }
+            return
+        }
+        if (startOdometerKm != null && endOdometerKm != null && endOdometerKm < startOdometerKm) {
+            _uiState.update { it.copy(snackbarMessage = "End odometer must be >= start odometer") }
+            return
+        }
+        val existing = existingId?.let { id ->
+            _uiState.value.persistedState.trips.firstOrNull { it.id == id }
         }
         val record = TripRecord(
             id = existingId ?: UUID.randomUUID().toString(),
@@ -696,7 +751,7 @@ class CarSuiteViewModel(
             endOdometerKm = endOdometerKm,
             durationMinutes = durationMinutes,
             notes = notes.trim(),
-            timestampEpochMs = clock()
+            timestampEpochMs = existing?.timestampEpochMs ?: clock()
         )
         scope.launch {
             withContext(ioDispatcher) { store.upsertTrip(record) }
@@ -721,9 +776,16 @@ class CarSuiteViewModel(
         odometerKm: Double? = null,
         stationOrNote: String = ""
     ) {
-        if (amount <= 0.0 || cost < 0.0) {
+        if (!amount.isFinite() || amount <= 0.0 || !cost.isFinite() || cost < 0.0) {
             _uiState.update { it.copy(snackbarMessage = "Amount must be > 0 and cost >= 0") }
             return
+        }
+        if (odometerKm != null && (!odometerKm.isFinite() || odometerKm < 0.0)) {
+            _uiState.update { it.copy(snackbarMessage = "Odometer must be a valid number >= 0") }
+            return
+        }
+        val existing = existingId?.let { id ->
+            _uiState.value.persistedState.energyLogs.firstOrNull { it.id == id }
         }
         val entry = EnergyLogEntry(
             id = existingId ?: UUID.randomUUID().toString(),
@@ -732,7 +794,7 @@ class CarSuiteViewModel(
             cost = cost,
             odometerKm = odometerKm,
             stationOrNote = stationOrNote.trim(),
-            timestampEpochMs = clock()
+            timestampEpochMs = existing?.timestampEpochMs ?: clock()
         )
         scope.launch {
             withContext(ioDispatcher) { store.upsertEnergyLog(entry) }
@@ -762,6 +824,10 @@ class CarSuiteViewModel(
         val cleanTitle = title.trim()
         if (cleanTitle.isBlank()) {
             _uiState.update { it.copy(snackbarMessage = "Reminder title is required") }
+            return
+        }
+        if (dueOdometerKm != null && (!dueOdometerKm.isFinite() || dueOdometerKm < 0.0)) {
+            _uiState.update { it.copy(snackbarMessage = "Due odometer must be a valid number >= 0") }
             return
         }
         val existing = existingId?.let { id ->
@@ -826,13 +892,21 @@ class CarSuiteViewModel(
 
     override fun onCleared() {
         scanJob?.cancel()
+        connectJob?.cancel()
         pollJob?.cancel()
+        val pending = pendingObdSnapshot
+        pendingObdSnapshot = null
         val transport = activeTransport
         activeTransport = null
-        if (transport != null) {
+        if (pending != null || transport != null) {
             // Fire-and-forget cleanup without blocking main thread
             kotlinx.coroutines.CoroutineScope(ioDispatcher).launch {
-                runCatching { transport.disconnect() }
+                if (pending != null) {
+                    runCatching { store.updateObdSnapshot(pending) }
+                }
+                if (transport != null) {
+                    runCatching { transport.disconnect() }
+                }
             }
         }
         super.onCleared()
@@ -855,5 +929,6 @@ class CarSuiteViewModel(
 
     companion object {
         private const val MILLIS_PER_DAY = 86_400_000L
+        private const val OBD_PERSIST_INTERVAL_MS = 8_000L
     }
 }

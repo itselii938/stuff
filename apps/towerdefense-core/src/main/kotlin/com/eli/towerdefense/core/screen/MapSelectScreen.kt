@@ -25,7 +25,7 @@ class MapSelectScreen(
     private val btnPrevPage = Rectangle(1360f, 976f, 160f, 64f)
     private val btnNextPage = Rectangle(1700f, 976f, 160f, 64f)
 
-    private data class CardEntry(val map: MapDefinition, val bounds: Rectangle, val follower: PathFollower)
+    private data class CardEntry(val map: MapDefinition, val bounds: Rectangle, val laneFollowers: List<PathFollower>)
     private val campaignPages: List<List<CardEntry>>
     private val sandboxCards: List<CardEntry>
 
@@ -46,7 +46,7 @@ class MapSelectScreen(
                 val row = idx / 3
                 val cx = startX + col * (cardW + gapX)
                 val cy = topRowY - row * (cardH + gapY)
-                list += CardEntry(map, Rectangle(cx, cy, cardW, cardH), PathFollower(map.lanes.first()))
+                list += CardEntry(map, Rectangle(cx, cy, cardW, cardH), map.lanes.map { PathFollower(it) })
             }
             pages += list
         }
@@ -55,7 +55,7 @@ class MapSelectScreen(
         sbMaps.forEachIndexed { idx, map ->
             val cx = 140f + idx * 840f
             val cy = 200f
-            sCards += CardEntry(map, Rectangle(cx, cy, 780f, 650f), PathFollower(map.lanes.first()))
+            sCards += CardEntry(map, Rectangle(cx, cy, 780f, 650f), map.lanes.map { PathFollower(it) })
         }
         campaignPages = pages
         sandboxCards = sCards
@@ -79,7 +79,7 @@ class MapSelectScreen(
         UiText.drawCentered(game.batch, game.assets.bodyFont, "GENERAL'S SANDBOX", btnSandboxTab.x + btnSandboxTab.width * 0.5f, btnSandboxTab.y + btnSandboxTab.height * 0.5f)
 
         if (!showSandboxTab && campaignPages.size > 1) {
-            TacticalShapes.drawButton(game.batch, game.assets, btnPrevPage.x, btnPrevPage.y, btnPrevPage.width, btnPrevPage.height, active = campaignPage > 0)
+            TacticalShapes.drawButton(game.batch, game.assets, btnPrevPage.x, btnPrevPage.y, btnPrevPage.width, btnPrevPage.height, enabled = campaignPage > 0)
             UiText.drawCentered(game.batch, game.assets.bodyFont, "< PREV", btnPrevPage.x + btnPrevPage.width * 0.5f, btnPrevPage.y + btnPrevPage.height * 0.5f)
 
             UiText.drawCentered(
@@ -91,7 +91,7 @@ class MapSelectScreen(
                 Color(0.65f, 0.90f, 1f, 1f)
             )
 
-            TacticalShapes.drawButton(game.batch, game.assets, btnNextPage.x, btnNextPage.y, btnNextPage.width, btnNextPage.height, active = campaignPage < campaignPages.lastIndex)
+            TacticalShapes.drawButton(game.batch, game.assets, btnNextPage.x, btnNextPage.y, btnNextPage.width, btnNextPage.height, enabled = campaignPage < campaignPages.lastIndex)
             UiText.drawCentered(game.batch, game.assets.bodyFont, "NEXT >", btnNextPage.x + btnNextPage.width * 0.5f, btnNextPage.y + btnNextPage.height * 0.5f)
 
             val theatreTitle = theatreTitles.getOrElse(campaignPage) { "THEATRE ${campaignPage + 1}" }
@@ -133,8 +133,7 @@ class MapSelectScreen(
         // Draw smooth mini lanes + pad dots
         val scaleX = previewW / WorldMetrics.PLAYABLE_WIDTH
         val scaleY = previewH / WorldMetrics.PLAYABLE_HEIGHT
-        for (lane in map.lanes) {
-            val f = PathFollower(lane)
+        for (f in entry.laneFollowers) {
             val pts = f.smoothPoints
             for (i in 0 until pts.size - 1) {
                 game.shapeDrawer.line(

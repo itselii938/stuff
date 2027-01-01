@@ -567,6 +567,11 @@ class SimulationWorld(
             if (e.burnTimer > 0f) {
                 e.burnTimer -= dt
                 applyDirectDamage(e, e.burnDps * dt, armorPierce = 1f, shieldMult = 1f, sourceTower = null, isDoT = true)
+                if (e.isDead) {
+                    handleEnemyKilled(e, newlySpawned)
+                    iter.remove()
+                    continue
+                }
                 if (rng.nextFloat() < 0.25f) {
                     spawnParticle(ParticleKind.FIRE, e.x + rng.nextFloat() * 14f - 7f, e.y + rng.nextFloat() * 14f - 7f, 0f, 35f, 9f, 0.35f, 1f, 0.45f, 0.12f)
                 }

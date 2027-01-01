@@ -27,6 +27,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -95,20 +96,21 @@ fun CarSuiteRoot(
         viewModel.consumeSnackbar()
     }
 
-    var pendingFloorZone by remember { mutableStateOf("") }
-    var pendingNote by remember { mutableStateOf("") }
-    var pendingCaptureTarget by remember { mutableStateOf<PendingPhotoCapture?>(null) }
+    var pendingFloorZone by rememberSaveable { mutableStateOf("") }
+    var pendingNote by rememberSaveable { mutableStateOf("") }
+    var pendingCapturePath by rememberSaveable { mutableStateOf<String?>(null) }
 
     val takePictureLauncher = rememberLauncherForActivityResult(
         ActivityResultContracts.TakePicture()
     ) { success ->
-        val capture = pendingCaptureTarget
-        pendingCaptureTarget = null
-        if (capture != null) {
-            if (success && capture.file.exists() && capture.file.length() > 0L) {
-                viewModel.attachParkingPhoto(capture.file.absolutePath)
+        val path = pendingCapturePath
+        pendingCapturePath = null
+        if (path != null) {
+            val file = java.io.File(path)
+            if (success && file.exists() && file.length() > 0L) {
+                viewModel.attachParkingPhoto(file.absolutePath)
             } else {
-                ParkingPhotoHelper.deleteFileQuietly(capture.file.absolutePath)
+                ParkingPhotoHelper.deleteFileQuietly(file.absolutePath)
             }
         }
     }
@@ -123,18 +125,18 @@ fun CarSuiteRoot(
     fun launchCameraCapture() {
         val captureResult = ParkingPhotoHelper.createCaptureTarget(context)
         captureResult.onSuccess { capture ->
-            pendingCaptureTarget = capture
+            pendingCapturePath = capture.file.absolutePath
             val launched = runCatching {
                 takePictureLauncher.launch(capture.contentUri)
                 true
             }.getOrDefault(false)
             if (!launched) {
-                pendingCaptureTarget = null
+                pendingCapturePath = null
                 ParkingPhotoHelper.deleteFileQuietly(capture.file.absolutePath)
                 localBannerMessage = "No camera app available to take photo"
             }
         }.onFailure { err ->
-            pendingCaptureTarget = null
+            pendingCapturePath = null
             localBannerMessage = err.message ?: "Unable to prepare camera capture"
         }
     }

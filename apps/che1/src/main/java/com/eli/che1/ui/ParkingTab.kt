@@ -97,6 +97,12 @@ fun ParkingTab(
     var lngInput by rememberSaveable { mutableStateOf("") }
     var showManualEntry by rememberSaveable { mutableStateOf(false) }
     var showFullPhoto by remember { mutableStateOf(false) }
+    var showClearConfirm by remember { mutableStateOf(false) }
+
+    LaunchedEffect(spot?.savedAtEpochMs) {
+        floorInput = spot?.floorOrZone.orEmpty()
+        noteInput = spot?.note.orEmpty()
+    }
 
     var nowMs by remember(spot?.savedAtEpochMs) { mutableLongStateOf(System.currentTimeMillis()) }
     LaunchedEffect(spot?.savedAtEpochMs) {
@@ -105,6 +111,25 @@ fun ParkingTab(
                 nowMs = System.currentTimeMillis()
                 delay(1_000L)
             }
+        }
+    }
+
+    if (showClearConfirm) {
+        com.yilai.stuff.core.StuffPopup(
+            onDismissRequest = { showClearConfirm = false },
+            title = "Clear Parking Spot?",
+            primaryLabel = "Clear",
+            onPrimaryClick = {
+                showClearConfirm = false
+                onClearSpot()
+            },
+            secondaryLabel = "Cancel",
+            onSecondaryClick = { showClearConfirm = false }
+        ) {
+            Text(
+                text = "This removes the saved spot and any attached parking photo.",
+                style = MaterialTheme.typography.bodyMedium
+            )
         }
     }
 
@@ -257,7 +282,7 @@ fun ParkingTab(
                             }
                         }
                         OutlinedButton(
-                            onClick = onClearSpot,
+                            onClick = { showClearConfirm = true },
                             modifier = Modifier.testTag(Che1TestTags.PARKING_CLEAR_BTN)
                         ) {
                             Icon(Icons.Rounded.Delete, contentDescription = null, modifier = Modifier.size(18.dp))
@@ -442,9 +467,9 @@ fun ParkingTab(
                     ) {
                         OutlinedTextField(
                             value = latInput,
-                            onValueChange = { latInput = it },
+                            onValueChange = { raw -> latInput = raw.filter { it.isDigit() || it == '-' || it == '.' } },
                             label = { Text("Lat (optional)") },
-                            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
+                            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Text),
                             singleLine = true,
                             modifier = Modifier
                                 .weight(1f)
@@ -452,9 +477,9 @@ fun ParkingTab(
                         )
                         OutlinedTextField(
                             value = lngInput,
-                            onValueChange = { lngInput = it },
+                            onValueChange = { raw -> lngInput = raw.filter { it.isDigit() || it == '-' || it == '.' } },
                             label = { Text("Lng (optional)") },
-                            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
+                            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Text),
                             singleLine = true,
                             modifier = Modifier
                                 .weight(1f)

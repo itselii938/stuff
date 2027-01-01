@@ -234,7 +234,10 @@ class BleGattObdTransport(
                         throw IOException("BLE writeCharacteristic failed ($status)")
                     }
                     val writeResult = withTimeoutOrNull(2_000L) { ack.await() }
-                    if (writeResult != null && writeResult != BluetoothGatt.GATT_SUCCESS) {
+                    if (writeResult == null) {
+                        throw IOException("BLE characteristic write timed out")
+                    }
+                    if (writeResult != BluetoothGatt.GATT_SUCCESS) {
                         throw IOException("BLE characteristic write error ($writeResult)")
                     }
                     offset = end
