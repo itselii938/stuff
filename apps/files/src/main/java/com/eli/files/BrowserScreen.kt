@@ -36,12 +36,15 @@ fun RemoteScreen(viewModel: MainViewModel) {
         var currentPath by remember { mutableStateOf("") }
         var files by remember { mutableStateOf<List<RemoteFile>>(emptyList()) }
         var loading by remember { mutableStateOf(false) }
+        var loadError by remember { mutableStateOf<String?>(null) }
+        var reloadTick by remember { mutableIntStateOf(0) }
 
         val peerIp = viewModel.peerIp
 
-        LaunchedEffect(peerIp, currentPath) {
+        LaunchedEffect(peerIp, currentPath, reloadTick) {
             if (peerIp != null) {
                 loading = true
+                loadError = null
                 val jsonStr = FileTransfer.listRemote(peerIp, currentPath)
                 if (jsonStr != null) {
                     try {
@@ -59,11 +62,18 @@ fun RemoteScreen(viewModel: MainViewModel) {
                             )
                         }
                         files = list.sortedWith(compareBy({ !it.isDirectory }, { it.name.lowercase() }))
-                    } catch (e: Exception) {
-                        e.printStackTrace()
+                    } catch (_: Exception) {
+                        files = emptyList()
+                        loadError = "Could not read remote folder."
                     }
+                } else {
+                    files = emptyList()
+                    loadError = "Could not reach peer folder."
                 }
                 loading = false
+            } else {
+                files = emptyList()
+                loadError = null
             }
         }
 
@@ -113,6 +123,28 @@ fun RemoteScreen(viewModel: MainViewModel) {
                         ) {
                             com.yilai.stuff.kit.StuffSkeletonRows(count = 4)
                         }
+                    } else if (loadError != null) {
+                        Box(
+                            modifier = Modifier
+                                .fillMaxSize()
+                                .padding(top = contentTop),
+                            contentAlignment = Alignment.TopCenter
+                        ) {
+                            Column(
+                                horizontalAlignment = Alignment.CenterHorizontally,
+                                verticalArrangement = Arrangement.spacedBy(12.dp)
+                            ) {
+                                com.yilai.stuff.kit.StuffStateView(
+                                    state = com.yilai.stuff.kit.StuffScreenState.Empty(
+                                        glyph = Icons.Rounded.CloudOff,
+                                        message = loadError ?: "Could not load folder."
+                                    )
+                                )
+                                Button(onClick = { reloadTick++ }) {
+                                    Text("Retry")
+                                }
+                            }
+                        }
                     } else if (files.isEmpty()) {
                         Box(
                             modifier = Modifier
@@ -152,6 +184,7 @@ fun RemoteScreen(viewModel: MainViewModel) {
                                     )
                                 },
                                 onClick = {
+                                    if (viewModel.isTransferring) return@StuffListRow
                                     if (file.isDirectory) {
                                         currentPath = if (currentPath.isEmpty()) file.name else "$currentPath/${file.name}"
                                     } else {
@@ -166,16 +199,25 @@ fun RemoteScreen(viewModel: MainViewModel) {
                                             }
                                             viewModel.publishTransferCapsule(file.name, 1f, false)
                                             if (content != null) {
-                                                withContext(Dispatchers.IO) {
+                                                val saved = withContext(Dispatchers.IO) {
                                                     try {
                                                         val downloadsDir = android.os.Environment.getExternalStoragePublicDirectory(android.os.Environment.DIRECTORY_DOWNLOADS)
-                                                        val savedFile = java.io.File(downloadsDir, file.name)
+                                                        val safeName = java.io.File(file.name).name
+                                                        if (safeName.isBlank() || safeName == "." || safeName == "..") {
+                                                            return@withContext false
+                                                        }
+                                                        val rootCanonical = downloadsDir.canonicalFile
+                                                        val savedFile = java.io.File(rootCanonical, safeName).canonicalFile
+                                                        if (!savedFile.path.startsWith(rootCanonical.path + java.io.File.separator)) {
+                                                            return@withContext false
+                                                        }
                                                         savedFile.writeBytes(content)
-                                                    } catch (e: Exception) {
-                                                        e.printStackTrace()
+                                                        true
+                                                    } catch (_: Exception) {
+                                                        false
                                                     }
                                                 }
-                                                viewModel.statusMessage = "Downloaded ${file.name} to Downloads!"
+                                                viewModel.statusMessage = if (saved) "Downloaded ${file.name} to Downloads!" else "Save failed."
                                             } else {
                                                 viewModel.statusMessage = "Download failed."
                                             }

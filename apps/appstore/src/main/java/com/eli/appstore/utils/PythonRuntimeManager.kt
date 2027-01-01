@@ -42,7 +42,7 @@ object PythonRuntimeManager {
         runCatching {
             root.mkdirs()
             val archive = File(context.cacheDir, "cpython_arm64.tar.gz")
-            onProgress("Downloading CPython 3.12 (arm64)...")
+            onProgress.let { cb -> withContext(Dispatchers.Main) { cb("Downloading CPython 3.12 (arm64)...") } }
             val conn = (URL(DOWNLOAD_URL).openConnection() as HttpURLConnection).apply {
                 instanceFollowRedirects = true
                 connectTimeout = 15_000
@@ -64,7 +64,8 @@ object PythonRuntimeManager {
                         output.write(buf, 0, n)
                         total += n
                     }
-                    onProgress("Downloaded ${total / (1024 * 1024)} MB. Extracting...")
+                    val downloadedMb = total / (1024 * 1024)
+                    withContext(Dispatchers.Main) { onProgress("Downloaded $downloadedMb MB. Extracting...") }
                 }
             }
             conn.disconnect()
@@ -151,8 +152,10 @@ object PythonRuntimeManager {
                 val size = sizeOctal.toLongOrNull(8) ?: 0L
                 val typeFlag = header[156].toInt().toChar()
 
+                val destCanonical = destDir.canonicalPath
+                val destPrefix = destCanonical + File.separator
                 val outFile = File(destDir, name).canonicalFile
-                val safeTarget = outFile.path.startsWith(destDir.canonicalPath)
+                val safeTarget = outFile.path.startsWith(destPrefix)
 
                 if (safeTarget) {
                     when (typeFlag) {
@@ -170,11 +173,17 @@ object PythonRuntimeManager {
                             }
                         }
                         '2' -> {
-                            // Symlink — skip data (size 0), create relative symlink if possible
                             val linkTarget = readNullTerminatedString(header, 157, 100)
-                            outFile.parentFile?.mkdirs()
-                            runCatching {
-                                android.system.Os.symlink(linkTarget, outFile.absolutePath)
+                            val linkTargetFile = if (linkTarget.startsWith("/")) {
+                                File(linkTarget).canonicalFile
+                            } else {
+                                File(outFile.parentFile, linkTarget).canonicalFile
+                            }
+                            if (linkTargetFile.path.startsWith(destPrefix)) {
+                                outFile.parentFile?.mkdirs()
+                                runCatching {
+                                    android.system.Os.symlink(linkTarget, outFile.absolutePath)
+                                }
                             }
                         }
                         else -> skipBytes(gis, size)

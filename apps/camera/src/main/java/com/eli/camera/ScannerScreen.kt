@@ -18,6 +18,7 @@ import android.net.Uri
 import android.os.Environment
 import android.provider.MediaStore
 import android.widget.Toast
+import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.camera.core.Camera
@@ -137,6 +138,8 @@ fun ScannerScreen(
     val haptics = LocalHapticFeedback.current
     val scope = rememberCoroutineScope()
 
+    BackHandler(onBack = onClose)
+
     var hasPermission by remember {
         mutableStateOf(
             ContextCompat.checkSelfPermission(context, Manifest.permission.CAMERA) == PackageManager.PERMISSION_GRANTED
@@ -197,7 +200,7 @@ fun ScannerScreen(
                             boundCamera?.cameraControl?.enableTorch(next)
                             torchOn = next
                         },
-                        tint = if (torchOn) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface,
+                        tint = if (torchOn) MaterialTheme.colorScheme.primary else Color.White,
                         variant = StuffGlassVariant.CLEAR
                     )
                 }
@@ -351,7 +354,11 @@ fun ScannerScreen(
                                         .size(20.dp)
                                         .clip(CircleShape)
                                         .background(Color.Black.copy(alpha = 0.65f))
-                                        .clickable { scannedPages.removeAt(idx) },
+                                        .clickable {
+                                            if (idx in scannedPages.indices) {
+                                                scannedPages.removeAt(idx)
+                                            }
+                                        },
                                     contentAlignment = Alignment.Center
                                 ) {
                                     Icon(
@@ -423,7 +430,7 @@ fun ScannerScreen(
                         Text(
                             text = "Saving PDF...",
                             style = MaterialTheme.typography.bodyMedium,
-                            color = MaterialTheme.colorScheme.onSurface
+                            color = Color.White
                         )
                     } else {
                         StuffGlassIconButton(
@@ -472,9 +479,16 @@ fun ScannerScreen(
                     val future = ProcessCameraProvider.getInstance(context)
                     val mainExec = ContextCompat.getMainExecutor(context)
                     var provider: ProcessCameraProvider? = null
+                    var disposed = false
                     future.addListener({
+                        if (disposed) return@addListener
                         runCatching {
-                            provider = future.get()
+                            val resolved = future.get()
+                            if (disposed) {
+                                resolved.unbindAll()
+                                return@runCatching
+                            }
+                            provider = resolved
                             val preview = Preview.Builder().build().also {
                                 it.surfaceProvider = previewView.surfaceProvider
                             }
@@ -489,16 +503,43 @@ fun ScannerScreen(
                                             val buffer = plane.buffer
                                             val bytes = ByteArray(buffer.remaining())
                                             buffer.get(bytes)
-                                            val source = PlanarYUVLuminanceSource(
-                                                bytes,
-                                                image.width,
-                                                image.height,
-                                                0,
-                                                0,
-                                                image.width,
-                                                image.height,
-                                                false
-                                            )
+                                            val width = image.width
+                                            val height = image.height
+                                            val rowStride = plane.rowStride
+                                            val pixelStride = plane.pixelStride
+                                            val source = if (pixelStride == 1 && rowStride >= width && bytes.size >= rowStride * (height - 1) + width) {
+                                                PlanarYUVLuminanceSource(
+                                                    bytes,
+                                                    rowStride,
+                                                    height,
+                                                    0,
+                                                    0,
+                                                    width,
+                                                    height,
+                                                    false
+                                                )
+                                            } else {
+                                                val packed = ByteArray(width * height)
+                                                for (y in 0 until height) {
+                                                    val rowOffset = y * rowStride
+                                                    for (x in 0 until width) {
+                                                        val idx = rowOffset + x * pixelStride
+                                                        if (idx < bytes.size) {
+                                                            packed[y * width + x] = bytes[idx]
+                                                        }
+                                                    }
+                                                }
+                                                PlanarYUVLuminanceSource(
+                                                    packed,
+                                                    width,
+                                                    height,
+                                                    0,
+                                                    0,
+                                                    width,
+                                                    height,
+                                                    false
+                                                )
+                                            }
                                             val bitmap = BinaryBitmap(HybridBinarizer(source))
                                             val decoded = reader.decodeWithState(bitmap)
                                             val text = decoded?.text
@@ -522,8 +563,8 @@ fun ScannerScreen(
                                 .setCaptureMode(ImageCapture.CAPTURE_MODE_MAXIMIZE_QUALITY)
                                 .build()
                             imageCapture = capture
-                            provider?.unbindAll()
-                            boundCamera = provider?.bindToLifecycle(
+                            resolved.unbindAll()
+                            boundCamera = resolved.bindToLifecycle(
                                 lifecycleOwner,
                                 CameraSelector.DEFAULT_BACK_CAMERA,
                                 preview,
@@ -534,6 +575,7 @@ fun ScannerScreen(
                     }, mainExec)
 
                     onDispose {
+                        disposed = true
                         runCatching { provider?.unbindAll() }
                     }
                 }
@@ -622,6 +664,7 @@ private fun loadAndProcessDocPage(file: File, enhance: Boolean): Bitmap? {
 
 private fun exportPagesToPdf(context: Context, pages: List<Bitmap>): Uri? {
     val pdf = PdfDocument()
+    var insertedUri: Uri? = null
     return try {
         val pageW = 1240
         val pageH = 1754
@@ -646,11 +689,15 @@ private fun exportPagesToPdf(context: Context, pages: List<Bitmap>): Uri? {
             put(MediaStore.MediaColumns.RELATIVE_PATH, "${Environment.DIRECTORY_DOCUMENTS}/Stuff")
         }
         val uri = context.contentResolver.insert(MediaStore.Files.getContentUri("external"), cv) ?: return null
-        context.contentResolver.openOutputStream(uri)?.use { out ->
+        insertedUri = uri
+        val stream = context.contentResolver.openOutputStream(uri)
+            ?: throw IllegalStateException("Could not open PDF output stream")
+        stream.use { out ->
             pdf.writeTo(out)
         }
         uri
     } catch (_: Exception) {
+        insertedUri?.let { uri -> runCatching { context.contentResolver.delete(uri, null, null) } }
         null
     } finally {
         runCatching { pdf.close() }

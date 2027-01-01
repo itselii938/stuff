@@ -11,10 +11,76 @@ import java.io.*
 import java.net.InetSocketAddress
 import java.net.ServerSocket
 import java.net.Socket
+import java.nio.charset.StandardCharsets
 import kotlin.math.min
 
 object FileTransfer {
     private const val PORT = 8888
+    private const val BUFFER_SIZE = 8192
+    private const val MAX_TRANSFER_BYTES = 128L * 1024L * 1024L
+    private const val MAX_LIST_BYTES = 16 * 1024 * 1024
+
+    private fun resolveContainedFile(root: File, relativePath: String, allowRoot: Boolean): File? {
+        return try {
+            val rootCanonical = root.canonicalFile
+            val rootPath = rootCanonical.path
+            val candidate = if (relativePath.isEmpty()) rootCanonical else File(rootCanonical, relativePath)
+            val resolved = candidate.canonicalFile
+            val resolvedPath = resolved.path
+            when {
+                allowRoot && resolvedPath == rootPath -> resolved
+                resolvedPath.startsWith(rootPath + File.separator) -> resolved
+                else -> null
+            }
+        } catch (_: Exception) {
+            null
+        }
+    }
+
+    private fun writeLengthPrefixedUtf8(output: DataOutputStream, text: String) {
+        val bytes = text.toByteArray(StandardCharsets.UTF_8)
+        output.writeInt(bytes.size)
+        output.write(bytes)
+        output.flush()
+    }
+
+    private fun readLengthPrefixedUtf8(input: DataInputStream): String? {
+        val length = input.readInt()
+        if (length < 0 || length > MAX_LIST_BYTES) return null
+        val bytes = ByteArray(length)
+        input.readFully(bytes)
+        return String(bytes, StandardCharsets.UTF_8)
+    }
+
+    private suspend fun readStreamBounded(
+        input: InputStream,
+        expectedSize: Long,
+        onProgress: (Long, Long) -> Unit
+    ): ByteArray? {
+        if (expectedSize < 0L || expectedSize > MAX_TRANSFER_BYTES) return null
+        val total = expectedSize.toInt()
+        val output = ByteArrayOutputStream(min(total, BUFFER_SIZE))
+        val buffer = ByteArray(BUFFER_SIZE)
+        var bytesReadTotal = 0L
+        var lastNotifyTime = 0L
+
+        while (bytesReadTotal < expectedSize) {
+            val toRead = min(buffer.size.toLong(), expectedSize - bytesReadTotal).toInt()
+            val read = input.read(buffer, 0, toRead)
+            if (read == -1) return null
+            output.write(buffer, 0, read)
+            bytesReadTotal += read
+
+            val now = System.currentTimeMillis()
+            if (now - lastNotifyTime >= 100L) {
+                val snap = bytesReadTotal
+                withContext(Dispatchers.Main) { onProgress(snap, expectedSize) }
+                lastNotifyTime = now
+            }
+        }
+        withContext(Dispatchers.Main) { onProgress(expectedSize, expectedSize) }
+        return output.toByteArray()
+    }
 
     suspend fun sendFile(
         host: String,
@@ -23,39 +89,39 @@ object FileTransfer {
         content: ByteArray,
         onProgress: (Long, Long) -> Unit,
     ): Boolean = withContext(Dispatchers.IO) {
+        val totalSize = content.size.toLong()
+        if (totalSize > MAX_TRANSFER_BYTES) return@withContext false
         try {
             Socket().use { socket ->
                 socket.bind(null)
                 socket.connect(InetSocketAddress(host, PORT), 5000)
-                val outputStream = socket.getOutputStream()
-                val dataOutputStream = DataOutputStream(outputStream)
+                val dataOutputStream = DataOutputStream(BufferedOutputStream(socket.getOutputStream()))
 
                 dataOutputStream.writeUTF("PUSH")
                 dataOutputStream.writeUTF(userId)
-                dataOutputStream.writeUTF(fileName)
-                dataOutputStream.writeInt(content.size)
+                dataOutputStream.writeUTF(File(fileName).name)
+                dataOutputStream.writeLong(totalSize)
 
-                val totalSize = content.size.toLong()
                 var bytesSent = 0L
-                val bufferSize = 8192
-                val inputStream = ByteArrayInputStream(content)
-                val buffer = ByteArray(bufferSize)
-                
+                val buffer = ByteArray(BUFFER_SIZE)
                 var lastNotifyTime = 0L
 
-                var bytesRead: Int
-                while (inputStream.read(buffer).also { bytesRead = it } != -1) {
-                    dataOutputStream.write(buffer, 0, bytesRead)
-                    bytesSent += bytesRead
-                    
-                    val now = System.currentTimeMillis()
-                    if ((now - lastNotifyTime) >= 100) {
-                        onProgress(bytesSent, totalSize)
-                        lastNotifyTime = now
+                ByteArrayInputStream(content).use { inputStream ->
+                    var bytesRead: Int
+                    while (inputStream.read(buffer).also { bytesRead = it } != -1) {
+                        dataOutputStream.write(buffer, 0, bytesRead)
+                        bytesSent += bytesRead
+
+                        val now = System.currentTimeMillis()
+                        if (now - lastNotifyTime >= 100L) {
+                            val snap = bytesSent
+                            withContext(Dispatchers.Main) { onProgress(snap, totalSize) }
+                            lastNotifyTime = now
+                        }
                     }
                 }
                 dataOutputStream.flush()
-                onProgress(totalSize, totalSize)
+                withContext(Dispatchers.Main) { onProgress(totalSize, totalSize) }
                 true
             }
         } catch (e: Exception) {
@@ -73,9 +139,9 @@ object FileTransfer {
                 outputStream.writeUTF("LIST")
                 outputStream.writeUTF(path)
                 outputStream.flush()
-                
-                val inputStream = DataInputStream(socket.getInputStream())
-                inputStream.readUTF()
+
+                val inputStream = DataInputStream(BufferedInputStream(socket.getInputStream()))
+                readLengthPrefixedUtf8(inputStream)
             }
         } catch (e: Exception) {
             Log.e("FileTransfer", "List failed", e)
@@ -92,33 +158,12 @@ object FileTransfer {
                 outputStream.writeUTF("DOWNLOAD")
                 outputStream.writeUTF(path)
                 outputStream.flush()
-                
-                val inputStream = DataInputStream(socket.getInputStream())
-                val size = inputStream.readInt()
-                if (size == -1) return@withContext null
-                
-                val totalSize = size.toLong()
-                val content = ByteArray(size)
-                var bytesReadTotal = 0
-                val buffer = ByteArray(8192)
-                var lastNotifyTime = 0L
 
-                while (bytesReadTotal < size) {
-                    val bytesToRead = min(buffer.size, size - bytesReadTotal)
-                    val bytesRead = inputStream.read(buffer, 0, bytesToRead)
-                    if (bytesRead == -1) break
-                    
-                    System.arraycopy(buffer, 0, content, bytesReadTotal, bytesRead)
-                    bytesReadTotal += bytesRead
-                    
-                    val now = System.currentTimeMillis()
-                    if (now - lastNotifyTime >= 100) {
-                        onProgress(bytesReadTotal.toLong(), totalSize)
-                        lastNotifyTime = now
-                    }
-                }
-                onProgress(totalSize, totalSize)
-                content
+                val inputStream = DataInputStream(BufferedInputStream(socket.getInputStream()))
+                val size = inputStream.readLong()
+                if (size < 0L || size > MAX_TRANSFER_BYTES) return@withContext null
+
+                readStreamBounded(inputStream, size, onProgress)
             }
         } catch (e: Exception) {
             Log.e("FileTransfer", "Download failed", e)
@@ -149,7 +194,8 @@ object FileTransfer {
             ServerSocket(PORT).use { serverSocket ->
                 while (true) {
                     val socket = serverSocket.accept()
-                    onClientConnected(socket.inetAddress.hostAddress ?: "")
+                    val remoteIp = socket.inetAddress.hostAddress ?: ""
+                    withContext(Dispatchers.Main) { onClientConnected(remoteIp) }
                     launch {
                         handleClient(socket, onProgress, onReceived)
                     }
@@ -167,7 +213,7 @@ object FileTransfer {
     ) {
         socket.use { s ->
             try {
-                val dataInputStream = DataInputStream(s.getInputStream())
+                val dataInputStream = DataInputStream(BufferedInputStream(s.getInputStream()))
                 val command = dataInputStream.readUTF()
 
                 when (command) {
@@ -176,38 +222,25 @@ object FileTransfer {
                     }
                     "PUSH" -> {
                         val userId = dataInputStream.readUTF()
-                        val fileName = dataInputStream.readUTF()
-                        val size = dataInputStream.readInt()
-                        val totalSize = size.toLong()
-                        
-                        val content = ByteArray(size)
-                        var bytesReadTotal = 0
-                        val buffer = ByteArray(8192)
-                        var lastNotifyTime = 0L
-
-                        while (bytesReadTotal < size) {
-                            val bytesToRead = min(buffer.size, size - bytesReadTotal)
-                            val bytesRead = dataInputStream.read(buffer, 0, bytesToRead)
-                            if (bytesRead == -1) break
-                            
-                            System.arraycopy(buffer, 0, content, bytesReadTotal, bytesRead)
-                            bytesReadTotal += bytesRead
-                            
-                            val now = System.currentTimeMillis()
-                            if (now - lastNotifyTime >= 100) {
-                                onProgress(bytesReadTotal.toLong(), totalSize)
-                                lastNotifyTime = now
-                            }
+                        val rawFileName = dataInputStream.readUTF()
+                        val size = dataInputStream.readLong()
+                        val content = readStreamBounded(dataInputStream, size, onProgress) ?: return
+                        withContext(Dispatchers.Main) {
+                            onReceived(userId, rawFileName, content)
                         }
-                        
-                        onProgress(totalSize, totalSize)
-                        onReceived(userId, fileName, content)
                     }
                     "LIST" -> {
                         val path = dataInputStream.readUTF()
                         val root = Environment.getExternalStorageDirectory()
-                        val targetDir = if (path.isEmpty()) root else File(root, path)
-                        
+                        val targetDir = resolveContainedFile(root, path, allowRoot = true)
+
+                        val dataOutputStream = DataOutputStream(BufferedOutputStream(s.getOutputStream()))
+                        if (targetDir == null || !targetDir.exists() || !targetDir.isDirectory) {
+                            dataOutputStream.writeInt(-1)
+                            dataOutputStream.flush()
+                            return
+                        }
+
                         val filesArray = JSONArray()
                         targetDir.listFiles()?.forEach {
                             val obj = JSONObject()
@@ -217,31 +250,35 @@ object FileTransfer {
                             obj.put("lastModified", it.lastModified())
                             filesArray.put(obj)
                         }
-                        
-                        val dataOutputStream = DataOutputStream(s.getOutputStream())
-                        dataOutputStream.writeUTF(filesArray.toString())
-                        dataOutputStream.flush()
+
+                        writeLengthPrefixedUtf8(dataOutputStream, filesArray.toString())
                     }
                     "DOWNLOAD" -> {
                         val path = dataInputStream.readUTF()
                         val root = Environment.getExternalStorageDirectory()
-                        val targetFile = File(root, path)
-                        
-                        val dataOutputStream = DataOutputStream(s.getOutputStream())
-                        if (!targetFile.exists() || targetFile.isDirectory) {
-                            dataOutputStream.writeInt(-1)
+                        val targetFile = resolveContainedFile(root, path, allowRoot = false)
+
+                        val dataOutputStream = DataOutputStream(BufferedOutputStream(s.getOutputStream()))
+                        if (targetFile == null || !targetFile.exists() || targetFile.isDirectory) {
+                            dataOutputStream.writeLong(-1L)
                             dataOutputStream.flush()
                             return
                         }
-                        
-                        val length = targetFile.length().toInt()
-                        dataOutputStream.writeInt(length)
-                        
-                        val fileInputStream = FileInputStream(targetFile)
-                        val buffer = ByteArray(8192)
-                        var bytesRead: Int
-                        while (fileInputStream.read(buffer).also { bytesRead = it } != -1) {
-                            dataOutputStream.write(buffer, 0, bytesRead)
+
+                        val length = targetFile.length()
+                        if (length < 0L || length > MAX_TRANSFER_BYTES) {
+                            dataOutputStream.writeLong(-1L)
+                            dataOutputStream.flush()
+                            return
+                        }
+
+                        dataOutputStream.writeLong(length)
+                        FileInputStream(targetFile).use { fileInputStream ->
+                            val buffer = ByteArray(BUFFER_SIZE)
+                            var bytesRead: Int
+                            while (fileInputStream.read(buffer).also { bytesRead = it } != -1) {
+                                dataOutputStream.write(buffer, 0, bytesRead)
+                            }
                         }
                         dataOutputStream.flush()
                     }

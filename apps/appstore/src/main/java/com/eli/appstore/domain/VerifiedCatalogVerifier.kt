@@ -1,6 +1,7 @@
 package com.eli.appstore.domain
 
 import java.io.ByteArrayInputStream
+import java.io.ByteArrayOutputStream
 import java.security.KeyFactory
 import java.security.MessageDigest
 import java.security.Signature
@@ -92,7 +93,10 @@ object VerifiedCatalogVerifier {
                 .filter { it.isNotEmpty() }
                 .toSet()
 
-            if (!ID_REGEX.matches(id) || name.isEmpty() || devId.isEmpty() || bundleUrl.isEmpty() || sha256.length != 64 || sig.isEmpty()) {
+            if (!ID_REGEX.matches(id) || name.isEmpty() || devId.isEmpty() ||
+                !bundleUrl.startsWith("https://", ignoreCase = true) ||
+                sha256.length != 64 || sig.isEmpty()
+            ) {
                 continue
             }
             apps.add(
@@ -162,6 +166,8 @@ object VerifiedCatalogVerifier {
         return Result.success(app)
     }
 
+    private const val MAX_MANIFEST_BYTES = 256 * 1024
+
     private fun readManifestJsonFromZip(zipBytes: ByteArray): String? {
         return runCatching {
             ZipInputStream(ByteArrayInputStream(zipBytes)).use { zis ->
@@ -169,7 +175,17 @@ object VerifiedCatalogVerifier {
                     val entry = zis.nextEntry ?: break
                     val name = entry.name.trimStart('/')
                     if (!entry.isDirectory && name == "manifest.json") {
-                        return@use zis.readBytes().toString(Charsets.UTF_8)
+                        val out = ByteArrayOutputStream()
+                        val buf = ByteArray(8 * 1024)
+                        var total = 0
+                        while (true) {
+                            val read = zis.read(buf)
+                            if (read <= 0) break
+                            total += read
+                            if (total > MAX_MANIFEST_BYTES) return@use null
+                            out.write(buf, 0, read)
+                        }
+                        return@use out.toByteArray().toString(Charsets.UTF_8)
                     }
                 }
                 null

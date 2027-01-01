@@ -5,6 +5,7 @@ import android.net.Uri
 import android.os.Environment
 import android.provider.Settings
 import android.webkit.MimeTypeMap
+import android.widget.Toast
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.*
 import androidx.compose.animation.core.tween
@@ -23,8 +24,11 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalLifecycleOwner
 import androidx.compose.ui.unit.dp
 import androidx.core.content.FileProvider
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
 import java.io.File
 import java.text.SimpleDateFormat
 import java.util.*
@@ -34,13 +38,31 @@ import androidx.compose.material.icons.rounded.Folder
 import androidx.compose.material.icons.rounded.FolderOpen
 import androidx.compose.material.icons.rounded.Description
 
+private sealed interface DirLoadState {
+    data object Loading : DirLoadState
+    data object Restricted : DirLoadState
+    data object Empty : DirLoadState
+    data class Ready(val entries: List<Pair<File, String>>) : DirLoadState
+}
+
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun LocalFileScreen() {
     Surface(modifier = Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
         val context = LocalContext.current
+        val lifecycleOwner = LocalLifecycleOwner.current
         var hasPermission by remember {
             mutableStateOf(Environment.isExternalStorageManager())
+        }
+
+        DisposableEffect(lifecycleOwner) {
+            val observer = LifecycleEventObserver { _, event ->
+                if (event == Lifecycle.Event.ON_RESUME) {
+                    hasPermission = Environment.isExternalStorageManager()
+                }
+            }
+            lifecycleOwner.lifecycle.addObserver(observer)
+            onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
         }
 
 
@@ -76,13 +98,6 @@ fun LocalFileScreen() {
                     )
                 }
             }
-            
-            LaunchedEffect(Unit) {
-                while (true) {
-                    hasPermission = Environment.isExternalStorageManager()
-                    kotlinx.coroutines.delay(1000L)
-                }
-            }
         } else {
             val root = Environment.getExternalStorageDirectory()
             var currentDir by remember { mutableStateOf(root) }
@@ -109,11 +124,11 @@ fun LocalFileScreen() {
             fun openFile(file: File) {
                 try {
                     val uri = FileProvider.getUriForFile(context, "${context.packageName}.fileprovider", file)
-                    val extension = MimeTypeMap.getFileExtensionFromUrl(Uri.fromFile(file).toString()).lowercase()
-                    val mimeType = MimeTypeMap.getSingleton().getMimeTypeFromExtension(extension)
+                    val extension = file.extension.lowercase(Locale.ROOT)
+                    val mimeType = MimeTypeMap.getSingleton().getMimeTypeFromExtension(extension) ?: "*/*"
 
                     when {
-                        mimeType?.startsWith("image/") == true || mimeType?.startsWith("video/") == true -> {
+                        mimeType.startsWith("image/") || mimeType.startsWith("video/") -> {
                             com.yilai.stuff.core.StuffHandoffs.openInPhotos(context, uri)
                         }
                         extension == "html" || extension == "htm" -> {
@@ -127,8 +142,8 @@ fun LocalFileScreen() {
                             context.startActivity(Intent.createChooser(intent, "Open with"))
                         }
                     }
-                } catch (e: Exception) {
-                    e.printStackTrace()
+                } catch (_: Exception) {
+                    Toast.makeText(context, "Could not open file.", Toast.LENGTH_SHORT).show()
                 }
             }
 
@@ -155,59 +170,88 @@ fun LocalFileScreen() {
                     },
                     label = "DirectoryTransition"
                 ) { targetDir ->
-                    val entries by produceState<List<Pair<File, String>>>(initialValue = emptyList(), key1 = targetDir) {
+                    val loadState by produceState<DirLoadState>(initialValue = DirLoadState.Loading, key1 = targetDir) {
                         value = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
-                            val raw = targetDir.listFiles()
-                                ?.sortedWith(compareBy({ !it.isDirectory }, { it.name.lowercase() }))
-                                ?: emptyList()
-                            raw.map { f ->
-                                val sizeLabel = if (f.isDirectory) {
-                                    val count = f.listFiles()?.size ?: 0
-                                    if (count == 1) "1 item" else "$count items"
-                                } else {
-                                    formatFileSize(f.length())
-                                }
-                                f to sizeLabel
-                            }
-                        }
-                    }
-                    if (entries.isEmpty()) {
-                        Box(
-                            modifier = Modifier
-                                .fillMaxSize()
-                                .padding(top = topInset + com.yilai.stuff.kit.StuffSpace.header),
-                            contentAlignment = Alignment.TopCenter
-                        ) {
-                            com.yilai.stuff.kit.StuffStateView(
-                                state = com.yilai.stuff.kit.StuffScreenState.Empty(
-                                    glyph = Icons.Rounded.FolderOpen,
-                                    message = "Folder is empty."
-                                )
-                            )
-                        }
-                    } else {
-                        LazyColumn(
-                            modifier = Modifier.fillMaxSize(),
-                            contentPadding = PaddingValues(
-                                top = topInset + com.yilai.stuff.kit.StuffSpace.header + com.yilai.stuff.kit.StuffSpace.gapTight,
-                                bottom = bottomInset + 104.dp
-                            )
-                        ) {
-                            items(entries, key = { it.first.absolutePath }) { (file, sizeLabel) ->
-                                FileListItem(
-                                    file = file,
-                                    sizeLabel = sizeLabel,
-                                    onClick = {
-                                        if (file.isDirectory) navigateTo(file) else openFile(file)
+                            val listed = targetDir.listFiles() ?: return@withContext DirLoadState.Restricted
+                            val sorted = listed.sortedWith(compareBy({ !it.isDirectory }, { it.name.lowercase(Locale.ROOT) }))
+                            if (sorted.isEmpty()) {
+                                DirLoadState.Empty
+                            } else {
+                                DirLoadState.Ready(
+                                    sorted.map { f ->
+                                        val sizeLabel = if (f.isDirectory) "Folder" else formatFileSize(f.length())
+                                        f to sizeLabel
                                     }
                                 )
                             }
                         }
                     }
+                    when (val state = loadState) {
+                        is DirLoadState.Loading -> {
+                            Box(
+                                modifier = Modifier
+                                    .fillMaxSize()
+                                    .padding(top = topInset + com.yilai.stuff.kit.StuffSpace.header + com.yilai.stuff.kit.StuffSpace.gapTight),
+                                contentAlignment = Alignment.TopCenter
+                            ) {
+                                com.yilai.stuff.kit.StuffSkeletonRows(count = 4)
+                            }
+                        }
+                        is DirLoadState.Restricted -> {
+                            Box(
+                                modifier = Modifier
+                                    .fillMaxSize()
+                                    .padding(top = topInset + com.yilai.stuff.kit.StuffSpace.header),
+                                contentAlignment = Alignment.TopCenter
+                            ) {
+                                com.yilai.stuff.kit.StuffStateView(
+                                    state = com.yilai.stuff.kit.StuffScreenState.Empty(
+                                        glyph = Icons.Rounded.FolderOpen,
+                                        message = "This folder is restricted by Android."
+                                    )
+                                )
+                            }
+                        }
+                        is DirLoadState.Empty -> {
+                            Box(
+                                modifier = Modifier
+                                    .fillMaxSize()
+                                    .padding(top = topInset + com.yilai.stuff.kit.StuffSpace.header),
+                                contentAlignment = Alignment.TopCenter
+                            ) {
+                                com.yilai.stuff.kit.StuffStateView(
+                                    state = com.yilai.stuff.kit.StuffScreenState.Empty(
+                                        glyph = Icons.Rounded.FolderOpen,
+                                        message = "Folder is empty."
+                                    )
+                                )
+                            }
+                        }
+                        is DirLoadState.Ready -> {
+                            LazyColumn(
+                                modifier = Modifier.fillMaxSize(),
+                                contentPadding = PaddingValues(
+                                    top = topInset + com.yilai.stuff.kit.StuffSpace.header + com.yilai.stuff.kit.StuffSpace.gapTight,
+                                    bottom = bottomInset + 104.dp
+                                )
+                            ) {
+                                items(state.entries, key = { it.first.absolutePath }) { (file, sizeLabel) ->
+                                    FileListItem(
+                                        file = file,
+                                        sizeLabel = sizeLabel,
+                                        onClick = {
+                                            if (file.isDirectory) navigateTo(file) else openFile(file)
+                                        }
+                                    )
+                                }
+                            }
+                        }
+                    }
                 }
 
+                val relative = currentDir.absolutePath.removePrefix(root.absolutePath)
                 com.yilai.stuff.kit.StuffMiniAppHeader(
-                    title = currentDir.absolutePath.replace(root.absolutePath, "Internal storage"),
+                    title = if (relative.isEmpty()) "Internal storage" else "Internal storage$relative",
                     onBack = if (currentDir != root) { { goBack() } } else null,
                     modifier = Modifier.align(Alignment.TopCenter)
                 )
@@ -238,6 +282,6 @@ fun FileListItem(file: File, sizeLabel: String, onClick: () -> Unit) {
 fun formatFileSize(size: Long): String {
     if (size <= 0) return "0 B"
     val units = arrayOf("B", "KB", "MB", "GB", "TB")
-    val digitGroups = (log10(size.toDouble()) / log10(1024.0)).toInt()
+    val digitGroups = (log10(size.toDouble()) / log10(1024.0)).toInt().coerceIn(0, units.lastIndex)
     return String.format(Locale.UK, "%.1f %s", size / 1024.0.pow(digitGroups.toDouble()), units[digitGroups])
 }

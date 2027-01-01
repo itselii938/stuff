@@ -40,6 +40,7 @@ import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.platform.LocalClipboardManager
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.AnnotatedString
+import android.widget.Toast
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.input.VisualTransformation
@@ -75,7 +76,7 @@ fun HotspotConnectionsPanel(activity: ComponentActivity) {
         controllerRef?.onRequestPermissionsResult(HotspotController.REQUEST_CODE_PERMISSIONS, grants)
     }
     val controller = remember(activity) {
-        HotspotController(activity) { perms -> permLauncher.launch(perms) }
+        HotspotController(activity = activity, permissionRequester = { perms -> permLauncher.launch(perms) })
     }
     controllerRef = controller
     val lifecycleOwner = LocalLifecycleOwner.current
@@ -310,6 +311,7 @@ private fun HotspotBodyCards(
     onSelectJoin: (String) -> Unit,
     onDisconnectClient: () -> Unit
 ) {
+    val context = LocalContext.current
     val clipboard = LocalClipboardManager.current
     val nearby = ui.nearbyName
     val qr = ui.qr
@@ -366,20 +368,29 @@ private fun HotspotBodyCards(
                 title = ui.ssid,
                 subtitle = "Network",
                 trailing = { CopyIcon() },
-                onClick = { clipboard.setText(AnnotatedString(ui.ssid)) }
+                onClick = {
+                    clipboard.setText(AnnotatedString(ui.ssid))
+                    Toast.makeText(context, "Network name copied", Toast.LENGTH_SHORT).show()
+                }
             )
             StuffListRow(
                 title = ui.passphrase,
                 subtitle = "Password",
                 trailing = { CopyIcon() },
-                onClick = { clipboard.setText(AnnotatedString(ui.passphrase)) }
+                onClick = {
+                    ClipboardGuard.copyPassword(context, "Hotspot Password", ui.passphrase)
+                    Toast.makeText(context, "Password copied", Toast.LENGTH_SHORT).show()
+                }
             )
             if (ui.ip.isNotBlank() && ui.ip != "0.0.0.0") {
                 StuffListRow(
                     title = "${ui.ip}:8080",
                     subtitle = "HTTP :8080 · SOCKS5 :1080",
                     trailing = { CopyIcon() },
-                    onClick = { clipboard.setText(AnnotatedString("${ui.ip}:8080")) }
+                    onClick = {
+                        clipboard.setText(AnnotatedString("${ui.ip}:8080"))
+                        Toast.makeText(context, "Proxy address copied", Toast.LENGTH_SHORT).show()
+                    }
                 )
             }
             if (qr != null) {

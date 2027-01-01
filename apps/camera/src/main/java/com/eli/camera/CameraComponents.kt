@@ -253,15 +253,15 @@ fun ExtensionSelectorBar(
         Text(
             text = resolution.statusBadge,
             color = if (resolution.fallbackReason != ExtensionFallbackReason.NONE) {
-                MaterialTheme.colorScheme.primary
+                Color(0xFFFDE68A)
             } else {
-                Color.White.copy(alpha = 0.85f)
+                Color.White
             },
             fontSize = 11.sp,
             fontWeight = FontWeight.Medium,
             modifier = Modifier
-                .background(Color.Black.copy(alpha = 0.45f), StuffRadii.smallShape)
-                .padding(horizontal = 10.dp, vertical = 2.dp)
+                .background(Color.Black.copy(alpha = 0.72f), StuffRadii.smallShape)
+                .padding(horizontal = 10.dp, vertical = 3.dp)
                 .testTag("extension_status_badge")
         )
     }

@@ -11,6 +11,7 @@ import android.graphics.Bitmap
 import android.graphics.Canvas
 import android.graphics.Color
 import android.graphics.Paint
+import android.net.wifi.WifiManager
 import android.util.Log
 import android.widget.Toast
 import androidx.compose.runtime.getValue
@@ -25,7 +26,9 @@ import com.yilai.stuff.core.StuffHotspotLink
 import com.yilai.stuff.core.hotspot.HotspotNfcCodec
 import com.yilai.stuff.core.hotspot.HotspotNfcPayload
 import com.yilai.stuff.core.hotspot.HotspotNfcReader
+import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -61,6 +64,7 @@ data class JoinRetry(val displayName: String)
  */
 class HotspotController(
     private val activity: androidx.activity.ComponentActivity,
+    private val scope: CoroutineScope = activity.lifecycleScope,
     private val permissionRequester: ((Array<String>) -> Unit)? = null
 ) {
     var state by mutableStateOf(HotspotUiState())
@@ -76,6 +80,8 @@ class HotspotController(
     private var nearbyDevice: BluetoothDevice? = null
     private var pendingJoin: PendingJoin? = null
     private var nfcReceiverRegistered = false
+    private val trackedJobs = mutableListOf<Job>()
+    private var qrJob: Job? = null
 
     private class PendingJoin(
         val creds: StuffHotspotLink.Credentials,
@@ -101,7 +107,18 @@ class HotspotController(
 
         override fun onError(error: Int) {
             activity.runOnUiThread {
-                state = state.copy(running = false, starting = false, error = "Hotspot failed to start")
+                val message = when (error) {
+                    WifiManager.LocalOnlyHotspotCallback.ERROR_NO_CHANNEL ->
+                        "No Wi-Fi channel available for hotspot right now."
+                    WifiManager.LocalOnlyHotspotCallback.ERROR_INCOMPATIBLE_MODE ->
+                        "Hotspot is incompatible with the current Wi-Fi mode."
+                    WifiManager.LocalOnlyHotspotCallback.ERROR_TETHERING_DISALLOWED ->
+                        "Hotspot tethering is disallowed on this device."
+                    WifiManager.LocalOnlyHotspotCallback.ERROR_GENERIC ->
+                        "Hotspot failed to start. Try again."
+                    else -> "Hotspot failed to start."
+                }
+                state = state.copy(running = false, starting = false, error = message)
             }
         }
     }
@@ -132,17 +149,17 @@ class HotspotController(
     }
 
     init {
-        activity.lifecycleScope.launch {
+        trackedJobs += scope.launch {
             StuffHotspotLink.connectedHostName.collectLatest { host ->
                 state = state.copy(connectedHost = host, joining = false)
             }
         }
-        activity.lifecycleScope.launch {
+        trackedJobs += scope.launch {
             StuffHotspotLink.vpnActive.collectLatest { active ->
                 state = state.copy(vpnActive = active)
             }
         }
-        activity.lifecycleScope.launch {
+        trackedJobs += scope.launch {
             StuffHotspotLink.statusMessage.collectLatest { msg ->
                 if (msg != null && msg.startsWith("Could not")) {
                     state = state.copy(joining = false, error = msg)
@@ -152,6 +169,8 @@ class HotspotController(
     }
 
     fun onStart() {
+        identityName = HotspotIdentity.name(activity)
+        identityPass = HotspotIdentity.password(activity)
         refreshPermissions()
         state = state.copy(nfcReady = HotspotNfcReader.isNfcEnabled(activity))
         registerNfcReceiver()
@@ -171,6 +190,10 @@ class HotspotController(
     }
 
     fun onDestroy() {
+        qrJob?.cancel()
+        qrJob = null
+        trackedJobs.forEach { it.cancel() }
+        trackedJobs.clear()
         unregisterNfcReceiver()
         if (isBound) {
             hotspotService?.listener = null
@@ -475,10 +498,21 @@ class HotspotController(
                 Manifest.permission.BLUETOOTH_ADVERTISE
             )
 
+    private fun escapeWifiQr(value: String): String =
+        value
+            .replace("\\", "\\\\")
+            .replace(";", "\\;")
+            .replace(",", "\\,")
+            .replace(":", "\\:")
+            .replace("\"", "\\\"")
+
     private fun generateQRCode(ssid: String, pass: String) {
-        activity.lifecycleScope.launch(Dispatchers.Default) {
+        qrJob?.cancel()
+        qrJob = scope.launch(Dispatchers.Default) {
             try {
-                val content = "WIFI:S:$ssid;T:WPA;P:$pass;;"
+                val safeSsid = escapeWifiQr(ssid)
+                val safePass = escapeWifiQr(pass)
+                val content = "WIFI:S:$safeSsid;T:WPA;P:$safePass;;"
                 val size = 1024
                 val hints = mutableMapOf<EncodeHintType, Any>()
                 hints[EncodeHintType.MARGIN] = 0
@@ -531,7 +565,9 @@ class HotspotController(
                 drawCircularFinder(0, matrixHeight - 7)
 
                 withContext(Dispatchers.Main) {
-                    state = state.copy(qr = bitmap)
+                    if (state.running && state.ssid == ssid) {
+                        state = state.copy(qr = bitmap)
+                    }
                 }
             } catch (e: Exception) {
                 Log.w("HotspotController", "QR generation failed", e)

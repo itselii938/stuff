@@ -5,6 +5,8 @@ import android.content.SharedPreferences
 import android.os.UserManager
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
+import org.json.JSONArray
+import org.json.JSONObject
 
 enum class KeyboardThemeOption(val displayName: String) {
     AUTO("System Auto"),
@@ -273,6 +275,23 @@ class KeyboardSettings(context: Context) {
             "text_shortcuts",
             "omw\tOn my way!\nty\tThank you!\nnp\tNo problem!\nshrug\t¯\\_(ツ)_/¯\nbrb\tBe right back"
         ) ?: return emptyMap()
+        val trimmed = raw.trim()
+        if (trimmed.startsWith("{")) {
+            val parsed = runCatching {
+                val obj = JSONObject(trimmed)
+                val map = LinkedHashMap<String, String>()
+                val keys = obj.keys()
+                while (keys.hasNext()) {
+                    val key = keys.next().trim().lowercase()
+                    val value = obj.optString(key, "").trim()
+                    if (key.isNotEmpty() && value.isNotEmpty()) {
+                        map[key] = value
+                    }
+                }
+                map
+            }.getOrNull()
+            if (parsed != null) return parsed
+        }
         return raw.lines()
             .mapNotNull { line ->
                 val parts = line.split('\t', limit = 2)
@@ -283,14 +302,35 @@ class KeyboardSettings(context: Context) {
             .toMap()
     }
 
+    private fun saveShortcuts(shortcuts: Map<String, String>) {
+        val obj = JSONObject()
+        shortcuts.forEach { (k, v) -> obj.put(k, v) }
+        prefs.edit().putString("text_shortcuts", obj.toString()).apply()
+    }
+
     private fun getSavedList(key: String): List<String> {
         val raw = prefs.getString(key, "") ?: ""
         if (raw.isEmpty()) return emptyList()
+        val trimmed = raw.trim()
+        if (trimmed.startsWith("[")) {
+            val parsed = runCatching {
+                val arr = JSONArray(trimmed)
+                buildList {
+                    for (i in 0 until arr.length()) {
+                        val item = arr.optString(i, "")
+                        if (item.isNotEmpty()) add(item)
+                    }
+                }
+            }.getOrNull()
+            if (parsed != null) return parsed
+        }
         return raw.split("\u001F").filter { it.isNotEmpty() }
     }
 
     private fun saveList(key: String, list: List<String>) {
-        prefs.edit().putString(key, list.joinToString("\u001F")).apply()
+        val arr = JSONArray()
+        list.forEach { arr.put(it) }
+        prefs.edit().putString(key, arr.toString()).apply()
     }
 
     fun setTheme(option: KeyboardThemeOption) {
@@ -563,16 +603,14 @@ class KeyboardSettings(context: Context) {
         if (cleanTrigger.isEmpty() || cleanExpansion.isEmpty()) return
         val updated = _textShortcuts.value.toMutableMap()
         updated[cleanTrigger] = cleanExpansion
-        val serialized = updated.entries.joinToString("\n") { "${it.key}\t${it.value}" }
-        prefs.edit().putString("text_shortcuts", serialized).apply()
+        saveShortcuts(updated)
         _textShortcuts.value = updated
     }
 
     fun removeShortcut(trigger: String) {
         val updated = _textShortcuts.value.toMutableMap()
         updated.remove(trigger.trim().lowercase())
-        val serialized = updated.entries.joinToString("\n") { "${it.key}\t${it.value}" }
-        prefs.edit().putString("text_shortcuts", serialized).apply()
+        saveShortcuts(updated)
         _textShortcuts.value = updated
     }
 

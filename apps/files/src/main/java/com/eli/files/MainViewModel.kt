@@ -139,11 +139,18 @@ class MainViewModel(
                         val success = withContext(Dispatchers.IO) {
                             try {
                                 val downloadsDir = Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_DOWNLOADS)
-                                val file = File(downloadsDir, fileName)
+                                val safeName = File(fileName).name
+                                if (safeName.isBlank() || safeName == "." || safeName == "..") {
+                                    return@withContext false
+                                }
+                                val rootCanonical = downloadsDir.canonicalFile
+                                val file = File(rootCanonical, safeName).canonicalFile
+                                if (!file.path.startsWith(rootCanonical.path + File.separator)) {
+                                    return@withContext false
+                                }
                                 file.writeBytes(content)
                                 true
                             } catch (e: Exception) {
-                                e.printStackTrace()
                                 false
                             }
                         }

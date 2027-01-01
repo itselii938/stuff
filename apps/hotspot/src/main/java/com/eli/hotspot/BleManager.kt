@@ -8,6 +8,7 @@ import android.os.Build
 import android.os.ParcelUuid
 import android.util.Log
 import java.util.*
+import java.util.concurrent.atomic.AtomicBoolean
 
 @SuppressLint("MissingPermission")
 class BleManager(private val context: Context) {
@@ -206,12 +207,19 @@ class BleManager(private val context: Context) {
     }
 
     fun requestConnection(device: BluetoothDevice, password: String, onResult: (String?) -> Unit) {
+        val delivered = AtomicBoolean(false)
+        fun deliver(result: String?) {
+            if (delivered.compareAndSet(false, true)) {
+                onResult(result)
+            }
+        }
         val callback = object : BluetoothGattCallback() {
             override fun onConnectionStateChange(gatt: BluetoothGatt, status: Int, newState: Int) {
                 if (newState == BluetoothProfile.STATE_CONNECTED) {
                     gatt.discoverServices()
                 } else if (newState == BluetoothProfile.STATE_DISCONNECTED) {
-                    onResult(null)
+                    deliver(null)
+                    runCatching { gatt.close() }
                 }
             }
 
@@ -238,7 +246,7 @@ class BleManager(private val context: Context) {
                         gatt.writeCharacteristic(char)
                     }
                 } else {
-                    onResult(null)
+                    deliver(null)
                     gatt.disconnect()
                 }
             }
@@ -247,16 +255,16 @@ class BleManager(private val context: Context) {
                 if (status == BluetoothGatt.GATT_SUCCESS) {
                     gatt.readCharacteristic(characteristic)
                 } else {
-                    onResult(null)
+                    deliver(null)
                     gatt.disconnect()
                 }
             }
 
             override fun onCharacteristicRead(gatt: BluetoothGatt, characteristic: BluetoothGattCharacteristic, value: ByteArray, status: Int) {
                 if (status == BluetoothGatt.GATT_SUCCESS) {
-                    onResult(String(value))
+                    deliver(String(value))
                 } else {
-                    onResult(null)
+                    deliver(null)
                 }
                 gatt.disconnect()
             }

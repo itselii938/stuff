@@ -31,6 +31,7 @@ import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.gestures.detectDragGestures
 import androidx.compose.foundation.gestures.detectTapGestures
+import java.util.concurrent.ExecutorService
 import java.util.concurrent.Executors
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.isSystemInDarkTheme
@@ -131,6 +132,7 @@ class IMEService : InputMethodService(), LifecycleOwner, ViewModelStoreOwner, Sa
     private lateinit var vibrator: Vibrator
     private lateinit var audioManager: AudioManager
     private lateinit var clipboardManager: ClipboardManager
+    private var bgExecutor: ExecutorService? = null
 
     private val englishEngine = EnglishEngine()
     private val pinyinEngine = PinyinEngine()
@@ -194,13 +196,16 @@ class IMEService : InputMethodService(), LifecycleOwner, ViewModelStoreOwner, Sa
         clipboardManager = getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
         runCatching { clipboardManager.addPrimaryClipChangedListener(clipChangedListener) }
 
-        val bgExecutor = Executors.newSingleThreadExecutor()
-        bgExecutor.execute {
-            englishEngine.loadValidWords(assets)
+        bgExecutor = Executors.newSingleThreadExecutor().also { executor ->
+            executor.execute {
+                englishEngine.loadValidWords(assets)
+            }
         }
     }
 
     override fun onDestroy() {
+        bgExecutor?.shutdownNow()
+        bgExecutor = null
         runCatching { clipboardManager.removePrimaryClipChangedListener(clipChangedListener) }
         lifecycleRegistry.handleLifecycleEvent(Lifecycle.Event.ON_DESTROY)
         store.clear()
@@ -221,6 +226,7 @@ class IMEService : InputMethodService(), LifecycleOwner, ViewModelStoreOwner, Sa
     }
 
     private fun capturePrimaryClip() {
+        if (editorInspection.isIncognito) return
         val clip = runCatching { clipboardManager.primaryClip }.getOrNull() ?: return
         if (clip.itemCount <= 0) return
         val desc = clip.description
@@ -676,13 +682,12 @@ class IMEService : InputMethodService(), LifecycleOwner, ViewModelStoreOwner, Sa
         if (editorInspection.isPasswordOrNoSuggestions) {
             val out = if (lang == LanguageMode.KO_KR && isHangulJamo) {
                 val res = hangulEngine.inputJamo(rawText[0], keyboardSettings.koreanDoubleTapTwin.value)
-                ic.setComposingText(res.composingSyllable, 1)
+                ic.beginBatchEdit()
                 if (res.committedPrefix.isNotEmpty()) {
-                    ic.beginBatchEdit()
                     ic.commitText(res.committedPrefix, 1)
-                    ic.setComposingText(res.composingSyllable, 1)
-                    ic.endBatchEdit()
                 }
+                ic.setComposingText(res.composingSyllable, 1)
+                ic.endBatchEdit()
                 if (shiftState == 1) shiftState = 0
                 return
             } else {
@@ -1005,6 +1010,9 @@ class IMEService : InputMethodService(), LifecycleOwner, ViewModelStoreOwner, Sa
             }
         }
 
+        lastDoubleSpacePeriod = false
+        lastAutocorrect = null
+        lastSwipedWord = null
         commitActiveComposing(allowAutocorrect = true, trailingText = " ")
         ic.commitText(" ", 1)
         lastSpaceTime = now
@@ -1016,6 +1024,9 @@ class IMEService : InputMethodService(), LifecycleOwner, ViewModelStoreOwner, Sa
 
     private fun handleEnterAction() {
         val ic = currentInputConnection ?: return
+        lastDoubleSpacePeriod = false
+        lastAutocorrect = null
+        lastSwipedWord = null
         commitActiveComposing(allowAutocorrect = false)
 
         if (editorInspection.performActionOnEnter && editorInspection.actionId != EditorInfo.IME_ACTION_NONE) {
@@ -1039,10 +1050,10 @@ class IMEService : InputMethodService(), LifecycleOwner, ViewModelStoreOwner, Sa
 
         val lang = effectiveLanguage()
         if (lang == LanguageMode.KO_KR) {
+            val before = ic.getTextBeforeCursor(20, 0)?.toString().orEmpty()
             ic.beginBatchEdit()
             hangulEngine.reset()
             ic.setComposingText("", 1)
-            val before = ic.getTextBeforeCursor(20, 0)?.toString().orEmpty()
             var prefixLen = 0
             for (len in minOf(before.length, suggestion.length) downTo 1) {
                 val suffix = before.takeLast(len)
@@ -1083,6 +1094,9 @@ class IMEService : InputMethodService(), LifecycleOwner, ViewModelStoreOwner, Sa
         val ic = currentInputConnection ?: return
         val step = pinyinEngine.selectCandidate(candidate)
         if (step.committedText != null) {
+            lastDoubleSpacePeriod = false
+            lastAutocorrect = null
+            lastSwipedWord = null
             ic.beginBatchEdit()
             ic.commitText(step.committedText, 1)
             ic.finishComposingText()
@@ -2296,7 +2310,7 @@ private fun TopSuggestionAndToolsBar(
                             .padding(horizontal = 2.dp, vertical = 4.dp)
                             .clip(StuffRadii.smallShape)
                             .background(
-                                if (isAutoCommit) MaterialTheme.colorScheme.primary.copy(alpha = 0.22f).copy(alpha = 0.65f)
+                                if (isAutoCommit) MaterialTheme.colorScheme.primary.copy(alpha = 0.14f)
                                 else Color.Transparent
                             )
                             .pointerInput(suggestion, index) {
@@ -3675,7 +3689,7 @@ fun ClipboardPanel(
                     color = MaterialTheme.colorScheme.onSurface
                 )
             }
-            if (history.isNotEmpty()) {
+            if (combined.any { !it.second }) {
                 TextButton(onClick = onClearUnpinned) {
                     Text("Clear Unpinned", fontSize = 12.sp)
                 }
@@ -3708,7 +3722,7 @@ fun ClipboardPanel(
                         onClick = { onPasteClip(clipText) },
                         shape = StuffRadii.mediumShape,
                         color = if (isPinned) {
-                            MaterialTheme.colorScheme.primary.copy(alpha = 0.22f).copy(alpha = 0.55f)
+                            MaterialTheme.colorScheme.primary.copy(alpha = 0.12f)
                         } else {
                             MaterialTheme.colorScheme.surfaceContainerHighest
                         },

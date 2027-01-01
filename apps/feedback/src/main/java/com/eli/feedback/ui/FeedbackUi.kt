@@ -46,6 +46,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -69,7 +70,9 @@ import com.yilai.stuff.core.StuffShareSheet
 import com.yilai.stuff.kit.StuffMiniAppScreen
 import com.yilai.stuff.kit.StuffScreenState
 import com.yilai.stuff.kit.StuffSectionLabel
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import java.text.DateFormat
 import java.util.Date
 
@@ -87,8 +90,8 @@ internal fun FeedbackScreen() {
     }
     var activeTab by remember { mutableStateOf(FeedbackTab.SEND) }
     var kind by remember { mutableStateOf(FeedbackKind.FEATURE) }
-    var title by remember { mutableStateOf("") }
-    var details by remember { mutableStateOf("") }
+    var title by rememberSaveable { mutableStateOf("") }
+    var details by rememberSaveable { mutableStateOf("") }
     var includeDiagnostics by remember { mutableStateOf(true) }
     var submitting by remember { mutableStateOf(false) }
     var submitError by remember { mutableStateOf<String?>(null) }
@@ -101,28 +104,34 @@ internal fun FeedbackScreen() {
     var polls by remember { mutableStateOf<List<FeedbackPoll>>(emptyList()) }
     var pollsState by remember { mutableStateOf<StuffScreenState>(StuffScreenState.Loading) }
     var pollsAttempt by remember { mutableStateOf(0) }
+    var lastLoadedPollsUrl by remember { mutableStateOf<String?>(null) }
+    var lastLoadedPollsAttempt by remember { mutableStateOf(-1) }
     var votingOptionKey by remember { mutableStateOf<String?>(null) }
     var votedPolls by remember { mutableStateOf(prefs.getStringSet("voted_polls", emptySet()) ?: emptySet()) }
 
     var history by remember { mutableStateOf<List<FeedbackSubmissionRecord>>(emptyList()) }
 
-    val crashSummary = remember {
-        val crashes = StuffCapabilities.readCrashes(context, "feedback")
-        if (crashes.isEmpty()) {
-            ""
-        } else {
-            val formatted = crashes.take(3).joinToString("\n") { crash ->
-                val msg = crash.message.take(160)
-                val topFrame = crash.frames.firstOrNull().orEmpty()
-                "${crash.exception}: $msg ($topFrame)"
-            }
-            FeedbackLogic.scrubDiagnostics(formatted)
-        }
-    }
+    var crashSummary by remember { mutableStateOf("") }
     val deviceInfo = "${Build.MANUFACTURER} ${Build.MODEL} (Android ${Build.VERSION.RELEASE})"
     val appVersion = runCatching {
         context.packageManager.getPackageInfo(context.packageName, 0).versionName ?: "1.6.0"
     }.getOrDefault("1.6.0")
+
+    LaunchedEffect(Unit) {
+        crashSummary = withContext(Dispatchers.IO) {
+            val crashes = StuffCapabilities.readCrashes(context, "feedback")
+            if (crashes.isEmpty()) {
+                ""
+            } else {
+                val formatted = crashes.take(3).joinToString("\n") { crash ->
+                    val msg = crash.message.take(160)
+                    val topFrame = crash.frames.firstOrNull().orEmpty()
+                    "${crash.exception}: $msg ($topFrame)"
+                }
+                FeedbackLogic.scrubDiagnostics(formatted)
+            }
+        }
+    }
 
     LaunchedEffect(Unit) {
         history = repo.loadHistory()
@@ -130,11 +139,17 @@ internal fun FeedbackScreen() {
 
     LaunchedEffect(activeTab, workerUrl, pollsAttempt) {
         if (activeTab == FeedbackTab.POLLS) {
+            if (polls.isNotEmpty() && lastLoadedPollsUrl == workerUrl && lastLoadedPollsAttempt == pollsAttempt) {
+                return@LaunchedEffect
+            }
             pollsState = StuffScreenState.Loading
             repo.fetchPolls(workerUrl)
                 .onSuccess { list ->
-                    polls = list
-                    pollsState = if (list.isEmpty()) {
+                    val deduped = list.distinctBy { it.id }
+                    polls = deduped
+                    lastLoadedPollsUrl = workerUrl
+                    lastLoadedPollsAttempt = pollsAttempt
+                    pollsState = if (deduped.isEmpty()) {
                         StuffScreenState.Empty(
                             glyph = Icons.Rounded.Poll,
                             message = "No active polls right now.",
@@ -236,6 +251,7 @@ internal fun FeedbackScreen() {
         },
         bottomBar = {
             StuffFloatingPillRow(
+                scrollable = false,
                 modifier = Modifier
                     .fillMaxWidth()
                     .padding(horizontal = 20.dp, vertical = 12.dp)
@@ -675,6 +691,7 @@ internal fun FeedbackScreen() {
 
     if (showSettings) {
         var draftUrl by remember(workerUrl) { mutableStateOf(workerUrl) }
+        var urlError by remember(workerUrl) { mutableStateOf<String?>(null) }
         StuffPopup(
             onDismissRequest = { showSettings = false },
             title = "Feedback server",
@@ -682,6 +699,11 @@ internal fun FeedbackScreen() {
             primaryEnabled = draftUrl.isNotBlank(),
             onPrimaryClick = {
                 val cleaned = draftUrl.trim().trimEnd('/')
+                if (!cleaned.startsWith("http://") && !cleaned.startsWith("https://")) {
+                    urlError = "URL must start with http:// or https://"
+                    return@StuffPopup
+                }
+                urlError = null
                 workerUrl = cleaned
                 prefs.edit().putString("worker_url", cleaned).apply()
                 showSettings = false
@@ -697,19 +719,17 @@ internal fun FeedbackScreen() {
         ) {
             OutlinedTextField(
                 value = draftUrl,
-                onValueChange = { draftUrl = it },
+                onValueChange = {
+                    draftUrl = it
+                    urlError = null
+                },
                 label = { Text("Worker URL") },
+                isError = urlError != null,
+                supportingText = urlError?.let { msg -> { Text(msg) } },
                 singleLine = true,
                 shape = StuffRadii.mediumShape,
                 modifier = Modifier.fillMaxWidth()
             )
-            Spacer(Modifier.height(4.dp))
-            Button(
-                onClick = { showSettings = false },
-                modifier = Modifier.fillMaxWidth()
-            ) {
-                Text("Close")
-            }
         }
     }
 }

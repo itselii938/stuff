@@ -137,6 +137,8 @@ import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -598,6 +600,8 @@ fun CameraContent(
     var videoCapture by remember { mutableStateOf<VideoCapture<Recorder>?>(null) }
     var recording by remember { mutableStateOf<Recording?>(null) }
     var isRecording by remember { mutableStateOf(false) }
+    var isFinalizing by remember { mutableStateOf(false) }
+    var isSavingPhoto by remember { mutableStateOf(false) }
     var recordingDurationMillis by remember { mutableLongStateOf(0L) }
 
     var isCameraSwitching by remember { mutableStateOf(false) }
@@ -1068,12 +1072,29 @@ fun CameraContent(
                 val now = System.currentTimeMillis()
                 if (now - lastQrAnalysisAt < 500L) return@setAnalyzer
                 lastQrAnalysisAt = now
-                val buffer = image.planes[0].buffer
+                val plane = image.planes[0]
+                val buffer = plane.buffer
                 val bytes = ByteArray(buffer.remaining())
                 buffer.get(bytes)
-                var source = PlanarYUVLuminanceSource(
-                    bytes, image.width, image.height, 0, 0, image.width, image.height, false
-                )
+                val width = image.width
+                val height = image.height
+                val rowStride = plane.rowStride
+                val pixelStride = plane.pixelStride
+                var source = if (pixelStride == 1 && rowStride >= width && bytes.size >= rowStride * (height - 1) + width) {
+                    PlanarYUVLuminanceSource(bytes, rowStride, height, 0, 0, width, height, false)
+                } else {
+                    val packed = ByteArray(width * height)
+                    for (y in 0 until height) {
+                        val rowOffset = y * rowStride
+                        for (x in 0 until width) {
+                            val idx = rowOffset + x * pixelStride
+                            if (idx < bytes.size) {
+                                packed[y * width + x] = bytes[idx]
+                            }
+                        }
+                    }
+                    PlanarYUVLuminanceSource(packed, width, height, 0, 0, width, height, false)
+                }
                 var text: String? = null
                 for (attempt in 0 until 4) {
                     text = runCatching {
@@ -1130,8 +1151,7 @@ fun CameraContent(
                     lifecycleOwner,
                     selector,
                     preview,
-                    newVideoCapture,
-                    qrAnalysis
+                    newVideoCapture
                 )
             }
         }
@@ -1253,11 +1273,25 @@ fun CameraContent(
             isTimerRunning = false
             if (cameraMode == CameraMode.PHOTO) {
                 imageCapture?.let { capture ->
-                    isCapturing = true
-                    haptic.performHapticFeedback(HapticFeedbackType.LongPress)
-                    takePhoto(context, capture, cameraExecutor, overflowDigitalScale) { uri ->
-                        lastCapturedUri = uri
-                        prefs.edit { putString(KEY_LAST_URI, uri.toString()) }
+                    if (!isSavingPhoto) {
+                        isSavingPhoto = true
+                        isCapturing = true
+                        haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                        takePhoto(
+                            context = context,
+                            imageCapture = capture,
+                            executor = cameraExecutor,
+                            digitalCropFactor = overflowDigitalScale,
+                            onPhotoSaved = { uri ->
+                                isSavingPhoto = false
+                                lastCapturedUri = uri
+                                prefs.edit { putString(KEY_LAST_URI, uri.toString()) }
+                            },
+                            onError = { msg ->
+                                isSavingPhoto = false
+                                feedbackMessage = msg
+                            }
+                        )
                     }
                 }
             }
@@ -1843,26 +1877,44 @@ fun CameraContent(
                     Button(
                         onClick = {
                             if (cameraMode == CameraMode.PHOTO) {
-                                if (timerSeconds > 0) {
-                                    isTimerRunning = true
+                                if (isTimerRunning) {
+                                    isTimerRunning = false
+                                    remainingTimerSeconds = 0
+                                } else if (timerSeconds > 0) {
+                                    if (!isSavingPhoto) isTimerRunning = true
                                 } else {
                                     imageCapture?.let { capture ->
-                                        isCapturing = true
-                                        haptic.performHapticFeedback(HapticFeedbackType.LongPress)
-                                        takePhoto(context, capture, cameraExecutor, overflowDigitalScale) { uri ->
-                                            lastCapturedUri = uri
-                                            prefs.edit { putString(KEY_LAST_URI, uri.toString()) }
+                                        if (!isSavingPhoto) {
+                                            isSavingPhoto = true
+                                            isCapturing = true
+                                            haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                                            takePhoto(
+                                                context = context,
+                                                imageCapture = capture,
+                                                executor = cameraExecutor,
+                                                digitalCropFactor = overflowDigitalScale,
+                                                onPhotoSaved = { uri ->
+                                                    isSavingPhoto = false
+                                                    lastCapturedUri = uri
+                                                    prefs.edit { putString(KEY_LAST_URI, uri.toString()) }
+                                                },
+                                                onError = { msg ->
+                                                    isSavingPhoto = false
+                                                    feedbackMessage = msg
+                                                }
+                                            )
                                         }
                                     }
                                 }
                             } else {
+                                if (isFinalizing) return@Button
                                 if (isRecording) {
+                                    isFinalizing = true
                                     recording?.stop()
-                                    recording = null
-                                    isRecording = false
                                 } else {
                                     videoCapture?.let { vc ->
                                         isRecording = true
+                                        isFinalizing = false
                                         haptic.performHapticFeedback(HapticFeedbackType.LongPress)
                                         recording = startRecording(
                                             context = context,
@@ -1874,10 +1926,12 @@ fun CameraContent(
                                                 prefs.edit { putString(KEY_LAST_URI, uri.toString()) }
                                                 recording = null
                                                 isRecording = false
+                                                isFinalizing = false
                                             },
                                             onRecordingError = { message ->
                                                 recording = null
                                                 isRecording = false
+                                                isFinalizing = false
                                                 feedbackMessage = message
                                             }
                                         )
@@ -1885,7 +1939,18 @@ fun CameraContent(
                                 }
                             }
                         },
-                        modifier = Modifier.size(80.dp),
+                        enabled = !isFinalizing,
+                        modifier = Modifier
+                            .size(80.dp)
+                            .semantics {
+                                contentDescription = when {
+                                    cameraMode == CameraMode.VIDEO && isFinalizing -> "Saving video"
+                                    cameraMode == CameraMode.VIDEO && isRecording -> "Stop recording"
+                                    cameraMode == CameraMode.VIDEO -> "Start recording"
+                                    isTimerRunning -> "Cancel timer"
+                                    else -> "Take photo"
+                                }
+                            },
                         shape = CircleShape,
                         colors = ButtonDefaults.buttonColors(
                             containerColor = if (cameraMode == CameraMode.VIDEO && isRecording) {
@@ -2069,7 +2134,8 @@ private fun takePhoto(
     imageCapture: ImageCapture,
     executor: ExecutorService,
     digitalCropFactor: Float = 1f,
-    onPhotoSaved: (Uri) -> Unit
+    onPhotoSaved: (Uri) -> Unit,
+    onError: (String) -> Unit = {}
 ) {
     val name = SimpleDateFormat("yyyy-MM-dd-HH-mm-ss-SSS", Locale.US)
         .format(System.currentTimeMillis())
@@ -2093,6 +2159,10 @@ private fun takePhoto(
         object : ImageCapture.OnImageSavedCallback {
             override fun onError(exc: ImageCaptureException) {
                 Log.e(TAG, "Photo capture failed: ${exc.message}", exc)
+                ContextCompat.getMainExecutor(context).execute {
+                    android.widget.Toast.makeText(context, "Photo capture failed", android.widget.Toast.LENGTH_SHORT).show()
+                    onError("Photo capture failed")
+                }
             }
 
             override fun onImageSaved(output: ImageCapture.OutputFileResults) {
@@ -2100,9 +2170,8 @@ private fun takePhoto(
                 if (savedUri != null && digitalCropFactor > 1.03f) {
                     applyDigitalZoomCrop(context, savedUri, digitalCropFactor)
                 }
-                Log.d(TAG, "Photo capture succeeded: $savedUri")
                 ContextCompat.getMainExecutor(context).execute {
-                    savedUri?.let(onPhotoSaved)
+                    savedUri?.let(onPhotoSaved) ?: onError("Photo capture failed")
                 }
             }
         }
@@ -2201,44 +2270,45 @@ private fun startRecording(
 
 private fun qrPromptTitle(code: String): String = when {
     com.yilai.stuff.core.StuffProfileSync.inspectSharedCode(code) != null -> "Stuff theme"
-    code.startsWith("http://") || code.startsWith("https://") -> "Link detected"
-    code.startsWith("tel:") -> "Phone number"
-    code.startsWith("mailto:") -> "Email address"
-    code.startsWith("WIFI:") -> "Wi-Fi network"
-    code.startsWith("geo:") -> "Location"
+    code.startsWith("http://", ignoreCase = true) || code.startsWith("https://", ignoreCase = true) -> "Link detected"
+    code.startsWith("tel:", ignoreCase = true) -> "Phone number"
+    code.startsWith("mailto:", ignoreCase = true) -> "Email address"
+    code.startsWith("WIFI:", ignoreCase = true) -> "Wi-Fi network"
+    code.startsWith("geo:", ignoreCase = true) -> "Location"
     else -> "QR code"
 }
 
 private fun qrPromptAction(code: String): String = when {
     com.yilai.stuff.core.StuffProfileSync.inspectSharedCode(code) != null -> "Preview"
-    code.startsWith("http://") || code.startsWith("https://") -> "Open"
-    code.startsWith("tel:") -> "Call"
-    code.startsWith("mailto:") -> "Email"
-    code.startsWith("WIFI:") -> "Copy password"
-    code.startsWith("geo:") -> "Map"
+    code.startsWith("http://", ignoreCase = true) || code.startsWith("https://", ignoreCase = true) -> "Open"
+    code.startsWith("tel:", ignoreCase = true) -> "Call"
+    code.startsWith("mailto:", ignoreCase = true) -> "Email"
+    code.startsWith("WIFI:", ignoreCase = true) -> "Copy password"
+    code.startsWith("geo:", ignoreCase = true) -> "Map"
     else -> "Copy"
 }
+
+private fun unescapeWifiQrValue(value: String): String =
+    value.replace(Regex("""\\([\\;,:"])"""), "$1")
 
 private fun handleQrAction(context: Context, code: String) {
     runCatching {
         when {
-            code.startsWith("http://") || code.startsWith("https://") ||
-                code.startsWith("geo:") || code.startsWith("tel:") || code.startsWith("mailto:") -> {
-                val uri = if (code.startsWith("http://") || code.startsWith("https://")) {
-                    Uri.parse(code)
-                } else {
-                    Uri.parse(code)
-                }
+            code.startsWith("http://", ignoreCase = true) || code.startsWith("https://", ignoreCase = true) ||
+                code.startsWith("geo:", ignoreCase = true) || code.startsWith("tel:", ignoreCase = true) ||
+                code.startsWith("mailto:", ignoreCase = true) -> {
+                val uri = Uri.parse(code)
                 val intent = when {
-                    code.startsWith("tel:") -> Intent(Intent.ACTION_DIAL, uri)
-                    code.startsWith("mailto:") -> Intent(Intent.ACTION_SENDTO, uri)
+                    code.startsWith("tel:", ignoreCase = true) -> Intent(Intent.ACTION_DIAL, uri)
+                    code.startsWith("mailto:", ignoreCase = true) -> Intent(Intent.ACTION_SENDTO, uri)
                     else -> Intent(Intent.ACTION_VIEW, uri)
                 }
                 intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
                 context.startActivity(intent)
             }
-            code.startsWith("WIFI:") -> {
-                val password = Regex("P:(.*?);").find(code)?.groupValues?.get(1).orEmpty()
+            code.startsWith("WIFI:", ignoreCase = true) -> {
+                val rawPassword = Regex("""P:((?:\\.|[^;])*)""").find(code)?.groupValues?.get(1).orEmpty()
+                val password = unescapeWifiQrValue(rawPassword)
                 val clipboard = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
                 clipboard.setPrimaryClip(ClipData.newPlainText("Wi-Fi password", password))
                 android.widget.Toast.makeText(context, "Wi-Fi password copied", android.widget.Toast.LENGTH_SHORT).show()

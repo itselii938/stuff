@@ -81,9 +81,9 @@ fun MainScreen(viewModel: MainViewModel) {
                         }
                         if (bytes != null) {
                             viewModel.handleFileSelection(pickedUri, fileName, bytes)
+                            viewModel.checkAndSendFile()
                         }
                     } catch (e: Exception) {
-                        e.printStackTrace()
                         viewModel.statusMessage = "Could not read that file"
                     }
                 }

@@ -14,7 +14,10 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import okhttp3.OkHttpClient
 import okhttp3.Request
+import java.io.ByteArrayOutputStream
 import java.util.concurrent.TimeUnit
+
+private const val MAX_BUNDLE_BYTES = 24L * 1024L * 1024L
 
 class VerifiedStoreRepository(private val context: Context) {
 
@@ -57,16 +60,35 @@ class VerifiedStoreRepository(private val context: Context) {
             return@withContext Result.failure(IllegalStateException("Guest profile cannot install sideloaded apps."))
         }
         runCatching {
+            if (!app.bundleUrl.startsWith("https://", ignoreCase = true)) {
+                error("Bundle URL must use HTTPS.")
+            }
             val req = Request.Builder().url(app.bundleUrl).get().build()
             val zipBytes = http.newCall(req).execute().use { resp ->
                 if (!resp.isSuccessful) {
                     error("Bundle download failed (${resp.code}).")
                 }
-                val bytes = resp.body?.bytes() ?: error("Empty bundle download.")
-                if (bytes.size > 24L * 1024L * 1024L) {
+                val body = resp.body ?: error("Empty bundle download.")
+                val contentLength = body.contentLength()
+                if (contentLength > MAX_BUNDLE_BYTES) {
                     error("Bundle exceeds 24 MB limit.")
                 }
-                bytes
+                body.byteStream().use { input ->
+                    val out = ByteArrayOutputStream()
+                    val buf = ByteArray(16 * 1024)
+                    var total = 0L
+                    while (true) {
+                        val read = input.read(buf)
+                        if (read <= 0) break
+                        total += read
+                        if (total > MAX_BUNDLE_BYTES) {
+                            error("Bundle exceeds 24 MB limit.")
+                        }
+                        out.write(buf, 0, read)
+                    }
+                    if (total == 0L) error("Empty bundle download.")
+                    out.toByteArray()
+                }
             }
             VerifiedCatalogVerifier.verifyBundleForInstall(app, catalog, zipBytes).getOrThrow()
             val record = StuffSideloadStore.installWebBundleBytes(

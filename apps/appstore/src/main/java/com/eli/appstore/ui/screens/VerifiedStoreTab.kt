@@ -211,6 +211,9 @@ private fun VerifiedStoreAppCard(
                         OutlinedButton(onClick = onOpen, enabled = !isBusy) {
                             Text("Open")
                         }
+                        OutlinedButton(onClick = onRequestUninstall, enabled = !isBusy) {
+                            Icon(Icons.Rounded.DeleteOutline, contentDescription = "Uninstall", modifier = Modifier.size(16.dp))
+                        }
                     }
                     else -> {
                         Button(

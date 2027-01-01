@@ -82,10 +82,12 @@ fun CommandsScreen(viewModel: MainViewModel) {
     val storeRepo = remember(context) { VerifiedStoreRepository(context) }
     var storeState by remember { mutableStateOf<StuffScreenState>(StuffScreenState.Loading) }
     var storeCatalog by remember { mutableStateOf<VerifiedCatalogDocument?>(null) }
+    var storeSearchQuery by remember { mutableStateOf("") }
     var installedSideloads by remember { mutableStateOf<Map<String, SideloadedAppRecord>>(emptyMap()) }
     var storeBusyAppId by remember { mutableStateOf<String?>(null) }
     var confirmUninstallSideload by remember { mutableStateOf<VerifiedAppEntry?>(null) }
     var storeRefreshNonce by remember { mutableIntStateOf(0) }
+    var lastLoadedRefreshNonce by remember { mutableIntStateOf(-1) }
 
     LaunchedEffect(activeTab, storeRefreshNonce) {
         if (activeTab == "store") {
@@ -95,11 +97,12 @@ fun CommandsScreen(viewModel: MainViewModel) {
                     message = "Guest profile cannot install verified sideloaded mini-apps.",
                     onGrant = {}
                 )
-            } else {
+            } else if (storeCatalog == null || lastLoadedRefreshNonce != storeRefreshNonce) {
                 storeState = StuffScreenState.Loading
                 storeRepo.fetchCatalog()
                     .onSuccess { doc ->
                         storeCatalog = doc
+                        lastLoadedRefreshNonce = storeRefreshNonce
                         storeState = StuffScreenState.Ready
                     }
                     .onFailure { err ->
@@ -126,6 +129,7 @@ fun CommandsScreen(viewModel: MainViewModel) {
     var confirmClearPkg by remember { mutableStateOf<String?>(null) }
     var confirmUninstallPkg by remember { mutableStateOf<String?>(null) }
     var confirmForceStopPkg by remember { mutableStateOf<String?>(null) }
+    var confirmDisablePkg by remember { mutableStateOf<String?>(null) }
 
     DisposableEffect(Unit) {
         val permListener = Shizuku.OnRequestPermissionResultListener { _, grantResult ->
@@ -170,7 +174,7 @@ fun CommandsScreen(viewModel: MainViewModel) {
                 AppFilter.ALL -> true
                 AppFilter.USER -> !isStuffPackage(pkg)
                 AppFilter.STUFF -> isStuffPackage(pkg)
-                AppFilter.DISABLED -> !app.isEnabled
+                AppFilter.DISABLED -> !app.isEnabled || app.isHidden || app.isSuspended
             }
             val matchesQuery = searchQuery.isBlank() ||
                 app.label.contains(searchQuery, ignoreCase = true) ||
@@ -183,12 +187,15 @@ fun CommandsScreen(viewModel: MainViewModel) {
         title = if (activeTab == "store") "Verified Store" else "Commands",
         subtitle = if (activeTab == "store") "Signed third-party mini-apps" else "Apps and device actions",
         search = com.yilai.stuff.kit.StuffSearchSpec(
-            query = searchQuery,
-            onQueryChange = { viewModel.onSearchQueryChange(it) },
+            query = if (activeTab == "store") storeSearchQuery else searchQuery,
+            onQueryChange = { q ->
+                if (activeTab == "store") storeSearchQuery = q else viewModel.onSearchQueryChange(q)
+            },
             placeholder = if (activeTab == "store") "Search store" else "Search apps"
         ),
         bottomBar = {
             StuffFloatingPillRow(
+                scrollable = false,
                 modifier = Modifier
                     .fillMaxWidth()
                     .padding(horizontal = 20.dp, vertical = 12.dp)
@@ -196,12 +203,14 @@ fun CommandsScreen(viewModel: MainViewModel) {
                 StuffGlassSegmentTab(
                     label = "Store",
                     selected = activeTab == "store",
-                    onClick = { activeTab = "store" }
+                    onClick = { activeTab = "store" },
+                    modifier = Modifier.weight(1f)
                 )
                 StuffGlassSegmentTab(
                     label = "Commands",
                     selected = activeTab == "commands",
-                    onClick = { activeTab = "commands" }
+                    onClick = { activeTab = "commands" },
+                    modifier = Modifier.weight(1f)
                 )
             }
         },
@@ -212,7 +221,7 @@ fun CommandsScreen(viewModel: MainViewModel) {
                     catalog = storeCatalog,
                     installedMap = installedSideloads,
                     busyAppId = storeBusyAppId,
-                    searchQuery = searchQuery,
+                    searchQuery = storeSearchQuery,
                     onRetry = { storeRefreshNonce++ },
                     onInstallOrUpdate = { entry ->
                         val cat = storeCatalog ?: return@verifiedStoreItems
@@ -372,7 +381,7 @@ fun CommandsScreen(viewModel: MainViewModel) {
                                         modifier = Modifier.fillMaxWidth()
                                     ) {
                                         Text(
-                                            text = "adb shell dpm set-device-owner com.yilai.appstore/com.eli.appstore.utils.DeviceAdminReceiver",
+                                            text = "adb shell dpm set-device-owner ${context.packageName}/com.eli.appstore.utils.DeviceAdminReceiver",
                                             modifier = Modifier.padding(10.dp),
                                             style = MaterialTheme.typography.labelSmall,
                                             fontFamily = FontFamily.Monospace,
@@ -425,7 +434,10 @@ fun CommandsScreen(viewModel: MainViewModel) {
                             "launch" -> {
                                 val launch = context.packageManager.getLaunchIntentForPackage(packageName)
                                 if (launch != null) {
-                                    context.startActivity(launch)
+                                    runCatching { context.startActivity(launch) }
+                                        .onFailure {
+                                            Toast.makeText(context, "Could not launch app", Toast.LENGTH_SHORT).show()
+                                        }
                                 } else {
                                     Toast.makeText(context, "No launchable activity", Toast.LENGTH_SHORT).show()
                                 }
@@ -434,7 +446,10 @@ fun CommandsScreen(viewModel: MainViewModel) {
                                 val intent = Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS).apply {
                                     data = Uri.parse("package:$packageName")
                                 }
-                                context.startActivity(intent)
+                                runCatching { context.startActivity(intent) }
+                                    .onFailure {
+                                        Toast.makeText(context, "Could not open app info", Toast.LENGTH_SHORT).show()
+                                    }
                             }
                             "inspect" -> {
                                 scope.launch {
@@ -453,9 +468,7 @@ fun CommandsScreen(viewModel: MainViewModel) {
                             "enable" -> viewModel.setPackageState(context, packageName, true) {
                                 Toast.makeText(context, it, Toast.LENGTH_SHORT).show()
                             }
-                            "disable" -> viewModel.setPackageState(context, packageName, false) {
-                                Toast.makeText(context, it, Toast.LENGTH_SHORT).show()
-                            }
+                            "disable" -> confirmDisablePkg = packageName
                             "force_stop" -> confirmForceStopPkg = packageName
                             "clear_data" -> confirmClearPkg = packageName
                             "uninstall" -> confirmUninstallPkg = packageName
@@ -497,14 +510,14 @@ fun CommandsScreen(viewModel: MainViewModel) {
                 val cmd = raw.trim()
                 if (cmd.isNotEmpty() && !isRunningShell) {
                     isRunningShell = true
-                    terminalLines = terminalLines + "$ $cmd"
+                    terminalLines = (terminalLines + "$ $cmd").takeLast(500)
                     terminalInput = ""
                     scope.launch {
                         val lowerCmd = cmd.lowercase()
                         val res = when {
                             lowerCmd == "install-python" -> {
                                 val msg = com.eli.appstore.utils.PythonRuntimeManager.installPython(context) { status ->
-                                    terminalLines = terminalLines + status
+                                    terminalLines = (terminalLines + status).takeLast(500)
                                 }
                                 com.eli.appstore.utils.ShellResult(0, msg, "")
                             }
@@ -516,10 +529,10 @@ fun CommandsScreen(viewModel: MainViewModel) {
                             else -> LocalShell.run(cmd)
                         }
                         val body = res.combined.trim().take(12000)
-                        terminalLines = terminalLines + buildList {
+                        terminalLines = (terminalLines + buildList {
                             if (body.isNotEmpty()) add(body)
                             add("[exit ${res.exitCode}]")
-                        }
+                        }).takeLast(500)
                         isRunningShell = false
                     }
                 }
@@ -563,6 +576,24 @@ fun CommandsScreen(viewModel: MainViewModel) {
             },
             secondaryLabel = "Cancel",
             onSecondaryClick = { confirmUninstallPkg = null },
+        )
+    }
+
+    confirmDisablePkg?.let { pkg ->
+        com.yilai.stuff.core.StuffPopup(
+            onDismissRequest = { confirmDisablePkg = null },
+            title = "Freeze $pkg?",
+            message = "The app will be disabled until you unfreeze it here.",
+            primaryLabel = "Freeze",
+            destructive = true,
+            onPrimaryClick = {
+                confirmDisablePkg = null
+                viewModel.setPackageState(context, pkg, false) {
+                    Toast.makeText(context, it, Toast.LENGTH_SHORT).show()
+                }
+            },
+            secondaryLabel = "Cancel",
+            onSecondaryClick = { confirmDisablePkg = null },
         )
     }
 

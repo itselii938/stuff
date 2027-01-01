@@ -15,6 +15,7 @@ import androidx.compose.foundation.gestures.detectDragGestures
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.ScrollState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -37,6 +38,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
@@ -100,8 +102,10 @@ internal fun MainSettingsScreen(
     }
 
     var selectedTab by remember { mutableStateOf(SettingsTab.APPEARANCE) }
-    val scrollState = rememberScrollState()
+    val scrollStates = remember { SettingsTab.entries.associateWith { ScrollState(0) } }
+    val scrollState = scrollStates.getValue(selectedTab)
     val topInset = WindowInsets.statusBars.asPaddingValues().calculateTopPadding()
+    val navInset = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
 
     Box(modifier = modifier.fillMaxSize()) {
         Column(
@@ -112,7 +116,7 @@ internal fun MainSettingsScreen(
                     start = StuffSpace.gutter,
                     end = StuffSpace.gutter,
                     top = topInset + StuffSpace.header + StuffSpace.gap,
-                    bottom = 120.dp
+                    bottom = navInset + 140.dp
                 ),
             verticalArrangement = Arrangement.spacedBy(StuffSpace.gap)
         ) {
@@ -120,7 +124,9 @@ internal fun MainSettingsScreen(
                 isEnabled = isEnabled,
                 isSelected = isSelected,
                 onEnableClick = {
-                    context.startActivity(Intent(Settings.ACTION_INPUT_METHOD_SETTINGS))
+                    runCatching {
+                        context.startActivity(Intent(Settings.ACTION_INPUT_METHOD_SETTINGS))
+                    }
                 },
                 onSelectClick = {
                     val imm = context.getSystemService(Context.INPUT_METHOD_SERVICE) as InputMethodManager
@@ -198,7 +204,8 @@ private fun SetupStatusBanner(
                     } else {
                         "One step left. Make Keyboard your default input method."
                     },
-                    onGrant = if (!isEnabled) onEnableClick else onSelectClick
+                    onGrant = if (!isEnabled) onEnableClick else onSelectClick,
+                    actionLabel = if (!isEnabled) "Open Settings" else "Choose"
                 ),
                 modifier = Modifier.fillMaxWidth()
             )
@@ -479,7 +486,7 @@ private fun AppearanceAndLayoutTab(
                             Icon(
                                 imageVector = KeyboardIcons.CheckDone,
                                 contentDescription = null,
-                                tint = Color.Black,
+                                tint = if (swatchColor.luminance() > 0.5f) Color.Black else Color.White,
                                 modifier = Modifier.size(18.dp)
                             )
                         }
@@ -849,6 +856,7 @@ private fun LanguagesAndSmartTypingTab(keyboardSettings: KeyboardSettings) {
                     }
                     Switch(
                         checked = enabled,
+                        enabled = !(enabled && enabledLangs.size <= 1),
                         onCheckedChange = { keyboardSettings.toggleLanguageEnabled(lang, it) }
                     )
                 }

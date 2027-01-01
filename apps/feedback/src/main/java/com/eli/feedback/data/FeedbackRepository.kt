@@ -13,6 +13,7 @@ import okhttp3.Request
 import okhttp3.RequestBody.Companion.toRequestBody
 import org.json.JSONObject
 import java.io.File
+import java.net.URLEncoder
 import java.util.UUID
 import java.util.concurrent.TimeUnit
 
@@ -72,9 +73,13 @@ class FeedbackRepository(private val context: Context) {
         withContext(Dispatchers.IO) {
             runCatching {
                 val base = workerUrl.trim().trimEnd('/')
+                require(base.startsWith("http://") || base.startsWith("https://")) {
+                    "Invalid Feedback server URL."
+                }
+                val encodedPollId = URLEncoder.encode(pollId, "UTF-8")
                 val payload = JSONObject().put("optionId", optionId).toString()
                 val req = Request.Builder()
-                    .url("$base/polls/$pollId/vote")
+                    .url("$base/polls/$encodedPollId/vote")
                     .post(payload.toRequestBody(JSON_MEDIA_TYPE))
                     .build()
                 http.newCall(req).execute().use { resp ->
@@ -107,7 +112,7 @@ class FeedbackRepository(private val context: Context) {
                 details = details,
                 diagnosticsBlock = diagnosticsBlock
             )
-            val wireType = if (kind == FeedbackKind.BUG) "bug" else "feature"
+            val wireType = kind.wireValue
             val payload = JSONObject()
                 .put("type", wireType)
                 .put("category", kind.wireValue)
