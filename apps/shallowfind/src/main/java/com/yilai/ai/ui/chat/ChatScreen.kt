@@ -14,6 +14,7 @@ import androidx.compose.ui.draganddrop.DragAndDropTarget
 import androidx.compose.ui.draganddrop.toAndroidDragEvent
 import androidx.compose.foundation.layout.asPaddingValues
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.ime
 import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.statusBars
 import androidx.compose.foundation.layout.statusBarsPadding
@@ -117,6 +118,7 @@ fun ChatScreen(
     val aiOutputStarted by viewModel.currentTurnOutputStarted.collectAsStateWithLifecycle()
     val isLocalMode by viewModel.isLocalMode.collectAsStateWithLifecycle()
     val localEngineState by viewModel.localEngineState.collectAsStateWithLifecycle()
+    val localModelEntries by viewModel.localModelEntries.collectAsStateWithLifecycle()
     val crashedLocalModelId by viewModel.crashedLocalModelId.collectAsStateWithLifecycle()
     val localActiveSupportsVision by viewModel.localActiveSupportsVision.collectAsStateWithLifecycle()
     val remoteCatalog by viewModel.remoteModelCatalog.collectAsStateWithLifecycle()
@@ -240,6 +242,8 @@ fun ChatScreen(
     val topInset = androidx.compose.foundation.layout.WindowInsets.statusBars
         .asPaddingValues().calculateTopPadding()
     val bottomInset = androidx.compose.foundation.layout.WindowInsets.navigationBars
+        .asPaddingValues().calculateBottomPadding()
+    val imeBottomInset = androidx.compose.foundation.layout.WindowInsets.ime
         .asPaddingValues().calculateBottomPadding()
 
     val dropTarget = remember(viewModel, appContext) {
@@ -425,7 +429,7 @@ fun ChatScreen(
                     upstreamIssue?.let { text ->
                         Surface(
                             shape = StuffRadii.mediumShape,
-                            color = MaterialTheme.colorScheme.surfaceContainerHigh,
+                            color = MaterialTheme.colorScheme.errorContainer,
                             modifier = Modifier.fillMaxWidth().padding(horizontal = StuffSpace.gutter),
                         ) {
                             Row(
@@ -499,11 +503,13 @@ fun ChatScreen(
                     isTempChat = isTempChat,
                     textingMode = textingMode,
                     greeting = viewModel.launchGreeting,
-                    needsLocalModel = isLocalMode && localEngineState !is LocalEngineState.Loaded && crashedLocalModelId == null,
+                    needsLocalModel = isLocalMode &&
+                        localModelEntries.none { it.status == com.yilai.ai.data.local.ModelInstallStatus.INSTALLED } &&
+                        crashedLocalModelId == null,
                     onOpenSettings = onOpenSettings,
                     onRegenerate = { viewModel.regenerateLastResponse() },
                     topContentPadding = topInset + StuffSpace.header + StuffSpace.gap,
-                    bottomContentPadding = bottomInset + 84.dp,
+                    bottomContentPadding = maxOf(bottomInset, imeBottomInset) + 84.dp,
                     modifier = Modifier.fillMaxSize(),
                 )
             }

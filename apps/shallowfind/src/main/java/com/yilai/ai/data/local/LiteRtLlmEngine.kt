@@ -340,9 +340,7 @@ class LiteRtLlmEngine(
 
     override fun onTrimMemory(level: Int) {
         if (generatingFlag.get()) return
-        val isSevereTrim = level >= ComponentCallbacks2.TRIM_MEMORY_RUNNING_CRITICAL ||
-            level == ComponentCallbacks2.TRIM_MEMORY_COMPLETE ||
-            level == ComponentCallbacks2.TRIM_MEMORY_BACKGROUND
+        val isSevereTrim = level >= ComponentCallbacks2.TRIM_MEMORY_BACKGROUND
         if (isSevereTrim && nativeEngine != null) {
             scope.launch {
                 mutex.withLock {

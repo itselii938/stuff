@@ -20,6 +20,7 @@ import android.os.IBinder
 import android.util.DisplayMetrics
 import android.util.Log
 import android.view.WindowManager
+import androidx.core.app.ServiceCompat
 import kotlinx.coroutines.CompletableDeferred
 
 /**
@@ -60,7 +61,12 @@ class ScreenCaptureService : Service() {
     override fun onBind(intent: Intent?): IBinder? = null
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
-        startForeground(NOTIFICATION_ID, buildNotification())
+        val fgsType = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+            ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PROJECTION
+        } else {
+            0
+        }
+        ServiceCompat.startForeground(this, NOTIFICATION_ID, buildNotification(), fgsType)
 
         val resultCode = intent?.getIntExtra(EXTRA_RESULT_CODE, 0) ?: 0
         val data = intent?.parcelableIntent(EXTRA_DATA)
@@ -155,6 +161,12 @@ class ScreenCaptureService : Service() {
     }
 
     private fun finish() {
+        releaseResources()
+        stopForeground(STOP_FOREGROUND_REMOVE)
+        stopSelf()
+    }
+
+    private fun releaseResources() {
         runCatching { virtualDisplay?.release() }
         virtualDisplay = null
         runCatching { reader?.close() }
@@ -165,12 +177,14 @@ class ScreenCaptureService : Service() {
         thread?.quitSafely()
         thread = null
         handler = null
-        stopForeground(STOP_FOREGROUND_REMOVE)
-        stopSelf()
     }
 
     override fun onDestroy() {
-        ScreenCaptureBridge.deliver(null)
+        if (!delivered) {
+            delivered = true
+            ScreenCaptureBridge.deliver(null)
+        }
+        releaseResources()
         super.onDestroy()
     }
 

@@ -434,45 +434,55 @@ class WorkerDaemonService : Service() {
     }
 
     private fun postJson(urlStr: String, json: String, token: String): JSONObject? = runCatching {
-        val conn = (URL(urlStr).openConnection() as HttpURLConnection).apply {
-            requestMethod = "POST"
-            connectTimeout = 8_000
-            readTimeout = 8_000
-            doOutput = true
-            setRequestProperty("Content-Type", "application/json")
-            setRequestProperty("Authorization", "Bearer $token")
-            setRequestProperty("X-Device-Id", settings.deviceId)
-            setRequestProperty("X-Device-Name", settings.deviceAlias)
+        var conn: HttpURLConnection? = null
+        try {
+            conn = (URL(urlStr).openConnection() as HttpURLConnection).apply {
+                requestMethod = "POST"
+                connectTimeout = 8_000
+                readTimeout = 8_000
+                doOutput = true
+                setRequestProperty("Content-Type", "application/json")
+                setRequestProperty("Authorization", "Bearer $token")
+                setRequestProperty("X-Device-Id", settings.deviceId)
+                setRequestProperty("X-Device-Name", settings.deviceAlias)
+            }
+            conn.outputStream.use { it.write(json.toByteArray(Charsets.UTF_8)) }
+            val code = conn.responseCode
+            if (code == 401) {
+                handleRemoteSignOut()
+                null
+            } else if (code in 200..299) {
+                val reply = BufferedReader(InputStreamReader(conn.inputStream, Charsets.UTF_8)).use { it.readText() }
+                JSONObject(reply)
+            } else null
+        } finally {
+            conn?.disconnect()
         }
-        conn.outputStream.use { it.write(json.toByteArray(Charsets.UTF_8)) }
-        val code = conn.responseCode
-        if (code == 401) {
-            handleRemoteSignOut()
-            null
-        } else if (code in 200..299) {
-            val reply = BufferedReader(InputStreamReader(conn.inputStream, Charsets.UTF_8)).use { it.readText() }
-            JSONObject(reply)
-        } else null
     }.getOrNull()
 
     private fun getJson(urlStr: String, token: String, readTimeoutMs: Int = 8_000): JSONObject? = runCatching {
-        val conn = (URL(urlStr).openConnection() as HttpURLConnection).apply {
-            requestMethod = "GET"
-            connectTimeout = 8_000
-            readTimeout = readTimeoutMs
-            setRequestProperty("Accept", "application/json")
-            setRequestProperty("Authorization", "Bearer $token")
-            setRequestProperty("X-Device-Id", settings.deviceId)
-            setRequestProperty("X-Device-Name", settings.deviceAlias)
+        var conn: HttpURLConnection? = null
+        try {
+            conn = (URL(urlStr).openConnection() as HttpURLConnection).apply {
+                requestMethod = "GET"
+                connectTimeout = 8_000
+                readTimeout = readTimeoutMs
+                setRequestProperty("Accept", "application/json")
+                setRequestProperty("Authorization", "Bearer $token")
+                setRequestProperty("X-Device-Id", settings.deviceId)
+                setRequestProperty("X-Device-Name", settings.deviceAlias)
+            }
+            val code = conn.responseCode
+            if (code == 401) {
+                handleRemoteSignOut()
+                null
+            } else if (code in 200..299) {
+                val reply = BufferedReader(InputStreamReader(conn.inputStream, Charsets.UTF_8)).use { it.readText() }
+                JSONObject(reply)
+            } else null
+        } finally {
+            conn?.disconnect()
         }
-        val code = conn.responseCode
-        if (code == 401) {
-            handleRemoteSignOut()
-            null
-        } else if (code in 200..299) {
-            val reply = BufferedReader(InputStreamReader(conn.inputStream, Charsets.UTF_8)).use { it.readText() }
-            JSONObject(reply)
-        } else null
     }.getOrNull()
 
     companion object {

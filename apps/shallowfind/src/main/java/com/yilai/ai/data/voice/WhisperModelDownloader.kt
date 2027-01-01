@@ -6,8 +6,10 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import java.io.File
 import java.net.HttpURLConnection
@@ -32,6 +34,7 @@ object WhisperModelDownloader {
     private val _state = MutableStateFlow(State())
     val state: StateFlow<State> = _state
 
+    @Volatile
     private var job: Job? = null
 
     fun refresh(context: Context) {
@@ -47,35 +50,41 @@ object WhisperModelDownloader {
             val part = File(target.parentFile, target.name + ".part")
             runCatching {
                 part.delete()
-                val conn = (URL(URL).openConnection() as HttpURLConnection).apply {
-                    instanceFollowRedirects = true
-                    connectTimeout = 15_000
-                    readTimeout = 30_000
-                }
-                conn.connect()
-                val code = conn.responseCode
-                if (code !in 200..299) error("HTTP $code")
-                val total = conn.contentLengthLong
-                conn.inputStream.use { input ->
-                    part.outputStream().use { output ->
-                        val buffer = ByteArray(64 * 1024)
-                        var written = 0L
-                        var lastTick = 0L
-                        while (true) {
-                            val read = input.read(buffer)
-                            if (read <= 0) break
-                            output.write(buffer, 0, read)
-                            written += read
-                            val now = System.currentTimeMillis()
-                            if (now - lastTick > 400) {
-                                lastTick = now
-                                _state.value = _state.value.copy(
-                                    progress = if (total > 0) written.toFloat() / total.toFloat() else 0f
-                                )
-                            }
-                        }
-                        if (written < MIN_VALID_BYTES) error("Download too small")
+                var conn: HttpURLConnection? = null
+                try {
+                    conn = (URL(URL).openConnection() as HttpURLConnection).apply {
+                        instanceFollowRedirects = true
+                        connectTimeout = 15_000
+                        readTimeout = 30_000
                     }
+                    conn.connect()
+                    val code = conn.responseCode
+                    if (code !in 200..299) error("HTTP $code")
+                    val total = conn.contentLengthLong
+                    conn.inputStream.use { input ->
+                        part.outputStream().use { output ->
+                            val buffer = ByteArray(64 * 1024)
+                            var written = 0L
+                            var lastTick = 0L
+                            while (currentCoroutineContext().isActive) {
+                                val read = input.read(buffer)
+                                if (read <= 0) break
+                                output.write(buffer, 0, read)
+                                written += read
+                                val now = System.currentTimeMillis()
+                                if (now - lastTick > 400) {
+                                    lastTick = now
+                                    _state.value = _state.value.copy(
+                                        progress = if (total > 0) written.toFloat() / total.toFloat() else 0f
+                                    )
+                                }
+                            }
+                            if (!currentCoroutineContext().isActive) error("Download cancelled")
+                            if (written < MIN_VALID_BYTES) error("Download too small")
+                        }
+                    }
+                } finally {
+                    conn?.disconnect()
                 }
                 if (target.exists()) target.delete()
                 if (!part.renameTo(target)) error("Could not move model into place")

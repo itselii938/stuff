@@ -23,6 +23,7 @@ import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -32,6 +33,9 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import com.yilai.ai.worker.WorkerDaemonService
 import com.yilai.ai.worker.WorkerDeviceAdminReceiver
 import com.yilai.ai.worker.WorkerSettings
@@ -44,13 +48,32 @@ fun WorkerDashboardDialog(onDismiss: () -> Unit) {
     var peerHosting by remember { mutableStateOf(settings.peerHostingEnabled) }
 
     val pm = remember { context.getSystemService(PowerManager::class.java) }
-    val batteryUnrestricted = remember { pm?.isIgnoringBatteryOptimizations(context.packageName) == true }
     val dpm = remember { context.getSystemService(DevicePolicyManager::class.java) }
-    val adminActive = remember {
-        dpm?.isAdminActive(ComponentName(context, WorkerDeviceAdminReceiver::class.java)) == true
-    }
     val nm = remember { context.getSystemService(NotificationManager::class.java) }
-    val dndGranted = remember { nm?.isNotificationPolicyAccessGranted == true }
+    val adminComponent = remember { ComponentName(context, WorkerDeviceAdminReceiver::class.java) }
+
+    var batteryUnrestricted by remember {
+        mutableStateOf(pm?.isIgnoringBatteryOptimizations(context.packageName) == true)
+    }
+    var adminActive by remember {
+        mutableStateOf(dpm?.isAdminActive(adminComponent) == true)
+    }
+    var dndGranted by remember {
+        mutableStateOf(nm?.isNotificationPolicyAccessGranted == true)
+    }
+
+    val lifecycleOwner = LocalLifecycleOwner.current
+    DisposableEffect(lifecycleOwner) {
+        val observer = LifecycleEventObserver { _, event ->
+            if (event == Lifecycle.Event.ON_RESUME) {
+                batteryUnrestricted = pm?.isIgnoringBatteryOptimizations(context.packageName) == true
+                adminActive = dpm?.isAdminActive(adminComponent) == true
+                dndGranted = nm?.isNotificationPolicyAccessGranted == true
+            }
+        }
+        lifecycleOwner.lifecycle.addObserver(observer)
+        onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
+    }
 
     com.yilai.stuff.core.StuffPopup(
         onDismissRequest = onDismiss,
@@ -93,16 +116,20 @@ fun WorkerDashboardDialog(onDismiss: () -> Unit) {
                 HorizontalDivider()
 
                 WorkerActionRow("Accessibility Service", "Screen reading & UI automation") {
-                    context.startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+                    runCatching {
+                        context.startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+                    }
                 }
                 WorkerActionRow("Notification Access", "Read & dismiss notifications") {
-                    context.startActivity(Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+                    runCatching {
+                        context.startActivity(Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+                    }
                 }
                 WorkerActionRow("Device Admin", if (adminActive) "Enabled" else "Lock screen control") {
                     val i = Intent(DevicePolicyManager.ACTION_ADD_DEVICE_ADMIN)
-                        .putExtra(DevicePolicyManager.EXTRA_DEVICE_ADMIN, ComponentName(context, WorkerDeviceAdminReceiver::class.java))
+                        .putExtra(DevicePolicyManager.EXTRA_DEVICE_ADMIN, adminComponent)
                         .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-                    context.startActivity(i)
+                    runCatching { context.startActivity(i) }
                 }
                 WorkerActionRow("Battery Unrestricted", if (batteryUnrestricted) "Granted" else "Recommended for always-on") {
                     val i = Intent(Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS)
@@ -111,7 +138,9 @@ fun WorkerDashboardDialog(onDismiss: () -> Unit) {
                     runCatching { context.startActivity(i) }
                 }
         WorkerActionRow("Do Not Disturb Access", if (dndGranted) "Granted" else "Toggle DND") {
-            context.startActivity(Intent(Settings.ACTION_NOTIFICATION_POLICY_ACCESS_SETTINGS).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+            runCatching {
+                context.startActivity(Intent(Settings.ACTION_NOTIFICATION_POLICY_ACCESS_SETTINGS).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+            }
         }
     }
 }

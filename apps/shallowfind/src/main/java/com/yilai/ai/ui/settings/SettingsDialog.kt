@@ -944,8 +944,24 @@ fun SettingsDialog(
                         }
                     }
                     if (memories.isNotEmpty()) {
-                        TextButton(onClick = { viewModel.clearMemories() }) {
+                        var showClearMemoriesConfirm by remember { mutableStateOf(false) }
+                        TextButton(onClick = { showClearMemoriesConfirm = true }) {
                             Text("Clear all")
+                        }
+                        if (showClearMemoriesConfirm) {
+                            com.yilai.stuff.core.StuffPopup(
+                                onDismissRequest = { showClearMemoriesConfirm = false },
+                                title = "Clear all memories?",
+                                message = "This permanently deletes all saved memories across chats.",
+                                primaryLabel = "Clear all",
+                                destructive = true,
+                                onPrimaryClick = {
+                                    showClearMemoriesConfirm = false
+                                    viewModel.clearMemories()
+                                },
+                                secondaryLabel = "Cancel",
+                                onSecondaryClick = { showClearMemoriesConfirm = false },
+                            )
                         }
                     }
                 }

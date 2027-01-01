@@ -19,6 +19,7 @@ object WhisperEngine {
     const val MODEL_FILE_NAME = "ggml-base.en-q5_1.bin"
 
     private val mutex = Mutex()
+    @Volatile
     private var handle: Long = 0L
 
     fun modelDir(context: Context): File = File(context.filesDir, "models").apply { mkdirs() }
@@ -32,9 +33,10 @@ object WhisperEngine {
     suspend fun transcribe(context: Context, pcm: FloatArray, language: String = "en"): String =
         mutex.withLock {
             ensureLoaded(context)
-            if (handle == 0L) return ""
+            val currentHandle = handle
+            if (currentHandle == 0L) return ""
             withContext(Dispatchers.Default) {
-                runCatching { WhisperBridge.nativeTranscribe(handle, pcm, language) }
+                runCatching { WhisperBridge.nativeTranscribe(currentHandle, pcm, language) }
                     .onFailure { Log.w(TAG, "transcribe failed", it) }
                     .getOrDefault("")
             }
@@ -44,8 +46,15 @@ object WhisperEngine {
         if (handle != 0L) return
         val file = modelFile(context)
         if (!file.isFile) return
+        val available = runCatching { WhisperBridge.isAvailable() }.getOrDefault(false)
+        if (!available) {
+            Log.w(TAG, "whisper native library unavailable")
+            return
+        }
         withContext(Dispatchers.IO) {
-            val loaded = WhisperBridge.nativeInit(file.absolutePath)
+            val loaded = runCatching { WhisperBridge.nativeInit(file.absolutePath) }
+                .onFailure { Log.e(TAG, "whisper nativeInit failed", it) }
+                .getOrDefault(0L)
             if (loaded != 0L) {
                 handle = loaded
                 Log.i(TAG, "whisper model loaded")
@@ -55,10 +64,14 @@ object WhisperEngine {
         }
     }
 
-    fun release() {
-        if (handle != 0L) {
-            WhisperBridge.nativeRelease(handle)
-            handle = 0L
+    suspend fun release() {
+        mutex.withLock {
+            val currentHandle = handle
+            if (currentHandle != 0L) {
+                handle = 0L
+                runCatching { WhisperBridge.nativeRelease(currentHandle) }
+                    .onFailure { Log.w(TAG, "whisper nativeRelease failed", it) }
+            }
         }
     }
 }

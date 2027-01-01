@@ -43,6 +43,7 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
@@ -57,10 +58,12 @@ import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeoutOrNull
 import kotlinx.coroutines.yield
 import java.net.HttpURLConnection
 import java.net.URL
 import java.util.UUID
+import java.util.concurrent.atomic.AtomicBoolean
 import kotlin.time.Duration.Companion.milliseconds
 import kotlin.time.Duration.Companion.seconds
 
@@ -1229,6 +1232,14 @@ class ChatViewModel(application: Application) : AndroidViewModel(application) {
         val token = authToken ?: if (transport === localClient) "__local__" else return
         viewModelScope.launch {
             transport.deleteChat(token, chat.id)
+            if (transport !== localClient) {
+                withContext(Dispatchers.IO) {
+                    runCatching { localChatStore.deleteChat(chat.id) }
+                }
+                _localChats.value = withContext(Dispatchers.IO) {
+                    runCatching { localChatStore.listChatSummaries() }.getOrDefault(emptyList())
+                }
+            }
             if (_currentChatId.value == chat.id) startNewChat()
             refreshChatList()
         }
@@ -1321,6 +1332,10 @@ class ChatViewModel(application: Application) : AndroidViewModel(application) {
     ) {
         val trimmed = text.trim()
         if (trimmed.isEmpty() && attachment == null) return
+        if (trimmed.length > MAX_PROMPT_CHARS) {
+            _notice.value = "Message is too long (max $MAX_PROMPT_CHARS characters). Please shorten it."
+            return
+        }
         if (attachment == null && (trimmed.equals("/devmode enable", true) || trimmed.equals("/devmode disable", true))) {
             val enable = trimmed.endsWith("enable", true)
             com.yilai.stuff.core.StuffHubPrefs.setDevOptionsUnlocked(getApplication(), enable)
@@ -1681,9 +1696,7 @@ class ChatViewModel(application: Application) : AndroidViewModel(application) {
                 if (!wasTemp) {
                     mirrorTurnToDevice(chatId, _messages.drop(turnBaseline))
                 }
-                if (!wasTemp && transport !== localClient &&
-                    (_authState.value == AuthState.SIGNED_IN || transport === localClient)
-                ) {
+                if (!wasTemp && transport !== localClient && _authState.value == AuthState.SIGNED_IN) {
                     refreshChatList()
                 }
             }
@@ -1751,37 +1764,47 @@ class ChatViewModel(application: Application) : AndroidViewModel(application) {
             allowBlank = isTexting,
         )
 
-        val streamedChars = StringBuilder()
+        val hasStreamedText = AtomicBoolean(false)
+        val hasNonBlankText = AtomicBoolean(false)
         var workerFailedMessage: String? = null
-        var directStarted = false
+        val directStarted = AtomicBoolean(false)
 
         if (workerStatus != null) {
             if (currentImage != null) pendingImage = null
-            val workerOutcome = workerChat.run(
-                request = relayReq,
-                apiKey = userKey,
-                onText = { piece ->
-                    streamedChars.append(piece)
-                    viewModelScope.launch { consumeIncomingToken(piece) }
-                },
-                onReasoning = { piece ->
-                    _directReasoning.value += piece
-                },
-                onOutputStarted = {
-                    if (!directStarted) {
-                        directStarted = true
-                        viewModelScope.launch(Dispatchers.Main.immediate) {
-                            markCurrentUserMessagesRead()
+            val tokenChannel = Channel<String>(Channel.UNLIMITED)
+            val tokenCollector = viewModelScope.launch {
+                for (piece in tokenChannel) {
+                    consumeIncomingToken(piece)
+                }
+            }
+            val workerOutcome = try {
+                workerChat.run(
+                    request = relayReq,
+                    apiKey = userKey,
+                    onText = { piece ->
+                        if (piece.isNotEmpty()) hasStreamedText.set(true)
+                        if (piece.isNotBlank()) hasNonBlankText.set(true)
+                        tokenChannel.trySend(piece)
+                    },
+                    onReasoning = { piece ->
+                        _directReasoning.value += piece
+                    },
+                    onOutputStarted = {
+                        if (directStarted.compareAndSet(false, true)) {
+                            viewModelScope.launch(Dispatchers.Main.immediate) {
+                                markCurrentUserMessagesRead()
+                            }
                         }
-                    }
-                },
-            )
+                    },
+                )
+            } finally {
+                tokenChannel.close()
+                tokenCollector.join()
+            }
             when (workerOutcome) {
                 is WorkerChat.Outcome.Done -> {
-                    // Drain any queued token coroutines before finishing round.
-                    delay(120.milliseconds)
                     _directGenerating.value = false
-                    if (streamedChars.isBlank()) {
+                    if (!hasNonBlankText.get()) {
                         if (isTexting || toolFilter?.hasNoReply() == true) {
                             markCurrentUserMessagesRead()
                             return true
@@ -1798,8 +1821,9 @@ class ChatViewModel(application: Application) : AndroidViewModel(application) {
         }
 
         // Fallback to DirectDeepSeekClient if the user entered a DeepSeek API key in Settings.
-        if (userKey != null && streamedChars.isEmpty()) {
+        if (userKey != null && !hasStreamedText.get()) {
             if (currentImage != null) pendingImage = null
+            val directStreamed = StringBuilder()
             val directOutcome = DirectDeepSeekClient.stream(
                 apiKey = userKey,
                 model = effectiveModel,
@@ -1807,15 +1831,14 @@ class ChatViewModel(application: Application) : AndroidViewModel(application) {
                 temperature = 0.7,
                 thinking = thinkingMode,
                 onText = { piece ->
-                    streamedChars.append(piece)
+                    directStreamed.append(piece)
                     consumeIncomingToken(piece)
                 },
                 onReasoning = { piece ->
                     _directReasoning.value += piece
                 },
                 onOutputStarted = {
-                    if (!directStarted) {
-                        directStarted = true
+                    if (directStarted.compareAndSet(false, true)) {
                         viewModelScope.launch(Dispatchers.Main.immediate) {
                             markCurrentUserMessagesRead()
                         }
@@ -1825,7 +1848,7 @@ class ChatViewModel(application: Application) : AndroidViewModel(application) {
             _directGenerating.value = false
             return when (directOutcome) {
                 is DirectDeepSeekClient.Outcome.Done -> {
-                    if (streamedChars.isBlank()) {
+                    if (directStreamed.isBlank()) {
                         if (isTexting || toolFilter?.hasNoReply() == true) {
                             markCurrentUserMessagesRead()
                             true
@@ -2083,16 +2106,16 @@ class ChatViewModel(application: Application) : AndroidViewModel(application) {
         }
 
         val chosenModel = when {
-            routeToPeer && peerOpt != null -> peerOpt.model
+            routeToPeer -> peerOpt.model
             pendingImage != null -> VISION_MODEL
             else -> EXPERT_MODEL
         }
         val chosenProvider = if (routeToPeer) "peer_ble" else EXPERT_PROVIDER
-        val chosenPeerId = if (routeToPeer) peerOpt?.peerDeviceId else null
+        val chosenPeerId = if (routeToPeer) peerOpt.peerDeviceId else null
 
         activeTurnModelLabel = when {
             targetTransport === localClient -> localClient.activeModelLabel()
-            routeToPeer && peerOpt != null -> "${peerOpt.peerDeviceName ?: "Peer"} · ${peerOpt.displayName}"
+            routeToPeer -> "${peerOpt.peerDeviceName ?: "Peer"} · ${peerOpt.displayName}"
             else -> "ShallowFind"
         }
 
@@ -2310,7 +2333,9 @@ class ChatViewModel(application: Application) : AndroidViewModel(application) {
         viewModelScope.launch {
             HfModelDownloadWorker.pauseDownload(getApplication(), modelId)
             if (localEngine.activeModelId() == modelId && isGenerating.value) {
+                val jobToJoin = activeTurnJob
                 cancel()
+                withTimeoutOrNull(2_000L) { jobToJoin?.join() }
             }
             val wasSelected = settingsRepo.localModelId.first() == modelId
             modelStore.deleteModelFiles(modelId) { id ->
@@ -2413,6 +2438,7 @@ class ChatViewModel(application: Application) : AndroidViewModel(application) {
         const val EXPERT_PROVIDER = "deepseek"
         const val EXPERT_MODEL = "deepseek-chat"
         const val VISION_MODEL = "@cf/meta/llama-3.2-11b-vision-instruct"
+        private const val MAX_PROMPT_CHARS = 32_000
 
         private val SERVER_MEMORY_TAGS = setOf(
             "remember", "memory_edit", "edit_memory", "update_memory",

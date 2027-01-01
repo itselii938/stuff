@@ -198,6 +198,27 @@ fun ChatInput(
         }
     }
 
+    fun launchCamera() {
+        runCatching {
+            val imagesDir = File(context.cacheDir, "images").apply { mkdirs() }
+            val photoFile = File(imagesDir, "photo_${System.currentTimeMillis()}.jpg")
+            cameraPhotoFile = photoFile
+            val uri = FileProvider.getUriForFile(context, "${context.packageName}.fileprovider", photoFile)
+            takePictureLauncher.launch(uri)
+        }.onFailure {
+            cameraPhotoFile = null
+            Toast.makeText(context, "Could not open camera", Toast.LENGTH_SHORT).show()
+        }
+    }
+
+    val cameraPermissionLauncher = com.yilai.stuff.core.rememberStuffPermissionLauncher("shallowfind") { granted ->
+        if (granted) {
+            launchCamera()
+        } else {
+            Toast.makeText(context, "Camera permission needed to take a photo", Toast.LENGTH_SHORT).show()
+        }
+    }
+
     // Photo picker launcher (System Photo Picker / GetContent)
     val pickPhotoLauncher = rememberLauncherForActivityResult(
         ActivityResultContracts.PickVisualMedia(),
@@ -530,11 +551,15 @@ fun ChatInput(
                     enabled = supportsImageAttachment,
                     onClick = {
                         showAttachSheet = false
-                        val imagesDir = File(context.cacheDir, "images").apply { mkdirs() }
-                        val photoFile = File(imagesDir, "photo_${System.currentTimeMillis()}.jpg")
-                        cameraPhotoFile = photoFile
-                        val uri = FileProvider.getUriForFile(context, "${context.packageName}.fileprovider", photoFile)
-                        takePictureLauncher.launch(uri)
+                        val granted = ContextCompat.checkSelfPermission(
+                            context,
+                            Manifest.permission.CAMERA,
+                        ) == PackageManager.PERMISSION_GRANTED
+                        if (granted) {
+                            launchCamera()
+                        } else {
+                            cameraPermissionLauncher.launch(Manifest.permission.CAMERA)
+                        }
                     },
                 )
 

@@ -190,7 +190,9 @@ class WorkerProvider : ContentProvider() {
         if (action.isEmpty()) return JSONObject()
         val params = extras?.getString("params").orEmpty()
         val output = kotlinx.coroutines.runBlocking {
-            DeviceActionExecutor.execute(ctx, action, params)
+            kotlinx.coroutines.withTimeoutOrNull(PROVIDER_CMD_TIMEOUT_MS) {
+                DeviceActionExecutor.execute(ctx, action, params)
+            } ?: "Timed out waiting for $action"
         }
         return JSONObject()
             .put("id", action)
@@ -207,7 +209,9 @@ class WorkerProvider : ContentProvider() {
         val argument = json?.optString("arg", "") ?: extras?.getString("arg") ?: ""
 
         val result = kotlinx.coroutines.runBlocking {
-            DeviceActionExecutor.execute(ctx, action, argument)
+            kotlinx.coroutines.withTimeoutOrNull(PROVIDER_CMD_TIMEOUT_MS) {
+                DeviceActionExecutor.execute(ctx, action, argument)
+            } ?: "Timed out waiting for $action"
         }
         settings.lastCommandSummary = "$action: $result"
         return JSONObject()
@@ -261,5 +265,6 @@ class WorkerProvider : ContentProvider() {
         const val METHOD_UPDATE_DISMISS = "update.dismiss"
         const val EXTRA_TEXT_CURSOR = "text_cursor"
         const val EXTRA_REASONING_CURSOR = "reasoning_cursor"
+        private const val PROVIDER_CMD_TIMEOUT_MS = 15_000L
     }
 }

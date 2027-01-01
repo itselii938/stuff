@@ -46,8 +46,9 @@ class WorkerBridge(private val context: Context) {
         val now = System.currentTimeMillis()
         val cached = cachedCapabilities
         if (!forceRefresh && cached != null && now - cachedAt < CAPABILITY_TTL_MS) return cached
-        val raw = call(WorkerContract.METHOD_DESCRIBE, null, null)
-            ?.getString(WorkerContract.KEY_CAPABILITIES)
+        val bundle = call(WorkerContract.METHOD_DESCRIBE, null, null)
+        val raw = bundle?.getString(WorkerContract.KEY_PAYLOAD)
+            ?: bundle?.getString(WorkerContract.KEY_CAPABILITIES)
         val parsed = WorkerContract.parseCapabilities(raw)
         cachedCapabilities = parsed
         cachedAt = now

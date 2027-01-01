@@ -47,7 +47,7 @@ object LocalInferenceRuntime {
     fun notifyWorkerModelsChanged(context: Context) {
         val appCtx = context.applicationContext
         runCatching {
-            val uri = android.net.Uri.parse("content://com.yilai.stuff.worker.provider")
+            val uri = android.net.Uri.parse("content://${appCtx.packageName}.worker.provider")
             appCtx.contentResolver.call(uri, "peer.models_changed", null, null)
         }
     }

@@ -286,12 +286,12 @@ class LlamaCppEngine(
     }
 
     override fun onTrimMemory(level: Int) {
-        val severe = level >= ComponentCallbacks2.TRIM_MEMORY_RUNNING_CRITICAL ||
-            level == ComponentCallbacks2.TRIM_MEMORY_COMPLETE ||
-            level == ComponentCallbacks2.TRIM_MEMORY_BACKGROUND
+        if (stateMutex.isLocked) return
+        val severe = level >= ComponentCallbacks2.TRIM_MEMORY_BACKGROUND
         if (!severe) return
         if (_state.value is LocalEngineState.Loaded || _state.value is LocalEngineState.Loading) {
             scope.launch {
+                if (stateMutex.isLocked) return@launch
                 unloadModel()
                 _lastNotice.value = "Unloaded GGUF model to free memory for Android."
             }

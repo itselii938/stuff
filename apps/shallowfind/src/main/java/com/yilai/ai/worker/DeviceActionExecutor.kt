@@ -2099,10 +2099,11 @@ object DeviceActionExecutor {
 
                         override fun onAccuracyChanged(sensor: Sensor?, accuracy: Int) {}
                     }
-                    if (!sm.registerListener(listener, sensor, SensorManager.SENSOR_DELAY_NORMAL)) {
+                    val registeredListener = listener
+                    if (!sm.registerListener(registeredListener, sensor, SensorManager.SENSOR_DELAY_NORMAL)) {
                         cont.resume(null)
                     } else {
-                        cont.invokeOnCancellation { listener?.let { sm.unregisterListener(it) } }
+                        cont.invokeOnCancellation { sm.unregisterListener(registeredListener) }
                     }
                 }
             }

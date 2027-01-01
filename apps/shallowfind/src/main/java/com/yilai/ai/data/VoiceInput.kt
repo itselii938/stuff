@@ -34,6 +34,7 @@ object VoiceInput {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
     private val mainHandler = Handler(Looper.getMainLooper())
     private var job: Job? = null
+    @Volatile
     private var stopRequested = false
 
     fun listen(
@@ -87,6 +88,7 @@ object VoiceInput {
             AudioFormat.CHANNEL_IN_MONO,
             AudioFormat.ENCODING_PCM_16BIT
         )
+        if (minBuffer <= 0) return null
         val bufferSize = maxOf(minBuffer, SAMPLE_RATE / 2 * 2)
         val recorder = AudioRecord(
             MediaRecorder.AudioSource.MIC,
@@ -95,6 +97,10 @@ object VoiceInput {
             AudioFormat.ENCODING_PCM_16BIT,
             bufferSize
         )
+        if (recorder.state != AudioRecord.STATE_INITIALIZED) {
+            runCatching { recorder.release() }
+            return null
+        }
         val chunks = ArrayList<ShortArray>(64)
         var totalSamples = 0
         val startedAt = System.currentTimeMillis()

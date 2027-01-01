@@ -12,7 +12,15 @@
 
 extern "C" JNIEXPORT jlong JNICALL
 Java_com_yilai_whisper_WhisperBridge_nativeInit(JNIEnv *env, jobject /*thiz*/, jstring model_path) {
+    if (model_path == nullptr) {
+        LOGE("model_path is null");
+        return 0;
+    }
     const char *path = env->GetStringUTFChars(model_path, nullptr);
+    if (path == nullptr) {
+        LOGE("GetStringUTFChars failed for model_path");
+        return 0;
+    }
     whisper_context_params cparams = whisper_context_default_params();
     cparams.use_gpu = false;
     cparams.flash_attn = false;
@@ -34,14 +42,23 @@ Java_com_yilai_whisper_WhisperBridge_nativeTranscribe(
         jfloatArray pcm_array,
         jstring language_str) {
     whisper_context *ctx = reinterpret_cast<whisper_context *>(context_ptr);
-    if (ctx == nullptr) return env->NewStringUTF("");
+    if (ctx == nullptr || pcm_array == nullptr || language_str == nullptr) {
+        return env->NewStringUTF("");
+    }
 
     jsize len = env->GetArrayLength(pcm_array);
+    if (len <= 0) {
+        return env->NewStringUTF("");
+    }
     std::vector<float> pcm(static_cast<size_t>(len));
     env->GetFloatArrayRegion(pcm_array, 0, len, pcm.data());
 
-    whisper_full_params params = whisper_full_default_params(WHISPER_SAMPLING_GREEDY);
     const char *language = env->GetStringUTFChars(language_str, nullptr);
+    if (language == nullptr) {
+        return env->NewStringUTF("");
+    }
+
+    whisper_full_params params = whisper_full_default_params(WHISPER_SAMPLING_GREEDY);
     params.language = language;
     params.detect_language = false;
     params.translate = false;
