@@ -16,17 +16,25 @@ import android.webkit.WebViewClient
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.imePadding
+import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.viewinterop.AndroidView
 import com.yilai.stuff.core.StuffImmersionStore
 import com.yilai.stuff.core.StuffLiveCapsule
 import com.yilai.stuff.core.StuffLiveCapsuleStore
 import com.yilai.stuff.core.StuffThemeRoot
 import com.yilai.stuff.core.profiles.StuffProfileContext
+import com.yilai.stuff.core.sideload.StuffSideloadSlots
 import com.yilai.stuff.core.stuffImmerse
-import com.yilai.stuff.kit.StuffMiniAppScreen
+import com.yilai.stuff.kit.StuffMiniAppHeader
 import java.io.File
 import java.net.URLConnection
 
@@ -41,74 +49,92 @@ open class SideloadHostActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
-        val appId = intent.getStringExtra("sideload_app_id").orEmpty()
-        val appName = intent.getStringExtra("sideload_app_name").orEmpty().ifBlank { "Sideloaded App" }
-        val rootPath = intent.getStringExtra("sideload_root_dir").orEmpty()
-        val entry = intent.getStringExtra("sideload_entry").orEmpty().ifBlank { "index.html" }
-        val caps = intent.getStringArrayListExtra("sideload_caps")?.toSet().orEmpty()
+        val appId = intent.getStringExtra(StuffSideloadSlots.EXTRA_APP_ID).orEmpty()
+        val appName = intent.getStringExtra(StuffSideloadSlots.EXTRA_APP_NAME).orEmpty().ifBlank { "Sideloaded App" }
+        val rootPath = intent.getStringExtra(StuffSideloadSlots.EXTRA_ROOT_DIR).orEmpty()
+        val entry = intent.getStringExtra(StuffSideloadSlots.EXTRA_ENTRY).orEmpty().ifBlank { "index.html" }
+        val caps = intent.getStringArrayListExtra(StuffSideloadSlots.EXTRA_CAPS)?.toSet().orEmpty()
         val rootDir = File(rootPath)
         val canonicalRoot = runCatching { rootDir.canonicalPath }.getOrDefault("")
         StuffImmersionStore.load(this)
 
         setContent {
             StuffThemeRoot {
-                StuffMiniAppScreen(
-                    title = appName,
-                    subtitle = "Sandboxed sideload",
-                    onBack = { finish() }
+                val background = MaterialTheme.colorScheme.background
+                // A plain Column, not StuffMiniAppScreen: that one is a LazyColumn, and a WebView
+                // inside a scrollable Compose parent drops its compositor tiles while the finger is
+                // down (bands of the page go blank until the drag ends).
+                Column(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .background(background)
+                        .navigationBarsPadding()
+                        .imePadding()
                 ) {
-                    item(key = "webview") {
-                        val bridge = remember(appId, caps) {
-                            StuffSideloadJsBridge(this@SideloadHostActivity, appId, appName, caps)
-                        }
-                        AndroidView(
-                            modifier = Modifier.fillParentMaxHeight(0.84f).fillMaxSize(),
-                            factory = { ctx ->
-                                WebView(ctx).apply {
-                                    settings.apply {
-                                        javaScriptEnabled = true
-                                        domStorageEnabled = false
-                                        allowFileAccess = false
-                                        allowContentAccess = false
-                                        @Suppress("DEPRECATION")
-                                        allowFileAccessFromFileURLs = false
-                                        @Suppress("DEPRECATION")
-                                        allowUniversalAccessFromFileURLs = false
-                                        mixedContentMode = WebSettings.MIXED_CONTENT_NEVER_ALLOW
-                                    }
-                                    bridge.attachView(this)
-                                    activeWebView = this
-                                    addJavascriptInterface(bridge, "Stuff")
-                                    webViewClient = object : WebViewClient() {
-                                        override fun shouldInterceptRequest(
-                                            view: WebView,
-                                            request: WebResourceRequest
-                                        ): WebResourceResponse? {
-                                            val uri = request.url
-                                            if (uri.scheme != "https" || uri.host != "stuff.local") {
-                                                return WebResourceResponse("text/plain", "utf-8", 403, "Blocked", emptyMap(), "".byteInputStream())
-                                            }
-                                            val rel = uri.path?.trimStart('/').orEmpty().ifBlank { entry }
-                                            if (canonicalRoot.isBlank()) {
-                                                return WebResourceResponse("text/plain", "utf-8", 403, "Forbidden", emptyMap(), "".byteInputStream())
-                                            }
-                                            val file = File(rootDir, rel)
-                                            val canonical = runCatching { file.canonicalPath }.getOrDefault("")
-                                            if (!canonical.startsWith(canonicalRoot + File.separator) || !file.exists() || !file.isFile) {
-                                                return WebResourceResponse("text/plain", "utf-8", 404, "Not Found", emptyMap(), "".byteInputStream())
-                                            }
-                                            val mime = guessMime(file.name)
-                                            val headers = mapOf(
-                                                "Content-Security-Policy" to "default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:;"
-                                            )
-                                            return WebResourceResponse(mime, "utf-8", 200, "OK", headers, file.inputStream())
-                                        }
-                                    }
-                                    loadUrl("https://stuff.local/$entry")
+                    StuffMiniAppHeader(
+                        title = appName,
+                        subtitle = "Sandboxed sideload",
+                        onBack = { finish() }
+                    )
+                    AndroidView(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .weight(1f),
+                        factory = { ctx ->
+                            WebView(ctx).apply {
+                                setBackgroundColor(background.toArgb())
+                                settings.apply {
+                                    javaScriptEnabled = true
+                                    domStorageEnabled = false
+                                    allowFileAccess = false
+                                    allowContentAccess = false
+                                    @Suppress("DEPRECATION")
+                                    allowFileAccessFromFileURLs = false
+                                    @Suppress("DEPRECATION")
+                                    allowUniversalAccessFromFileURLs = false
+                                    mixedContentMode = WebSettings.MIXED_CONTENT_NEVER_ALLOW
                                 }
+                                val bridge = StuffSideloadJsBridge(this@SideloadHostActivity, appId, appName, caps)
+                                bridge.attachView(this)
+                                activeWebView = this
+                                addJavascriptInterface(bridge, StuffSideloadBootstrap.BRIDGE_NAME)
+                                webViewClient = object : WebViewClient() {
+                                    override fun shouldInterceptRequest(
+                                        view: WebView,
+                                        request: WebResourceRequest
+                                    ): WebResourceResponse? {
+                                        val uri = request.url
+                                        if (uri.scheme != "https" || uri.host != "stuff.local") {
+                                            return WebResourceResponse("text/plain", "utf-8", 403, "Blocked", emptyMap(), "".byteInputStream())
+                                        }
+                                        val rel = uri.path?.trimStart('/').orEmpty().ifBlank { entry }
+                                        if (canonicalRoot.isBlank()) {
+                                            return WebResourceResponse("text/plain", "utf-8", 403, "Forbidden", emptyMap(), "".byteInputStream())
+                                        }
+                                        val file = File(rootDir, rel)
+                                        val canonical = runCatching { file.canonicalPath }.getOrDefault("")
+                                        if (!canonical.startsWith(canonicalRoot + File.separator) || !file.exists() || !file.isFile) {
+                                            return WebResourceResponse("text/plain", "utf-8", 404, "Not Found", emptyMap(), "".byteInputStream())
+                                        }
+                                        val mime = guessMime(file.name)
+                                        val headers = mapOf(
+                                            "Content-Security-Policy" to "default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:;",
+                                            "Cache-Control" to "no-store"
+                                        )
+                                        val stream = if (StuffSideloadBootstrap.servesHtml(mime)) {
+                                            val html = runCatching { file.readText(Charsets.UTF_8) }.getOrNull()
+                                                ?: return WebResourceResponse("text/plain", "utf-8", 500, "Unreadable", emptyMap(), "".byteInputStream())
+                                            StuffSideloadBootstrap.inject(html).byteInputStream()
+                                        } else {
+                                            file.inputStream()
+                                        }
+                                        return WebResourceResponse(mime, "utf-8", 200, "OK", headers, stream)
+                                    }
+                                }
+                                loadUrl("https://stuff.local/$entry")
                             }
-                        )
-                    }
+                        }
+                    )
                 }
             }
         }
@@ -117,7 +143,7 @@ open class SideloadHostActivity : ComponentActivity() {
     override fun onDestroy() {
         activeWebView?.let { wv ->
             runCatching {
-                wv.removeJavascriptInterface("Stuff")
+                wv.removeJavascriptInterface(StuffSideloadBootstrap.BRIDGE_NAME)
                 wv.stopLoading()
                 wv.destroy()
             }

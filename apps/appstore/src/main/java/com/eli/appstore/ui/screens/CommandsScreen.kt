@@ -78,7 +78,7 @@ fun CommandsScreen(viewModel: MainViewModel) {
     val isDeviceOwner by viewModel.isDeviceOwner.collectAsState()
     val searchQuery by viewModel.searchQuery.collectAsState()
 
-    var activeTab by remember { mutableStateOf("commands") } // "store" | "commands"
+    var activeTab by remember { mutableStateOf("commands") } // "store" | "commands" | "sideload"
     val storeRepo = remember(context) { VerifiedStoreRepository(context) }
     var storeState by remember { mutableStateOf<StuffScreenState>(StuffScreenState.Loading) }
     var storeCatalog by remember { mutableStateOf<VerifiedCatalogDocument?>(null) }
@@ -184,9 +184,17 @@ fun CommandsScreen(viewModel: MainViewModel) {
     }
 
     com.yilai.stuff.kit.StuffMiniAppScreen(
-        title = if (activeTab == "store") "Verified Store" else "Commands",
-        subtitle = if (activeTab == "store") "Signed third-party mini-apps" else "Apps and device actions",
-        search = com.yilai.stuff.kit.StuffSearchSpec(
+        title = when (activeTab) {
+            "store" -> "Verified Store"
+            "sideload" -> "Sideload"
+            else -> "Commands"
+        },
+        subtitle = when (activeTab) {
+            "store" -> "Signed third-party mini-apps"
+            "sideload" -> "Local .stuffapp bundles and wrapped apps"
+            else -> "Apps and device actions"
+        },
+        search = if (activeTab == "sideload") null else com.yilai.stuff.kit.StuffSearchSpec(
             query = if (activeTab == "store") storeSearchQuery else searchQuery,
             onQueryChange = { q ->
                 if (activeTab == "store") storeSearchQuery = q else viewModel.onSearchQueryChange(q)
@@ -212,9 +220,20 @@ fun CommandsScreen(viewModel: MainViewModel) {
                     onClick = { activeTab = "commands" },
                     modifier = Modifier.weight(1f)
                 )
+                StuffGlassSegmentTab(
+                    label = "Sideload",
+                    selected = activeTab == "sideload",
+                    onClick = { activeTab = "sideload" },
+                    modifier = Modifier.weight(1f)
+                )
             }
         },
         listContent = {
+            if (activeTab == "sideload") {
+                item(key = "sideload_tab") { SideloadTab() }
+                item { Spacer(modifier = Modifier.height(16.dp)) }
+                return@StuffMiniAppScreen
+            }
             if (activeTab == "store") {
                 verifiedStoreItems(
                     storeState = storeState,

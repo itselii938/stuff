@@ -13,6 +13,7 @@ import androidx.fragment.app.FragmentActivity
 import com.yilai.lock.data.UnlockSessionManager
 import com.yilai.lock.service.AppLockAccessibilityService
 import com.yilai.lock.service.OverlayShieldManager
+import com.yilai.stuff.core.StuffChromeSuppression
 
 /**
  * Translucent, window-less biometric host used when locking an app inside a pop-up or
@@ -23,12 +24,14 @@ class PopupLockActivity : FragmentActivity() {
     private var targetPackage: String = ""
     private var hasPromptedCurrentSession = false
     private var unlockedSuccessfully = false
+    private var shellChromeHeld = false
 
     private lateinit var biometricPrompt: BiometricPrompt
     private lateinit var promptInfo: BiometricPrompt.PromptInfo
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        holdShellChrome()
         if (Build.VERSION.SDK_INT >= 34) {
             overrideActivityTransition(OVERRIDE_TRANSITION_OPEN, 0, 0)
         } else {
@@ -86,6 +89,7 @@ class PopupLockActivity : FragmentActivity() {
 
     override fun onDestroy() {
         LockUiRegistry.unregister(this)
+        releaseShellChrome()
         if (!unlockedSuccessfully && targetPackage.isNotBlank()) {
             UnlockSessionManager.onLockUiHidden(targetPackage)
         }
@@ -113,6 +117,7 @@ class PopupLockActivity : FragmentActivity() {
                     OverlayShieldManager.hidePopupShield(targetPackage)
                     AppLockAccessibilityService.onPopupUnlocked(targetPackage)
                 }
+                releaseShellChrome()
                 finishWithoutAnimation()
             },
             onCanceled = { dismissWithoutUnlock() },
@@ -140,6 +145,19 @@ class PopupLockActivity : FragmentActivity() {
                 dismissWithoutUnlock()
             }
         )
+    }
+
+    /** Same contract as LockActivity: one hold per visible screen, released in onDestroy. */
+    private fun holdShellChrome() {
+        if (shellChromeHeld) return
+        shellChromeHeld = true
+        StuffChromeSuppression.show()
+    }
+
+    private fun releaseShellChrome() {
+        if (!shellChromeHeld) return
+        shellChromeHeld = false
+        StuffChromeSuppression.hide()
     }
 
     private fun dismissWithoutUnlock() {

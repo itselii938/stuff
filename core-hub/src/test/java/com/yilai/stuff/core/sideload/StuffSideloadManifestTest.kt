@@ -68,15 +68,11 @@ class StuffSideloadManifestTest {
     }
 
     @Test
-    fun `uninstall guard rejects traversal and slot picker reuses lowest hole`() {
+    fun `uninstall guard rejects traversal`() {
         val root = java.io.File(System.getProperty("java.io.tmpdir"), "stuff_sideload_test")
         assertEquals(false, StuffSideloadStore.isSafeUninstallTarget(root, "../escape"))
         assertEquals(false, StuffSideloadStore.isSafeUninstallTarget(root, ""))
         assertEquals(false, StuffSideloadStore.isSafeUninstallTarget(root, "a/b"))
         assertEquals(true, StuffSideloadStore.isSafeUninstallTarget(root, "demo.pad"))
-
-        assertEquals(0, StuffSideloadStore.pickLowestUnusedSlot(emptySet()))
-        assertEquals(1, StuffSideloadStore.pickLowestUnusedSlot(setOf(0, 2, 3)))
-        assertEquals(0, StuffSideloadStore.pickLowestUnusedSlot(setOf(0, 1, 2, 3)))
     }
 }

@@ -23,21 +23,28 @@ import android.widget.Toast
  */
 object MiniAppController {
 
+    /** USER and SIDELOADED apps belong to the user; OS and SYSTEM ones are furniture. */
+    private fun isSwitchable(spec: MiniAppSpec): Boolean =
+        spec.role == MiniAppRole.USER || spec.role == MiniAppRole.SIDELOADED
+
     fun isEnabled(context: Context, appId: String): Boolean {
         val spec = MiniAppRegistry.byId(appId) ?: return true
-        if (spec.role != MiniAppRole.USER) return true
+        if (!isSwitchable(spec)) return true
         return appId !in StuffHubPrefs.refresh(context).disabledAppIds
     }
 
     fun setEnabled(context: Context, appId: String, enabled: Boolean) {
         val spec = MiniAppRegistry.byId(appId) ?: return
-        // OS and SYSTEM apps are furniture. They are not the user's to switch off.
-        if (spec.role != MiniAppRole.USER) return
+        if (!isSwitchable(spec)) return
         StuffHubPrefs.setDisabled(context, appId, enabled)
         if (!enabled) {
             runCatching { MiniAppWindowLauncher.closeMiniAppTask(context, appId) }
-            stopServices(context, spec)
         }
+        // Sideloaded apps share the pooled SideloadHostActivity classes and have no components of
+        // their own, so their off state lives in the pref alone. Flipping a shared class would
+        // turn off whichever other sideloaded app holds the same slot.
+        if (spec.role != MiniAppRole.USER) return
+        if (!enabled) stopServices(context, spec)
         applyComponentState(context, spec, enabled)
     }
 
@@ -53,7 +60,7 @@ object MiniAppController {
 
     /** Called from the activity lifecycle so a disabled mini-app can never render its UI. */
     fun blockIfDisabled(activity: Activity): Boolean {
-        val spec = MiniAppRegistry.byActivityClass(activity.javaClass.name) ?: return false
+        val spec = MiniAppRegistry.specForActivity(activity) ?: return false
         if (spec.role != MiniAppRole.USER) return false
         if (isEnabled(activity, spec.id)) return false
         runCatching {
@@ -131,6 +138,8 @@ object MiniAppController {
 
     private fun ownerOf(className: String): MiniAppSpec? =
         MiniAppRegistry.allApps
+            // Sideloaded apps have no components of their own; they share pooled host classes.
+            .filter { it.role != MiniAppRole.SIDELOADED }
             .filter { spec ->
                 className == spec.mainActivityClass ||
                     className == spec.isolatedActivityClass ||

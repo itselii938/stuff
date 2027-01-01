@@ -1,5 +1,11 @@
-# Recipe for the fdroiddata merge request. Builds from tags, so a new stable
-# release is one new Builds entry plus CurrentVersion.
+# Recipe for the fdroiddata merge request.
+#
+# Frozen at v1.6.1 on purpose. That tag is the last release published under the
+# Unlicense, and a public-domain dedication cannot be taken back. Every commit
+# after it is MITNC-1.1 (source-available, excluded-party terms), which F-Droid
+# cannot distribute. Update checks are off so this recipe never tries to build a
+# later tag under the wrong licence. To publish a newer version on F-Droid, cut a
+# separate OSI-licensed release and point a new recipe at that tag.
 Categories:
   - System
 License: Unlicense
@@ -18,7 +24,8 @@ Description: |-
   cloud endpoint or download a model.
 
   No account is required. The F-Droid build does not check for beta updates
-  or send usage reports. Optional permissions are asked inside the app.
+  or send usage reports. Optional permissions are asked inside the app. This
+  recipe builds the last release published under the Unlicense.
 
 RepoType: git
 Repo: https://github.com/itselii938/stuff.git
@@ -36,7 +43,7 @@ Builds:
 AntiFeatures:
   - NonFreeNet
 
-AutoUpdateMode: Version
-UpdateCheckMode: Tags
+AutoUpdateMode: None
+UpdateCheckMode: None
 CurrentVersion: 1.6.1
 CurrentVersionCode: 17

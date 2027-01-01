@@ -18,6 +18,7 @@ import android.widget.Button
 import android.widget.ImageView
 import android.widget.LinearLayout
 import android.widget.TextView
+import com.yilai.stuff.core.StuffChromeSuppression
 
 /**
  * Draws an immediate overlay shield over a newly opened locked app window before the
@@ -36,6 +37,7 @@ object OverlayShieldManager {
     private var windowManager: WindowManager? = null
     private var shieldView: View? = null
     private val popupShields = LinkedHashMap<String, PopupShieldEntry>()
+    private var chromeHeld = false
     private val mainHandler = Handler(Looper.getMainLooper())
     private val safetyTimeoutRunnable = Runnable { hide() }
 
@@ -126,6 +128,7 @@ object OverlayShieldManager {
             wm.addView(view, params)
             shieldView = view
         }
+        syncChromeSuppression()
     }
 
     private fun hideOnMain() {
@@ -135,6 +138,19 @@ object OverlayShieldManager {
         runCatching {
             windowManager?.removeViewImmediate(view)
         }
+        syncChromeSuppression()
+    }
+
+    /**
+     * The shell hides its chrome while a shield is up, whichever window mode put it there. One
+     * hold covers the full screen shield and any set of popup shields, and it is released only
+     * when the last of them is gone.
+     */
+    private fun syncChromeSuppression() {
+        val held = shieldView != null || popupShields.isNotEmpty()
+        if (held == chromeHeld) return
+        chromeHeld = held
+        if (held) StuffChromeSuppression.show() else StuffChromeSuppression.hide()
     }
 
     private fun syncPopupShieldsOnMain(
@@ -188,6 +204,7 @@ object OverlayShieldManager {
                 popupShields[pkg] = PopupShieldEntry(card, params, Rect(bounds))
             }
         }
+        syncChromeSuppression()
     }
 
     private fun hidePopupShieldOnMain(packageName: String) {
@@ -195,6 +212,7 @@ object OverlayShieldManager {
         runCatching {
             windowManager?.removeViewImmediate(entry.view)
         }
+        syncChromeSuppression()
     }
 
     private fun hideAllPopupShieldsOnMain() {
@@ -205,6 +223,7 @@ object OverlayShieldManager {
                 windowManager?.removeViewImmediate(entry.view)
             }
         }
+        syncChromeSuppression()
     }
 
     private fun buildPopupShieldView(

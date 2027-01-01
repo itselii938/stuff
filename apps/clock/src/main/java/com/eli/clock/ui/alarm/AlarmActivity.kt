@@ -22,8 +22,10 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.eli.clock.logic.AlarmNotificationIds
 import com.eli.clock.logic.AlarmScheduler
 import com.eli.clock.ui.theme.ClockTheme
+import com.yilai.stuff.core.StuffChromeSuppression
 import java.text.SimpleDateFormat
 import java.util.*
 import kotlin.math.sqrt
@@ -40,10 +42,16 @@ class AlarmActivity : ComponentActivity(), SensorEventListener {
     private val SHAKE_THRESHOLD = 12f
     private val SHAKE_DEBOUNCE_MS = 200L
     private val REQUIRED_SHAKES = 30
+    private var shellChromeHeld = false
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
+
+        // An alarm reaches the user past a locked session, so it is an exempt screen. The shell
+        // keeps its handle, shade, island, and banners out of the alarm for the same reason.
+        StuffChromeSuppression.show()
+        shellChromeHeld = true
 
         scheduler = AlarmScheduler(this)
         val alarmId = intent.getIntExtra("ALARM_ID", -1)
@@ -51,6 +59,15 @@ class AlarmActivity : ComponentActivity(), SensorEventListener {
         val challengeType = intent.getStringExtra("CHALLENGE_TYPE") ?: "NONE"
         val snoozeDuration = intent.getIntExtra("SNOOZE_DURATION", 5)
         val isTimer = intent.getBooleanExtra("IS_TIMER", false)
+
+        // This screen serves an alarm and a timer, and they post under different ids. Cancel the
+        // one that is actually ringing: the timer id here was killing a live countdown while the
+        // alarm's own notification stayed in the shade.
+        val ringingNotificationId = AlarmNotificationIds.cancelTarget(
+            isTimer = isTimer,
+            alarmId = alarmId,
+            timerId = AlarmNotificationIds.TIMER_NOTIFICATION_ID
+        )
 
         // Play alarm sound
         val notification: Uri = RingtoneManager.getDefaultUri(RingtoneManager.TYPE_ALARM)
@@ -80,11 +97,15 @@ class AlarmActivity : ComponentActivity(), SensorEventListener {
                         onStop = {
                             ringtone?.stop()
                             val notificationManager = getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
-                            notificationManager.cancel(if (isTimer) 999 else alarmId)
+                            notificationManager.cancel(ringingNotificationId)
                             finish()
                         },
                         onSnooze = {
                             ringtone?.stop()
+                            // Snooze leaves the alarm's notification posted until it is tapped or
+                            // swiped, which reads as an alarm still ringing. Clear it here too.
+                            val notificationManager = getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
+                            notificationManager.cancel(ringingNotificationId)
                             scheduler.snooze(alarmId, label, challengeType, snoozeDuration)
                             finish()
                         },
@@ -116,6 +137,10 @@ class AlarmActivity : ComponentActivity(), SensorEventListener {
         super.onDestroy()
         ringtone?.stop()
         sensorManager?.unregisterListener(this)
+        if (shellChromeHeld) {
+            shellChromeHeld = false
+            StuffChromeSuppression.hide()
+        }
     }
 }
 

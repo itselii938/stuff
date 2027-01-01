@@ -76,6 +76,7 @@ class LauncherViewModel(context: Context) : ViewModel() {
     private val repository = SettingsRepository(appContext)
     private val iconCache = LruCache<String, ImageBitmap>(250)
     private val isRefreshing = AtomicBoolean(false)
+    private val refreshQueued = AtomicBoolean(false)
 
     private val _allApps = MutableStateFlow<List<AppInfo>>(emptyList())
     val allApps: StateFlow<List<AppInfo>> = _allApps
@@ -171,6 +172,12 @@ class LauncherViewModel(context: Context) : ViewModel() {
                 .map { it.disabledAppIds }
                 .distinctUntilChanged()
                 .collect { refreshApps() }
+        }
+
+        // A .stuffapp installed or removed from the store or settings has to reach the drawer
+        // while the shell is still alive; each screen owns its own view model and registry read.
+        viewModelScope.launch {
+            MiniAppRegistry.revision.collect { refreshApps() }
         }
 
         // Search files safely on IO
@@ -334,9 +341,15 @@ class LauncherViewModel(context: Context) : ViewModel() {
     }
 
     fun refreshApps() {
-        if (!isRefreshing.compareAndSet(false, true)) return
+        if (!isRefreshing.compareAndSet(false, true)) {
+            refreshQueued.set(true)
+            return
+        }
         viewModelScope.launch(Dispatchers.IO) {
             try {
+                // The sideloaded list lives on disk, so another process (an isolated store) can
+                // have changed it since this one last looked.
+                runCatching { MiniAppRegistry.syncSideloaded(appContext, MiniAppRegistry.byId("appstore")?.iconRes ?: 0) }
                 val appList = MiniAppRegistry.drawerApps().map { spec ->
                     val cachedBitmap = iconCache.get(spec.id) ?: run {
                         val decoded = try {
@@ -370,6 +383,7 @@ class LauncherViewModel(context: Context) : ViewModel() {
                 Log.e(TAG, "Error loading bundled mini-apps", e)
             } finally {
                 isRefreshing.set(false)
+                if (refreshQueued.compareAndSet(true, false)) refreshApps()
             }
         }
     }

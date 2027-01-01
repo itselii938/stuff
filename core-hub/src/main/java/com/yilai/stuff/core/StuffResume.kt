@@ -64,7 +64,7 @@ object StuffResume {
 
     fun keyFor(activity: Activity): String {
         val cls = activity.javaClass.name
-        return MiniAppRegistry.byActivityClass(cls)?.id ?: cls
+        return MiniAppRegistry.specForActivity(activity)?.id ?: cls
     }
 
     fun enabled(context: Context): Boolean = StuffHubPrefs.refresh(context).resumeWhereYouLeftOff
@@ -75,7 +75,7 @@ object StuffResume {
         if (savedInstanceState != null) return savedInstanceState
         if (!enabled(activity)) return null
         val key = keyFor(activity)
-        val appId = MiniAppRegistry.byActivityClass(activity.javaClass.name)?.id
+        val appId = MiniAppRegistry.specForActivity(activity)?.id
         if (appId != null && StuffAppHealth.isOffender(activity, appId)) {
             clear(activity)
             return null

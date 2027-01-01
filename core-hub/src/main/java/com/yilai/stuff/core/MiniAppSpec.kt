@@ -142,7 +142,6 @@ data class MiniAppSpec(
     val sideloadCertSha256: String? = null,
     val sideloadRootDir: String? = null,
     val sideloadEntry: String? = null,
-    val sideloadSlot: Int = 0,
     val sideloadCapabilities: Set<String> = emptySet()
 )
 
@@ -156,13 +155,25 @@ object MiniAppRegistry {
     val allApps: List<MiniAppSpec>
         get() = _apps
 
+    private val _revision = kotlinx.coroutines.flow.MutableStateFlow(0)
+
+    /**
+     * Goes up every time [allApps] actually changes. The shell's view model and the settings
+     * screen each own a registry snapshot, so a `.stuffapp` installed from another screen has to
+     * announce itself instead of waiting for the next process start.
+     */
+    val revision: kotlinx.coroutines.flow.StateFlow<Int> = _revision
+
     fun registerAll(apps: List<MiniAppSpec>) {
         require(apps.count { it.controlsMiniOs } <= 1) {
             "more than one app claims controlsMiniOs: " +
                 apps.filter { it.controlsMiniOs }.joinToString { it.id }
         }
         _builtinApps = apps.toList()
-        _apps = _builtinApps
+        if (_apps != _builtinApps) {
+            _apps = _builtinApps
+            _revision.value = _revision.value + 1
+        }
     }
 
     fun syncSideloaded(context: android.content.Context, defaultIconRes: Int) {
@@ -170,7 +181,11 @@ object MiniAppRegistry {
         val extra = com.yilai.stuff.core.sideload.StuffSideloadStore
             .toMiniAppSpecs(context, defaultIconRes)
             .filter { it.id !in builtinIds }
-        _apps = _builtinApps + extra
+        val next = _builtinApps + extra
+        if (next != _apps) {
+            _apps = next
+            _revision.value = _revision.value + 1
+        }
     }
 
     fun byId(id: String): MiniAppSpec? = _apps.firstOrNull { it.id == id }
@@ -192,8 +207,27 @@ object MiniAppRegistry {
             r == MiniAppRole.USER || r == MiniAppRole.SIDELOADED
         }
 
+    /** Bundled apps only: a sideloaded app runs on a pooled host class and is found by intent. */
     fun byActivityClass(className: String): MiniAppSpec? =
-        _apps.firstOrNull { it.mainActivityClass == className || it.isolatedActivityClass == className }
+        _apps.firstOrNull {
+            it.role != MiniAppRole.SIDELOADED &&
+                (it.mainActivityClass == className || it.isolatedActivityClass == className)
+        }
+
+    /**
+     * The spec that owns an activity instance. Sideloaded apps all run on one of four pooled host
+     * classes, so the class name says nothing about which app is on screen; the launch intent does.
+     */
+    fun specForActivity(activity: android.app.Activity): MiniAppSpec? {
+        val hosted = runCatching {
+            activity.intent?.getStringExtra(com.yilai.stuff.core.sideload.StuffSideloadSlots.EXTRA_APP_ID)
+        }.getOrNull()
+        if (!hosted.isNullOrBlank()) {
+            val spec = byId(hosted)
+            if (spec?.role == MiniAppRole.SIDELOADED) return spec
+        }
+        return byActivityClass(activity.javaClass.name)
+    }
 
     fun defaultIsolatedIds(): Set<String> =
         _apps.filter { it.defaultIsolated }.mapTo(mutableSetOf()) { it.id }

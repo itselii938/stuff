@@ -282,6 +282,9 @@ public fun stuffSyncSystemBars(dark: Boolean) {
 fun StuffThemeRoot(content: @Composable () -> Unit) {
     val scheme = rememberStuffColorScheme()
     val hubState by StuffHubPrefs.stateFlow.collectAsState()
+    // An app lock overlay owns the screen it covers, so the shell draws no chrome it could be
+    // reached through. Not composed at all, because an invisible composable still takes touches.
+    val chromeSuppressed by StuffChromeSuppression.suppressed.collectAsState()
     val view = androidx.compose.ui.platform.LocalView.current
     val context = androidx.compose.ui.platform.LocalContext.current
     androidx.compose.runtime.LaunchedEffect(context) {
@@ -365,6 +368,18 @@ fun StuffThemeRoot(content: @Composable () -> Unit) {
             showSuperHub = true
         }
     }
+    LaunchedEffect(chromeSuppressed) {
+        if (!chromeSuppressed) return@LaunchedEffect
+        // Anything open when the overlay appeared closes, so the chrome does not come back
+        // wearing the panel the user left behind it.
+        showLiveDeck = false
+        showSuperHub = false
+        shadeAnimJob?.cancel()
+        shadeProgress.snapTo(0f)
+        // A banner that arrived behind the overlay would otherwise be composed the moment the
+        // chrome comes back, stale and out of context. It is already in the notification store.
+        StuffBanners.current.value?.let { StuffBanners.dismiss(it.id) }
+    }
 
     androidx.compose.material3.MaterialTheme(colorScheme = scheme) {
         androidx.compose.material3.Surface(
@@ -374,7 +389,7 @@ fun StuffThemeRoot(content: @Composable () -> Unit) {
             StuffGlassHost(
                 modifier = Modifier.fillMaxSize(),
                 overlay = {
-                    if (hubState.unifiedStatusBarEnabled) {
+                    if (hubState.unifiedStatusBarEnabled && !chromeSuppressed) {
                         StuffLiveDeckOverlay(
                             visible = showLiveDeck,
                             capsules = capsules,
@@ -399,7 +414,7 @@ fun StuffThemeRoot(content: @Composable () -> Unit) {
                             }
                         )
                     }
-                    if (hubState.superHubEnabled) {
+                    if (hubState.superHubEnabled && !chromeSuppressed) {
                         StuffSuperHubEdgeTab(
                             itemCount = superHubItems.size,
                             onLeft = hubState.superHubOnLeft,
@@ -419,14 +434,16 @@ fun StuffThemeRoot(content: @Composable () -> Unit) {
                             onDismiss = { showSuperHub = false }
                         )
                     }
-                    StuffBannerHost(
-                        modifier = Modifier.align(androidx.compose.ui.Alignment.TopCenter)
-                    )
+                    if (!chromeSuppressed) {
+                        StuffBannerHost(
+                            modifier = Modifier.align(androidx.compose.ui.Alignment.TopCenter)
+                        )
+                    }
                 }
             ) { sourceModifier ->
                 Box(modifier = sourceModifier.fillMaxSize()) {
                     content()
-                    if (hubState.unifiedStatusBarEnabled) {
+                    if (hubState.unifiedStatusBarEnabled && !chromeSuppressed) {
                         StuffUnifiedStatusBar(
                             capsules = capsules,
                             notificationCount = notifications.size,
@@ -441,7 +458,7 @@ fun StuffThemeRoot(content: @Composable () -> Unit) {
                             showLiveCapsules = !hubState.dynamicIslandEnabled
                         )
                     }
-                    if (hubState.dynamicIslandEnabled) {
+                    if (hubState.dynamicIslandEnabled && !chromeSuppressed) {
                         StuffDynamicIsland(
                             modifier = Modifier.align(androidx.compose.ui.Alignment.TopCenter),
                             geometry = StuffIslandGeometry.resolve(
