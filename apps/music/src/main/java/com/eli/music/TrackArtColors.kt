@@ -12,6 +12,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
+import java.util.concurrent.ConcurrentHashMap
 
 /**
  * Pulls one usable accent colour out of embedded album art. No Palette library, just a
@@ -19,28 +20,58 @@ import kotlinx.coroutines.withContext
  */
 object TrackArtColors {
 
-    private val cache = HashMap<String, Int?>()
+    private const val MAX_SAMPLE_SIZE_PX = 64
+    private const val NO_COLOR_SENTINEL = 0
+    private val cache = ConcurrentHashMap<String, Int>()
 
     fun cachedArgb(context: Context, uriString: String?): Int? {
         if (uriString.isNullOrBlank()) return null
-        if (cache.containsKey(uriString)) return cache[uriString]
+        val existing = cache[uriString]
+        if (existing != null) return existing.takeIf { it != NO_COLOR_SENTINEL }
+        return null
+    }
+
+    fun resolveAndCacheArgb(context: Context, uriString: String?): Int? {
+        if (uriString.isNullOrBlank()) return null
+        val existing = cache[uriString]
+        if (existing != null) return existing.takeIf { it != NO_COLOR_SENTINEL }
         val argb = runCatching { dominantArgb(context, uriString) }.getOrNull()
-        cache[uriString] = argb
+        cache[uriString] = argb ?: NO_COLOR_SENTINEL
         return argb
     }
 
     fun cachedArgbFromBitmap(cacheKey: String, bitmap: Bitmap?): Int? {
         if (bitmap == null || cacheKey.isBlank()) return null
-        if (cache.containsKey(cacheKey)) return cache[cacheKey]
+        val existing = cache[cacheKey]
+        if (existing != null) return existing.takeIf { it != NO_COLOR_SENTINEL }
         val argb = runCatching { dominantArgbFromBitmap(bitmap) }.getOrNull()
-        cache[cacheKey] = argb
+        cache[cacheKey] = argb ?: NO_COLOR_SENTINEL
         return argb
     }
 
+    fun computeInSampleSize(width: Int, height: Int, maxDimPx: Int): Int {
+        if (width <= 0 || height <= 0 || maxDimPx <= 0) return 1
+        var sample = 1
+        while (width / sample > maxDimPx || height / sample > maxDimPx) {
+            sample *= 2
+        }
+        return sample.coerceAtLeast(1)
+    }
+
     fun dominantArgb(context: Context, uriString: String): Int? {
+        val uri = Uri.parse(uriString)
+        val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+        runCatching {
+            context.contentResolver.openInputStream(uri)?.use { stream ->
+                BitmapFactory.decodeStream(stream, null, bounds)
+            }
+        }
+        val opts = BitmapFactory.Options().apply {
+            inSampleSize = computeInSampleSize(bounds.outWidth, bounds.outHeight, MAX_SAMPLE_SIZE_PX)
+        }
         val bitmap = runCatching {
-            context.contentResolver.openInputStream(Uri.parse(uriString)).use { stream ->
-                BitmapFactory.decodeStream(stream)
+            context.contentResolver.openInputStream(uri)?.use { stream ->
+                BitmapFactory.decodeStream(stream, null, opts)
             }
         }.getOrNull() ?: return null
         return dominantArgbFromBitmap(bitmap).also {

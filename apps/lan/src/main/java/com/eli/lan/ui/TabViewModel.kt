@@ -183,6 +183,9 @@ class TabViewModel(
 
     fun loadUrl(url: String) {
         val tab = currentTab ?: return
+        if (isFindInPageActive.value) {
+            clearFindInPage()
+        }
         val cleanUrl = if (url.startsWith("file://")) url else adBlockEngine.cleanTrackingParameters(url)
         updateTab(selectedTabIndex.intValue) { it.copy(url = cleanUrl) }
 
@@ -241,14 +244,30 @@ class TabViewModel(
             val old = _tabs[index]
             val updated = transform(old)
             _tabs[index] = updated
-
-            // Save to history if page loaded and not incognito
-            if (updated.url.isNotBlank() && updated.url != "lan://home" && !updated.url.startsWith("file://") && !updated.isIncognito) {
-                viewModelScope.launch(Dispatchers.IO) {
-                    historyDao.recordVisit(updated.url, updated.title)
-                }
-            }
             persistTabs()
+        }
+    }
+
+    fun updateTabById(tabId: String, transform: (TabModel) -> TabModel) {
+        val index = _tabs.indexOfFirst { it.id == tabId }
+        if (index != -1) {
+            updateTab(index, transform)
+        }
+    }
+
+    fun recordHistoryVisit(tabId: String, url: String?) {
+        val tab = _tabs.firstOrNull { it.id == tabId } ?: return
+        val visitUrl = url?.takeIf { it.isNotBlank() } ?: tab.url
+        if (visitUrl.isNotBlank() &&
+            visitUrl != "lan://home" &&
+            !visitUrl.startsWith("file://") &&
+            !visitUrl.startsWith("lan://") &&
+            !tab.isIncognito
+        ) {
+            val title = tab.title
+            viewModelScope.launch(Dispatchers.IO) {
+                historyDao.recordVisit(visitUrl, title)
+            }
         }
     }
 
@@ -318,6 +337,7 @@ class TabViewModel(
 
     fun captureActiveTabThumbnail(window: Window?) {
         val activeTab = currentTab ?: return
+        if (activeTab.isIncognito) return
         val webView = webViewPool.getWebView(activeTab.id) ?: return
         if (window == null || webView.width <= 0 || webView.height <= 0) return
 
@@ -395,20 +415,21 @@ class TabViewModel(
     }
 
     private fun persistTabs() {
+        val selectedIndex = selectedTabIndex.intValue
+        val entities = _tabs
+            .filter { !it.isIncognito }
+            .mapIndexed { index, tab ->
+                TabEntity(
+                    id = tab.id,
+                    url = tab.url,
+                    title = tab.title,
+                    isIncognito = false,
+                    orderIndex = index,
+                    lastAccessed = tab.lastAccessed,
+                    isSelected = index == selectedIndex
+                )
+            }
         viewModelScope.launch(Dispatchers.IO) {
-            val entities = _tabs
-                .filter { !it.isIncognito }
-                .mapIndexed { index, tab ->
-                    TabEntity(
-                        id = tab.id,
-                        url = tab.url,
-                        title = tab.title,
-                        isIncognito = false,
-                        orderIndex = index,
-                        lastAccessed = tab.lastAccessed,
-                        isSelected = index == selectedTabIndex.intValue
-                    )
-                }
             tabDao.clearAll()
             tabDao.insertAll(entities)
         }

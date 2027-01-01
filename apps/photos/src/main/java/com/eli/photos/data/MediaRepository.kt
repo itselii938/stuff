@@ -3,26 +3,57 @@ package com.eli.photos.data
 import android.app.PendingIntent
 import android.content.ContentResolver
 import android.content.ContentUris
+import android.content.ContentValues
 import android.graphics.Bitmap
+import android.os.Build
+import android.os.Environment
 import android.provider.MediaStore
 import androidx.exifinterface.media.ExifInterface
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
+import java.io.IOException
 
 class MediaRepository(private val contentResolver: ContentResolver) {
 
     suspend fun saveEditedImage(item: MediaItem, bitmap: Bitmap) = withContext(Dispatchers.IO) {
         val resolver = contentResolver
+        val baseName = item.displayName.substringBeforeLast('.').ifBlank { "Photo" }
+        val newName = "${baseName}_edited_${System.currentTimeMillis()}.jpg"
+        val values = ContentValues().apply {
+            put(MediaStore.Images.Media.DISPLAY_NAME, newName)
+            put(MediaStore.Images.Media.MIME_TYPE, "image/jpeg")
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+                put(MediaStore.Images.Media.RELATIVE_PATH, "${Environment.DIRECTORY_PICTURES}/Stuff")
+                put(MediaStore.Images.Media.IS_PENDING, 1)
+            }
+        }
+        val insertedUri = resolver.insert(MediaStore.Images.Media.EXTERNAL_CONTENT_URI, values)
+            ?: throw IOException("Unable to create copy in gallery")
         try {
-            resolver.openOutputStream(item.uri, "wt")?.use { outputStream ->
-                bitmap.compress(Bitmap.CompressFormat.JPEG, 100, outputStream)
+            val out = resolver.openOutputStream(insertedUri)
+                ?: throw IOException("Unable to open output stream for copy")
+            out.use { outputStream ->
+                if (!bitmap.compress(Bitmap.CompressFormat.JPEG, 95, outputStream)) {
+                    throw IOException("Failed to encode edited image")
+                }
+            }
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+                val complete = ContentValues().apply {
+                    put(MediaStore.Images.Media.IS_PENDING, 0)
+                }
+                resolver.update(insertedUri, complete, null, null)
             }
         } catch (e: Exception) {
+            runCatching { resolver.delete(insertedUri, null, null) }
             throw e
         }
     }
 
-    suspend fun getMediaItems(): List<MediaItem> = withContext(Dispatchers.IO) {
+    suspend fun getMediaItems(
+        includeImages: Boolean = true,
+        includeVideos: Boolean = true
+    ): List<MediaItem> = withContext(Dispatchers.IO) {
+        if (!includeImages && !includeVideos) return@withContext emptyList()
         val mediaItems = mutableListOf<MediaItem>()
 
         val projection = arrayOf(
@@ -39,12 +70,18 @@ class MediaRepository(private val contentResolver: ContentResolver) {
             MediaStore.MediaColumns.DATE_EXPIRES
         )
 
-        // Query both images and videos using MEDIA_TYPE
-        val selection = "${MediaStore.Files.FileColumns.MEDIA_TYPE} = ? OR ${MediaStore.Files.FileColumns.MEDIA_TYPE} = ?"
-        val selectionArgs = arrayOf(
-            MediaStore.Files.FileColumns.MEDIA_TYPE_IMAGE.toString(),
-            MediaStore.Files.FileColumns.MEDIA_TYPE_VIDEO.toString()
-        )
+        val selectionParts = mutableListOf<String>()
+        val argsList = mutableListOf<String>()
+        if (includeImages) {
+            selectionParts.add("${MediaStore.Files.FileColumns.MEDIA_TYPE} = ?")
+            argsList.add(MediaStore.Files.FileColumns.MEDIA_TYPE_IMAGE.toString())
+        }
+        if (includeVideos) {
+            selectionParts.add("${MediaStore.Files.FileColumns.MEDIA_TYPE} = ?")
+            argsList.add(MediaStore.Files.FileColumns.MEDIA_TYPE_VIDEO.toString())
+        }
+        val selection = selectionParts.joinToString(" OR ")
+        val selectionArgs = argsList.toTypedArray()
 
         val sortOrder = "COALESCE(${MediaStore.Files.FileColumns.DATE_TAKEN}, " +
             "${MediaStore.Files.FileColumns.DATE_MODIFIED} * 1000, " +
@@ -128,7 +165,9 @@ class MediaRepository(private val contentResolver: ContentResolver) {
     }
 
     suspend fun toggleFavorite(item: MediaItem): PendingIntent? = withContext(Dispatchers.IO) {
-        MediaStore.createFavoriteRequest(contentResolver, listOf(item.uri), !item.isFavorite)
+        runCatching {
+            MediaStore.createFavoriteRequest(contentResolver, listOf(item.uri), !item.isFavorite)
+        }.getOrNull()
     }
 
     // Delete now means "bin for 30 days". createTrashRequest(isTrashed = true) drops the item into

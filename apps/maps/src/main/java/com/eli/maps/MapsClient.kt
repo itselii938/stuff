@@ -8,6 +8,7 @@ import okhttp3.Request
 import org.json.JSONArray
 import org.json.JSONObject
 import org.osmdroid.util.GeoPoint
+import java.io.IOException
 import java.net.URLEncoder
 import java.util.Locale
 import java.util.concurrent.TimeUnit
@@ -51,7 +52,7 @@ object MapsClient {
             .header("User-Agent", "StuffSuperApp/1.6 (https://github.com/itselii938/stuff)")
             .build()
         http.newCall(req).execute().use { resp ->
-            if (!resp.isSuccessful) return@withContext emptyList()
+            if (!resp.isSuccessful) throw IOException("HTTP ${resp.code}")
             val arr = JSONArray(resp.body?.string().orEmpty())
             (0 until arr.length()).mapNotNull { i ->
                 val o = arr.getJSONObject(i)

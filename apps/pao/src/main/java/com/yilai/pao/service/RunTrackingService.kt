@@ -1,15 +1,18 @@
 package com.yilai.pao.service
 
+import android.Manifest
 import android.app.NotificationChannel
 import android.app.NotificationManager
 import android.app.PendingIntent
 import android.app.Service
 import android.content.Context
 import android.content.Intent
+import android.content.pm.PackageManager
 import android.location.Location
 import android.os.Binder
 import android.os.IBinder
 import androidx.core.app.NotificationCompat
+import androidx.core.content.ContextCompat
 import com.yilai.pao.MainActivity
 import com.yilai.pao.R
 import com.yilai.pao.data.db.LocationPointEntity
@@ -19,6 +22,7 @@ import com.yilai.pao.util.RunDataTrimmer
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.delay
@@ -28,6 +32,7 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.launchIn
 import kotlinx.coroutines.flow.onEach
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import java.util.ArrayDeque
 import kotlin.math.roundToInt
 
@@ -70,6 +75,7 @@ class RunTrackingService : Service() {
 
     private var timerJob: Job? = null
     private var locationJob: Job? = null
+    private val sensorJobs = mutableListOf<Job>()
 
     private var lastSmoothedLat: Double? = null
     private var lastSmoothedLng: Double? = null
@@ -112,11 +118,22 @@ class RunTrackingService : Service() {
             ACTION_RESUME -> resumeTracking()
             ACTION_STOP -> stopTracking()
         }
-        return START_STICKY
+        return START_NOT_STICKY
+    }
+
+    private fun hasLocationPermission(): Boolean {
+        val fine = ContextCompat.checkSelfPermission(this, Manifest.permission.ACCESS_FINE_LOCATION) == PackageManager.PERMISSION_GRANTED
+        val coarse = ContextCompat.checkSelfPermission(this, Manifest.permission.ACCESS_COARSE_LOCATION) == PackageManager.PERMISSION_GRANTED
+        return fine || coarse
     }
 
     private fun startTracking() {
         if (_trackingState.value.status == TrackingStatus.RUNNING) return
+        if (!hasLocationPermission()) {
+            _trackingState.value = RunTrackingState(status = TrackingStatus.STOPPED)
+            stopSelf()
+            return
+        }
 
         val startTime = System.currentTimeMillis()
         sensorHelper.reset()
@@ -136,7 +153,14 @@ class RunTrackingService : Service() {
             startTimeMillis = startTime
         )
 
-        startForeground(NOTIFICATION_ID, buildNotification())
+        try {
+            startForeground(NOTIFICATION_ID, buildNotification())
+        } catch (_: SecurityException) {
+            sensorHelper.stopListening()
+            _trackingState.value = RunTrackingState(status = TrackingStatus.STOPPED)
+            stopSelf()
+            return
+        }
 
         startTimer()
         observeSensorsAndLocation()
@@ -162,6 +186,8 @@ class RunTrackingService : Service() {
 
         timerJob?.cancel()
         locationJob?.cancel()
+        sensorJobs.forEach { it.cancel() }
+        sensorJobs.clear()
         sensorHelper.stopListening()
 
         val finalDuration = currentState.durationMillis
@@ -198,17 +224,19 @@ class RunTrackingService : Service() {
         val runEntityToSave = trimmedResult.updatedRun
         val pointsToSave = trimmedResult.trimmedPoints
 
-        // Save session to database
-        serviceScope.launch(Dispatchers.IO) {
-            val insertedId = runRepository.insertRun(runEntityToSave)
-            pointsToSave.forEach { pt ->
-                runRepository.insertLocationPoint(pt.copy(runId = insertedId))
-            }
-        }
-
         _trackingState.value = RunTrackingState(status = TrackingStatus.STOPPED)
         stopForeground(STOP_FOREGROUND_REMOVE)
-        stopSelf()
+
+        // Save session inside a transaction and await completion before stopping service
+        serviceScope.launch(NonCancellable + Dispatchers.IO) {
+            try {
+                runRepository.insertRunWithPoints(runEntityToSave, pointsToSave)
+            } finally {
+                withContext(Dispatchers.Main) {
+                    stopSelf()
+                }
+            }
+        }
     }
 
     private fun startTimer() {
@@ -231,7 +259,10 @@ class RunTrackingService : Service() {
     }
 
     private fun observeSensorsAndLocation() {
-        sensorHelper.stepCountState.onEach { steps ->
+        sensorJobs.forEach { it.cancel() }
+        sensorJobs.clear()
+
+        sensorJobs += sensorHelper.stepCountState.onEach { steps ->
             if (_trackingState.value.status == TrackingStatus.RUNNING) {
                 if (steps > lastObservedSteps) {
                     lastObservedSteps = steps
@@ -244,37 +275,37 @@ class RunTrackingService : Service() {
             }
         }.launchIn(serviceScope)
 
-        sensorHelper.cadenceState.onEach { cadence ->
+        sensorJobs += sensorHelper.cadenceState.onEach { cadence ->
             if (_trackingState.value.status == TrackingStatus.RUNNING) {
                 _trackingState.value = _trackingState.value.copy(cadenceSpm = cadence)
             }
         }.launchIn(serviceScope)
 
-        sensorHelper.altitudeChangeState.onEach { altitude ->
+        sensorJobs += sensorHelper.altitudeChangeState.onEach { altitude ->
             if (_trackingState.value.status == TrackingStatus.RUNNING) {
                 _trackingState.value = _trackingState.value.copy(elevationGainMeters = altitude)
             }
         }.launchIn(serviceScope)
 
-        sensorHelper.verticalOscillationState.onEach { vert ->
+        sensorJobs += sensorHelper.verticalOscillationState.onEach { vert ->
             if (_trackingState.value.status == TrackingStatus.RUNNING) {
                 _trackingState.value = _trackingState.value.copy(verticalOscillation = vert)
             }
         }.launchIn(serviceScope)
 
-        sensorHelper.temperatureState.onEach { temp ->
+        sensorJobs += sensorHelper.temperatureState.onEach { temp ->
             if (_trackingState.value.status == TrackingStatus.RUNNING) {
                 _trackingState.value = _trackingState.value.copy(temperature = temp)
             }
         }.launchIn(serviceScope)
 
-        sensorHelper.humidityState.onEach { hum ->
+        sensorJobs += sensorHelper.humidityState.onEach { hum ->
             if (_trackingState.value.status == TrackingStatus.RUNNING) {
                 _trackingState.value = _trackingState.value.copy(humidity = hum)
             }
         }.launchIn(serviceScope)
 
-        sensorHelper.lightState.onEach { light ->
+        sensorJobs += sensorHelper.lightState.onEach { light ->
             if (_trackingState.value.status == TrackingStatus.RUNNING) {
                 _trackingState.value = _trackingState.value.copy(lightLux = light)
             }

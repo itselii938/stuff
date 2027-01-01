@@ -1,5 +1,6 @@
 package com.eli.recorder
 
+import android.Manifest
 import android.app.Notification
 import android.app.NotificationChannel
 import android.app.NotificationManager
@@ -7,6 +8,7 @@ import android.app.PendingIntent
 import android.app.Service
 import android.content.Context
 import android.content.Intent
+import android.content.pm.PackageManager
 import android.content.pm.ServiceInfo
 import android.media.MediaRecorder
 import android.os.Build
@@ -52,6 +54,14 @@ class RecorderForegroundService : Service() {
 
     private fun startRecordingInternal() {
         if (_isRecording.value) return
+        val hasMic = ContextCompat.checkSelfPermission(this, Manifest.permission.RECORD_AUDIO) ==
+            PackageManager.PERMISSION_GRANTED
+        if (!hasMic) {
+            _errorMessage.value = "Microphone permission is required to record."
+            stopSelf()
+            return
+        }
+        promoteForeground()
         val recDir = File(filesDir, "recordings").apply { mkdirs() }
         val stamp = SimpleDateFormat("yyyyMMdd_HHmmss", Locale.UK).format(Date())
         val out = File(recDir, "Voice_$stamp.m4a")
@@ -71,7 +81,9 @@ class RecorderForegroundService : Service() {
 
         if (!ok) {
             runCatching { mr.release() }
-            runCatching { if (out.exists() && out.length() == 0L) out.delete() }
+            runCatching { if (out.exists()) out.delete() }
+            _errorMessage.value = "Unable to start recording."
+            stopForeground(STOP_FOREGROUND_REMOVE)
             stopSelf()
             return
         }
@@ -83,7 +95,7 @@ class RecorderForegroundService : Service() {
         _isPaused.value = false
         _isRecording.value = true
 
-        promoteForeground()
+        updateNotification()
         publishCapsule()
         startTicker()
     }
@@ -112,8 +124,9 @@ class RecorderForegroundService : Service() {
         recorder = null
         val out = activeOutFile
         activeOutFile = null
-        if (!stopOk && out != null && out.exists() && out.length() == 0L) {
+        if (!stopOk && out != null && out.exists()) {
             runCatching { out.delete() }
+            _errorMessage.value = "Recording too short to save."
         }
         _isRecording.value = false
         _isPaused.value = false
@@ -266,9 +279,23 @@ class RecorderForegroundService : Service() {
         private val _completedVersion = MutableStateFlow(0)
         val completedVersion: StateFlow<Int> = _completedVersion
 
-        fun start(context: Context) {
+        private val _errorMessage = MutableStateFlow<String?>(null)
+        val errorMessage: StateFlow<String?> = _errorMessage
+
+        fun clearError() {
+            _errorMessage.value = null
+        }
+
+        fun start(context: Context): Boolean {
+            val hasMic = ContextCompat.checkSelfPermission(context, Manifest.permission.RECORD_AUDIO) ==
+                PackageManager.PERMISSION_GRANTED
+            if (!hasMic) {
+                _errorMessage.value = "Microphone permission is required to record."
+                return false
+            }
             val intent = Intent(context, RecorderForegroundService::class.java).apply { action = ACTION_START }
             ContextCompat.startForegroundService(context, intent)
+            return true
         }
 
         fun pause(context: Context) {

@@ -236,11 +236,19 @@ fun EditScreen(
                                     )
                                 }
                                 if (edited != null) {
-                                    viewModel.saveEditedImage(item, edited) {
-                                        isSaving = false
-                                        Toast.makeText(context, "Saved edited copy", Toast.LENGTH_SHORT).show()
-                                        onBack()
-                                    }
+                                    viewModel.saveEditedImage(
+                                        item = item,
+                                        bitmap = edited,
+                                        onError = { msg ->
+                                            isSaving = false
+                                            Toast.makeText(context, msg, Toast.LENGTH_SHORT).show()
+                                        },
+                                        onSuccess = {
+                                            isSaving = false
+                                            Toast.makeText(context, "Saved edited copy", Toast.LENGTH_SHORT).show()
+                                            onBack()
+                                        }
+                                    )
                                 } else {
                                     isSaving = false
                                     Toast.makeText(context, "Failed to save image", Toast.LENGTH_SHORT).show()
@@ -673,8 +681,20 @@ private fun renderEditedBitmap(
     colorMatrix: AndroidColorMatrix,
     strokes: List<DrawStroke>
 ): Bitmap? {
+    val maxDimPx = 2560
+    val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+    runCatching {
+        context.contentResolver.openInputStream(uri)?.use { stream ->
+            BitmapFactory.decodeStream(stream, null, bounds)
+        }
+    }
+    var sampleSize = 1
+    while (bounds.outWidth / sampleSize > maxDimPx || bounds.outHeight / sampleSize > maxDimPx) {
+        sampleSize *= 2
+    }
+    val decodeOpts = BitmapFactory.Options().apply { inSampleSize = sampleSize.coerceAtLeast(1) }
     val original = context.contentResolver.openInputStream(uri)?.use { stream ->
-        BitmapFactory.decodeStream(stream)
+        BitmapFactory.decodeStream(stream, null, decodeOpts)
     } ?: return null
 
     // 1. Apply rotation & flips
@@ -687,6 +707,9 @@ private fun renderEditedBitmap(
         }
     }
     var transformed = Bitmap.createBitmap(original, 0, 0, original.width, original.height, matrix, true)
+    if (transformed !== original && !original.isRecycled) {
+        original.recycle()
+    }
 
     // 2. Apply aspect ratio crop if selected
     val targetRatio = cropAspect.ratio
@@ -703,7 +726,11 @@ private fun renderEditedBitmap(
         }
         val x = ((transformed.width - cropW) / 2).coerceAtLeast(0)
         val y = ((transformed.height - cropH) / 2).coerceAtLeast(0)
-        transformed = Bitmap.createBitmap(transformed, x, y, cropW, cropH)
+        val cropped = Bitmap.createBitmap(transformed, x, y, cropW, cropH)
+        if (cropped !== transformed && !transformed.isRecycled) {
+            transformed.recycle()
+        }
+        transformed = cropped
     }
 
     // 3. Apply color adjustments/filter + markup strokes onto mutable output bitmap
@@ -713,6 +740,9 @@ private fun renderEditedBitmap(
         colorFilter = ColorMatrixColorFilter(colorMatrix)
     }
     canvas.drawBitmap(transformed, 0f, 0f, paint)
+    if (!transformed.isRecycled) {
+        transformed.recycle()
+    }
 
     if (strokes.isNotEmpty()) {
         val strokePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {

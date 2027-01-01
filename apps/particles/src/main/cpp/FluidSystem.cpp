@@ -16,11 +16,11 @@ FluidSystem::FluidSystem(int count, float width, float height) : width(width), h
 }
 
 void FluidSystem::setBounds(float w, float h) {
-    width = w;
-    height = h;
-    gridWidth = static_cast<int>(ceil(width / cellSize));
-    gridHeight = static_cast<int>(ceil(height / cellSize));
-    head.resize(gridWidth * gridHeight);
+    width = std::max(1.0f, w);
+    height = std::max(1.0f, h);
+    gridWidth = std::max(1, static_cast<int>(ceil(width / cellSize)));
+    gridHeight = std::max(1, static_cast<int>(ceil(height / cellSize)));
+    head.resize(static_cast<size_t>(gridWidth) * static_cast<size_t>(gridHeight), -1);
 }
 
 void FluidSystem::setParticleCount(int count) {
@@ -183,11 +183,12 @@ void FluidSystem::computeForces(int start, int end) {
                             float diff = H - dist;
                             float invDist = 1.0f / dist;
                             Vec2 normR = r * invDist;
+                            float safeDensity = std::max(p_j.density, 0.1f);
 
                             // Pressure force
-                            pressureForce += normR * -1.0f * MASS * (p_i.pressure + p_j.pressure) / (2.0f * p_j.density) * SPIKY_GRAD * diff * diff;
+                            pressureForce += normR * -1.0f * MASS * (p_i.pressure + p_j.pressure) / (2.0f * safeDensity) * SPIKY_GRAD * diff * diff;
                             // Viscosity force
-                            viscosityForce += (p_j.velocity - p_i.velocity) * viscosity * MASS / p_j.density * VISC_LAP * diff;
+                            viscosityForce += (p_j.velocity - p_i.velocity) * viscosity * MASS / safeDensity * VISC_LAP * diff;
                         }
                     }
                     neighborIndex = next[neighborIndex];

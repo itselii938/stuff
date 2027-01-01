@@ -14,6 +14,7 @@ import android.net.ConnectivityManager
 import android.net.Network
 import android.net.NetworkCapabilities
 import android.os.Build
+import android.os.Handler
 import android.os.Looper
 import android.widget.Toast
 import androidx.activity.compose.rememberLauncherForActivityResult
@@ -73,6 +74,8 @@ import com.yilai.stuff.kit.StuffSpace
 import com.yilai.stuff.kit.StuffStateView
 import com.yilai.stuff.kit.stuffHeaderHeight
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import org.osmdroid.events.MapEventsReceiver
@@ -106,6 +109,8 @@ internal fun MapsScreen() {
     var routes by remember { mutableStateOf<List<MapRoute>>(emptyList()) }
     var selectedRouteIndex by remember { mutableIntStateOf(0) }
     var routeLoading by remember { mutableStateOf(false) }
+    var routeJob by remember { mutableStateOf<Job?>(null) }
+    var pendingLocationListener by remember { mutableStateOf<LocationListener?>(null) }
     var travelMode by remember { mutableStateOf(TravelMode.DRIVE) }
     var showOfflineDialog by remember { mutableStateOf(false) }
     val offlineController = remember { OfflineDownloadController() }
@@ -162,15 +167,15 @@ internal fun MapsScreen() {
             return
         }
         runCatching {
-            lm.requestSingleUpdate(
-                provider,
-                object : LocationListener {
-                    override fun onLocationChanged(location: Location) {
-                        target.controller.animateTo(GeoPoint(location.latitude, location.longitude))
-                    }
-                },
-                Looper.getMainLooper()
-            )
+            pendingLocationListener?.let { lm.removeUpdates(it) }
+            val listener = object : LocationListener {
+                override fun onLocationChanged(location: Location) {
+                    pendingLocationListener = null
+                    target.controller.animateTo(GeoPoint(location.latitude, location.longitude))
+                }
+            }
+            pendingLocationListener = listener
+            lm.requestSingleUpdate(provider, listener, Looper.getMainLooper())
         }
     }
 
@@ -230,18 +235,25 @@ internal fun MapsScreen() {
 
     DisposableEffect(Unit) {
         val cm = context.getSystemService(ConnectivityManager::class.java)
+        val mainHandler = Handler(Looper.getMainLooper())
         val callback = object : ConnectivityManager.NetworkCallback() {
             override fun onAvailable(network: Network) {
-                mapViewRef?.setUseDataConnection(true)
+                mainHandler.post { mapViewRef?.setUseDataConnection(true) }
             }
 
             override fun onLost(network: Network) {
-                mapViewRef?.setUseDataConnection(cm?.activeNetwork != null)
+                mainHandler.post { mapViewRef?.setUseDataConnection(cm?.activeNetwork != null) }
             }
         }
         runCatching { cm?.registerDefaultNetworkCallback(callback) }
         onDispose {
             runCatching { cm?.unregisterNetworkCallback(callback) }
+            pendingLocationListener?.let { listener ->
+                runCatching { context.getSystemService(LocationManager::class.java)?.removeUpdates(listener) }
+                pendingLocationListener = null
+            }
+            routeJob?.cancel()
+            routeJob = null
             offlineController.cancel()
             mapViewRef?.onDetach()
         }
@@ -306,7 +318,7 @@ internal fun MapsScreen() {
                 recentSearches = MapsLogic.pushRecentSearch(storeSnapshot.recentSearches, recordRecent)
             )
             storeSnapshot = next
-            storage.save(next)
+            scope.launch(Dispatchers.IO) { storage.save(next) }
         }
         query = ""
         searchFocused = false
@@ -325,9 +337,9 @@ internal fun MapsScreen() {
     }
 
     fun buildRouteTo(place: MapPlace, mode: TravelMode = travelMode) {
-        if (routeLoading) return
+        routeJob?.cancel()
         routeLoading = true
-        scope.launch {
+        routeJob = scope.launch {
             val from = currentLocationOrCenter()
             val to = GeoPoint(place.lat, place.lon)
             val fetched = MapsClient.routes(from, to, mode)
@@ -500,7 +512,7 @@ internal fun MapsScreen() {
                                 )
                                 val next = storeSnapshot.copy(savedPlaces = nextSaved)
                                 storeSnapshot = next
-                                storage.save(next)
+                                scope.launch(Dispatchers.IO) { storage.save(next) }
                             },
                             onShare = {
                                 val text = "${place.displayName}\nhttps://maps.openstreetmap.org/?mlat=${place.lat}&mlon=${place.lon}"
@@ -513,6 +525,9 @@ internal fun MapsScreen() {
                                 Toast.makeText(context, "Location copied", Toast.LENGTH_SHORT).show()
                             },
                             onClose = {
+                                routeJob?.cancel()
+                                routeJob = null
+                                routeLoading = false
                                 selectedPlace = null
                                 routes = emptyList()
                                 mapViewRef?.let { mv ->
@@ -526,6 +541,17 @@ internal fun MapsScreen() {
                             },
                             onDirections = { buildRouteTo(place) },
                             onStartNavigation = {
+                                if (!hasLocationPermission(context)) {
+                                    locationDenied = true
+                                    locPermLauncher.launch(
+                                        arrayOf(
+                                            Manifest.permission.ACCESS_FINE_LOCATION,
+                                            Manifest.permission.ACCESS_COARSE_LOCATION
+                                        )
+                                    )
+                                    Toast.makeText(context, "Allow location permission to start navigation.", Toast.LENGTH_SHORT).show()
+                                    return@SelectedPlaceCard
+                                }
                                 routes.getOrNull(selectedRouteIndex)?.let { r ->
                                     NavigationStateHolder.currentSteps = r.steps
                                     val navIntent = Intent(context, MapsNavigationService::class.java).apply {
@@ -592,7 +618,7 @@ internal fun MapsScreen() {
                     )
                 )
                 storeSnapshot = next
-                storage.save(next)
+                scope.launch(Dispatchers.IO) { storage.save(next) }
             },
             onDismiss = { showSavedSheet = false }
         )

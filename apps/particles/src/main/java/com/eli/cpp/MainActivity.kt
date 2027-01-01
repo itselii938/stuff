@@ -5,6 +5,7 @@ import android.hardware.Sensor
 import android.hardware.SensorEvent
 import android.hardware.SensorEventListener
 import android.hardware.SensorManager
+import android.opengl.GLSurfaceView
 import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
@@ -26,6 +27,8 @@ open class MainActivity : ComponentActivity(), SensorEventListener, ParticleEngi
     private lateinit var sensorManager: SensorManager
     private var gravitySensor: Sensor? = null
     private var isMotionEnabled by mutableStateOf(false)
+    @Volatile
+    private var activeGlSurfaceView: GLSurfaceView? = null
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(com.yilai.stuff.core.StuffResume.inject(this, savedInstanceState))
@@ -42,7 +45,8 @@ open class MainActivity : ComponentActivity(), SensorEventListener, ParticleEngi
                     onMotionChange = { enabled ->
                         isMotionEnabled = enabled
                         if (enabled) registerSensor() else unregisterSensor()
-                    }
+                    },
+                    onGlSurfaceReady = { glView -> activeGlSurfaceView = glView }
                 )
             }
         }
@@ -54,7 +58,15 @@ open class MainActivity : ComponentActivity(), SensorEventListener, ParticleEngi
 
     private fun unregisterSensor() {
         sensorManager.unregisterListener(this)
-        setGravityNative(0f, 12000f)
+        dispatchGravity(0f, 12000f)
+    }
+
+    private fun dispatchGravity(x: Float, y: Float) {
+        if (!x.isFinite() || !y.isFinite()) return
+        val gl = activeGlSurfaceView
+        if (gl != null) {
+            gl.queueEvent { setGravityNative(x, y) }
+        }
     }
 
     override fun onResume() {
@@ -69,7 +81,7 @@ open class MainActivity : ComponentActivity(), SensorEventListener, ParticleEngi
 
     override fun onSensorChanged(event: SensorEvent?) {
         if (!isMotionEnabled || event == null) return
-        setGravityNative(-event.values[0] * 1200f, event.values[1] * 1200f)
+        dispatchGravity(-event.values[0] * 1200f, event.values[1] * 1200f)
     }
 
     override fun onAccuracyChanged(sensor: Sensor?, accuracy: Int) {}

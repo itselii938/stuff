@@ -12,8 +12,11 @@ import android.location.Location
 import android.location.LocationListener
 import android.location.LocationManager
 import android.os.Build
+import android.os.Handler
 import android.os.IBinder
+import android.os.Looper
 import android.speech.tts.TextToSpeech
+import android.speech.tts.UtteranceProgressListener
 import androidx.core.app.NotificationCompat
 import androidx.core.content.ContextCompat
 import com.eli.maps.domain.NavAdvanceResult
@@ -41,11 +44,14 @@ object NavigationStateHolder {
 
 class MapsNavigationService : Service(), LocationListener, TextToSpeech.OnInitListener {
     private var locationManager: LocationManager? = null
+    private val mainHandler = Handler(Looper.getMainLooper())
     private var tts: TextToSpeech? = null
     private var ttsReady = false
-    private var pendingSpeech: String? = null
+    private val pendingSpeech = ArrayDeque<String>()
     private var tracker: NavigationStepTracker? = null
     private var steps: List<RouteStep> = emptyList()
+    private var pendingArrivalStop: Runnable? = null
+    private var awaitingArrivalUtterance: Boolean = false
 
     override fun onBind(intent: Intent?): IBinder? = null
 
@@ -63,6 +69,14 @@ class MapsNavigationService : Service(), LocationListener, TextToSpeech.OnInitLi
             return START_NOT_STICKY
         }
 
+        val hasFine = ContextCompat.checkSelfPermission(this, Manifest.permission.ACCESS_FINE_LOCATION) == PackageManager.PERMISSION_GRANTED
+        val hasCoarse = ContextCompat.checkSelfPermission(this, Manifest.permission.ACCESS_COARSE_LOCATION) == PackageManager.PERMISSION_GRANTED
+        if (!hasFine && !hasCoarse) {
+            NavigationStateHolder.update(false, null)
+            stopSelf()
+            return START_NOT_STICKY
+        }
+
         val intentSteps = readStepsFromIntent(intent)
         steps = intentSteps.ifEmpty { NavigationStateHolder.currentSteps }
         NavigationStateHolder.currentSteps = steps
@@ -75,21 +89,17 @@ class MapsNavigationService : Service(), LocationListener, TextToSpeech.OnInitLi
         startForeground(NOTIF_ID, buildNotif(first?.instruction ?: "Navigating..."))
         first?.let { speak(it.instruction) }
 
-        val hasFine = ContextCompat.checkSelfPermission(this, Manifest.permission.ACCESS_FINE_LOCATION) == PackageManager.PERMISSION_GRANTED
-        val hasCoarse = ContextCompat.checkSelfPermission(this, Manifest.permission.ACCESS_COARSE_LOCATION) == PackageManager.PERMISSION_GRANTED
-        if (hasFine || hasCoarse) {
-            val lm = locationManager
-            if (lm != null) {
-                val provider = when {
-                    Build.VERSION.SDK_INT >= Build.VERSION_CODES.S &&
-                        lm.isProviderEnabled(LocationManager.FUSED_PROVIDER) -> LocationManager.FUSED_PROVIDER
-                    hasFine && lm.isProviderEnabled(LocationManager.GPS_PROVIDER) -> LocationManager.GPS_PROVIDER
-                    lm.isProviderEnabled(LocationManager.NETWORK_PROVIDER) -> LocationManager.NETWORK_PROVIDER
-                    else -> null
-                }
-                if (provider != null) {
-                    runCatching { lm.requestLocationUpdates(provider, 2000L, 5f, this) }
-                }
+        val lm = locationManager
+        if (lm != null) {
+            val provider = when {
+                Build.VERSION.SDK_INT >= Build.VERSION_CODES.S &&
+                    lm.isProviderEnabled(LocationManager.FUSED_PROVIDER) -> LocationManager.FUSED_PROVIDER
+                hasFine && lm.isProviderEnabled(LocationManager.GPS_PROVIDER) -> LocationManager.GPS_PROVIDER
+                lm.isProviderEnabled(LocationManager.NETWORK_PROVIDER) -> LocationManager.NETWORK_PROVIDER
+                else -> null
+            }
+            if (provider != null) {
+                runCatching { lm.requestLocationUpdates(provider, 2000L, 5f, this) }
             }
         }
         return START_NOT_STICKY
@@ -124,14 +134,35 @@ class MapsNavigationService : Service(), LocationListener, TextToSpeech.OnInitLi
             is NavAdvanceResult.Arrived -> {
                 val step = steps.getOrNull(result.stepIndex)
                 val msg = step?.instruction ?: "Arrived at destination"
+                locationManager?.removeUpdates(this)
                 NavigationStateHolder.update(false, step)
-                speak(msg)
-                stopNavigation()
+                speakArrivalAndStop(msg)
             }
         }
     }
 
+    private fun speakArrivalAndStop(text: String) {
+        pendingArrivalStop?.let { mainHandler.removeCallbacks(it) }
+        awaitingArrivalUtterance = true
+        val fallbackStop = Runnable {
+            if (awaitingArrivalUtterance) {
+                awaitingArrivalUtterance = false
+                stopNavigation()
+            }
+        }
+        pendingArrivalStop = fallbackStop
+        if (ttsReady) {
+            tts?.speak(text, TextToSpeech.QUEUE_FLUSH, null, UTTERANCE_ARRIVED)
+        } else {
+            pendingSpeech.addLast(text)
+        }
+        mainHandler.postDelayed(fallbackStop, 4500L)
+    }
+
     private fun stopNavigation() {
+        awaitingArrivalUtterance = false
+        pendingArrivalStop?.let { mainHandler.removeCallbacks(it) }
+        pendingArrivalStop = null
         locationManager?.removeUpdates(this)
         NavigationStateHolder.update(false, null)
         stopForeground(STOP_FOREGROUND_REMOVE)
@@ -142,10 +173,41 @@ class MapsNavigationService : Service(), LocationListener, TextToSpeech.OnInitLi
         ttsReady = status == TextToSpeech.SUCCESS
         if (ttsReady) {
             tts?.language = Locale.getDefault()
-            pendingSpeech?.let { queued ->
-                pendingSpeech = null
-                tts?.speak(queued, TextToSpeech.QUEUE_FLUSH, null, "nav_pending")
+            tts?.setOnUtteranceProgressListener(object : UtteranceProgressListener() {
+                override fun onStart(utteranceId: String?) = Unit
+                override fun onDone(utteranceId: String?) {
+                    if (utteranceId == UTTERANCE_ARRIVED) {
+                        mainHandler.post {
+                            if (awaitingArrivalUtterance) {
+                                awaitingArrivalUtterance = false
+                                stopNavigation()
+                            }
+                        }
+                    }
+                }
+                @Deprecated("Deprecated in Java")
+                override fun onError(utteranceId: String?) {
+                    if (utteranceId == UTTERANCE_ARRIVED) {
+                        mainHandler.post {
+                            if (awaitingArrivalUtterance) {
+                                awaitingArrivalUtterance = false
+                                stopNavigation()
+                            }
+                        }
+                    }
+                }
+            })
+            var first = true
+            while (pendingSpeech.isNotEmpty()) {
+                val queued = pendingSpeech.removeFirst()
+                val uttId = if (pendingSpeech.isEmpty() && awaitingArrivalUtterance) UTTERANCE_ARRIVED else "nav_pending"
+                val mode = if (first) TextToSpeech.QUEUE_FLUSH else TextToSpeech.QUEUE_ADD
+                first = false
+                tts?.speak(queued, mode, null, uttId)
             }
+        } else if (awaitingArrivalUtterance) {
+            awaitingArrivalUtterance = false
+            stopNavigation()
         }
     }
 
@@ -153,7 +215,7 @@ class MapsNavigationService : Service(), LocationListener, TextToSpeech.OnInitLi
         if (ttsReady) {
             tts?.speak(text, TextToSpeech.QUEUE_FLUSH, null, "nav_${tracker?.currentIndex ?: 0}")
         } else {
-            pendingSpeech = text
+            pendingSpeech.addLast(text)
         }
     }
 
@@ -174,16 +236,28 @@ class MapsNavigationService : Service(), LocationListener, TextToSpeech.OnInitLi
             tapIntent,
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
         )
+        val stopIntent = Intent(this, MapsNavigationService::class.java).apply {
+            action = ACTION_STOP
+        }
+        val stopPi = PendingIntent.getService(
+            this,
+            2,
+            stopIntent,
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+        )
         return NotificationCompat.Builder(this, CHANNEL_ID)
             .setSmallIcon(android.R.drawable.ic_dialog_map)
             .setContentTitle("Stuff Maps Navigation")
             .setContentText(text)
             .setContentIntent(tapPi)
+            .addAction(android.R.drawable.ic_menu_close_clear_cancel, "Stop", stopPi)
             .setOngoing(true)
             .build()
     }
 
     override fun onDestroy() {
+        pendingArrivalStop?.let { mainHandler.removeCallbacks(it) }
+        pendingArrivalStop = null
         locationManager?.removeUpdates(this)
         tts?.shutdown()
         NavigationStateHolder.update(false, null)
@@ -196,6 +270,7 @@ class MapsNavigationService : Service(), LocationListener, TextToSpeech.OnInitLi
         const val EXTRA_STEP_DISTANCES = "step_distances"
         const val EXTRA_STEP_LATS = "step_lats"
         const val EXTRA_STEP_LONS = "step_lons"
+        private const val UTTERANCE_ARRIVED = "nav_arrived"
         private const val CHANNEL_ID = "stuff_maps_nav"
         private const val NOTIF_ID = 4401
     }

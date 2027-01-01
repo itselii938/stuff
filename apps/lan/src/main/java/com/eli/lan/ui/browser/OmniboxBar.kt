@@ -296,7 +296,7 @@ fun OmniboxBar(
                     ) {
                         Icon(
                             if (tab?.isLoading == true) Icons.Rounded.Close else Icons.Rounded.Refresh,
-                            contentDescription = "Reload",
+                            contentDescription = if (tab?.isLoading == true) "Stop" else "Reload",
                             modifier = Modifier.size(20.dp)
                         )
                     }

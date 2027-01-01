@@ -18,6 +18,14 @@ import android.os.IBinder
 import android.os.SystemClock
 import com.yilai.stuff.core.StuffAccent
 import com.yilai.stuff.core.StuffHubPrefs
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.cancel
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import java.util.concurrent.atomic.AtomicLong
 
 /**
  * Foreground MediaSession service for Stuff Music so playback controls appear in
@@ -43,6 +51,9 @@ class MusicPlaybackService : Service() {
     var onActionSeekTo: ((Long) -> Unit)? = null
     var onActionStop: (() -> Unit)? = null
 
+    private val serviceScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+    private var notificationJob: Job? = null
+    private val notificationSeq = AtomicLong(0L)
     private var foregroundStarted = false
 
     override fun onCreate() {
@@ -86,18 +97,34 @@ class MusicPlaybackService : Service() {
     }
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
-        val act = intent?.action ?: return START_NOT_STICKY
+        val act = intent?.action
         val vm = MusicViewModel.obtain(application)
         vm.attachPlaybackService(this)
+        if (act == null) {
+            ensureForegroundPlaceholder()
+            if (vm.uiState.value.currentTrack == null) {
+                stopNotificationAndSession()
+                stopSelf()
+            } else {
+                vm.handleExternalAction(ACTION_SYNC)
+            }
+            return START_NOT_STICKY
+        }
         when (act) {
             ACTION_PLAY_PAUSE, ACTION_NEXT, ACTION_PREV -> {
+                ensureForegroundPlaceholder()
                 vm.handleExternalAction(act)
             }
             ACTION_SEEK_TO -> {
+                ensureForegroundPlaceholder()
                 val posMs = intent.getLongExtra(EXTRA_SEEK_POSITION_MS, -1L)
                 if (posMs >= 0L) {
                     vm.handleExternalAction(act, posMs)
                 }
+            }
+            ACTION_SYNC -> {
+                ensureForegroundPlaceholder()
+                vm.handleExternalAction(ACTION_SYNC)
             }
             ACTION_STOP -> {
                 vm.stopFromService()
@@ -106,6 +133,31 @@ class MusicPlaybackService : Service() {
             }
         }
         return START_NOT_STICKY
+    }
+
+    private fun ensureForegroundPlaceholder() {
+        if (foregroundStarted) return
+        val contentIntent = PendingIntent.getActivity(
+            this,
+            10,
+            Intent(this, MainActivity::class.java).apply {
+                addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP or Intent.FLAG_ACTIVITY_NEW_TASK)
+            },
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+        )
+        val placeholder = Notification.Builder(this, CHANNEL_ID)
+            .setSmallIcon(android.R.drawable.ic_media_play)
+            .setContentTitle("Music")
+            .setContentText("Preparing playback")
+            .setContentIntent(contentIntent)
+            .setOnlyAlertOnce(true)
+            .setCategory(Notification.CATEGORY_TRANSPORT)
+            .setVisibility(Notification.VISIBILITY_PUBLIC)
+            .build()
+        runCatching {
+            startForeground(NOTIFICATION_ID, placeholder)
+            foregroundStarted = true
+        }
     }
 
     override fun onBind(intent: Intent?): IBinder = binder
@@ -140,9 +192,46 @@ class MusicPlaybackService : Service() {
         durationMs: Long,
         playbackSpeed: Float = 1f
     ) {
+        val seq = notificationSeq.incrementAndGet()
+        notificationJob?.cancel()
+        notificationJob = serviceScope.launch {
+            val art = resolveArtwork(albumArtUri, trackUri)
+            val artArgb = TrackArtColors.resolveAndCacheArgb(this@MusicPlaybackService, albumArtUri)
+                ?: TrackArtColors.cachedArgbFromBitmap("embedded|$trackUri", art)
+            withContext(Dispatchers.Main) {
+                if (seq != notificationSeq.get()) return@withContext
+                postPlaybackNotification(
+                    title = title,
+                    artist = artist,
+                    album = album,
+                    trackUri = trackUri,
+                    albumArtUri = albumArtUri,
+                    art = art,
+                    artArgb = artArgb,
+                    isPlaying = isPlaying,
+                    positionMs = positionMs,
+                    durationMs = durationMs,
+                    playbackSpeed = playbackSpeed
+                )
+            }
+        }
+    }
+
+    private fun postPlaybackNotification(
+        title: String,
+        artist: String,
+        album: String,
+        trackUri: String,
+        albumArtUri: String?,
+        art: Bitmap?,
+        artArgb: Int?,
+        isPlaying: Boolean,
+        positionMs: Long,
+        durationMs: Long,
+        playbackSpeed: Float
+    ) {
         val session = mediaSession ?: return
         session.isActive = true
-        val art = resolveArtwork(albumArtUri, trackUri)
         val clampedPos = MusicNotificationProgress.clampPositionMs(positionMs, durationMs)
         val nextMetadataKey = MusicNotificationProgress.metadataKey(
             title = title,
@@ -183,8 +272,6 @@ class MusicPlaybackService : Service() {
                 .build()
         )
 
-        val artArgb = TrackArtColors.cachedArgb(this, albumArtUri)
-            ?: TrackArtColors.cachedArgbFromBitmap("embedded|$trackUri", art)
         val accentArgb = MusicNotificationProgress.resolveAccentArgb(
             artArgb = artArgb,
             themePrimaryArgb = themePrimaryFallbackArgb()
@@ -315,9 +402,19 @@ class MusicPlaybackService : Service() {
         if (lastArtKey == cacheKey && cachedArtBitmap != null) return cachedArtBitmap
         var loaded: Bitmap? = null
         if (!albumArtUri.isNullOrBlank()) {
+            val uri = Uri.parse(albumArtUri)
+            val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+            runCatching {
+                contentResolver.openInputStream(uri)?.use { input ->
+                    BitmapFactory.decodeStream(input, null, bounds)
+                }
+            }
+            val opts = BitmapFactory.Options().apply {
+                inSampleSize = TrackArtColors.computeInSampleSize(bounds.outWidth, bounds.outHeight, MAX_NOTIFICATION_ART_PX)
+            }
             loaded = runCatching {
-                contentResolver.openInputStream(Uri.parse(albumArtUri))?.use { input ->
-                    BitmapFactory.decodeStream(input)
+                contentResolver.openInputStream(uri)?.use { input ->
+                    BitmapFactory.decodeStream(input, null, opts)
                 }
             }.getOrNull()
         }
@@ -326,7 +423,12 @@ class MusicPlaybackService : Service() {
             loaded = runCatching {
                 retriever.setDataSource(this, Uri.parse(trackUri))
                 retriever.embeddedPicture?.let { bytes ->
-                    BitmapFactory.decodeByteArray(bytes, 0, bytes.size)
+                    val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+                    BitmapFactory.decodeByteArray(bytes, 0, bytes.size, bounds)
+                    val opts = BitmapFactory.Options().apply {
+                        inSampleSize = TrackArtColors.computeInSampleSize(bounds.outWidth, bounds.outHeight, MAX_NOTIFICATION_ART_PX)
+                    }
+                    BitmapFactory.decodeByteArray(bytes, 0, bytes.size, opts)
                 }
             }.getOrNull()
             runCatching { retriever.release() }
@@ -359,6 +461,8 @@ class MusicPlaybackService : Service() {
     }
 
     override fun onDestroy() {
+        notificationJob?.cancel()
+        serviceScope.cancel()
         MusicViewModel.peek()?.detachPlaybackService(this)
         com.yilai.stuff.core.StuffLiveCapsuleStore.remove(this, "music")
         foregroundStarted = false
@@ -370,6 +474,7 @@ class MusicPlaybackService : Service() {
     }
 
     companion object {
+        private const val MAX_NOTIFICATION_ART_PX = 512
         const val CHANNEL_ID = "stuff_music_playback"
         const val NOTIFICATION_ID = 4101
         const val ACTION_PLAY_PAUSE = "com.eli.music.ACTION_PLAY_PAUSE"
@@ -377,6 +482,7 @@ class MusicPlaybackService : Service() {
         const val ACTION_PREV = "com.eli.music.ACTION_PREV"
         const val ACTION_SEEK_TO = "com.eli.music.ACTION_SEEK_TO"
         const val ACTION_STOP = "com.eli.music.ACTION_STOP"
+        const val ACTION_SYNC = "com.eli.music.ACTION_SYNC"
         const val BROADCAST_CONTROL = "com.eli.music.BROADCAST_CONTROL"
         const val EXTRA_CONTROL_ACTION = "control_action"
         const val EXTRA_SEEK_POSITION_MS = "seek_position_ms"

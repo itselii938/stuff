@@ -30,10 +30,10 @@ class InsightsRepository(
             Use British English and metric units (kilometres, metres, min/km, km/h, °C) exclusively.
             Analyse the runner's workout telemetry (including per-kilometre splits, pacing drift, cadence consistency, stride length, elevation profile, and sensor diagnostics) and provide concise, accurate, structured, and actionable coaching feedback.
             Format your output into 4 clear sections:
-            1. 📊 Workout Highlights
-            2. 🏃 Cadence & Efficiency Analysis
-            3. ⛰️ Pace, Splits & Effort Breakdown
-            4. 💡 Recovery & Next Run Advice
+            1. Workout Highlights
+            2. Cadence & Efficiency Analysis
+            3. Pace, Splits & Effort Breakdown
+            4. Recovery & Next Run Advice
             Use bullet points and clean Markdown formatting.
         """
 
@@ -42,19 +42,19 @@ class InsightsRepository(
             Use British English and metric units (kilometres, metres, min/km, km/h, °C) exclusively.
             Analyse the runner's multi-run training history, split pacing progression, fatigue accumulation, biomechanical consistency across runs, and environmental conditions.
             Provide a comprehensive, structured long-term training analysis with clear sections:
-            1. 📈 Cumulative Progress & Distance Trends
-            2. ⚡ Pace, Cadence & Biomechanical Consistency
-            3. 🌡️ Terrain & Environmental Adaptation
-            4. 🎯 Strategic Recommendations & Next Training Block Focus
+            1. Cumulative Progress & Distance Trends
+            2. Pace, Cadence & Biomechanical Consistency
+            3. Terrain & Environmental Adaptation
+            4. Strategic Recommendations & Next Training Block Focus
             Use bullet points and clean Markdown formatting.
         """
     }
 
-    suspend fun generateSingleRunInsight(runId: Long): Result<String> {
+    suspend fun generateSingleRunInsight(runId: Long, forceRefresh: Boolean = false): Result<String> {
         val run = runRepository.getRunById(runId) ?: return Result.failure(Exception("Run not found"))
 
         val existingInsights = run.aiInsightsText
-        if (!existingInsights.isNullOrBlank()) {
+        if (!forceRefresh && !existingInsights.isNullOrBlank()) {
             return Result.success(existingInsights)
         }
 

@@ -4,9 +4,11 @@ import android.content.ContentValues
 import android.content.Context
 import android.database.sqlite.SQLiteDatabase
 import android.database.sqlite.SQLiteOpenHelper
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.channels.BufferOverflow
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableSharedFlow
+import kotlinx.coroutines.flow.flowOn
 
 class RunRepository private constructor(context: Context) : SQLiteOpenHelper(context, DATABASE_NAME, null, DATABASE_VERSION) {
 
@@ -88,7 +90,7 @@ class RunRepository private constructor(context: Context) : SQLiteOpenHelper(con
         dbUpdatesFlow.collect {
             emit(getAllRuns())
         }
-    }
+    }.flowOn(Dispatchers.IO)
 
     fun getAllRuns(): List<RunEntity> {
         val list = mutableListOf<RunEntity>()
@@ -155,7 +157,7 @@ class RunRepository private constructor(context: Context) : SQLiteOpenHelper(con
         dbUpdatesFlow.collect {
             emit(getRunById(runId))
         }
-    }
+    }.flowOn(Dispatchers.IO)
 
     fun insertRun(run: RunEntity): Long {
         val db = writableDatabase
@@ -231,6 +233,74 @@ class RunRepository private constructor(context: Context) : SQLiteOpenHelper(con
         dbUpdatesFlow.collect {
             emit(getLocationPointsForRun(runId))
         }
+    }.flowOn(Dispatchers.IO)
+
+    fun insertRunWithPoints(run: RunEntity, points: List<LocationPointEntity>): Long {
+        val db = writableDatabase
+        val runValues = toRunContentValues(run)
+        db.beginTransaction()
+        try {
+            val insertedId = db.insert(TABLE_RUNS, null, runValues)
+            points.forEach { point ->
+                db.insert(TABLE_POINTS, null, toPointContentValues(point.copy(runId = insertedId)))
+            }
+            db.setTransactionSuccessful()
+            dbUpdatesFlow.tryEmit(Unit)
+            return insertedId
+        } finally {
+            db.endTransaction()
+        }
+    }
+
+    fun updateRunAndTrimmedPoints(run: RunEntity, trimmedPoints: List<LocationPointEntity>) {
+        val db = writableDatabase
+        val runIdArg = arrayOf(run.id.toString())
+        val runValues = toRunContentValues(run)
+        db.beginTransaction()
+        try {
+            db.update(TABLE_RUNS, runValues, "id = ?", runIdArg)
+            db.delete(TABLE_POINTS, "runId = ?", runIdArg)
+            trimmedPoints.forEach { point ->
+                db.insert(TABLE_POINTS, null, toPointContentValues(point.copy(runId = run.id)))
+            }
+            db.setTransactionSuccessful()
+            dbUpdatesFlow.tryEmit(Unit)
+        } finally {
+            db.endTransaction()
+        }
+    }
+
+    private fun toRunContentValues(run: RunEntity): ContentValues = ContentValues().apply {
+        put("startTimeMillis", run.startTimeMillis)
+        put("endTimeMillis", run.endTimeMillis)
+        put("durationMillis", run.durationMillis)
+        put("distanceMeters", run.distanceMeters)
+        put("avgPaceSecPerKm", run.avgPaceSecPerKm)
+        put("maxSpeedMps", run.maxSpeedMps)
+        put("totalSteps", run.totalSteps)
+        put("avgCadenceSpm", run.avgCadenceSpm)
+        put("elevationGainMeters", run.elevationGainMeters)
+        put("caloriesBurned", run.caloriesBurned)
+        put("avgVerticalOscillation", run.avgVerticalOscillation)
+        put("avgTemperature", run.avgTemperature)
+        put("avgHumidity", run.avgHumidity)
+        put("avgLightLux", run.avgLightLux)
+        put("aiInsightsText", run.aiInsightsText)
+        put("isCompleted", if (run.isCompleted) 1 else 0)
+    }
+
+    private fun toPointContentValues(point: LocationPointEntity): ContentValues = ContentValues().apply {
+        put("runId", point.runId)
+        put("timestampMillis", point.timestampMillis)
+        put("latitude", point.latitude)
+        put("longitude", point.longitude)
+        put("altitude", point.altitude)
+        put("speedMps", point.speedMps)
+        put("stepCountAtPoint", point.stepCountAtPoint)
+        put("cadenceSpm", point.cadenceSpm)
+        put("verticalOscillation", point.verticalOscillation)
+        put("temperature", point.temperature)
+        put("lightLux", point.lightLux)
     }
 
     fun getRecentRuns(limit: Int): List<RunEntity> {

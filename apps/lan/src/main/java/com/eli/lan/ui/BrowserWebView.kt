@@ -12,15 +12,22 @@ import android.webkit.ValueCallback
 import android.webkit.WebChromeClient
 import android.webkit.WebView
 import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.DpOffset
+import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
 import com.eli.lan.engine.LanWebChromeClient
 import com.eli.lan.engine.LanWebViewClient
@@ -28,6 +35,7 @@ import com.eli.lan.engine.download.BlobDownloadInterface
 import com.eli.lan.models.TabModel
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
+import org.json.JSONObject
 
 @SuppressLint("SetJavaScriptEnabled", "ClickableViewAccessibility")
 @Composable
@@ -46,6 +54,9 @@ fun BrowserWebView(
     val adBlockEnabled by settingsManager.adBlockEnabledFlow.collectAsState(initial = true)
     val javascriptEnabled by settingsManager.javascriptEnabledFlow.collectAsState(initial = true)
 
+    var loadErrorMessage by remember(tab.id) { mutableStateOf<String?>(null) }
+    var loadErrorTitle by remember(tab.id) { mutableStateOf("Unable to load page") }
+
     val webView = remember(tab.id) {
         tabViewModel.webViewPool.getOrCreateWebView(
             tabId = tab.id,
@@ -57,10 +68,12 @@ fun BrowserWebView(
                 // Download Listener
                 wv.setDownloadListener { url, userAgent, contentDisposition, mimeType, _ ->
                     if (url.startsWith("blob:")) {
+                        val escapedUrl = JSONObject.quote(url)
+                        val escapedMimeType = JSONObject.quote(mimeType ?: "application/octet-stream")
                         val js = """
                             (function() {
                                 var xhr = new XMLHttpRequest();
-                                xhr.open('GET', '$url', true);
+                                xhr.open('GET', $escapedUrl, true);
                                 xhr.responseType = 'blob';
                                 xhr.onload = function(e) {
                                     if (this.status === 200) {
@@ -68,7 +81,7 @@ fun BrowserWebView(
                                         var reader = new FileReader();
                                         reader.readAsDataURL(blob);
                                         reader.onloadend = function() {
-                                            window.LanBlobBridge.getBase64FromBlobData(reader.result, '$mimeType', null);
+                                            window.LanBlobBridge.getBase64FromBlobData(reader.result, $escapedMimeType, null);
                                         };
                                     }
                                 };
@@ -84,7 +97,7 @@ fun BrowserWebView(
         ).apply {
             webChromeClient = LanWebChromeClient(
                 onProgressUpdate = { progress ->
-                    tabViewModel.updateTab(tabIndex) {
+                    tabViewModel.updateTabById(tab.id) {
                         it.copy(
                             progress = progress,
                             isLoading = progress < 100
@@ -92,10 +105,10 @@ fun BrowserWebView(
                     }
                 },
                 onTitleReceived = { title ->
-                    tabViewModel.updateTab(tabIndex) { it.copy(title = title) }
+                    tabViewModel.updateTabById(tab.id) { it.copy(title = title) }
                 },
                 onIconReceived = { icon ->
-                    tabViewModel.updateTab(tabIndex) { it.copy(favicon = icon) }
+                    tabViewModel.updateTabById(tab.id) { it.copy(favicon = icon) }
                 },
                 onShowCustomViewCallback = { view, callback ->
                     tabViewModel.setFullscreenCustomView(view, callback)
@@ -150,7 +163,7 @@ fun BrowserWebView(
                 adBlockEngine = tabViewModel.adBlockEngine,
                 isAdBlockEnabled = { adBlockEnabled },
                 onStateChanged = { canBack, canFwd, currentUrl, currentTitle ->
-                    tabViewModel.updateTab(tabIndex) {
+                    tabViewModel.updateTabById(tab.id) {
                         it.copy(
                             canGoBack = canBack,
                             canGoForward = canFwd,
@@ -160,7 +173,8 @@ fun BrowserWebView(
                     }
                 },
                 onPageStarted = { url ->
-                    tabViewModel.updateTab(tabIndex) {
+                    loadErrorMessage = null
+                    tabViewModel.updateTabById(tab.id) {
                         it.copy(
                             url = url ?: it.url,
                             isLoading = true,
@@ -169,13 +183,14 @@ fun BrowserWebView(
                     }
                 },
                 onPageFinished = { url ->
-                    tabViewModel.updateTab(tabIndex) {
+                    tabViewModel.updateTabById(tab.id) {
                         it.copy(
                             url = url ?: it.url,
                             isLoading = false,
                             progress = 100
                         )
                     }
+                    tabViewModel.recordHistoryVisit(tab.id, url)
                 },
                 onAdBlocked = {
                     coroutineScope.launch {
@@ -184,12 +199,16 @@ fun BrowserWebView(
                 },
                 onErrorReceived = { isMainFrame, desc ->
                     if (isMainFrame) {
-                        // Managed error
+                        loadErrorTitle = "Unable to load page"
+                        loadErrorMessage = desc?.takeIf { it.isNotBlank() }
+                            ?: "Check your internet connection and try again."
                     }
                 },
-                onSslErrorReceived = { handler, error ->
+                onSslErrorReceived = { handler, _ ->
                     // Default safe behavior: cancel on SSL error
                     handler?.cancel()
+                    loadErrorTitle = "Connection is not secure"
+                    loadErrorMessage = "This page's security certificate could not be verified, so the connection was cancelled."
                 }
             )
 
@@ -225,8 +244,42 @@ fun BrowserWebView(
         }
     }
 
-    AndroidView(
-        factory = { webView },
-        modifier = Modifier.fillMaxSize()
-    )
+    Box(modifier = Modifier.fillMaxSize()) {
+        AndroidView(
+            factory = { webView },
+            modifier = Modifier.fillMaxSize()
+        )
+
+        loadErrorMessage?.let { errorMsg ->
+            Column(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .background(MaterialTheme.colorScheme.background)
+                    .padding(horizontal = 32.dp),
+                verticalArrangement = Arrangement.Center,
+                horizontalAlignment = Alignment.CenterHorizontally
+            ) {
+                Text(
+                    text = loadErrorTitle,
+                    style = MaterialTheme.typography.titleMedium,
+                    color = MaterialTheme.colorScheme.onBackground
+                )
+                Spacer(modifier = Modifier.height(8.dp))
+                Text(
+                    text = errorMsg,
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+                Spacer(modifier = Modifier.height(20.dp))
+                Button(
+                    onClick = {
+                        loadErrorMessage = null
+                        webView.reload()
+                    }
+                ) {
+                    Text("Retry")
+                }
+            }
+        }
+    }
 }

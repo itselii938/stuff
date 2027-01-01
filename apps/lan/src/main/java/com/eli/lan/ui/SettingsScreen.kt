@@ -284,7 +284,10 @@ fun SettingsScreen(
                         CookieManager.getInstance().removeAllCookies(null)
                     }
                     if (clearCache) {
-                        WebView(context).clearCache(true)
+                        WebView(context).apply {
+                            clearCache(true)
+                            destroy()
+                        }
                     }
                     Toast.makeText(context, "Data cleared", Toast.LENGTH_SHORT).show()
                     showClearDataDialog = false

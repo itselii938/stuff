@@ -1,5 +1,6 @@
 package com.eli.cpp.ui
 
+import android.app.Activity
 import android.opengl.GLSurfaceView
 import android.view.MotionEvent
 import androidx.activity.compose.BackHandler
@@ -17,6 +18,7 @@ import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
@@ -24,15 +26,22 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.Tune
 import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Slider
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
+import androidx.compose.material3.darkColorScheme
+import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -40,13 +49,19 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.input.pointer.pointerInteropFilter
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
+import androidx.core.view.WindowCompat
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import com.yilai.stuff.core.StuffGlassHost
 import com.yilai.stuff.core.StuffGlassIconButton
 import com.yilai.stuff.core.StuffGlassVariant
@@ -62,7 +77,8 @@ import javax.microedition.khronos.opengles.GL10
 fun ParticlesScreen(
     engine: ParticleEngine,
     motionEnabled: Boolean,
-    onMotionChange: (Boolean) -> Unit
+    onMotionChange: (Boolean) -> Unit,
+    onGlSurfaceReady: (GLSurfaceView?) -> Unit = {}
 ) {
     var showSettings by remember { mutableStateOf(false) }
     var particleCount by remember { mutableStateOf("1000") }
@@ -73,45 +89,115 @@ fun ParticlesScreen(
     var viscosity by remember { mutableStateOf(250f) }
     var glSurfaceView by remember { mutableStateOf<GLSurfaceView?>(null) }
 
+    val isLightCanvas = bgColor.luminance() > 0.5f
+    val view = LocalView.current
+    val lifecycleOwner = LocalLifecycleOwner.current
+
+    SideEffect {
+        val window = (view.context as? Activity)?.window ?: return@SideEffect
+        val controller = WindowCompat.getInsetsController(window, view)
+        controller.isAppearanceLightStatusBars = isLightCanvas
+        controller.isAppearanceLightNavigationBars = isLightCanvas
+    }
+
+    DisposableEffect(lifecycleOwner, glSurfaceView) {
+        val gl = glSurfaceView
+        val observer = LifecycleEventObserver { _, event ->
+            when (event) {
+                Lifecycle.Event.ON_RESUME -> gl?.onResume()
+                Lifecycle.Event.ON_PAUSE -> gl?.onPause()
+                else -> Unit
+            }
+        }
+        lifecycleOwner.lifecycle.addObserver(observer)
+        onDispose {
+            lifecycleOwner.lifecycle.removeObserver(observer)
+        }
+    }
+
+    val canvasFgScheme = if (isLightCanvas) {
+        lightColorScheme(
+            onSurface = Color.Black,
+            onSurfaceVariant = Color(0xFF333333),
+            surface = Color.White,
+            surfaceContainerHigh = Color.White.copy(alpha = 0.7f),
+            primary = MaterialTheme.colorScheme.primary
+        )
+    } else {
+        darkColorScheme(
+            onSurface = Color.White,
+            onSurfaceVariant = Color(0xFFE0E0E0),
+            surface = Color.Black,
+            surfaceContainerHigh = Color.Black.copy(alpha = 0.55f),
+            primary = MaterialTheme.colorScheme.primary
+        )
+    }
+
     StuffGlassHost(
         modifier = Modifier.fillMaxSize(),
         overlay = {
-            StuffMiniAppHeader(
-                title = "Particles",
-                modifier = Modifier.align(Alignment.TopCenter),
-                actions = {
-                    StuffGlassIconButton(
-                        icon = Icons.Rounded.Tune,
-                        contentDescription = "Simulation settings",
-                        onClick = { showSettings = true }
-                    )
-                }
-            )
+            MaterialTheme(colorScheme = canvasFgScheme) {
+                StuffMiniAppHeader(
+                    title = "Particles",
+                    modifier = Modifier.align(Alignment.TopCenter),
+                    actions = {
+                        StuffGlassIconButton(
+                            icon = Icons.Rounded.Tune,
+                            contentDescription = "Simulation settings",
+                            onClick = { showSettings = true }
+                        )
+                    }
+                )
+            }
         }
     ) { sourceModifier ->
         AndroidView(
             modifier = sourceModifier
                 .fillMaxSize()
                 .pointerInteropFilter { event ->
+                    val gl = glSurfaceView
                     val action = event.actionMasked
                     val pointerIndex = event.actionIndex
                     val pointerId = event.getPointerId(pointerIndex)
                     when (action) {
-                        MotionEvent.ACTION_DOWN, MotionEvent.ACTION_POINTER_DOWN ->
-                            engine.setInteraction(pointerId, event.getX(pointerIndex), event.getY(pointerIndex), true)
-                        MotionEvent.ACTION_MOVE -> {
-                            for (i in 0 until event.pointerCount) {
-                                engine.setInteraction(event.getPointerId(i), event.getX(i), event.getY(i), true)
+                        MotionEvent.ACTION_DOWN, MotionEvent.ACTION_POINTER_DOWN -> {
+                            val x = event.getX(pointerIndex)
+                            val y = event.getY(pointerIndex)
+                            if (x.isFinite() && y.isFinite()) {
+                                gl?.queueEvent { engine.setInteraction(pointerId, x, y, true) }
                             }
                         }
-                        MotionEvent.ACTION_UP, MotionEvent.ACTION_POINTER_UP, MotionEvent.ACTION_CANCEL ->
-                            engine.setInteraction(pointerId, event.getX(pointerIndex), event.getY(pointerIndex), false)
+                        MotionEvent.ACTION_MOVE -> {
+                            for (i in 0 until event.pointerCount) {
+                                val id = event.getPointerId(i)
+                                val x = event.getX(i)
+                                val y = event.getY(i)
+                                if (x.isFinite() && y.isFinite()) {
+                                    gl?.queueEvent { engine.setInteraction(id, x, y, true) }
+                                }
+                            }
+                        }
+                        MotionEvent.ACTION_UP, MotionEvent.ACTION_POINTER_UP -> {
+                            val x = event.getX(pointerIndex)
+                            val y = event.getY(pointerIndex)
+                            val safeX = if (x.isFinite()) x else 0f
+                            val safeY = if (y.isFinite()) y else 0f
+                            gl?.queueEvent { engine.setInteraction(pointerId, safeX, safeY, false) }
+                        }
+                        MotionEvent.ACTION_CANCEL -> {
+                            gl?.queueEvent {
+                                for (id in 0 until 10) {
+                                    engine.setInteraction(id, 0f, 0f, false)
+                                }
+                            }
+                        }
                     }
                     true
                 },
             factory = { context ->
                 GLSurfaceView(context).apply {
                     glSurfaceView = this
+                    onGlSurfaceReady(this)
                     setEGLContextClientVersion(3)
 
                     fun syncCutout(rect: android.graphics.Rect?) {
@@ -261,29 +347,47 @@ private fun ParticleSettingsSheet(
             Column(
                 modifier = Modifier
                     .fillMaxSize()
+                    .background(MaterialTheme.colorScheme.surface.copy(alpha = 0.92f))
                     .verticalScroll(rememberScrollState())
+                    .navigationBarsPadding()
                     .padding(StuffSpace.gutter),
                 verticalArrangement = Arrangement.spacedBy(StuffSpace.gap)
             ) {
-                Text(
-                    text = "Simulation",
-                    style = StuffType.title,
-                    color = MaterialTheme.colorScheme.onSurface
-                )
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Text(
+                        text = "Simulation",
+                        style = StuffType.title,
+                        color = MaterialTheme.colorScheme.onSurface
+                    )
+                    IconButton(onClick = onClose) {
+                        Icon(
+                            imageVector = Icons.Rounded.Close,
+                            contentDescription = "Close",
+                            tint = MaterialTheme.colorScheme.onSurface
+                        )
+                    }
+                }
 
+                val isWater = particleCount == "2000" && viscosity == 250f && particleColor == ParticlePalette.Blue
+                val isLava = particleCount == "800" && viscosity == 1500f && particleColor == ParticlePalette.Orange
+                val isVoid = particleCount == "5000" && viscosity == 50f && particleColor == ParticlePalette.White
                 SectionLabel("Presets")
                 Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(StuffSpace.gapTight)) {
-                    ChoicePill(text = "Water", selected = false, modifier = Modifier.weight(1f)) {
+                    ChoicePill(text = "Water", selected = isWater, modifier = Modifier.weight(1f)) {
                         onParticleCountChange("2000")
                         onViscosityChange(250f)
                         onParticleColorChange(ParticlePalette.Blue)
                     }
-                    ChoicePill(text = "Lava", selected = false, modifier = Modifier.weight(1f)) {
+                    ChoicePill(text = "Lava", selected = isLava, modifier = Modifier.weight(1f)) {
                         onParticleCountChange("800")
                         onViscosityChange(1500f)
                         onParticleColorChange(ParticlePalette.Orange)
                     }
-                    ChoicePill(text = "Void", selected = false, modifier = Modifier.weight(1f)) {
+                    ChoicePill(text = "Void", selected = isVoid, modifier = Modifier.weight(1f)) {
                         onParticleCountChange("5000")
                         onViscosityChange(50f)
                         onParticleColorChange(ParticlePalette.White)

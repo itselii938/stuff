@@ -74,6 +74,8 @@ import com.eli.photos.ui.MediaViewModel
 import com.eli.photos.ui.photoDateLabel
 import com.yilai.stuff.core.StuffLiquidGlassSurface
 import com.yilai.stuff.core.StuffRadii
+import com.yilai.stuff.kit.StuffScreenState
+import com.yilai.stuff.kit.StuffStateView
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import kotlin.math.min
@@ -81,10 +83,12 @@ import kotlin.math.min
 @Composable
 fun PhotosTabScreen(
     viewModel: MediaViewModel,
-    onMediaClick: (Int) -> Unit
+    onMediaClick: (Int) -> Unit,
+    onRequestPermission: () -> Unit = {}
 ) {
     val context = LocalContext.current
     val mediaItems by viewModel.mediaItems.collectAsState()
+    val hasPermission by viewModel.hasPermission.collectAsState()
     val selectedIds by viewModel.selectedIds.collectAsState()
     val selectionMode by viewModel.selectionMode.collectAsState()
     val gridState = rememberLazyGridState()
@@ -105,7 +109,15 @@ fun PhotosTabScreen(
             .fillMaxSize()
             .background(MaterialTheme.colorScheme.background)
     ) {
-        if (mediaItems.isEmpty()) {
+        if (!hasPermission && mediaItems.isEmpty()) {
+            StuffStateView(
+                state = StuffScreenState.Denied(
+                    message = "Photos needs access to your photos and videos to show your library.",
+                    onGrant = onRequestPermission
+                ),
+                modifier = Modifier.fillMaxSize()
+            )
+        } else if (mediaItems.isEmpty()) {
             Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
                 Text(
                     text = "Photos and videos will appear here.",

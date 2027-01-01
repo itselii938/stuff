@@ -72,11 +72,16 @@ class LanWebChromeClient(
             return false
         }
         val tempWebView = WebView(view?.context ?: return false)
+        var destroyed = false
         tempWebView.webViewClient = object : WebViewClient() {
             override fun shouldOverrideUrlLoading(view: WebView?, request: WebResourceRequest?): Boolean {
                 val targetUrl = request?.url?.toString()
                 if (!targetUrl.isNullOrBlank()) {
                     onNewTabRequested?.invoke(targetUrl)
+                }
+                if (!destroyed) {
+                    destroyed = true
+                    view?.post { view.destroy() }
                 }
                 return true
             }
@@ -91,12 +96,11 @@ class LanWebChromeClient(
         origin: String?,
         callback: GeolocationPermissions.Callback?
     ) {
-        callback?.invoke(origin, true, false)
+        callback?.invoke(origin, false, false)
     }
 
     override fun onPermissionRequest(request: PermissionRequest?) {
-        // Automatically grant resources if requested by user site
-        request?.grant(request.resources)
+        request?.deny()
     }
 
     override fun onJsAlert(view: WebView?, url: String?, message: String?, result: JsResult?): Boolean {

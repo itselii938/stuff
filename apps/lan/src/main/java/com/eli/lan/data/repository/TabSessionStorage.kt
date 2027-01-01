@@ -16,24 +16,36 @@ class TabSessionStorage(private val context: Context) {
     private val statesDir = File(context.filesDir, "tab_states").apply { if (!exists()) mkdirs() }
     private val thumbsDir = File(context.cacheDir, "tab_thumbs").apply { if (!exists()) mkdirs() }
 
-    suspend fun saveTabState(tabId: String, webView: WebView): Boolean = withContext(Dispatchers.IO) {
-        try {
+    suspend fun saveTabState(tabId: String, webView: WebView): Boolean {
+        return try {
             val bundle = Bundle()
-            val saved = webView.saveState(bundle)
-            if (saved != null) {
-                val parcel = Parcel.obtain()
-                bundle.writeToParcel(parcel, 0)
-                val bytes = parcel.marshall()
-                parcel.recycle()
-
-                val file = File(statesDir, "$tabId.state")
-                file.writeBytes(bytes)
-                true
+            val saved = withContext(Dispatchers.Main) {
+                webView.saveState(bundle) != null
+            }
+            if (saved) {
+                saveTabStateBundle(tabId, bundle)
             } else {
                 false
             }
         } catch (e: Exception) {
-            e.printStackTrace()
+            false
+        }
+    }
+
+    suspend fun saveTabStateBundle(tabId: String, bundle: Bundle): Boolean = withContext(Dispatchers.IO) {
+        try {
+            val parcel = Parcel.obtain()
+            val bytes = try {
+                bundle.writeToParcel(parcel, 0)
+                parcel.marshall()
+            } finally {
+                parcel.recycle()
+            }
+
+            val file = File(statesDir, "$tabId.state")
+            file.writeBytes(bytes)
+            true
+        } catch (e: Exception) {
             false
         }
     }

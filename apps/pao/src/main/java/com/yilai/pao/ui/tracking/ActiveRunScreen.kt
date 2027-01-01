@@ -1,5 +1,6 @@
 package com.yilai.pao.ui.tracking
 
+import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -20,7 +21,6 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Pause
 import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material.icons.rounded.Stop
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -52,6 +52,12 @@ fun ActiveRunScreen(
 ) {
     val trackingState by RunTrackingService.trackingState.collectAsState()
     var showStopConfirmation by remember { mutableStateOf(false) }
+    var showBackGuard by remember { mutableStateOf(false) }
+
+    val isActiveRun = trackingState.status == TrackingStatus.RUNNING || trackingState.status == TrackingStatus.PAUSED
+    BackHandler(enabled = isActiveRun) {
+        showBackGuard = true
+    }
 
     val durationSec = trackingState.durationMillis / 1000L
     val hours = durationSec / 3600
@@ -176,6 +182,25 @@ fun ActiveRunScreen(
                 )
             }
         }
+    }
+
+    if (showBackGuard) {
+        com.yilai.stuff.core.StuffPopup(
+            onDismissRequest = { showBackGuard = false },
+            title = "Run in progress",
+            message = if (trackingState.status == TrackingStatus.RUNNING) {
+                "Stay to keep tracking, or finish and save this run before leaving."
+            } else {
+                "This run is paused. Stay to resume, or finish and save it before leaving."
+            },
+            primaryLabel = "Stay",
+            onPrimaryClick = { showBackGuard = false },
+            secondaryLabel = "Finish run",
+            onSecondaryClick = {
+                showBackGuard = false
+                showStopConfirmation = true
+            },
+        )
     }
 
     if (showStopConfirmation) {

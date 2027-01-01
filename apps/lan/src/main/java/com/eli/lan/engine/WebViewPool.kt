@@ -2,6 +2,7 @@ package com.eli.lan.engine
 
 import android.content.Context
 import android.os.Build
+import android.os.Bundle
 import android.view.ViewGroup
 import android.webkit.WebSettings
 import android.webkit.WebView
@@ -11,6 +12,7 @@ import com.eli.lan.data.repository.TabSessionStorage
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import java.util.concurrent.ConcurrentHashMap
 
 class WebViewPool(
@@ -94,13 +96,17 @@ class WebViewPool(
         val webView = pool.remove(candidate) ?: return
         lruList.remove(candidate)
 
-        scope.launch(Dispatchers.IO) {
-            sessionStorage.saveTabState(candidate, webView)
-            launch(Dispatchers.Main) {
-                webView.stopLoading()
-                webView.onPause()
-                webView.destroy()
+        scope.launch(Dispatchers.Main) {
+            val bundle = Bundle()
+            val saved = webView.saveState(bundle) != null
+            if (saved) {
+                withContext(Dispatchers.IO) {
+                    sessionStorage.saveTabStateBundle(candidate, bundle)
+                }
             }
+            webView.stopLoading()
+            webView.onPause()
+            webView.destroy()
         }
     }
 

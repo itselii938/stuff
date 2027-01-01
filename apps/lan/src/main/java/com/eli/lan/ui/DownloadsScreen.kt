@@ -23,6 +23,7 @@ import androidx.core.content.FileProvider
 import com.eli.lan.data.db.LanDatabase
 import com.eli.lan.data.db.entities.DownloadEntity
 import androidx.compose.material.icons.rounded.MoreVert
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import java.io.File
 import java.text.SimpleDateFormat
@@ -85,7 +86,13 @@ fun DownloadsScreen(
             destructive = true,
             onPrimaryClick = {
                 showClearDialog = false
-                coroutineScope.launch { downloadDao.clearAll() }
+                val itemsToClear = downloads.toList()
+                coroutineScope.launch(Dispatchers.IO) {
+                    itemsToClear.forEach { item ->
+                        deleteStoredDownload(context, item.filePath)
+                    }
+                    downloadDao.clearAll()
+                }
             },
             secondaryLabel = "Cancel",
             onSecondaryClick = { showClearDialog = false },
@@ -101,13 +108,9 @@ fun DownloadsScreen(
             destructive = true,
             onPrimaryClick = {
                 downloadToDelete = null
-                coroutineScope.launch {
+                coroutineScope.launch(Dispatchers.IO) {
                     downloadDao.delete(item)
-                    try {
-                        File(item.filePath).delete()
-                    } catch (e: Exception) {
-                        e.printStackTrace()
-                    }
+                    deleteStoredDownload(context, item.filePath)
                 }
             },
             secondaryLabel = "Cancel",
@@ -192,19 +195,33 @@ private fun getFileIcon(fileName: String): ImageVector {
     }
 }
 
-private fun openFile(context: Context, filePath: String, mimeType: String?) {
-    val file = File(filePath)
-    if (!file.exists()) {
-        Toast.makeText(context, "File does not exist", Toast.LENGTH_SHORT).show()
-        return
-    }
-
+private fun deleteStoredDownload(context: Context, filePath: String) {
     try {
-        val uri: Uri = FileProvider.getUriForFile(
-            context,
-            "${context.packageName}.fileprovider",
-            file
-        )
+        if (filePath.startsWith("content://")) {
+            context.contentResolver.delete(Uri.parse(filePath), null, null)
+        } else {
+            File(filePath).delete()
+        }
+    } catch (_: Exception) {
+    }
+}
+
+private fun openFile(context: Context, filePath: String, mimeType: String?) {
+    try {
+        val uri: Uri = if (filePath.startsWith("content://")) {
+            Uri.parse(filePath)
+        } else {
+            val file = File(filePath)
+            if (!file.exists()) {
+                Toast.makeText(context, "File does not exist", Toast.LENGTH_SHORT).show()
+                return
+            }
+            FileProvider.getUriForFile(
+                context,
+                "${context.packageName}.fileprovider",
+                file
+            )
+        }
         val intent = Intent(Intent.ACTION_VIEW).apply {
             setDataAndType(uri, mimeType ?: "application/octet-stream")
             addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
@@ -217,22 +234,24 @@ private fun openFile(context: Context, filePath: String, mimeType: String?) {
 }
 
 private fun shareFile(context: Context, filePath: String) {
-    val file = File(filePath)
-    if (!file.exists()) return
-
     try {
-        val uri: Uri = FileProvider.getUriForFile(
-            context,
-            "${context.packageName}.fileprovider",
-            file
-        )
+        val uri: Uri = if (filePath.startsWith("content://")) {
+            Uri.parse(filePath)
+        } else {
+            val file = File(filePath)
+            if (!file.exists()) return
+            FileProvider.getUriForFile(
+                context,
+                "${context.packageName}.fileprovider",
+                file
+            )
+        }
         val intent = Intent(Intent.ACTION_SEND).apply {
             type = "*/*"
             putExtra(Intent.EXTRA_STREAM, uri)
             addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
         }
         context.startActivity(Intent.createChooser(intent, "Share Downloaded File"))
-    } catch (e: Exception) {
-        e.printStackTrace()
+    } catch (_: Exception) {
     }
 }

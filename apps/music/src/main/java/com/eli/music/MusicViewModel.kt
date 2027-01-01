@@ -119,6 +119,8 @@ class MusicViewModel(
     private var lastRecordedPlayUri: String? = null
 
     private var mediaPlayer: MediaPlayer? = null
+    private var isPlayerPrepared: Boolean = false
+    private var pausedForFocusLoss: Boolean = false
     private var equalizer: Equalizer? = null
     private var bassBoost: BassBoost? = null
     private var tickerJob: Job? = null
@@ -158,13 +160,25 @@ class MusicViewModel(
 
     private val audioFocusListener = AudioManager.OnAudioFocusChangeListener { change ->
         when (change) {
-            AudioManager.AUDIOFOCUS_LOSS,
-            AudioManager.AUDIOFOCUS_LOSS_TRANSIENT -> pause()
+            AudioManager.AUDIOFOCUS_LOSS -> {
+                pausedForFocusLoss = false
+                pause()
+            }
+            AudioManager.AUDIOFOCUS_LOSS_TRANSIENT -> {
+                if (_uiState.value.isPlaying) {
+                    pausedForFocusLoss = true
+                    pause()
+                }
+            }
             AudioManager.AUDIOFOCUS_LOSS_TRANSIENT_CAN_DUCK -> {
                 runCatching { mediaPlayer?.setVolume(0.25f, 0.25f) }
             }
             AudioManager.AUDIOFOCUS_GAIN -> {
                 runCatching { mediaPlayer?.setVolume(1.0f, 1.0f) }
+                if (pausedForFocusLoss) {
+                    pausedForFocusLoss = false
+                    play()
+                }
             }
         }
     }
@@ -287,23 +301,40 @@ class MusicViewModel(
     fun importAudioUris(uris: List<Uri>) {
         if (uris.isEmpty()) return
         viewModelScope.launch {
-            val newTracks = withContext(Dispatchers.IO) {
-                uris.map { uri ->
+            val (validTracks, rejectedCount) = withContext(Dispatchers.IO) {
+                val accepted = mutableListOf<AudioTrack>()
+                var rejected = 0
+                uris.forEach { uri ->
                     runCatching {
                         getApplication<Application>().contentResolver.takePersistableUriPermission(
                             uri,
                             Intent.FLAG_GRANT_READ_URI_PERMISSION
                         )
                     }
-                    repository.extractTrackFromUri(uri)
+                    val track = runCatching { repository.extractTrackFromUri(uri) }.getOrNull()
+                    if (track == null || track.durationMs <= 0L) {
+                        rejected++
+                    } else {
+                        accepted.add(track)
+                    }
                 }
+                accepted to rejected
             }
-            importedTracks = (importedTracks + newTracks).distinctBy { it.uriString }
-            val merged = (_uiState.value.allTracks + newTracks).distinctBy { it.uriString }
-            _uiState.update { it.copy(allTracks = merged) }
+            val rejectionMsg = when {
+                rejectedCount == 0 -> null
+                rejectedCount == 1 -> "Skipped 1 unreadable or empty audio file."
+                else -> "Skipped $rejectedCount unreadable or empty audio files."
+            }
+            if (validTracks.isEmpty()) {
+                _uiState.update { it.copy(errorMessage = rejectionMsg ?: "No playable audio files found.") }
+                return@launch
+            }
+            importedTracks = (importedTracks + validTracks).distinctBy { it.uriString }
+            val merged = (_uiState.value.allTracks + validTracks).distinctBy { it.uriString }
+            _uiState.update { it.copy(allTracks = merged, errorMessage = rejectionMsg) }
             persistStateAsync()
-            if (_uiState.value.currentTrack == null && newTracks.isNotEmpty()) {
-                playTrack(newTracks.first(), merged)
+            if (_uiState.value.currentTrack == null && validTracks.isNotEmpty()) {
+                playTrack(validTracks.first(), merged)
             }
         }
     }
@@ -494,6 +525,8 @@ class MusicViewModel(
             )
             player.setDataSource(app, track.uriString.toUri())
             player.setOnPreparedListener { mp ->
+                if (mediaPlayer !== mp) return@setOnPreparedListener
+                isPlayerPrepared = true
                 val speed = _uiState.value.playbackSpeed
                 if (speed != 1.0f) {
                     runCatching { mp.playbackParams = PlaybackParams().setSpeed(speed) }
@@ -518,8 +551,14 @@ class MusicViewModel(
                 startTicker()
             }
             player.setOnCompletionListener { onTrackCompleted() }
-            player.setOnErrorListener { _, what, extra ->
+            player.setOnErrorListener { mp, what, extra ->
                 tickerJob?.cancel()
+                if (mediaPlayer === mp) {
+                    releaseAudioEffects()
+                    runCatching { mp.release() }
+                    mediaPlayer = null
+                    isPlayerPrepared = false
+                }
                 _uiState.update {
                     it.copy(
                         isPlaying = false,
@@ -529,8 +568,9 @@ class MusicViewModel(
                 syncMediaNotification()
                 true
             }
-            player.prepareAsync()
+            isPlayerPrepared = false
             mediaPlayer = player
+            player.prepareAsync()
         }.onFailure { err ->
             runCatching { player.release() }
             _uiState.update {
@@ -641,6 +681,7 @@ class MusicViewModel(
             MusicPlaybackService.ACTION_NEXT -> skipNext()
             MusicPlaybackService.ACTION_PREV -> skipPrevious()
             MusicPlaybackService.ACTION_SEEK_TO -> if (seekPositionMs >= 0L) seekTo(seekPositionMs)
+            MusicPlaybackService.ACTION_SYNC -> syncMediaNotification()
             MusicPlaybackService.ACTION_STOP -> stopPlayback()
         }
     }
@@ -648,12 +689,13 @@ class MusicViewModel(
     fun togglePlayPause() {
         val player = mediaPlayer
         val state = _uiState.value
-        if (player == null) {
+        if (player == null || !isPlayerPrepared) {
             state.currentTrack?.let { startMediaPlayer(it, startPositionMs = state.positionMs) }
                 ?: state.visibleTracks.firstOrNull()?.let { playTrack(it) }
             return
         }
         if (state.isPlaying) {
+            pausedForFocusLoss = false
             pause()
         } else {
             audioManager?.requestAudioFocus(focusRequest)
@@ -666,6 +708,8 @@ class MusicViewModel(
                 _uiState.update { it.copy(isPlaying = true) }
                 syncMediaNotification()
                 startTicker()
+            }.onFailure {
+                state.currentTrack?.let { startMediaPlayer(it, startPositionMs = state.positionMs) }
             }
         }
     }
@@ -869,6 +913,12 @@ class MusicViewModel(
     /** Full stop, used by the notification's dismiss and stop actions. */
     fun stopPlayback() {
         stopFromService()
+        val svc = playbackService
+        if (svc != null) {
+            svc.stopNotificationAndSession()
+            svc.stopSelf()
+            return
+        }
         val app = getApplication<Application>()
         runCatching {
             app.startService(
@@ -881,6 +931,7 @@ class MusicViewModel(
 
     /** Stops playback without re-sending ACTION_STOP to the service. */
     fun stopFromService() {
+        pausedForFocusLoss = false
         tickerJob?.cancel()
         stopMediaPlayerOnly()
         _uiState.update { it.copy(isPlaying = false, positionMs = 0L) }
@@ -892,6 +943,7 @@ class MusicViewModel(
     private fun stopMediaPlayerOnly() {
         tickerJob?.cancel()
         releaseAudioEffects()
+        isPlayerPrepared = false
         runCatching { mediaPlayer?.stop() }
         runCatching { mediaPlayer?.release() }
         mediaPlayer = null
@@ -904,20 +956,26 @@ class MusicViewModel(
         val artColor = TrackArtColors.cachedArgb(app, track.albumArtUri)
         StuffLiveCardStore.updateMusic(app, track.title, track.artist, state.isPlaying, artColor)
         runCatching {
-            if (playbackService == null) {
-                app.startForegroundService(Intent(app, MusicPlaybackService::class.java))
+            val svc = playbackService
+            if (svc == null) {
+                app.startForegroundService(
+                    Intent(app, MusicPlaybackService::class.java).apply {
+                        action = MusicPlaybackService.ACTION_SYNC
+                    }
+                )
+            } else {
+                svc.updatePlaybackNotification(
+                    title = track.title,
+                    artist = track.artist,
+                    album = track.album,
+                    trackUri = track.uriString,
+                    albumArtUri = track.albumArtUri,
+                    isPlaying = state.isPlaying,
+                    positionMs = state.positionMs,
+                    durationMs = state.durationMs,
+                    playbackSpeed = state.playbackSpeed
+                )
             }
-            playbackService?.updatePlaybackNotification(
-                title = track.title,
-                artist = track.artist,
-                album = track.album,
-                trackUri = track.uriString,
-                albumArtUri = track.albumArtUri,
-                isPlaying = state.isPlaying,
-                positionMs = state.positionMs,
-                durationMs = state.durationMs,
-                playbackSpeed = state.playbackSpeed
-            )
         }
     }
 

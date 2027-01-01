@@ -26,6 +26,7 @@ import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -37,6 +38,7 @@ import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.automirrored.rounded.QueueMusic
 import androidx.compose.material.icons.automirrored.filled.Sort
 import androidx.compose.material.icons.rounded.Add
@@ -104,6 +106,7 @@ import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -548,6 +551,7 @@ private fun LibraryTab(
     // The list owns the whole screen and reserves the floating chrome with padding, so rows keep
     // scrolling underneath the glass instead of stopping at the bottom edge of the header.
     val topInset = WindowInsets.statusBars.asPaddingValues().calculateTopPadding()
+    val bottomInset = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
 
     LazyColumn(
         state = listState,
@@ -557,7 +561,7 @@ private fun LibraryTab(
             end = StuffSpace.gutter,
             top = topInset + lerp(stuffHeaderHeight(hasSearch = true), StuffSpace.header, chromeFraction) +
                 StuffSpace.gap,
-            bottom = 150.dp
+            bottom = bottomInset + (if (uiState.currentTrack != null) 168.dp else 92.dp)
         ),
         verticalArrangement = Arrangement.spacedBy(StuffSpace.gapTight)
     ) {
@@ -670,7 +674,13 @@ private fun LibraryTab(
                             verticalAlignment = Alignment.CenterVertically
                         ) {
                             TextButton(onClick = { onSelectGroupFilter(null) }) {
-                                Text("← All ${uiState.browseTab.label}")
+                                Icon(
+                                    imageVector = Icons.AutoMirrored.Rounded.ArrowBack,
+                                    contentDescription = "Back",
+                                    modifier = Modifier.size(18.dp)
+                                )
+                                Spacer(Modifier.width(4.dp))
+                                Text("All ${uiState.browseTab.label}")
                             }
                             Spacer(Modifier.width(8.dp))
                             Text(
@@ -809,15 +819,16 @@ private fun MiniPlayerBar(
         modifier = Modifier
             .fillMaxWidth()
             .padding(horizontal = 14.dp, vertical = 6.dp)
-            .height(64.dp),
+            .heightIn(min = 64.dp),
         shape = shape
     ) {
         Row(
             modifier = Modifier
-                .fillMaxSize()
+                .fillMaxWidth()
+                .heightIn(min = 64.dp)
                 .clip(shape)
                 .clickable(onClick = onClick)
-                .padding(start = 10.dp, end = 4.dp),
+                .padding(start = 10.dp, end = 4.dp, top = 8.dp, bottom = 8.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
             Box(modifier = Modifier.size(44.dp).clip(StuffRadii.mediumShape)) {
@@ -979,9 +990,15 @@ private fun NowPlayingSheetContent(
         }
 
         Spacer(Modifier.height(12.dp))
+        var scrubPosMs by remember(track.uriString) { mutableStateOf<Float?>(null) }
+        val displayedPosMs = scrubPosMs?.toLong() ?: uiState.positionMs
         Slider(
-            value = uiState.positionMs.toFloat().coerceIn(0f, duration.toFloat()),
-            onValueChange = { onSeek(it.toLong()) },
+            value = (scrubPosMs ?: uiState.positionMs.toFloat()).coerceIn(0f, duration.toFloat()),
+            onValueChange = { scrubPosMs = it },
+            onValueChangeFinished = {
+                scrubPosMs?.let { onSeek(it.toLong()) }
+                scrubPosMs = null
+            },
             valueRange = 0f..duration.toFloat(),
             colors = androidx.compose.material3.SliderDefaults.colors(
                 thumbColor = accent,
@@ -990,7 +1007,7 @@ private fun NowPlayingSheetContent(
             )
         )
         Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-            Text(MusicQueueLogic.formatDuration(uiState.positionMs), style = MaterialTheme.typography.labelSmall)
+            Text(MusicQueueLogic.formatDuration(displayedPosMs), style = MaterialTheme.typography.labelSmall)
             Text(MusicQueueLogic.formatDuration(duration), style = MaterialTheme.typography.labelSmall)
         }
         Spacer(Modifier.height(12.dp))
@@ -1014,7 +1031,7 @@ private fun NowPlayingSheetContent(
                     .size(64.dp)
                     .clip(CircleShape)
                     .background(accent)
-                    .clickable(onClick = onTogglePlay),
+                    .clickable(role = Role.Button, onClick = onTogglePlay),
                 contentAlignment = Alignment.Center
             ) {
                 Icon(

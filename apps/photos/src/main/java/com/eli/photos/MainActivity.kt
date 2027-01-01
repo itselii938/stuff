@@ -71,8 +71,14 @@ open class MainActivity : ComponentActivity() {
                 }
 
                 val permissionLauncher = com.yilai.stuff.core.rememberStuffMultiplePermissionsLauncher("photos") { permissions ->
-                    val isGranted = permissions.values.all { it }
-                    viewModel.onPermissionResult(isGranted)
+                    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                        val images = permissions[Manifest.permission.READ_MEDIA_IMAGES] == true
+                        val videos = permissions[Manifest.permission.READ_MEDIA_VIDEO] == true
+                        viewModel.onPermissionsResult(includeImages = images, includeVideos = videos)
+                    } else {
+                        val storage = permissions[Manifest.permission.READ_EXTERNAL_STORAGE] == true
+                        viewModel.onPermissionsResult(includeImages = storage, includeVideos = storage)
+                    }
                 }
 
                 LaunchedEffect(Unit) {
@@ -87,7 +93,21 @@ open class MainActivity : ComponentActivity() {
                     permissionLauncher.launch(permissions)
                 }
 
-                PhotosRoot(viewModel = viewModel, navController = navController)
+                PhotosRoot(
+                    viewModel = viewModel,
+                    navController = navController,
+                    onRequestPermission = {
+                        val permissions = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                            arrayOf(
+                                Manifest.permission.READ_MEDIA_IMAGES,
+                                Manifest.permission.READ_MEDIA_VIDEO
+                            )
+                        } else {
+                            arrayOf(Manifest.permission.READ_EXTERNAL_STORAGE)
+                        }
+                        permissionLauncher.launch(permissions)
+                    }
+                )
 
                 LaunchedEffect(incomingIntent, mediaItems) {
                     val target = incomingIntent ?: return@LaunchedEffect

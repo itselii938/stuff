@@ -19,6 +19,8 @@ class MediaViewModel(private val repository: MediaRepository) : ViewModel() {
 
     private val _hasPermission = MutableStateFlow(false)
     val hasPermission: StateFlow<Boolean> = _hasPermission.asStateFlow()
+    private var hasImagesPermission = false
+    private var hasVideosPermission = false
 
     private val _pendingIntent = MutableStateFlow<PendingIntent?>(null)
     val pendingIntent: StateFlow<PendingIntent?> = _pendingIntent.asStateFlow()
@@ -74,15 +76,25 @@ class MediaViewModel(private val repository: MediaRepository) : ViewModel() {
     }
 
     fun onPermissionResult(isGranted: Boolean) {
-        _hasPermission.value = isGranted
-        if (isGranted) {
+        onPermissionsResult(includeImages = isGranted, includeVideos = isGranted)
+    }
+
+    fun onPermissionsResult(includeImages: Boolean, includeVideos: Boolean) {
+        hasImagesPermission = includeImages
+        hasVideosPermission = includeVideos
+        val anyGranted = includeImages || includeVideos
+        _hasPermission.value = anyGranted
+        if (anyGranted) {
             loadMedia()
         }
     }
 
     fun loadMedia() {
         viewModelScope.launch {
-            _mediaItems.value = repository.getMediaItems()
+            _mediaItems.value = repository.getMediaItems(
+                includeImages = hasImagesPermission || !_hasPermission.value,
+                includeVideos = hasVideosPermission || !_hasPermission.value
+            )
         }
     }
 
@@ -160,14 +172,23 @@ class MediaViewModel(private val repository: MediaRepository) : ViewModel() {
         }
     }
 
-    fun saveEditedImage(item: MediaItem, bitmap: Bitmap, onSuccess: () -> Unit) {
+    fun saveEditedImage(
+        item: MediaItem,
+        bitmap: Bitmap,
+        onError: (String) -> Unit = {},
+        onSuccess: () -> Unit
+    ) {
         viewModelScope.launch {
             try {
                 repository.saveEditedImage(item, bitmap)
                 loadMedia() // Refresh the list
                 onSuccess()
             } catch (e: Exception) {
-                // Handle error
+                onError(e.localizedMessage ?: "Failed to save copy")
+            } finally {
+                if (!bitmap.isRecycled) {
+                    bitmap.recycle()
+                }
             }
         }
     }

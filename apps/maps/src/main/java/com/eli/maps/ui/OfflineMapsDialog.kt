@@ -99,16 +99,20 @@ internal class OfflineDownloadController {
                     }
 
                     override fun onTaskComplete() {
-                        activeTask = null
-                        activeManager = null
-                        mainHandler.post { onStateChange(OfflineDownloadState()) }
+                        mainHandler.post {
+                            activeTask = null
+                            activeManager = null
+                            onStateChange(OfflineDownloadState())
+                        }
                         showToast("Downloaded $totalTiles tiles.")
                     }
 
                     override fun onTaskFailed(errors: Int) {
-                        activeTask = null
-                        activeManager = null
-                        mainHandler.post { onStateChange(OfflineDownloadState()) }
+                        mainHandler.post {
+                            activeTask = null
+                            activeManager = null
+                            onStateChange(OfflineDownloadState())
+                        }
                         showToast("Download finished with $errors errors.")
                     }
                 }
@@ -192,17 +196,21 @@ internal fun OfflineMapsDialog(
 
     val bbox = mapView?.boundingBox
     val cm = remember(mapView) { mapView?.let { runCatching { CacheManager(it) }.getOrNull() } }
-    val chosenZoomMax = remember(bbox, cm) {
-        if (bbox == null || cm == null) 14
-        else MapsLogic.chooseOfflineZoomMax(
-            zoomMin = 11,
-            maxPreferred = 15,
-            maxTiles = 1200,
-            countForZoom = { z -> cm.possibleTilesInArea(bbox, 11, z) }
-        )
-    }
-    val tileEstimate = remember(bbox, cm, chosenZoomMax) {
-        if (bbox == null || cm == null) 0 else cm.possibleTilesInArea(bbox, 11, chosenZoomMax)
+    var chosenZoomMax by remember(bbox, cm) { mutableStateOf(14) }
+    var tileEstimate by remember(bbox, cm) { mutableStateOf(0) }
+    LaunchedEffect(bbox, cm) {
+        if (bbox == null || cm == null) return@LaunchedEffect
+        val (zoomMax, count) = withContext(Dispatchers.IO) {
+            val zMax = MapsLogic.chooseOfflineZoomMax(
+                zoomMin = 11,
+                maxPreferred = 15,
+                maxTiles = 1200,
+                countForZoom = { z -> cm.possibleTilesInArea(bbox, 11, z) }
+            )
+            zMax to cm.possibleTilesInArea(bbox, 11, zMax)
+        }
+        chosenZoomMax = zoomMax
+        tileEstimate = count
     }
 
     StuffPopup(

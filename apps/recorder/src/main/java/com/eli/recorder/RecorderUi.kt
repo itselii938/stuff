@@ -119,8 +119,14 @@ fun RecorderAppRoot() {
 
     var memos by remember { mutableStateOf<List<VoiceMemo>>(emptyList()) }
     val completedVersion by RecorderForegroundService.completedVersion.collectAsState()
+    val serviceError by RecorderForegroundService.errorMessage.collectAsState()
     LaunchedEffect(completedVersion) {
         memos = withContext(Dispatchers.IO) { loadMemosSync() }
+    }
+    LaunchedEffect(serviceError) {
+        val msg = serviceError ?: return@LaunchedEffect
+        Toast.makeText(context, msg, Toast.LENGTH_SHORT).show()
+        RecorderForegroundService.clearError()
     }
     val isRecording by RecorderForegroundService.isRecording.collectAsState()
     val isPaused by RecorderForegroundService.isPaused.collectAsState()
@@ -251,7 +257,10 @@ fun RecorderAppRoot() {
                                     },
                                     modifier = Modifier.size(52.dp).clip(CircleShape).background(MaterialTheme.colorScheme.surfaceContainerHigh)
                                 ) {
-                                    Icon(if (isPaused) Icons.Rounded.PlayArrow else Icons.Rounded.Pause, contentDescription = "Pause/Resume")
+                                    Icon(
+                                        if (isPaused) Icons.Rounded.PlayArrow else Icons.Rounded.Pause,
+                                        contentDescription = if (isPaused) "Resume" else "Pause"
+                                    )
                                 }
                                 IconButton(
                                     onClick = { stopRecording() },
@@ -392,17 +401,31 @@ fun RecorderAppRoot() {
                             } else {
                                 stopPlayback()
                                 val mp = MediaPlayer()
+                                mediaPlayer = mp
+                                playingPath = memo.path
                                 val started = runCatching {
                                     mp.setDataSource(memo.path)
-                                    mp.setOnCompletionListener { stopPlayback() }
-                                    mp.prepare()
-                                    mp.start()
+                                    mp.setOnCompletionListener {
+                                        if (mediaPlayer === mp) stopPlayback()
+                                    }
+                                    mp.setOnErrorListener { _, _, _ ->
+                                        if (mediaPlayer === mp) stopPlayback()
+                                        Toast.makeText(
+                                            context,
+                                            "Unable to play this recording",
+                                            Toast.LENGTH_SHORT
+                                        ).show()
+                                        true
+                                    }
+                                    mp.setOnPreparedListener { prepared ->
+                                        if (mediaPlayer === prepared) {
+                                            prepared.start()
+                                        }
+                                    }
+                                    mp.prepareAsync()
                                 }.isSuccess
-                                if (started) {
-                                    mediaPlayer = mp
-                                    playingPath = memo.path
-                                } else {
-                                    runCatching { mp.release() }
+                                if (!started) {
+                                    stopPlayback()
                                     Toast.makeText(
                                         context,
                                         "Unable to play this recording",
@@ -441,13 +464,15 @@ fun RecorderAppRoot() {
 
     // Rename Recording Dialog
     renamingMemo?.let { target ->
+        val validRename = renameDraft.trim().let { it.isNotBlank() && it.any { ch -> ch != '.' } }
         com.yilai.stuff.core.StuffPopup(
             onDismissRequest = { renamingMemo = null },
             title = "Rename recording",
             primaryLabel = "Save",
+            primaryEnabled = validRename,
             onPrimaryClick = {
-                val sanitized = renameDraft.trim().replace(Regex("[/\\\\:*?\"<>|]"), "_")
-                if (sanitized.isBlank()) return@StuffPopup
+                val sanitized = RecorderLogic.sanitizeFilename(renameDraft)
+                if (!validRename || sanitized.isBlank() || sanitized.all { it == '.' }) return@StuffPopup
                 val src = File(target.path)
                 val dst = File(src.parentFile, "$sanitized.${src.extension}")
                 if (dst.exists() && dst.absolutePath != src.absolutePath) {
@@ -591,12 +616,19 @@ fun RecorderAppRoot() {
                             runCatching {
                                 previewPlayer.reset()
                                 previewPlayer.setDataSource(target.path)
-                                previewPlayer.prepare()
-                                previewPlayer.seekTo(startMs.toInt())
                                 previewPlayer.setOnCompletionListener { stopPreview() }
-                                previewPlayer.start()
-                                previewPosMs = startMs
-                                isPreviewPlaying = true
+                                previewPlayer.setOnErrorListener { _, _, _ ->
+                                    stopPreview()
+                                    Toast.makeText(context, "Unable to preview segment", Toast.LENGTH_SHORT).show()
+                                    true
+                                }
+                                previewPlayer.setOnPreparedListener { mp ->
+                                    mp.seekTo(startMs.toInt())
+                                    mp.start()
+                                    previewPosMs = startMs
+                                    isPreviewPlaying = true
+                                }
+                                previewPlayer.prepareAsync()
                             }.onFailure {
                                 stopPreview()
                                 Toast.makeText(context, "Unable to preview segment", Toast.LENGTH_SHORT).show()

@@ -23,7 +23,6 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.ContentCut
 import androidx.compose.material.icons.rounded.Delete
 import androidx.compose.material.icons.rounded.Warning
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Icon
@@ -58,7 +57,9 @@ import com.yilai.stuff.kit.StuffSectionLabel
 import com.yilai.stuff.kit.StuffSkeletonRows
 import com.yilai.stuff.kit.StuffSpace
 import com.yilai.stuff.kit.StuffType
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
@@ -238,7 +239,12 @@ fun RunDetailScreen(
                                 val trimmedResult = RunDataTrimmer.trimStationaryBuffers(run, pointsState)
                                 if (trimmedResult.startPointsTrimmedCount > 0 || trimmedResult.endPointsTrimmedCount > 0) {
                                     scope.launch {
-                                        runRepository.insertRun(trimmedResult.updatedRun)
+                                        withContext(Dispatchers.IO) {
+                                            runRepository.updateRunAndTrimmedPoints(
+                                                trimmedResult.updatedRun.copy(id = run.id),
+                                                trimmedResult.trimmedPoints
+                                            )
+                                        }
                                         trimNotice = "Trimmed ${trimmedResult.startPointsTrimmedCount} start and ${trimmedResult.endPointsTrimmedCount} end points."
                                     }
                                 } else {
@@ -293,8 +299,9 @@ fun RunDetailScreen(
                             onClick = {
                                 isGeneratingInsights = true
                                 insightError = null
+                                val forceRefresh = !run.aiInsightsText.isNullOrBlank()
                                 scope.launch {
-                                    val result = insightsRepository.generateSingleRunInsight(runId)
+                                    val result = insightsRepository.generateSingleRunInsight(runId, forceRefresh = forceRefresh)
                                     isGeneratingInsights = false
                                     result.onFailure { err ->
                                         insightError = if (!isOnline(context)) "You're offline. Insights need a connection." else err.localizedMessage ?: "Could not generate insights."

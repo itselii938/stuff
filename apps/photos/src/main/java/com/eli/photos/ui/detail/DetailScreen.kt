@@ -36,6 +36,7 @@ import androidx.compose.material.icons.filled.Favorite
 import androidx.compose.material.icons.filled.FavoriteBorder
 import androidx.compose.material.icons.filled.Info
 import androidx.compose.material.icons.filled.Share
+import androidx.compose.material.icons.rounded.BrokenImage
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -68,6 +69,9 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.media3.common.MediaItem as Media3Item
 import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.ui.PlayerView
@@ -218,10 +222,11 @@ fun DetailScreen(
                 userScrollEnabled = currentZoomScale <= 1.02f,
                 modifier = sourceModifier.fillMaxSize()
             ) { page ->
-                val item = mediaItems[page]
+                val item = mediaItems.getOrNull(page) ?: return@HorizontalPager
                 if (item.mimeType.startsWith("video")) {
                     VideoPlayer(
                         item = item,
+                        isActivePage = page == pagerState.currentPage,
                         onToggleControls = { controlsVisible = !controlsVisible }
                     )
                 } else {
@@ -427,10 +432,13 @@ fun ImageViewer(
             },
         contentAlignment = Alignment.Center
     ) {
+        var loadFailed by remember(item.uri) { mutableStateOf(false) }
         AsyncImage(
             model = item.uri,
             contentDescription = item.displayName,
             contentScale = ContentScale.Fit,
+            onError = { loadFailed = true },
+            onSuccess = { loadFailed = false },
             modifier = Modifier
                 .fillMaxSize()
                 .graphicsLayer {
@@ -440,25 +448,50 @@ fun ImageViewer(
                     translationY = offset.y
                 }
         )
+        if (loadFailed) {
+            androidx.compose.material3.Icon(
+                imageVector = Icons.Rounded.BrokenImage,
+                contentDescription = "Unable to load image",
+                tint = Color.White.copy(alpha = 0.6f),
+                modifier = Modifier.align(Alignment.Center)
+            )
+        }
     }
 }
 
 @Composable
 fun VideoPlayer(
     item: MediaItem,
+    isActivePage: Boolean = true,
     onToggleControls: () -> Unit
 ) {
     val context = LocalContext.current
+    val lifecycleOwner = LocalLifecycleOwner.current
     val exoPlayer = remember(item.uri) {
         ExoPlayer.Builder(context).build().apply {
             setMediaItem(Media3Item.fromUri(item.uri))
             prepare()
-            playWhenReady = true
+            playWhenReady = isActivePage
         }
     }
 
-    DisposableEffect(exoPlayer) {
-        onDispose { exoPlayer.release() }
+    LaunchedEffect(isActivePage, exoPlayer) {
+        if (!isActivePage) {
+            exoPlayer.pause()
+        }
+    }
+
+    DisposableEffect(lifecycleOwner, exoPlayer) {
+        val observer = LifecycleEventObserver { _, event ->
+            if (event == Lifecycle.Event.ON_PAUSE || event == Lifecycle.Event.ON_STOP) {
+                exoPlayer.pause()
+            }
+        }
+        lifecycleOwner.lifecycle.addObserver(observer)
+        onDispose {
+            lifecycleOwner.lifecycle.removeObserver(observer)
+            exoPlayer.release()
+        }
     }
 
     Box(

@@ -32,7 +32,8 @@ import com.yilai.stuff.kit.StuffMiniAppHeader
 @Composable
 fun PhotosRoot(
     viewModel: MediaViewModel,
-    navController: NavHostController
+    navController: NavHostController,
+    onRequestPermission: () -> Unit = {}
 ) {
     val backStackEntry by navController.currentBackStackEntryAsState()
     val route = backStackEntry?.destination?.route
@@ -79,7 +80,8 @@ fun PhotosRoot(
             composable("photos") {
                 PhotosTabScreen(
                     viewModel = viewModel,
-                    onMediaClick = { index -> navController.navigate("detail/$index") }
+                    onMediaClick = { index -> navController.navigate("detail/$index") },
+                    onRequestPermission = onRequestPermission
                 )
             }
             composable("browse") {
