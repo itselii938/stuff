@@ -65,12 +65,12 @@ fun CalendarApp(initialEventId: String? = null) {
     var calendarGranted by remember { mutableStateOf(context.hasCalendarPermission()) }
     var handledInitialEventId by remember { mutableStateOf<String?>(null) }
 
-    fun reload() {
+    fun reload(targetMonth: YearMonth = month) {
         scope.launch {
             val result = withContext(Dispatchers.IO) {
                 runCatching {
                     repo.rescheduleUpcomingReminders()
-                    repo.loadAllEvents()
+                    repo.loadAllEvents(month = targetMonth)
                 }
             }
             result
@@ -104,8 +104,8 @@ fun CalendarApp(initialEventId: String? = null) {
         }
     }
 
-    LaunchedEffect(Unit) {
-        reload()
+    LaunchedEffect(month) {
+        reload(month)
     }
 
     LaunchedEffect(initialEventId, events) {
@@ -155,7 +155,7 @@ fun CalendarApp(initialEventId: String? = null) {
     val monthDays = remember(month) { CalendarLogic.buildMonthGridDays(month) }
     val dayEvents = remember(events, selectedDate) { CalendarLogic.eventsForDate(events, selectedDate) }
     val eventDates = remember(events, zone) {
-        events.map { Instant.ofEpochMilli(it.startMillis).atZone(zone).toLocalDate() }.toSet()
+        CalendarLogic.eventDatesInRange(events, zone)
     }
     val matches = remember(events, query) {
         CalendarLogic.filterEvents(events, query)

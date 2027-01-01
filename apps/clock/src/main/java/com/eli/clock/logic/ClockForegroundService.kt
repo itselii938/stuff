@@ -30,6 +30,7 @@ class ClockForegroundService : Service() {
                 val elapsedTime = intent.getLongExtra(EXTRA_ELAPSED_TIME, 0L)
                 val isRunning = intent.getBooleanExtra(EXTRA_IS_RUNNING, false)
                 isStopwatchActive = true
+                stopwatchRunningInProcess = true
                 updateForegroundAndNotifications(stopwatchElapsed = elapsedTime, isStopwatchRunning = isRunning)
             }
             ACTION_STOPWATCH_PAUSE -> {
@@ -46,6 +47,7 @@ class ClockForegroundService : Service() {
             }
             ACTION_STOPWATCH_STOP -> {
                 isStopwatchActive = false
+                stopwatchRunningInProcess = false
                 com.yilai.stuff.core.StuffLiveCapsuleStore.remove(this, "clock_stopwatch")
                 val notificationManager = getSystemService(NotificationManager::class.java)
                 notificationManager.cancel(NOTIFICATION_ID_STOPWATCH)
@@ -55,6 +57,7 @@ class ClockForegroundService : Service() {
                 val remainingTime = intent.getLongExtra(EXTRA_REMAINING_TIME, 0L)
                 val isRunning = intent.getBooleanExtra(EXTRA_IS_RUNNING, false)
                 isTimerActive = true
+                timerRunningInProcess = true
                 updateForegroundAndNotifications(timerRemaining = remainingTime, isTimerRunning = isRunning)
             }
             ACTION_TIMER_PAUSE -> {
@@ -68,6 +71,7 @@ class ClockForegroundService : Service() {
             }
             ACTION_TIMER_STOP -> {
                 isTimerActive = false
+                timerRunningInProcess = false
                 com.yilai.stuff.core.StuffLiveCapsuleStore.remove(this, "clock_timer")
                 val notificationManager = getSystemService(NotificationManager::class.java)
                 notificationManager.cancel(NOTIFICATION_ID_TIMER)
@@ -319,36 +323,64 @@ class ClockForegroundService : Service() {
         const val EXTRA_REMAINING_TIME = "EXTRA_REMAINING_TIME"
         const val EXTRA_IS_RUNNING = "EXTRA_IS_RUNNING"
 
+        @Volatile
+        private var stopwatchRunningInProcess = false
+
+        @Volatile
+        private var timerRunningInProcess = false
+
         fun updateStopwatch(context: Context, elapsedTime: Long, isRunning: Boolean) {
+            stopwatchRunningInProcess = true
             val intent = Intent(context, ClockForegroundService::class.java).apply {
                 action = ACTION_STOPWATCH_UPDATE
                 putExtra(EXTRA_ELAPSED_TIME, elapsedTime)
                 putExtra(EXTRA_IS_RUNNING, isRunning)
             }
-            ContextCompat.startForegroundService(context, intent)
+            runCatching { ContextCompat.startForegroundService(context, intent) }
         }
 
         fun stopStopwatch(context: Context) {
+            stopwatchRunningInProcess = false
+            com.yilai.stuff.core.StuffLiveCapsuleStore.remove(context, "clock_stopwatch")
+            if (!timerRunningInProcess) {
+                runCatching {
+                    context.getSystemService(NotificationManager::class.java)
+                        ?.cancel(NOTIFICATION_ID_STOPWATCH)
+                }
+                runCatching { context.stopService(Intent(context, ClockForegroundService::class.java)) }
+                return
+            }
             val intent = Intent(context, ClockForegroundService::class.java).apply {
                 action = ACTION_STOPWATCH_STOP
             }
-            context.startService(intent)
+            runCatching { context.startService(intent) }
         }
 
         fun updateTimer(context: Context, remainingTime: Long, isRunning: Boolean) {
+            timerRunningInProcess = true
             val intent = Intent(context, ClockForegroundService::class.java).apply {
                 action = ACTION_TIMER_UPDATE
                 putExtra(EXTRA_REMAINING_TIME, remainingTime)
                 putExtra(EXTRA_IS_RUNNING, isRunning)
             }
-            ContextCompat.startForegroundService(context, intent)
+            runCatching { ContextCompat.startForegroundService(context, intent) }
         }
 
         fun stopTimer(context: Context) {
+            timerRunningInProcess = false
+            com.yilai.stuff.core.StuffLiveCapsuleStore.remove(context, "clock_timer")
+            if (!stopwatchRunningInProcess) {
+                runCatching {
+                    context.getSystemService(NotificationManager::class.java)
+                        ?.cancel(NOTIFICATION_ID_TIMER)
+                }
+                runCatching { context.stopService(Intent(context, ClockForegroundService::class.java)) }
+                return
+            }
             val intent = Intent(context, ClockForegroundService::class.java).apply {
                 action = ACTION_TIMER_STOP
             }
-            context.startService(intent)
+            runCatching { context.startService(intent) }
         }
     }
 }

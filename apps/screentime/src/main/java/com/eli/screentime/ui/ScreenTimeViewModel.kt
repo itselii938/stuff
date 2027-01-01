@@ -17,6 +17,8 @@ import com.eli.screentime.data.db.EnforcementMode
 import com.eli.screentime.data.db.InstalledApp
 import com.eli.screentime.data.db.ShortFormRule
 import com.eli.screentime.data.db.TimeUtils
+import com.eli.screentime.data.usage.BatteryAndBackgroundHelper
+import com.eli.screentime.data.usage.BatteryAndBackgroundReport
 import com.eli.screentime.service.ScreenTimeService
 import com.eli.screentime.widget.WidgetUpdater
 import kotlinx.coroutines.Dispatchers
@@ -60,6 +62,7 @@ data class ScreenTimeUiState(
     val isRefreshing: Boolean = false,
     val settings: AppSettings = AppSettings(),
     val todaySummary: DayUsageSummary? = null,
+    val batteryReport: BatteryAndBackgroundReport = BatteryAndBackgroundReport(),
     val sevenDayAvgMillis: Long = 0L,
     val installedApps: List<InstalledApp> = emptyList(),
     val limits: List<AppLimit> = emptyList(),
@@ -178,6 +181,7 @@ class ScreenTimeViewModel(application: Application) : AndroidViewModel(applicati
 
         val today = TimeUtils.logicalDateFor(System.currentTimeMillis(), settings.dayStartHour)
         val todaySummary = app.usageRepository.getTodaySummary(forceSyncToday = syncUsageFromOs)
+        val batteryReport = BatteryAndBackgroundHelper.collectToday(app, settings.dayStartHour)
         val avgMillis = app.usageRepository.getSevenDayAverageMillis()
 
         // Evaluate which packages are currently blocked for badge indicators
@@ -206,6 +210,7 @@ class ScreenTimeViewModel(application: Application) : AndroidViewModel(applicati
         _uiState.update {
             it.copy(
                 todaySummary = enrichedToday,
+                batteryReport = batteryReport,
                 sevenDayAvgMillis = avgMillis,
                 limits = limits,
                 groups = groups,

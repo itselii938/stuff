@@ -331,7 +331,7 @@ internal fun ScreenTimeRoot(vm: ScreenTimeViewModel = viewModel()) {
                         if (pkg.isNotBlank()) vm.loadAppDetail(pkg)
                     }
                     AppDetailScreen(
-                        detail = appDetail,
+                        detail = appDetail?.takeIf { it.packageName == pkg },
                         appsProvider = vm.installedAppsProvider,
                         onBack = { navController.popBackStack() },
                         onSaveLimit = vm::saveAppLimit,

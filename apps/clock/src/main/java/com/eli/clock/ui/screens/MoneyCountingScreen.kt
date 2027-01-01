@@ -94,7 +94,7 @@ fun MoneyCountingScreen(viewModel: MoneyCountingViewModel = viewModel()) {
                 HorizontalDivider(modifier = Modifier.padding(vertical = 12.dp))
                 
                 LazyColumn(modifier = Modifier.fillMaxSize()) {
-                    items(history) { session ->
+                    items(history, key = { it.id }) { session ->
                         SessionItem(
                             session = session,
                             onToggle = { viewModel.toggleSession(session) },

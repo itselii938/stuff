@@ -285,7 +285,7 @@ object UnitConverterEngine {
         ConverterCategory.FUEL -> listOf(
             // Base = km/L
             UnitDef("kml", "km/L", "Kilometres / Litre", { it }, { it }),
-            UnitDef("l100", "L/100km", "Litres / 100km", { if (it == 0.0) 0.0 else 100.0 / it }, { if (it == 0.0) 0.0 else 100.0 / it }),
+            UnitDef("l100", "L/100km", "Litres / 100km", { if (it == 0.0) Double.NaN else 100.0 / it }, { if (it == 0.0) Double.NaN else 100.0 / it }),
             UnitDef("mpgus", "mpg US", "Miles / Gallon (US)", { it * 0.425143707 }, { it / 0.425143707 }),
             UnitDef("mpguk", "mpg UK", "Miles / Gallon (UK)", { it * 0.35400619 }, { it / 0.35400619 })
         )

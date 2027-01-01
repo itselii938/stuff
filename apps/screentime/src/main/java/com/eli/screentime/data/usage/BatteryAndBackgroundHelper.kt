@@ -5,7 +5,7 @@ import android.content.Context
 import android.content.Intent
 import android.content.IntentFilter
 import android.os.BatteryManager
-import java.util.Calendar
+import com.eli.screentime.data.db.TimeUtils
 
 data class BatteryAndBackgroundReport(
     val batteryPercent: Int = 0,
@@ -19,7 +19,7 @@ data class BatteryAndBackgroundReport(
 
 object BatteryAndBackgroundHelper {
 
-    fun collectToday(context: Context): BatteryAndBackgroundReport {
+    fun collectToday(context: Context, dayStartHour: Int = 0): BatteryAndBackgroundReport {
         val batteryIntent = runCatching {
             context.registerReceiver(null, IntentFilter(Intent.ACTION_BATTERY_CHANGED))
         }.getOrNull()
@@ -42,13 +42,9 @@ object BatteryAndBackgroundHelper {
         }
 
         val usm = context.getSystemService(Context.USAGE_STATS_SERVICE) as? UsageStatsManager
-        val startOfDay = Calendar.getInstance().apply {
-            set(Calendar.HOUR_OF_DAY, 0)
-            set(Calendar.MINUTE, 0)
-            set(Calendar.SECOND, 0)
-            set(Calendar.MILLISECOND, 0)
-        }.timeInMillis
         val now = System.currentTimeMillis()
+        val logicalToday = TimeUtils.logicalDateFor(now, dayStartHour)
+        val (startOfDay, _) = TimeUtils.logicalDayBounds(logicalToday, dayStartHour)
 
         var fgTotal = 0L
         var bgTotal = 0L

@@ -1,8 +1,12 @@
 package com.eli.screentime.service
 
+import android.app.PendingIntent
+import android.content.Intent
 import android.graphics.drawable.Icon
+import android.os.Build
 import android.service.quicksettings.Tile
 import android.service.quicksettings.TileService
+import com.eli.screentime.MainActivity
 import com.eli.screentime.R
 import com.eli.screentime.ScreenTimeApp
 import com.eli.screentime.data.db.TimeUtils
@@ -42,6 +46,24 @@ class FocusTileService : TileService() {
             val settings = app.settingsStore.getSettings()
             val active = settings.activeFocusSession?.takeIf { it.isActive() }
             if (active != null) {
+                if (settings.hasPin) {
+                    val launchIntent = Intent(applicationContext, MainActivity::class.java).apply {
+                        addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP)
+                    }
+                    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
+                        val pi = PendingIntent.getActivity(
+                            applicationContext,
+                            0,
+                            launchIntent,
+                            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+                        )
+                        startActivityAndCollapse(pi)
+                    } else {
+                        @Suppress("DEPRECATION")
+                        startActivityAndCollapse(launchIntent)
+                    }
+                    return@launch
+                }
                 app.ruleRepository.stopFocusSession()
             } else {
                 val limits = app.ruleRepository.getAllLimits().filter { it.enabled }.map { it.packageName }.toSet()

@@ -14,6 +14,9 @@ import com.yilai.stuff.core.StuffLiveCardStore
 import org.json.JSONArray
 import org.json.JSONObject
 import java.io.File
+import java.time.YearMonth
+import java.time.ZoneId
+import java.time.ZoneOffset
 
 class CalendarRepository(private val context: Context) {
 
@@ -74,15 +77,26 @@ class CalendarRepository(private val context: Context) {
         syncNextEventCard(events)
     }
 
-    fun loadSystemEvents(windowDays: Long = 60L): List<CalendarEventItem> {
+    fun loadSystemEvents(
+        month: YearMonth? = null,
+        windowDays: Long = 60L
+    ): List<CalendarEventItem> {
         if (ContextCompat.checkSelfPermission(context, Manifest.permission.READ_CALENDAR)
             != PackageManager.PERMISSION_GRANTED
         ) {
             return emptyList()
         }
+        val zone = ZoneId.systemDefault()
         val now = System.currentTimeMillis()
-        val minMs = now - 7L * 86_400_000L
-        val maxMs = now + windowDays * 86_400_000L
+        val minMs: Long
+        val maxMs: Long
+        if (month != null) {
+            minMs = month.atDay(1).minusDays(7).atStartOfDay(zone).toInstant().toEpochMilli()
+            maxMs = month.atEndOfMonth().plusDays(8).atStartOfDay(zone).toInstant().toEpochMilli()
+        } else {
+            minMs = now - 7L * 86_400_000L
+            maxMs = now + windowDays * 86_400_000L
+        }
         val list = mutableListOf<CalendarEventItem>()
         runCatching {
             val projection = arrayOf(
@@ -93,7 +107,7 @@ class CalendarRepository(private val context: Context) {
                 CalendarContract.Events.DTEND,
                 CalendarContract.Events.ALL_DAY
             )
-            val sel = "${CalendarContract.Events.DTSTART} >= ? AND ${CalendarContract.Events.DTSTART} <= ? AND ${CalendarContract.Events.DELETED} = 0"
+            val sel = "${CalendarContract.Events.DTEND} >= ? AND ${CalendarContract.Events.DTSTART} <= ? AND ${CalendarContract.Events.DELETED} = 0"
             context.contentResolver.query(
                 CalendarContract.Events.CONTENT_URI,
                 projection,
@@ -129,8 +143,8 @@ class CalendarRepository(private val context: Context) {
         return list
     }
 
-    fun loadAllEvents(): List<CalendarEventItem> {
-        val merged = (loadLocalEvents() + loadSystemEvents()).sortedBy { it.startMillis }
+    fun loadAllEvents(month: YearMonth? = null): List<CalendarEventItem> {
+        val merged = (loadLocalEvents() + loadSystemEvents(month = month)).sortedBy { it.startMillis }
         syncNextEventCard(merged)
         return merged
     }
@@ -182,7 +196,7 @@ class CalendarRepository(private val context: Context) {
             StuffLiveCardStore.updateNextEvent(
                 context,
                 next.title,
-                CalendarLogic.formatEventTimeRange(next.startMillis, next.endMillis)
+                CalendarLogic.formatEventSchedule(next)
             )
         } else {
             StuffLiveCardStore.updateNextEvent(context, null, null)

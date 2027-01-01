@@ -43,26 +43,42 @@ class WeatherRepository(private val context: Context) {
         conn.connectTimeout = 8_000
         conn.readTimeout = 8_000
         try {
+            val code = conn.responseCode
+            if (code !in 200..299) {
+                throw java.io.IOException("HTTP $code")
+            }
             conn.inputStream.bufferedReader().use { it.readText() }
         } finally {
             conn.disconnect()
         }
     }
 
+    data class CachedForecast(
+        val forecast: WeatherForecast,
+        val fetchedAtMillis: Long
+    )
+
     suspend fun fetch(city: String, lat: Double, lon: Double): WeatherForecast? = runCatching {
         val url = "https://api.open-meteo.com/v1/forecast?latitude=$lat&longitude=$lon" +
             "&current=temperature_2m,apparent_temperature,relative_humidity_2m,wind_speed_10m,weather_code,is_day" +
             "&hourly=temperature_2m,weather_code&daily=temperature_2m_max,temperature_2m_min,weather_code&timezone=auto"
         val body = httpGet(url)
+        val fetchedAt = System.currentTimeMillis()
         withContext(Dispatchers.IO) {
-            File(context.filesDir, "weather_cache.json").writeText(
-                JSONObject().apply {
-                    put("city", city)
-                    put("lat", lat)
-                    put("lon", lon)
-                    put("json", body)
-                }.toString()
-            )
+            val cacheFile = File(context.filesDir, "weather_cache.json")
+            val tmpFile = File(context.filesDir, "weather_cache.json.tmp")
+            val payload = JSONObject().apply {
+                put("city", city)
+                put("lat", lat)
+                put("lon", lon)
+                put("fetchedAtMillis", fetchedAt)
+                put("json", body)
+            }.toString()
+            tmpFile.writeText(payload)
+            if (!tmpFile.renameTo(cacheFile)) {
+                cacheFile.writeText(payload)
+                tmpFile.delete()
+            }
         }
         val parsed = WeatherParser.parseOpenMeteoForecast(city, body)
         if (parsed != null) {
@@ -77,15 +93,20 @@ class WeatherRepository(private val context: Context) {
     }.getOrNull()
 
     /** Last forecast on disk, so a dead connection still shows something honest. */
-    suspend fun cached(city: String): WeatherForecast? = withContext(Dispatchers.IO) {
+    suspend fun cachedWithTimestamp(city: String): CachedForecast? = withContext(Dispatchers.IO) {
         val file = File(context.filesDir, "weather_cache.json")
         if (!file.exists()) return@withContext null
         runCatching {
             val root = JSONObject(file.readText())
             if (root.optString("city") != city) return@runCatching null
-            WeatherParser.parseOpenMeteoForecast(city, root.getString("json"))
+            val parsed = WeatherParser.parseOpenMeteoForecast(city, root.getString("json"))
+                ?: return@runCatching null
+            val fetchedAt = root.optLong("fetchedAtMillis", file.lastModified())
+            CachedForecast(parsed, fetchedAt)
         }.getOrNull()
     }
+
+    suspend fun cached(city: String): WeatherForecast? = cachedWithTimestamp(city)?.forecast
 
     suspend fun searchCities(query: String): List<CityOption> {
         val trimmed = query.trim()

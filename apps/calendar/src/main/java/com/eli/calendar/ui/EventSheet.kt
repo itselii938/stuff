@@ -87,7 +87,7 @@ fun EventEditorSheet(
     var isAllDay by remember(existingEvent) { mutableStateOf(existingEvent?.isAllDay ?: false) }
     var startHour by remember(existingEvent) { mutableIntStateOf(initialStartTime?.hour ?: 9) }
     var startMinute by remember(existingEvent) {
-        mutableIntStateOf(((initialStartTime?.minute ?: 0) / 15) * 15)
+        mutableIntStateOf(initialStartTime?.minute ?: 0)
     }
     var durationMinutes by remember(existingEvent) { mutableIntStateOf(initialDurationMin) }
     var remindMinutesBefore by remember(existingEvent) {

@@ -5,6 +5,7 @@ import java.time.LocalDate
 import java.time.LocalTime
 import java.time.YearMonth
 import java.time.ZoneId
+import java.time.ZoneOffset
 import java.time.format.DateTimeFormatter
 import java.util.Locale
 
@@ -39,6 +40,35 @@ object CalendarLogic {
         return cells
     }
 
+    fun eventLocalDateRange(
+        event: CalendarEventItem,
+        zone: ZoneId = ZoneId.systemDefault()
+    ): Pair<LocalDate, LocalDate> {
+        val effectiveZone = if (event.isAllDay && event.isFromSystemCalendar) ZoneOffset.UTC else zone
+        val startDate = Instant.ofEpochMilli(event.startMillis).atZone(effectiveZone).toLocalDate()
+        val endInstantMillis = (event.endMillis - 1L).coerceAtLeast(event.startMillis)
+        val endDate = Instant.ofEpochMilli(endInstantMillis).atZone(effectiveZone).toLocalDate()
+        return startDate to endDate
+    }
+
+    fun eventDatesInRange(
+        events: List<CalendarEventItem>,
+        zone: ZoneId = ZoneId.systemDefault()
+    ): Set<LocalDate> {
+        val dates = mutableSetOf<LocalDate>()
+        for (event in events) {
+            val (startDate, endDate) = eventLocalDateRange(event, zone)
+            var d = startDate
+            var steps = 0
+            while (!d.isAfter(endDate) && steps < 366) {
+                dates.add(d)
+                d = d.plusDays(1)
+                steps++
+            }
+        }
+        return dates
+    }
+
     fun eventsForDate(
         events: List<CalendarEventItem>,
         date: LocalDate,
@@ -47,7 +77,14 @@ object CalendarLogic {
         val startOfDay = date.atStartOfDay(zone).toInstant().toEpochMilli()
         val endOfDay = date.plusDays(1).atStartOfDay(zone).toInstant().toEpochMilli()
         return events
-            .filter { it.startMillis in startOfDay until endOfDay }
+            .filter { event ->
+                if (event.isAllDay && event.isFromSystemCalendar) {
+                    val (startDate, endDate) = eventLocalDateRange(event, zone)
+                    !date.isBefore(startDate) && !date.isAfter(endDate)
+                } else {
+                    event.startMillis < endOfDay && event.endMillis > startOfDay
+                }
+            }
             .sortedWith(compareByDescending<CalendarEventItem> { it.isAllDay }.thenBy { it.startMillis })
     }
 

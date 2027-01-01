@@ -12,6 +12,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.layout.padding
@@ -32,7 +33,6 @@ import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
@@ -91,7 +91,14 @@ fun TranslateApp(initialText: String? = null) {
     var showTools by remember { mutableStateOf(false) }
     var lastLogged by remember { mutableStateOf("") }
 
-    val tts = remember { TextToSpeech(context) {} }
+    var ttsReady by remember { mutableStateOf(false) }
+    val tts = remember {
+        var instance: TextToSpeech? = null
+        instance = TextToSpeech(context) { status ->
+            ttsReady = status == TextToSpeech.SUCCESS
+        }
+        instance
+    }
     DisposableEffect(Unit) { onDispose { runCatching { tts.shutdown() } } }
 
     LaunchedEffect(input, sourceLang, targetLang, offlineOnly, attempt) {
@@ -99,6 +106,13 @@ fun TranslateApp(initialText: String? = null) {
         if (query.isEmpty()) {
             output = ""
             engine = ""
+            failure = null
+            loading = false
+            return@LaunchedEffect
+        }
+        if (sourceLang.code == targetLang.code) {
+            output = query
+            engine = "same-language"
             failure = null
             loading = false
             return@LaunchedEffect
@@ -150,6 +164,10 @@ fun TranslateApp(initialText: String? = null) {
                     val swap = sourceLang
                     sourceLang = targetLang
                     targetLang = swap
+                    if (output.isNotBlank()) {
+                        input = output
+                        output = ""
+                    }
                 }
             )
         }
@@ -180,32 +198,39 @@ fun TranslateApp(initialText: String? = null) {
                             color = MaterialTheme.colorScheme.primary,
                             modifier = Modifier.weight(1f)
                         )
-                        Box(Modifier.size(40.dp), contentAlignment = Alignment.Center) {
+                        IconButton(
+                            onClick = {
+                                if (!ttsReady) {
+                                    android.widget.Toast.makeText(context, "Speech unavailable", android.widget.Toast.LENGTH_SHORT).show()
+                                } else {
+                                    tts.language = Locale.forLanguageTag(targetLang.code)
+                                    tts.speak(output, TextToSpeech.QUEUE_FLUSH, null, "stuff-translate")
+                                }
+                            },
+                            modifier = Modifier.size(48.dp)
+                        ) {
                             Icon(
                                 imageVector = Icons.Rounded.VolumeUp,
                                 contentDescription = "Speak",
                                 tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                                modifier = Modifier
-                                    .size(20.dp)
-                                    .clickable {
-                                        tts.language = Locale.forLanguageTag(targetLang.code)
-                                        tts.speak(output, TextToSpeech.QUEUE_FLUSH, null, "stuff-translate")
-                                    }
+                                modifier = Modifier.size(20.dp)
                             )
                         }
-                        Box(Modifier.size(40.dp), contentAlignment = Alignment.Center) {
+                        IconButton(
+                            onClick = {
+                                val clip = context.getSystemService(android.content.ClipboardManager::class.java)
+                                clip?.setPrimaryClip(
+                                    android.content.ClipData.newPlainText("Translation", output)
+                                )
+                                android.widget.Toast.makeText(context, "Copied", android.widget.Toast.LENGTH_SHORT).show()
+                            },
+                            modifier = Modifier.size(48.dp)
+                        ) {
                             Icon(
                                 imageVector = Icons.Rounded.ContentCopy,
                                 contentDescription = "Copy",
                                 tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                                modifier = Modifier
-                                    .size(20.dp)
-                                    .clickable {
-                                        val clip = context.getSystemService(android.content.ClipboardManager::class.java)
-                                        clip?.setPrimaryClip(
-                                            android.content.ClipData.newPlainText("Translation", output)
-                                        )
-                                    }
+                                modifier = Modifier.size(20.dp)
                             )
                         }
                     }
@@ -411,6 +436,7 @@ private fun ToolsSheet(repo: TranslateRepository, onDismiss: () -> Unit) {
             Column(
                 modifier = Modifier
                     .fillMaxSize()
+                    .imePadding()
                     .verticalScroll(rememberScrollState())
                     .padding(horizontal = StuffSpace.gutter)
                     .padding(top = StuffSpace.gutter, bottom = 32.dp),
@@ -426,7 +452,7 @@ private fun ToolsSheet(repo: TranslateRepository, onDismiss: () -> Unit) {
                     style = StuffType.secondary,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
-                packs.take(6).forEach { pack ->
+                packs.forEach { pack ->
                     Row(
                         modifier = Modifier.fillMaxWidth(),
                         verticalAlignment = Alignment.CenterVertically,
@@ -481,8 +507,13 @@ private fun ToolsSheet(repo: TranslateRepository, onDismiss: () -> Unit) {
                 )
                 TextButton(
                     onClick = {
-                        repo.workerUrl = workerUrl
-                        android.widget.Toast.makeText(context, "Saved", android.widget.Toast.LENGTH_SHORT).show()
+                        val trimmed = workerUrl.trim()
+                        if (trimmed.isNotEmpty() && !TranslateRepository.isValidWorkerUrl(trimmed)) {
+                            android.widget.Toast.makeText(context, "Enter an http or https URL", android.widget.Toast.LENGTH_SHORT).show()
+                        } else {
+                            repo.workerUrl = trimmed
+                            android.widget.Toast.makeText(context, "Saved", android.widget.Toast.LENGTH_SHORT).show()
+                        }
                     }
                 ) {
                     Text("Save worker")

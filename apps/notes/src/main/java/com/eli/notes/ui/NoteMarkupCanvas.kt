@@ -74,18 +74,21 @@ fun NoteMarkupCanvas(
                 val widthDp = widthPx / density
 
                 if (currentTool == MarkupTool.ERASER) {
-                    currentOnErase(down.position.x / density, down.position.y / density, widthDp)
-                    while (true) {
-                        val event = awaitPointerEvent()
-                        val change = event.changes.firstOrNull() ?: break
-                        if (!change.pressed) {
+                    try {
+                        currentOnErase(down.position.x / density, down.position.y / density, widthDp)
+                        while (true) {
+                            val event = awaitPointerEvent()
+                            val change = event.changes.firstOrNull { it.id == down.id } ?: break
+                            if (!change.pressed) {
+                                change.consume()
+                                break
+                            }
                             change.consume()
-                            break
+                            currentOnErase(change.position.x / density, change.position.y / density, widthDp)
                         }
-                        change.consume()
-                        currentOnErase(change.position.x / density, change.position.y / density, widthDp)
+                    } finally {
+                        currentOnFinishErase()
                     }
-                    currentOnFinishErase()
                 } else {
                     val tool = if (currentTool == MarkupTool.HIGHLIGHTER) {
                         DrawingTool.HIGHLIGHTER
@@ -109,32 +112,34 @@ fun NoteMarkupCanvas(
                     )
                     currentOnActiveChange(draft)
 
-                    while (true) {
-                        val event = awaitPointerEvent()
-                        val change = event.changes.firstOrNull() ?: break
-                        if (!change.pressed) {
+                    try {
+                        while (true) {
+                            val event = awaitPointerEvent()
+                            val change = event.changes.firstOrNull { it.id == down.id } ?: break
+                            if (!change.pressed) {
+                                change.consume()
+                                break
+                            }
                             change.consume()
-                            break
+                            val nextPt = DrawingLogic.normalizePoint(
+                                change.position.x,
+                                change.position.y,
+                                widthPx,
+                                density
+                            )
+                            val prevPt = points.last()
+                            val dx = (nextPt.x - prevPt.x) * widthPx
+                            val dy = (nextPt.y - prevPt.y) * density
+                            if (dx * dx + dy * dy >= 4f) {
+                                points.add(nextPt)
+                                draft = draft.copy(points = points.toList())
+                                currentOnActiveChange(draft)
+                            }
                         }
-                        change.consume()
-                        val nextPt = DrawingLogic.normalizePoint(
-                            change.position.x,
-                            change.position.y,
-                            widthPx,
-                            density
-                        )
-                        val prevPt = points.last()
-                        val dx = (nextPt.x - prevPt.x) * widthPx
-                        val dy = (nextPt.y - prevPt.y) * density
-                        if (dx * dx + dy * dy >= 4f) {
-                            points.add(nextPt)
-                            draft = draft.copy(points = points.toList())
-                            currentOnActiveChange(draft)
-                        }
+                    } finally {
+                        currentOnActiveChange(null)
+                        currentOnCommit(draft)
                     }
-
-                    currentOnActiveChange(null)
-                    currentOnCommit(draft)
                 }
             }
         }

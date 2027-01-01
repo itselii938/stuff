@@ -38,7 +38,8 @@ class ClockViewModel(private val repository: AlarmRepository) : ViewModel() {
         val alarmDays = if (alarm.daysOfWeek.isEmpty()) {
             listOf(currentDay, (currentDay % 7) + 1) // Check today and tomorrow
         } else {
-            alarm.daysOfWeek.split(",").map { it.toInt() }
+            alarm.daysOfWeek.split(",").mapNotNull { it.trim().toIntOrNull() }
+                .ifEmpty { listOf(currentDay, (currentDay % 7) + 1) }
         }
 
         var minDiff = Int.MAX_VALUE

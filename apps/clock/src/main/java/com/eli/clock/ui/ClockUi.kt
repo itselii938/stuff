@@ -100,23 +100,6 @@ fun MainScreen(
         Screen.MoneyCounting
     )
 
-    // Nested scroll connection for global swipe-up
-    val nestedScrollConnection = remember {
-        object : NestedScrollConnection {
-            override fun onPostScroll(
-                consumed: Offset,
-                available: Offset,
-                source: NestedScrollSource
-            ): Offset {
-                // Only trigger settings when user is deliberately dragging up at the bottom
-                if (source == NestedScrollSource.UserInput && available.y < -15f && !showSettings) {
-                    showSettings = true
-                }
-                return super.onPostScroll(consumed, available, source)
-            }
-        }
-    }
-
     // Permission handling
     val permissionsToRequest = mutableListOf(Manifest.permission.POST_NOTIFICATIONS)
 
@@ -205,7 +188,6 @@ fun MainScreen(
     }
 
     Scaffold(
-        modifier = Modifier.nestedScroll(nestedScrollConnection),
         contentWindowInsets = androidx.compose.foundation.layout.WindowInsets(0, 0, 0, 0)
     ) { _ ->
         StuffGlassHost(

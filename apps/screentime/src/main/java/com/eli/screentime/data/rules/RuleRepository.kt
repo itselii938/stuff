@@ -334,6 +334,7 @@ class RuleRepository(
                 put("daysOfWeekMask", s.daysOfWeekMask)
                 put("enabled", s.enabled)
                 put("packages", JSONArray(s.packages))
+                put("groupIds", JSONArray(s.groupIds))
             })
         }
         root.put("schedules", schedulesArr)
@@ -421,6 +422,10 @@ class RuleRepository(
                     val pkgs = if (pkgsArr != null) {
                         (0 until pkgsArr.length()).map { pkgsArr.getString(it) }
                     } else emptyList()
+                    val groupIdsArr = o.optJSONArray("groupIds")
+                    val groupIds = if (groupIdsArr != null) {
+                        (0 until groupIdsArr.length()).map { groupIdsArr.getLong(it) }
+                    } else emptyList()
                     db.upsertBlockSchedule(
                         BlockSchedule(
                             name = o.getString("name"),
@@ -428,7 +433,8 @@ class RuleRepository(
                             endMinuteOfDay = o.getInt("endMinuteOfDay"),
                             daysOfWeekMask = o.optInt("daysOfWeekMask", BlockSchedule.ALL_DAYS_MASK),
                             enabled = o.optBoolean("enabled", true),
-                            packages = pkgs
+                            packages = pkgs,
+                            groupIds = groupIds
                         )
                     )
                     count++

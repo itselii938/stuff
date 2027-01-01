@@ -44,7 +44,7 @@ class MoneyCountingViewModel(private val repository: AlarmRepository) : ViewMode
     fun setEarnRate(rate: Double, target: Double? = null, tax: Double = 0.0) {
         _earnRate.value = rate
         _targetGoal.value = target
-        _taxRate.value = tax
+        _taxRate.value = tax.coerceIn(0.0, 100.0)
         _isRateSet.value = true
     }
 
@@ -75,11 +75,11 @@ class MoneyCountingViewModel(private val repository: AlarmRepository) : ViewMode
         _isRateSet.value = false
         _earnRate.value = 0.0
         _targetGoal.value = null
+        _taxRate.value = 0.0
     }
 
     private fun saveSession() {
-        val earned = calculateMoney(_elapsedTime.value, _earnRate.value)
-        val netEarned = earned * (1.0 - _taxRate.value / 100.0)
+        val netEarned = calculateMoney(_elapsedTime.value, _earnRate.value)
         viewModelScope.launch {
             repository.insertMoneySession(
                 MoneySession(
@@ -118,8 +118,15 @@ class MoneyCountingViewModel(private val repository: AlarmRepository) : ViewMode
     }
 
     fun calculateMoney(ms: Long, rate: Double): Double {
-        val gross = (ms / 3600000.0) * rate
-        return gross * (1.0 - _taxRate.value / 100.0)
+        return calculateNetMoney(ms, rate, _taxRate.value)
+    }
+
+    companion object {
+        fun calculateNetMoney(ms: Long, rate: Double, taxRatePercent: Double): Double {
+            val gross = (ms / 3600000.0) * rate
+            val clampedTax = taxRatePercent.coerceIn(0.0, 100.0)
+            return gross * (1.0 - clampedTax / 100.0)
+        }
     }
 }
 

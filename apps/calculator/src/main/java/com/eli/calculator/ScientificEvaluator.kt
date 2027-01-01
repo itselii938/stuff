@@ -22,20 +22,41 @@ import kotlin.math.tan
  */
 object ScientificEvaluator {
 
-    fun evaluate(raw: String, useDegrees: Boolean = true): Double? {
+    sealed interface EvalResult {
+        data class Ok(val value: Double) : EvalResult
+        data class Error(val message: String) : EvalResult
+    }
+
+    fun evaluateDetailed(raw: String, useDegrees: Boolean = true): EvalResult {
         val cleaned = raw
             .replace("×", "*")
             .replace("÷", "/")
             .replace("−", "-")
             .replace(" ", "")
-        if (cleaned.isBlank()) return null
-        return runCatching {
+        if (cleaned.isBlank()) return EvalResult.Error("")
+        return try {
             val parser = Parser(cleaned, useDegrees)
             val value = parser.parseExpression()
-            if (parser.pos != cleaned.length) return null
-            if (value.isNaN() || value.isInfinite()) null else value
-        }.getOrNull()
+            if (parser.pos != cleaned.length) {
+                EvalResult.Error("Syntax error")
+            } else if (value.isInfinite()) {
+                EvalResult.Error("Cannot divide by 0")
+            } else if (value.isNaN()) {
+                EvalResult.Error("Math error")
+            } else {
+                EvalResult.Ok(value)
+            }
+        } catch (_: ArithmeticException) {
+            EvalResult.Error("Cannot divide by 0")
+        } catch (_: IllegalArgumentException) {
+            EvalResult.Error("Syntax error")
+        } catch (_: Exception) {
+            EvalResult.Error("Error")
+        }
     }
+
+    fun evaluate(raw: String, useDegrees: Boolean = true): Double? =
+        (evaluateDetailed(raw, useDegrees) as? EvalResult.Ok)?.value
 
     fun formatNumber(value: Double): String {
         if (value.isNaN() || value.isInfinite()) return "Error"
@@ -67,28 +88,23 @@ object ScientificEvaluator {
         }
 
         private fun parseTerm(): Double {
-            var x = parsePower()
+            var x = parseUnary()
             while (pos < s.length) {
                 when {
-                    s[pos] == '*' -> { pos++; x *= parsePower() }
-                    s[pos] == '/' -> { pos++; x /= parsePower() }
+                    s[pos] == '*' -> { pos++; x *= parseUnary() }
+                    s[pos] == '/' -> {
+                        pos++
+                        val divisor = parseUnary()
+                        if (divisor == 0.0) throw ArithmeticException("Division by zero")
+                        x /= divisor
+                    }
                     s[pos] == '%' -> { pos++; x /= 100.0 }
                     // Implicit multiplication: 2π, 2(3+4), 2sin(30), (2)(3)
                     s[pos] == '(' || s[pos] == 'π' || s[pos] == '√' || s[pos].isLetter() -> {
-                        x *= parsePower()
+                        x *= parseUnary()
                     }
                     else -> break
                 }
-            }
-            return x
-        }
-
-        private fun parsePower(): Double {
-            var x = parseUnary()
-            if (pos < s.length && s[pos] == '^') {
-                pos++
-                val exp = parsePower() // right-associative
-                x = x.pow(exp)
             }
             return x
         }
@@ -99,7 +115,17 @@ object ScientificEvaluator {
                 if (s[pos] == '-') { pos++; return -parseUnary() }
                 if (s[pos] == '√') { pos++; return sqrt(parseUnary()) }
             }
-            return parsePostfix()
+            return parsePower()
+        }
+
+        private fun parsePower(): Double {
+            var x = parsePostfix()
+            if (pos < s.length && s[pos] == '^') {
+                pos++
+                val exp = parseUnary() // right-associative and supports 2^-3
+                x = x.pow(exp)
+            }
+            return x
         }
 
         private fun parsePostfix(): Double {

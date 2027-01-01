@@ -95,8 +95,8 @@ fun OledScreensaver(onClose: () -> Unit) {
         
         LaunchedEffect(currentTime) {
             // Update position when time changes (every minute)
-            val randomX = Random.nextInt(0, (maxWidth * 0.4f).toInt())
-            val randomY = Random.nextInt(0, (maxHeight * 0.6f).toInt())
+            val randomX = Random.nextInt(0, (maxWidth * 0.4f).toInt().coerceAtLeast(1))
+            val randomY = Random.nextInt(0, (maxHeight * 0.6f).toInt().coerceAtLeast(1))
             position = IntOffset(randomX, randomY)
         }
 

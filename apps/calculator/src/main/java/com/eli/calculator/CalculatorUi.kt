@@ -79,18 +79,23 @@ internal enum class CalcMode(val label: String) {
 fun CalculatorApp(modifier: Modifier = Modifier) {
     var mode by remember { mutableStateOf(CalcMode.STANDARD) }
     var expression by remember { mutableStateOf("") }
+    var errorMessage by remember { mutableStateOf<String?>(null) }
     var useDegrees by remember { mutableStateOf(true) }
+    val context = LocalContext.current
     val haptics = LocalHapticFeedback.current
     @Suppress("DEPRECATION")
     val clipboard = LocalClipboardManager.current
     val scheme = MaterialTheme.colorScheme
 
     // Real-time evaluation as the user types!
-    val liveResult = remember(expression, useDegrees) {
-        if (expression.isBlank()) ""
-        else ScientificEvaluator.evaluate(expression, useDegrees)?.let {
-            ScientificEvaluator.formatNumber(it)
-        } ?: ""
+    val liveEval = remember(expression, useDegrees) {
+        if (expression.isBlank()) null
+        else ScientificEvaluator.evaluateDetailed(expression, useDegrees)
+    }
+    val liveResult = when (liveEval) {
+        is ScientificEvaluator.EvalResult.Ok -> ScientificEvaluator.formatNumber(liveEval.value)
+        is ScientificEvaluator.EvalResult.Error -> errorMessage ?: ""
+        null -> ""
     }
 
     StuffGlassHost(
@@ -136,6 +141,7 @@ fun CalculatorApp(modifier: Modifier = Modifier) {
                     onCopy = { value ->
                         haptics.performHapticFeedback(HapticFeedbackType.LongPress)
                         clipboard.setText(AnnotatedString(value))
+                        android.widget.Toast.makeText(context, "Copied", android.widget.Toast.LENGTH_SHORT).show()
                     }
                 )
             } else {
@@ -160,15 +166,16 @@ fun CalculatorApp(modifier: Modifier = Modifier) {
                     Text(
                         text = liveResult,
                         style = MaterialTheme.typography.displayMedium.copy(fontSize = 46.sp),
-                        color = scheme.primary,
+                        color = if (errorMessage != null) scheme.error else scheme.primary,
                         fontWeight = FontWeight.Light,
                         textAlign = TextAlign.End,
                         maxLines = 1,
                         modifier = Modifier
                             .fillMaxWidth()
-                            .clickable(enabled = liveResult.isNotEmpty() && liveResult != "Error") {
+                            .clickable(enabled = errorMessage == null && liveResult.isNotEmpty() && liveResult != "Error") {
                                 haptics.performHapticFeedback(HapticFeedbackType.LongPress)
                                 clipboard.setText(AnnotatedString(liveResult))
+                                android.widget.Toast.makeText(context, "Copied", android.widget.Toast.LENGTH_SHORT).show()
                             }
                     )
                 }
@@ -249,20 +256,46 @@ fun CalculatorApp(modifier: Modifier = Modifier) {
                                     modifier = Modifier.weight(1f),
                                     onClick = {
                                         haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                                        when (key) {
-                                            "AC" -> expression = ""
-                                            "⌫" -> if (expression.isNotEmpty()) expression = expression.dropLast(1)
-                                            "±" -> {
-                                                expression = if (expression.startsWith("-")) expression.drop(1)
-                                                else "-$expression"
-                                            }
-                                            "=" -> {
-                                                if (liveResult.isNotEmpty() && liveResult != "Error") {
-                                                    expression = liveResult
+                                            when (key) {
+                                                "AC" -> {
+                                                    expression = ""
+                                                    errorMessage = null
+                                                }
+                                                "⌫" -> {
+                                                    errorMessage = null
+                                                    if (expression.isNotEmpty()) expression = expression.dropLast(1)
+                                                }
+                                                "±" -> {
+                                                    errorMessage = null
+                                                    if (expression.isNotEmpty()) {
+                                                        expression = if (expression.startsWith("-") || expression.startsWith("−")) expression.drop(1)
+                                                        else "-$expression"
+                                                    }
+                                                }
+                                                "." -> {
+                                                    errorMessage = null
+                                                    val currentToken = expression.takeLastWhile { it.isDigit() || it == '.' }
+                                                    if (!currentToken.contains('.')) {
+                                                        expression += if (currentToken.isEmpty()) "0." else "."
+                                                    }
+                                                }
+                                                "=" -> {
+                                                    when (val outcome = liveEval) {
+                                                        is ScientificEvaluator.EvalResult.Ok -> {
+                                                            errorMessage = null
+                                                            expression = ScientificEvaluator.formatNumber(outcome.value)
+                                                        }
+                                                        is ScientificEvaluator.EvalResult.Error -> {
+                                                            errorMessage = outcome.message.ifBlank { "Error" }
+                                                        }
+                                                        null -> Unit
+                                                    }
+                                                }
+                                                else -> {
+                                                    errorMessage = null
+                                                    expression += key
                                                 }
                                             }
-                                            else -> expression += key
-                                        }
                                     }
                                 )
                             }
@@ -305,9 +338,14 @@ private fun UnitConverterPane(
 
     // Real-time live conversion as user types (also supports inline math like 12+5!)
     val convertedText = remember(inputText, fromUnit, toUnit) {
+        if (inputText.isBlank()) return@remember ""
         val parsed = ScientificEvaluator.evaluate(inputText) ?: inputText.toDoubleOrNull()
         if (parsed == null) "Invalid"
-        else ScientificEvaluator.formatNumber(UnitConverterEngine.convert(parsed, fromUnit, toUnit))
+        else {
+            val result = UnitConverterEngine.convert(parsed, fromUnit, toUnit)
+            if (result.isNaN() || result.isInfinite()) "N/A"
+            else ScientificEvaluator.formatNumber(result)
+        }
     }
 
     Column(

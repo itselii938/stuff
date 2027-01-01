@@ -242,27 +242,36 @@ fun AlarmEditDialog(
         )
         Spacer(modifier = Modifier.height(6.dp))
         Text("Repeat", style = StuffType.label)
-        Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceEvenly) {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(4.dp)
+        ) {
             val days = listOf("S", "M", "T", "W", "T", "F", "S")
             days.forEachIndexed { index, day ->
                 val dayNum = (index + 1).toString()
                 val isSelected = selectedDays.contains(dayNum)
-                FilterChip(
-                    selected = isSelected,
+                Surface(
                     onClick = {
                         selectedDays = if (isSelected) selectedDays - dayNum else selectedDays + dayNum
                     },
-                    label = { Text(day) }
-                )
+                    modifier = Modifier.weight(1f).heightIn(min = 40.dp),
+                    shape = StuffRadii.smallShape,
+                    color = if (isSelected) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surfaceContainerHigh,
+                    contentColor = if (isSelected) MaterialTheme.colorScheme.onPrimaryContainer else MaterialTheme.colorScheme.onSurfaceVariant
+                ) {
+                    Box(contentAlignment = Alignment.Center) {
+                        Text(day, style = StuffType.label)
+                    }
+                }
             }
         }
         Spacer(modifier = Modifier.height(6.dp))
         Text("Snooze: $snoozeDuration min", style = StuffType.label)
         Slider(
-            value = snoozeDuration.toFloat(),
-            onValueChange = { snoozeDuration = it.toInt() },
+            value = snoozeDuration.toFloat().coerceIn(1f, 30f),
+            onValueChange = { snoozeDuration = it.toInt().coerceIn(1, 30) },
             valueRange = 1f..30f,
-            steps = 29
+            steps = 28
         )
         Spacer(modifier = Modifier.height(6.dp))
         Text("Wake-up challenge", style = StuffType.label)

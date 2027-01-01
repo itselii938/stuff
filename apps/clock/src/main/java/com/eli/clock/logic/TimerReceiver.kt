@@ -1,12 +1,16 @@
 package com.eli.clock.logic
 
+import android.Manifest
 import android.app.NotificationChannel
 import android.app.NotificationManager
 import android.app.PendingIntent
 import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
+import android.content.pm.PackageManager
+import android.os.Build
 import androidx.core.app.NotificationCompat
+import androidx.core.content.ContextCompat
 import com.eli.clock.R
 import com.eli.clock.ui.alarm.AlarmActivity
 
@@ -53,7 +57,11 @@ class TimerReceiver : BroadcastReceiver() {
             .setAutoCancel(true)
             .build()
 
-        notificationManager.notify(999, notification)
+        val canPostNotifications = Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU ||
+            ContextCompat.checkSelfPermission(context, Manifest.permission.POST_NOTIFICATIONS) == PackageManager.PERMISSION_GRANTED
+        if (canPostNotifications) {
+            notificationManager.notify(999, notification)
+        }
 
         // Directly launch AlarmActivity for immediate ringing screen
         context.startActivity(alarmIntent)

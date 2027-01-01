@@ -14,10 +14,12 @@ import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.eli.clock.logic.AlarmScheduler
@@ -34,7 +36,9 @@ class AlarmActivity : ComponentActivity(), SensorEventListener {
     private var sensorManager: SensorManager? = null
     private var accelerometer: Sensor? = null
     private var shakeCount = mutableStateOf(0)
+    private var lastShakeTimeMs = 0L
     private val SHAKE_THRESHOLD = 12f
+    private val SHAKE_DEBOUNCE_MS = 200L
     private val REQUIRED_SHAKES = 30
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -60,8 +64,11 @@ class AlarmActivity : ComponentActivity(), SensorEventListener {
             sensorManager?.registerListener(this, accelerometer, SensorManager.SENSOR_DELAY_UI)
         }
 
+        val prefs = getSharedPreferences("clock_prefs", MODE_PRIVATE)
+        val isOledMode = prefs.getBoolean("oled_mode", true)
+
         setContent {
-            ClockTheme {
+            ClockTheme(isOledMode = isOledMode) {
                 Surface(
                     modifier = Modifier.fillMaxSize(),
                     color = MaterialTheme.colorScheme.surfaceContainerHigh
@@ -73,7 +80,7 @@ class AlarmActivity : ComponentActivity(), SensorEventListener {
                         onStop = {
                             ringtone?.stop()
                             val notificationManager = getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
-                            notificationManager.cancel(999)
+                            notificationManager.cancel(if (isTimer) 999 else alarmId)
                             finish()
                         },
                         onSnooze = {
@@ -81,7 +88,7 @@ class AlarmActivity : ComponentActivity(), SensorEventListener {
                             scheduler.snooze(alarmId, label, challengeType, snoozeDuration)
                             finish()
                         },
-                        shakeProgress = if (challengeType == "SHAKE") shakeCount.value.toFloat() / REQUIRED_SHAKES else 0f
+                        shakeProgress = if (challengeType == "SHAKE") (shakeCount.value.toFloat() / REQUIRED_SHAKES).coerceIn(0f, 1f) else 0f
                     )
                 }
             }
@@ -95,7 +102,9 @@ class AlarmActivity : ComponentActivity(), SensorEventListener {
             val z = event.values[2]
 
             val gForce = sqrt(x * x + y * y + z * z) - SensorManager.GRAVITY_EARTH
-            if (gForce > SHAKE_THRESHOLD) {
+            val now = System.currentTimeMillis()
+            if (gForce > SHAKE_THRESHOLD && now - lastShakeTimeMs >= SHAKE_DEBOUNCE_MS) {
+                lastShakeTimeMs = now
                 shakeCount.value++
             }
         }
@@ -163,8 +172,9 @@ fun AlarmTriggerScreen(
                 Text(mathProblem.first, style = MaterialTheme.typography.displayMedium)
                 OutlinedTextField(
                     value = mathInput,
-                    onValueChange = { mathInput = it },
+                    onValueChange = { mathInput = it; isMathError = false },
                     label = { Text("Answer") },
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
                     singleLine = true,
                     isError = isMathError
                 )

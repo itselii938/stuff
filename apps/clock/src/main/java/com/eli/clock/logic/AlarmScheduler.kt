@@ -4,6 +4,7 @@ import android.app.AlarmManager
 import android.app.PendingIntent
 import android.content.Context
 import android.content.Intent
+import android.os.Build
 import com.eli.clock.data.Alarm
 import java.util.Calendar
 
@@ -40,42 +41,60 @@ class AlarmScheduler(private val context: Context) {
                 }
             } else {
                 // Repeating alarm
-                val days = alarm.daysOfWeek.split(",").filter { it.isNotEmpty() }.map { it.toInt() }
-                val currentDay = get(Calendar.DAY_OF_WEEK)
-                
-                // Find next day
-                var daysToAdd = 0
-                while (daysToAdd < 7) {
-                    val checkDay = (currentDay + daysToAdd - 1) % 7 + 1
-                    if (days.contains(checkDay)) {
-                        if (daysToAdd == 0 && timeInMillis > System.currentTimeMillis()) {
-                            break
-                        } else if (daysToAdd > 0) {
-                            break
-                        }
-                    }
-                    daysToAdd++
-                }
-                if (daysToAdd == 0 && timeInMillis <= System.currentTimeMillis()) {
-                    daysToAdd = 7 // Should not happen if logic is correct, but just in case
-                    // Re-evaluate
-                    var found = false
-                    for (i in 1..7) {
-                        val checkDay = (currentDay + i - 1) % 7 + 1
+                val days = alarm.daysOfWeek.split(",").mapNotNull { it.trim().toIntOrNull() }
+                if (days.isNotEmpty()) {
+                    val currentDay = get(Calendar.DAY_OF_WEEK)
+                    
+                    // Find next day
+                    var daysToAdd = 0
+                    while (daysToAdd < 7) {
+                        val checkDay = (currentDay + daysToAdd - 1) % 7 + 1
                         if (days.contains(checkDay)) {
-                            daysToAdd = i
-                            found = true
-                            break
+                            if (daysToAdd == 0 && timeInMillis > System.currentTimeMillis()) {
+                                break
+                            } else if (daysToAdd > 0) {
+                                break
+                            }
+                        }
+                        daysToAdd++
+                    }
+                    if (daysToAdd == 0 && timeInMillis <= System.currentTimeMillis()) {
+                        daysToAdd = 7
+                        for (i in 1..7) {
+                            val checkDay = (currentDay + i - 1) % 7 + 1
+                            if (days.contains(checkDay)) {
+                                daysToAdd = i
+                                break
+                            }
                         }
                     }
+                    add(Calendar.DAY_OF_YEAR, daysToAdd)
+                } else if (timeInMillis <= System.currentTimeMillis()) {
+                    add(Calendar.DAY_OF_YEAR, 1)
                 }
-                add(Calendar.DAY_OF_YEAR, daysToAdd)
             }
         }
 
-        alarmManager.setExactAndAllowWhileIdle(
+        scheduleExactOrFallback(calendar.timeInMillis, pendingIntent)
+    }
+
+    private fun scheduleExactOrFallback(triggerTimeMillis: Long, pendingIntent: PendingIntent) {
+        val canExact = Build.VERSION.SDK_INT < Build.VERSION_CODES.S || alarmManager.canScheduleExactAlarms()
+        if (canExact) {
+            try {
+                alarmManager.setExactAndAllowWhileIdle(
+                    AlarmManager.RTC_WAKEUP,
+                    triggerTimeMillis,
+                    pendingIntent
+                )
+                return
+            } catch (_: SecurityException) {
+                // Fall back to inexact alarm when exact permission is denied at runtime.
+            }
+        }
+        alarmManager.setAndAllowWhileIdle(
             AlarmManager.RTC_WAKEUP,
-            calendar.timeInMillis,
+            triggerTimeMillis,
             pendingIntent
         )
     }
@@ -106,12 +125,8 @@ class AlarmScheduler(private val context: Context) {
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
         )
 
-        val triggerTime = System.currentTimeMillis() + (snoozeDuration * 60 * 1000)
+        val triggerTime = System.currentTimeMillis() + (snoozeDuration * 60 * 1000L)
 
-        alarmManager.setExactAndAllowWhileIdle(
-            AlarmManager.RTC_WAKEUP,
-            triggerTime,
-            pendingIntent
-        )
+        scheduleExactOrFallback(triggerTime, pendingIntent)
     }
 }

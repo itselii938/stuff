@@ -4,6 +4,7 @@ import android.appwidget.AppWidgetManager
 import android.appwidget.AppWidgetProvider
 import android.content.Context
 import android.content.Intent
+import com.eli.screentime.MainActivity
 import com.eli.screentime.ScreenTimeApp
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -30,8 +31,16 @@ class MediumScreenTimeWidget : AppWidgetProvider() {
                 try {
                     val app = context.applicationContext as? ScreenTimeApp ?: return@launch
                     if (!app.isUserUnlocked()) return@launch
-                    val active = app.settingsStore.getSettings().activeFocusSession?.takeIf { it.isActive() }
+                    val settings = app.settingsStore.getSettings()
+                    val active = settings.activeFocusSession?.takeIf { it.isActive() }
                     if (active != null) {
+                        if (settings.hasPin) {
+                            val launchIntent = Intent(context, MainActivity::class.java).apply {
+                                addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP)
+                            }
+                            runCatching { context.startActivity(launchIntent) }
+                            return@launch
+                        }
                         app.ruleRepository.stopFocusSession()
                     } else {
                         val limits = app.ruleRepository.getAllLimits().filter { it.enabled }.map { it.packageName }.toSet()

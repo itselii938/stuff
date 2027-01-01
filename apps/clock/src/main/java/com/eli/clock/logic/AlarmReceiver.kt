@@ -1,12 +1,16 @@
 package com.eli.clock.logic
 
+import android.Manifest
 import android.app.NotificationChannel
 import android.app.NotificationManager
 import android.app.PendingIntent
 import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
+import android.content.pm.PackageManager
+import android.os.Build
 import androidx.core.app.NotificationCompat
+import androidx.core.content.ContextCompat
 import com.eli.clock.R
 import com.eli.clock.data.AlarmDatabase
 import com.eli.clock.data.AlarmRepository
@@ -18,14 +22,17 @@ import kotlinx.coroutines.launch
 
 class AlarmReceiver : BroadcastReceiver() {
     override fun onReceive(context: Context, intent: Intent) {
-        if (intent.action == Intent.ACTION_BOOT_COMPLETED) {
-            rescheduleAlarms(context)
-        } else {
-            val alarmId = intent.getIntExtra("ALARM_ID", -1)
-            val label = intent.getStringExtra("ALARM_LABEL") ?: "Alarm"
-            val challengeType = intent.getStringExtra("CHALLENGE_TYPE") ?: "NONE"
-            val snoozeDuration = intent.getIntExtra("SNOOZE_DURATION", 5)
-            showNotification(context, alarmId, label, challengeType, snoozeDuration)
+        when (intent.action) {
+            Intent.ACTION_BOOT_COMPLETED,
+            Intent.ACTION_TIME_CHANGED,
+            Intent.ACTION_TIMEZONE_CHANGED -> rescheduleAlarms(context)
+            else -> {
+                val alarmId = intent.getIntExtra("ALARM_ID", -1)
+                val label = intent.getStringExtra("ALARM_LABEL") ?: "Alarm"
+                val challengeType = intent.getStringExtra("CHALLENGE_TYPE") ?: "NONE"
+                val snoozeDuration = intent.getIntExtra("SNOOZE_DURATION", 5)
+                showNotification(context, alarmId, label, challengeType, snoozeDuration)
+            }
         }
     }
 
@@ -73,7 +80,11 @@ class AlarmReceiver : BroadcastReceiver() {
             .setAutoCancel(true)
             .build()
 
-        notificationManager.notify(alarmId, notification)
+        val canPostNotifications = Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU ||
+            ContextCompat.checkSelfPermission(context, Manifest.permission.POST_NOTIFICATIONS) == PackageManager.PERMISSION_GRANTED
+        if (canPostNotifications) {
+            notificationManager.notify(alarmId, notification)
+        }
 
         context.startActivity(fullScreenIntent)
     }

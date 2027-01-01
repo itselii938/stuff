@@ -58,10 +58,13 @@ import com.yilai.stuff.kit.StuffSpace
 import com.yilai.stuff.kit.StuffStateView
 import com.yilai.stuff.kit.StuffType
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import java.time.Instant
 import java.time.LocalDate
+import java.time.ZoneId
 import java.time.format.DateTimeFormatter
 import java.util.Locale
 import kotlin.math.roundToInt
@@ -86,6 +89,7 @@ fun WeatherApp() {
 
     var query by remember { mutableStateOf("") }
     var results by remember { mutableStateOf<List<CityOption>>(emptyList()) }
+    var searching by remember { mutableStateOf(false) }
     var city by remember { mutableStateOf("") }
     var lat by remember { mutableStateOf(0.0) }
     var lon by remember { mutableStateOf(0.0) }
@@ -94,17 +98,20 @@ fun WeatherApp() {
     var failure by remember { mutableStateOf<String?>(null) }
     var failureDetail by remember { mutableStateOf<String?>(null) }
     var showingCache by remember { mutableStateOf(false) }
+    var cacheTimestampMillis by remember { mutableStateOf<Long?>(null) }
     var usingLiveLocation by remember { mutableStateOf(false) }
     var permissionAsked by remember { mutableStateOf(false) }
+    var activeLoadJob by remember { mutableStateOf<Job?>(null) }
 
     fun loadCity(name: String, latitude: Double, longitude: Double, rememberChoice: Boolean) {
         if (name.isBlank()) return
+        activeLoadJob?.cancel()
         city = name
         lat = latitude
         lon = longitude
         usingLiveLocation = false
         if (rememberChoice) repo.rememberCity(name, latitude, longitude)
-        scope.launch {
+        activeLoadJob = scope.launch {
             loading = true
             failure = null
             failureDetail = null
@@ -112,11 +119,13 @@ fun WeatherApp() {
             if (fresh != null) {
                 forecast = fresh
                 showingCache = false
+                cacheTimestampMillis = null
             } else {
-                val cached = withContext(Dispatchers.IO) { repo.cached(name) }
+                val cached = withContext(Dispatchers.IO) { repo.cachedWithTimestamp(name) }
                 if (cached != null) {
-                    forecast = cached
+                    forecast = cached.forecast
                     showingCache = true
+                    cacheTimestampMillis = cached.fetchedAtMillis
                 } else {
                     failure = "Could not load the forecast."
                     failureDetail = "No connection, and nothing saved for $name yet."
@@ -127,8 +136,9 @@ fun WeatherApp() {
     }
 
     fun loadHere() {
+        activeLoadJob?.cancel()
         usingLiveLocation = true
-        scope.launch {
+        activeLoadJob = scope.launch {
             loading = true
             failure = null
             failureDetail = null
@@ -149,9 +159,17 @@ fun WeatherApp() {
             if (fresh != null) {
                 forecast = fresh
                 showingCache = false
+                cacheTimestampMillis = null
             } else {
-                failure = "Could not load the forecast."
-                failureDetail = "The location worked, the forecast request did not."
+                val cached = withContext(Dispatchers.IO) { repo.cachedWithTimestamp(label) }
+                if (cached != null) {
+                    forecast = cached.forecast
+                    showingCache = true
+                    cacheTimestampMillis = cached.fetchedAtMillis
+                } else {
+                    failure = "Could not load the forecast."
+                    failureDetail = "The location worked, the forecast request did not."
+                }
             }
             loading = false
         }
@@ -196,10 +214,13 @@ fun WeatherApp() {
         val trimmed = query.trim()
         if (trimmed.length < 2) {
             results = emptyList()
+            searching = false
             return@LaunchedEffect
         }
+        searching = true
         delay(250)
         results = withContext(Dispatchers.IO) { repo.searchCities(trimmed) }
+        searching = false
     }
 
     val permissionMissing = permissionAsked && !repo.hasLocationPermission() && city.isBlank()
@@ -233,10 +254,20 @@ fun WeatherApp() {
             )
         },
         state = state,
-        offline = if (showingCache) "Showing the last forecast saved on this phone" else null
+        offline = if (showingCache) {
+            val savedTime = cacheTimestampMillis?.let { ts ->
+                val fmt = DateTimeFormatter.ofPattern("d MMM HH:mm", Locale.UK)
+                " (updated ${Instant.ofEpochMilli(ts).atZone(ZoneId.systemDefault()).format(fmt)})"
+            }.orEmpty()
+            "Showing the last forecast saved on this phone$savedTime"
+        } else null
     ) {
         if (query.isNotBlank()) {
-            if (results.isEmpty()) {
+            if (searching) {
+                item(key = "search_loading") {
+                    StuffStateView(state = StuffScreenState.Loading)
+                }
+            } else if (results.isEmpty()) {
                 item(key = "search_wait") {
                     StuffStateView(
                         state = StuffScreenState.Empty(

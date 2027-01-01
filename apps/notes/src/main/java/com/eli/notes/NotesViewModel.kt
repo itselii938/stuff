@@ -103,6 +103,10 @@ class NotesViewModel(
         workScope.launch {
             val snapshot = repository.load()
             applyLoadedSnapshot(snapshot)
+            val savedNoteId = savedStateHandle.get<String>("active_note_id")
+            if (!savedNoteId.isNullOrBlank()) {
+                openNote(savedNoteId)
+            }
         }
     }
 
@@ -404,7 +408,7 @@ class NotesViewModel(
         }
         if (moved) {
             persistCurrentStateAsync()
-            viewModelScope.launch {
+            workScope.launch {
                 _events.emit(NotesUiEvent.ShowMessage("Moved to $targetFolderName"))
             }
         }
@@ -416,6 +420,7 @@ class NotesViewModel(
             val stillBlankDraft = editor.isNewBlankDraft &&
                 editor.title.isBlank() &&
                 editor.content.isBlank() &&
+                editor.strokes.isEmpty() &&
                 !nextPinned
             editor.copy(
                 isPinned = nextPinned,
@@ -503,6 +508,7 @@ class NotesViewModel(
         if (editor != null && !isUntouchedBlankDraft(editor)) {
             flushEditorSync()
         }
+        savedStateHandle.remove<String>("active_note_id")
         _uiState.update { it.copy(activeEditor = null) }
     }
 

@@ -242,13 +242,13 @@ fun TodayScreen(
                         StatChipCard(
                             icon = Icons.Rounded.LockOpen,
                             label = "Unlocks",
-                            value = (summary?.unlocks ?: 0).toString(),
+                            value = summary.unlocks.toString(),
                             modifier = Modifier.weight(1f)
                         )
                         StatChipCard(
                             icon = Icons.AutoMirrored.Rounded.OpenInNew,
                             label = "App Opens",
-                            value = (summary?.totalLaunches ?: 0).toString(),
+                            value = summary.totalLaunches.toString(),
                             modifier = Modifier.weight(1f)
                         )
                         StatChipCard(
@@ -262,10 +262,7 @@ fun TodayScreen(
 
                 // Battery Usage & Foreground / Background Breakdown
                 item(key = "battery_fg_bg") {
-                    val ctx = androidx.compose.ui.platform.LocalContext.current
-                    val report = androidx.compose.runtime.remember(summary?.totalMillis, state.isRefreshing) {
-                        com.eli.screentime.data.usage.BatteryAndBackgroundHelper.collectToday(ctx)
-                    }
+                    val report = state.batteryReport
                     val fgMs = if (report.totalForegroundMillis > 0L) report.totalForegroundMillis else totalMillis
                     val bgMs = report.totalBackgroundMillis
                     val fgBgSum = (fgMs + bgMs).coerceAtLeast(1L)
@@ -293,11 +290,24 @@ fun TodayScreen(
                                     style = MaterialTheme.typography.titleSmall,
                                     fontWeight = FontWeight.SemiBold
                                 )
-                                Text(
-                                    text = "${report.batteryPercent}%${if (report.isCharging) " ⚡" else ""} • ${String.format(java.util.Locale.US, "%.1f°C", report.temperatureC)} • ${report.healthLabel}",
-                                    style = MaterialTheme.typography.labelMedium,
-                                    color = MaterialTheme.colorScheme.primary
-                                )
+                                Row(
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(4.dp)
+                                ) {
+                                    if (report.isCharging) {
+                                        Icon(
+                                            imageVector = Icons.Rounded.Bolt,
+                                            contentDescription = "Charging",
+                                            tint = MaterialTheme.colorScheme.primary,
+                                            modifier = Modifier.size(14.dp)
+                                        )
+                                    }
+                                    Text(
+                                        text = "${report.batteryPercent}% • ${String.format(java.util.Locale.US, "%.1f°C", report.temperatureC)} • ${report.healthLabel}",
+                                        style = MaterialTheme.typography.labelMedium,
+                                        color = MaterialTheme.colorScheme.primary
+                                    )
+                                }
                             }
 
                             Row(
@@ -357,7 +367,7 @@ fun TodayScreen(
                                 )
                             }
                             Spacer(modifier = Modifier.height(12.dp))
-                            HourlyUsageChart(hourlyMillis = summary?.hourlyMillis ?: LongArray(24))
+                            HourlyUsageChart(hourlyMillis = summary.hourlyMillis)
                         }
                     }
                 }
@@ -372,7 +382,7 @@ fun TodayScreen(
                     )
                 }
 
-                val apps = summary?.apps.orEmpty()
+                val apps = summary.apps
                 if (apps.isEmpty()) {
                     item(key = "empty_apps") {
                         Card(

@@ -68,7 +68,14 @@ class TranslateRepository(private val context: Context) {
             }
         }
         if (dict.length() == 0) return@withContext false
-        File(packDir, "en_${targetCode}.json").writeText(dict.toString())
+        val targetFile = File(packDir, "en_${targetCode}.json")
+        val tmpFile = File(packDir, "en_${targetCode}.json.tmp")
+        val payload = dict.toString()
+        tmpFile.writeText(payload)
+        if (!tmpFile.renameTo(targetFile)) {
+            targetFile.writeText(payload)
+            tmpFile.delete()
+        }
         true
     }
 
@@ -107,20 +114,22 @@ class TranslateRepository(private val context: Context) {
         withContext(Dispatchers.IO) {
             runCatching {
                 val base = workerUrl
-                if (base.isNotBlank()) {
-                    val payload = JSONObject()
-                        .put("text", text)
-                        .put("source", source)
-                        .put("target", target)
-                        .toString()
-                    val req = Request.Builder()
-                        .url("$base/translate")
-                        .post(payload.toRequestBody("application/json".toMediaType()))
-                        .build()
-                    http.newCall(req).execute().use { resp ->
-                        if (resp.isSuccessful) {
-                            val out = JSONObject(resp.body?.string().orEmpty()).optString("translatedText")
-                            if (out.isNotBlank()) return@runCatching out
+                if (isValidWorkerUrl(base)) {
+                    runCatching {
+                        val payload = JSONObject()
+                            .put("text", text)
+                            .put("source", source)
+                            .put("target", target)
+                            .toString()
+                        val req = Request.Builder()
+                            .url("$base/translate")
+                            .post(payload.toRequestBody("application/json".toMediaType()))
+                            .build()
+                        http.newCall(req).execute().use { resp ->
+                            if (resp.isSuccessful) {
+                                val out = JSONObject(resp.body?.string().orEmpty()).optString("translatedText")
+                                if (out.isNotBlank()) return@runCatching out
+                            }
                         }
                     }
                 }
@@ -128,12 +137,7 @@ class TranslateRepository(private val context: Context) {
                 val mmReq = Request.Builder().url(mmUrl).build()
                 http.newCall(mmReq).execute().use { resp ->
                     if (!resp.isSuccessful) error("HTTP ${resp.code}")
-                    val out = JSONObject(resp.body?.string().orEmpty())
-                        .optJSONObject("responseData")
-                        ?.optString("translatedText")
-                        .orEmpty()
-                    if (out.isBlank()) error("Empty translation")
-                    out
+                    parseMyMemoryResponse(resp.body?.string().orEmpty()).getOrThrow()
                 }
             }
         }
@@ -149,5 +153,28 @@ class TranslateRepository(private val context: Context) {
     fun addHistory(entry: String) {
         val list = (listOf(entry) + loadHistory()).distinct().take(20)
         prefs.edit().putString("history", JSONArray(list).toString()).apply()
+    }
+
+    companion object {
+        fun isValidWorkerUrl(url: String): Boolean {
+            val trimmed = url.trim()
+            if (trimmed.isEmpty()) return false
+            return trimmed.startsWith("http://", ignoreCase = true) ||
+                trimmed.startsWith("https://", ignoreCase = true)
+        }
+
+        fun parseMyMemoryResponse(body: String): Result<String> = runCatching {
+            val root = JSONObject(body)
+            val status = root.optInt("responseStatus", 200)
+            if (status != 200) {
+                val details = root.optString("responseDetails").ifBlank { "HTTP $status" }
+                error(details)
+            }
+            val out = root.optJSONObject("responseData")
+                ?.optString("translatedText")
+                .orEmpty()
+            if (out.isBlank()) error("Empty translation")
+            out
+        }
     }
 }

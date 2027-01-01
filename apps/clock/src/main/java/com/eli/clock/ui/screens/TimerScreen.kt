@@ -89,17 +89,21 @@ fun TimerScreen(viewModel: TimerViewModel = viewModel()) {
             }
         } else {
             // Countdown UI
-            Box(contentAlignment = Alignment.Center, modifier = Modifier.size(300.dp)) {
+            Column(
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.spacedBy(24.dp),
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                Text(
+                    text = viewModel.formatTime(remainingTime),
+                    style = MaterialTheme.typography.displayLarge.copy(fontSize = 64.sp)
+                )
                 LinearProgressIndicator(
-                    progress = { if (initialTime > 0) remainingTime.toFloat() / initialTime else 0f },
+                    progress = { if (initialTime > 0) (remainingTime.toFloat() / initialTime).coerceIn(0f, 1f) else 0f },
                     modifier = Modifier.width(240.dp).height(10.dp),
                     color = MaterialTheme.colorScheme.primary,
                     trackColor = MaterialTheme.colorScheme.surfaceContainerHigh,
                     strokeCap = StrokeCap.Round
-                )
-                Text(
-                    text = viewModel.formatTime(remainingTime),
-                    style = MaterialTheme.typography.displayLarge.copy(fontSize = 64.sp)
                 )
             }
 
