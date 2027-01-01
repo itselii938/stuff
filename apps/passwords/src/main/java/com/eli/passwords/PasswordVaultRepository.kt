@@ -28,27 +28,55 @@ data class PasswordEntry(
     val tags: List<String> = emptyList()
 )
 
+class VaultDecryptionException(message: String, cause: Throwable? = null) : IllegalStateException(message, cause)
+
 class PasswordVaultRepository(private val context: Context) {
     private val json = Json { ignoreUnknownKeys = true; prettyPrint = false }
     private val vaultFile: File get() = File(context.filesDir, "passwords.enc")
 
-    fun loadAll(): List<PasswordEntry> {
-        if (!vaultFile.exists()) return emptyList()
+    @Volatile
+    var lastLoadFailed: Boolean = false
+        private set
+
+    fun loadAllResult(): Result<List<PasswordEntry>> {
+        if (!vaultFile.exists()) {
+            lastLoadFailed = false
+            return Result.success(emptyList())
+        }
         return runCatching {
             val plain = VaultCrypto.decrypt(vaultFile.readBytes()).toString(Charsets.UTF_8)
-            json.decodeFromString<List<PasswordEntry>>(plain)
-        }.getOrDefault(emptyList())
+            val decoded = json.decodeFromString<List<PasswordEntry>>(plain)
+            lastLoadFailed = false
+            decoded
+        }.onFailure {
+            lastLoadFailed = true
+        }.recoverCatching { cause ->
+            throw VaultDecryptionException("Could not decrypt password vault", cause)
+        }
     }
 
+    fun loadAll(): List<PasswordEntry> = loadAllResult().getOrThrow()
+
     fun saveAll(entries: List<PasswordEntry>) {
+        if (lastLoadFailed) {
+            throw VaultDecryptionException("Refusing to overwrite password vault while existing data cannot be decrypted")
+        }
+        if (vaultFile.exists() && loadAllResult().isFailure) {
+            throw VaultDecryptionException("Refusing to overwrite unreadable password vault")
+        }
         val raw = json.encodeToString(entries).toByteArray(Charsets.UTF_8)
         val encrypted = VaultCrypto.encrypt(raw)
-        val tmp = File(context.filesDir, "passwords.enc.tmp")
-        tmp.writeBytes(encrypted)
-        if (!tmp.renameTo(vaultFile)) {
-            vaultFile.writeBytes(encrypted)
-            tmp.delete()
+        val tmp = File.createTempFile("passwords-", ".enc.tmp", context.filesDir)
+        try {
+            tmp.writeBytes(encrypted)
+            if (!tmp.renameTo(vaultFile)) {
+                vaultFile.writeBytes(encrypted)
+                tmp.delete()
+            }
+        } finally {
+            if (tmp.exists()) tmp.delete()
         }
+        lastLoadFailed = false
     }
 
     fun upsert(entry: PasswordEntry): List<PasswordEntry> {
@@ -102,6 +130,9 @@ class PasswordVaultRepository(private val context: Context) {
 
     fun importCsvOrJson(rawText: String): Int {
         val trimmed = rawText.trim()
+        if (trimmed.isEmpty()) {
+            throw IllegalArgumentException("Import file is empty")
+        }
         if (trimmed.startsWith("{") || trimmed.startsWith("[")) {
             return importJson(trimmed)
         }
@@ -114,11 +145,13 @@ class PasswordVaultRepository(private val context: Context) {
     }
 
     private fun importJson(raw: String): Int {
-        val root = runCatching { json.parseToJsonElement(raw) }.getOrNull() ?: return 0
+        val root = runCatching { json.parseToJsonElement(raw) }.getOrElse {
+            throw IllegalArgumentException("Invalid JSON import file", it)
+        }
         val items = when {
             root is JsonArray -> root
             root is JsonObject && root["items"] is JsonArray -> root["items"] as JsonArray
-            else -> return 0
+            else -> throw IllegalArgumentException("Unsupported JSON format")
         }
         val parsed = items.mapNotNull { el ->
             val obj = el as? JsonObject ?: return@mapNotNull null
@@ -143,19 +176,26 @@ class PasswordVaultRepository(private val context: Context) {
                 category = category
             )
         }
+        if (parsed.isEmpty()) {
+            throw IllegalArgumentException("No valid logins found in JSON file")
+        }
         return mergeEntries(parsed)
     }
 
     private fun importCsv(raw: String): Int {
         val rows = PasswordDomain.parseCsvRecords(raw)
-        if (rows.size < 2) return 0
+        if (rows.size < 2) {
+            throw IllegalArgumentException("CSV file has no data rows")
+        }
         val header = rows.first().map { it.lowercase().trim() }
         val nameIdx = header.indexOfFirst { it in listOf("name", "title", "login_name") }
         val urlIdx = header.indexOfFirst { it in listOf("url", "website", "login_uri", "uri") }
         val userIdx = header.indexOfFirst { it in listOf("username", "user", "login_username", "email") }
         val passIdx = header.indexOfFirst { it in listOf("password", "login_password") }
         val noteIdx = header.indexOfFirst { it in listOf("notes", "note") }
-        if (passIdx < 0) return 0
+        if (passIdx < 0) {
+            throw IllegalArgumentException("CSV file is missing a password column")
+        }
 
         val parsed = rows.drop(1).mapNotNull { cols ->
             val pass = cols.getOrNull(passIdx) ?: ""
@@ -170,6 +210,9 @@ class PasswordVaultRepository(private val context: Context) {
                 website = url,
                 notes = noteIdx.takeIf { it >= 0 }?.let { cols.getOrNull(it) }.orEmpty()
             )
+        }
+        if (parsed.isEmpty()) {
+            throw IllegalArgumentException("No valid logins found in CSV file")
         }
         return mergeEntries(parsed)
     }

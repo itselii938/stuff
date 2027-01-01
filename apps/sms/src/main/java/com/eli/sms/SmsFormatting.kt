@@ -225,11 +225,14 @@ object SmsFormatting {
         if (timestampMs <= 0L) return ""
         val calNow = Calendar.getInstance(Locale.UK).apply { timeInMillis = nowMs }
         val calTarget = Calendar.getInstance(Locale.UK).apply { timeInMillis = timestampMs }
+        val calYesterday = (calNow.clone() as Calendar).apply { add(Calendar.DAY_OF_YEAR, -1) }
         val sameYear = calNow.get(Calendar.YEAR) == calTarget.get(Calendar.YEAR)
-        val dayDiff = calNow.get(Calendar.DAY_OF_YEAR) - calTarget.get(Calendar.DAY_OF_YEAR)
+        val isToday = sameYear && calNow.get(Calendar.DAY_OF_YEAR) == calTarget.get(Calendar.DAY_OF_YEAR)
+        val isYesterday = calYesterday.get(Calendar.YEAR) == calTarget.get(Calendar.YEAR) &&
+            calYesterday.get(Calendar.DAY_OF_YEAR) == calTarget.get(Calendar.DAY_OF_YEAR)
         return when {
-            sameYear && dayDiff == 0 -> "Today"
-            sameYear && dayDiff == 1 -> "Yesterday"
+            isToday -> "Today"
+            isYesterday -> "Yesterday"
             sameYear -> SimpleDateFormat("EEEE, d MMM", Locale.UK).format(Date(timestampMs))
             else -> SimpleDateFormat("d MMM yyyy", Locale.UK).format(Date(timestampMs))
         }

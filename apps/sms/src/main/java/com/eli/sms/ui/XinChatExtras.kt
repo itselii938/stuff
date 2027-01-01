@@ -42,6 +42,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.automirrored.rounded.Send
+import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.Lock
 import androidx.compose.material.icons.rounded.Pause
@@ -407,7 +408,7 @@ fun SmsVoiceRecordingBar(
                 modifier = Modifier.size(40.dp)
             ) {
                 Box(contentAlignment = Alignment.Center) {
-                    Icon(Icons.AutoMirrored.Rounded.Send, contentDescription = "Send voice message", modifier = Modifier.size(18.dp))
+                    Icon(Icons.Rounded.Check, contentDescription = "Attach voice note", modifier = Modifier.size(18.dp))
                 }
             }
         }
@@ -485,16 +486,30 @@ fun SmsAudioBubble(
                     runCatching {
                         val mp = MediaPlayer().apply {
                             setDataSource(context, Uri.parse(uriString))
-                            prepare()
-                            durationMs = duration.coerceAtLeast(1)
+                            setOnPreparedListener { prepared ->
+                                if (playerHolder[0] === prepared) {
+                                    durationMs = prepared.duration.coerceAtLeast(1)
+                                    prepared.start()
+                                    isPlaying = true
+                                } else {
+                                    runCatching { prepared.release() }
+                                }
+                            }
                             setOnCompletionListener {
                                 isPlaying = false
                                 positionMs = 0
                             }
-                            start()
+                            setOnErrorListener { failed, _, _ ->
+                                if (playerHolder[0] === failed) {
+                                    playerHolder[0] = null
+                                }
+                                runCatching { failed.release() }
+                                isPlaying = false
+                                true
+                            }
+                            prepareAsync()
                         }
                         playerHolder[0] = mp
-                        isPlaying = true
                     }
                 }
             },

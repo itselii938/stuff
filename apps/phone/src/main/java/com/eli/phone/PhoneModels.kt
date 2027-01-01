@@ -173,12 +173,14 @@ object PhoneLogic {
         if (timestampMs <= 0L) return "Earlier"
         val calNow = Calendar.getInstance(Locale.UK).apply { timeInMillis = nowMs }
         val calTarget = Calendar.getInstance(Locale.UK).apply { timeInMillis = timestampMs }
-        val sameYear = calNow.get(Calendar.YEAR) == calTarget.get(Calendar.YEAR)
-        val nowDay = calNow.get(Calendar.DAY_OF_YEAR)
-        val targetDay = calTarget.get(Calendar.DAY_OF_YEAR)
+        val calYesterday = (calNow.clone() as Calendar).apply { add(Calendar.DAY_OF_YEAR, -1) }
+        val isToday = calNow.get(Calendar.YEAR) == calTarget.get(Calendar.YEAR) &&
+            calNow.get(Calendar.DAY_OF_YEAR) == calTarget.get(Calendar.DAY_OF_YEAR)
+        val isYesterday = calYesterday.get(Calendar.YEAR) == calTarget.get(Calendar.YEAR) &&
+            calYesterday.get(Calendar.DAY_OF_YEAR) == calTarget.get(Calendar.DAY_OF_YEAR)
         return when {
-            sameYear && nowDay == targetDay -> "Today"
-            sameYear && nowDay - targetDay == 1 -> "Yesterday"
+            isToday -> "Today"
+            isYesterday -> "Yesterday"
             else -> SimpleDateFormat("EEE, d MMM", Locale.UK).format(Date(timestampMs))
         }
     }

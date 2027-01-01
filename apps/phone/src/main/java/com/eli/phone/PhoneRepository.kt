@@ -385,8 +385,8 @@ class PhoneRepository(private val context: Context) {
         val ops = arrayListOf(
             ContentProviderOperation.newUpdate(ContactsContract.Data.CONTENT_URI)
                 .withSelection(
-                    "${ContactsContract.Data.CONTACT_ID} = ? AND ${ContactsContract.Data.MIMETYPE} = ?",
-                    arrayOf(contactId.toString(), ContactsContract.CommonDataKinds.StructuredName.CONTENT_ITEM_TYPE)
+                    "${ContactsContract.Data.RAW_CONTACT_ID} = ? AND ${ContactsContract.Data.MIMETYPE} = ?",
+                    arrayOf(rawId.toString(), ContactsContract.CommonDataKinds.StructuredName.CONTENT_ITEM_TYPE)
                 )
                 .withValue(ContactsContract.CommonDataKinds.StructuredName.DISPLAY_NAME, cleanName)
                 .build()
@@ -395,8 +395,8 @@ class PhoneRepository(private val context: Context) {
             ops.add(
                 ContentProviderOperation.newDelete(ContactsContract.Data.CONTENT_URI)
                     .withSelection(
-                        "${ContactsContract.Data.CONTACT_ID} = ? AND ${ContactsContract.Data.MIMETYPE} = ?",
-                        arrayOf(contactId.toString(), mime)
+                        "${ContactsContract.Data.RAW_CONTACT_ID} = ? AND ${ContactsContract.Data.MIMETYPE} = ?",
+                        arrayOf(rawId.toString(), mime)
                     )
                     .build()
             )
@@ -620,14 +620,14 @@ class PhoneRepository(private val context: Context) {
             if (tm != null && runCatching { tm.placeCall(uri, null); true }.getOrDefault(false)) {
                 return true
             }
-            val callIntent = Intent(Intent.ACTION_CALL, "tel:${Uri.encode(clean)}".toUri()).apply {
+            val callIntent = Intent(Intent.ACTION_CALL, uri).apply {
                 addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
             }
             if (runCatching { context.startActivity(callIntent); true }.getOrDefault(false)) {
                 return true
             }
         }
-        val dialIntent = Intent(Intent.ACTION_DIAL, "tel:${Uri.encode(clean)}".toUri()).apply {
+        val dialIntent = Intent(Intent.ACTION_DIAL, uri).apply {
             addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
         }
         return runCatching { context.startActivity(dialIntent); true }.getOrDefault(false)

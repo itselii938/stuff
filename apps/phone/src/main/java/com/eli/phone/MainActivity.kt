@@ -35,8 +35,12 @@ open class MainActivity : ComponentActivity() {
 
     private fun extractDialUri(intent: Intent?) {
         val data = intent?.data ?: return
-        if (data.scheme == "tel") {
-            initialDialNumber = data.schemeSpecificPart.orEmpty()
+        if (data.scheme.equals("tel", ignoreCase = true)) {
+            val raw = data.schemeSpecificPart.orEmpty()
+                .removePrefix("//")
+                .substringBefore('?')
+                .trim()
+            initialDialNumber = raw
         }
     }
 }

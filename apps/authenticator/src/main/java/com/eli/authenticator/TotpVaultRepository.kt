@@ -26,21 +26,55 @@ private data class StoredTotp(
 private fun TotpAccount.toStored() =
     StoredTotp(id, issuer, accountName, secretBase32, digits, periodSec, algorithm)
 
+class TotpVaultDecryptionException(message: String, cause: Throwable? = null) : IllegalStateException(message, cause)
+
 class TotpVaultRepository(private val context: Context) {
     private val json = Json { ignoreUnknownKeys = true }
     private val file: File get() = File(context.filesDir, "totp.enc")
 
-    fun loadAll(): List<TotpAccount> {
-        if (!file.exists()) return emptyList()
+    @Volatile
+    var lastLoadFailed: Boolean = false
+        private set
+
+    fun loadAllResult(): Result<List<TotpAccount>> {
+        if (!file.exists()) {
+            lastLoadFailed = false
+            return Result.success(emptyList())
+        }
         return runCatching {
             val raw = VaultCrypto.decrypt(file.readBytes()).toString(Charsets.UTF_8)
-            json.decodeFromString<List<StoredTotp>>(raw).map { it.toDomain() }
-        }.getOrDefault(emptyList())
+            val decoded = json.decodeFromString<List<StoredTotp>>(raw).map { it.toDomain() }
+            lastLoadFailed = false
+            decoded
+        }.onFailure {
+            lastLoadFailed = true
+        }.recoverCatching { cause ->
+            throw TotpVaultDecryptionException("Could not decrypt authenticator vault", cause)
+        }
     }
 
+    fun loadAll(): List<TotpAccount> = loadAllResult().getOrThrow()
+
     fun saveAll(accounts: List<TotpAccount>) {
+        if (lastLoadFailed) {
+            throw TotpVaultDecryptionException("Refusing to overwrite authenticator vault while existing data cannot be decrypted")
+        }
+        if (file.exists() && loadAllResult().isFailure) {
+            throw TotpVaultDecryptionException("Refusing to overwrite unreadable authenticator vault")
+        }
         val raw = json.encodeToString(accounts.map { it.toStored() }).toByteArray(Charsets.UTF_8)
-        file.writeBytes(VaultCrypto.encrypt(raw))
+        val encrypted = VaultCrypto.encrypt(raw)
+        val tmp = File.createTempFile("totp-", ".enc.tmp", context.filesDir)
+        try {
+            tmp.writeBytes(encrypted)
+            if (!tmp.renameTo(file)) {
+                file.writeBytes(encrypted)
+                tmp.delete()
+            }
+        } finally {
+            if (tmp.exists()) tmp.delete()
+        }
+        lastLoadFailed = false
     }
 
     fun addOrUpdate(account: TotpAccount): List<TotpAccount> {

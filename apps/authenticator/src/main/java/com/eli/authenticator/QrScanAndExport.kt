@@ -20,10 +20,8 @@ import androidx.compose.foundation.layout.size
 import com.yilai.stuff.core.StuffRadii
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Close
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.remember
@@ -44,6 +42,7 @@ import com.google.zxing.common.HybridBinarizer
 import com.google.zxing.qrcode.QRCodeWriter
 import com.yilai.stuff.core.StuffGlassIconButton
 import java.util.concurrent.Executors
+import java.util.concurrent.atomic.AtomicBoolean
 
 fun generateQrBitmap(content: String, sizePx: Int = 512): Bitmap {
     val matrix = QRCodeWriter().encode(content, BarcodeFormat.QR_CODE, sizePx, sizePx)
@@ -98,9 +97,25 @@ fun TotpQrScannerOverlay(
     val context = LocalContext.current
     val lifecycleOwner = LocalLifecycleOwner.current
     val executor = remember { Executors.newSingleThreadExecutor() }
+    val disposed = remember { AtomicBoolean(false) }
+    val boundRefs = remember { arrayOfNulls<Any>(3) } // [provider, preview, analysis]
 
     DisposableEffect(Unit) {
-        onDispose { executor.shutdown() }
+        onDispose {
+            disposed.set(true)
+            val provider = boundRefs[0] as? ProcessCameraProvider
+            val preview = boundRefs[1] as? Preview
+            val analysis = boundRefs[2] as? ImageAnalysis
+            if (provider != null) {
+                runCatching {
+                    val useCases = listOfNotNull(preview, analysis).toTypedArray()
+                    if (useCases.isNotEmpty()) {
+                        provider.unbind(*useCases)
+                    }
+                }
+            }
+            executor.shutdown()
+        }
     }
 
     Box(modifier = Modifier.fillMaxSize()) {
@@ -110,7 +125,9 @@ fun TotpQrScannerOverlay(
                 val previewView = PreviewView(ctx)
                 val future = ProcessCameraProvider.getInstance(ctx)
                 future.addListener({
-                    val provider = future.get()
+                    if (disposed.get()) return@addListener
+                    val provider = runCatching { future.get() }.getOrNull() ?: return@addListener
+                    if (disposed.get()) return@addListener
                     val preview = Preview.Builder().build().also {
                         it.surfaceProvider = previewView.surfaceProvider
                     }
@@ -121,7 +138,7 @@ fun TotpQrScannerOverlay(
                         .build()
                     var handled = false
                     analysis.setAnalyzer(executor) { proxy ->
-                        if (handled) {
+                        if (handled || disposed.get()) {
                             proxy.close()
                             return@setAnalyzer
                         }
@@ -144,7 +161,7 @@ fun TotpQrScannerOverlay(
                             if (result.text.startsWith("otpauth://", ignoreCase = true)) {
                                 handled = true
                                 ContextCompat.getMainExecutor(ctx).execute {
-                                    onScanned(result.text)
+                                    if (!disposed.get()) onScanned(result.text)
                                 }
                             }
                         } catch (_: Exception) {
@@ -154,7 +171,9 @@ fun TotpQrScannerOverlay(
                         }
                     }
                     runCatching {
-                        provider.unbindAll()
+                        boundRefs[0] = provider
+                        boundRefs[1] = preview
+                        boundRefs[2] = analysis
                         provider.bindToLifecycle(
                             lifecycleOwner,
                             CameraSelector.DEFAULT_BACK_CAMERA,

@@ -170,6 +170,7 @@ class SmsSender(
             ?: return@withContext Result.failure(IllegalStateException("Unable to resolve thread ID."))
 
         var lastError: Throwable? = null
+        var sentCount = 0
         for (recipient in cleanRecipients) {
             val dest = SmsFormatting.stripPhoneFormatting(recipient).ifBlank { recipient }
             val inserted = repository.insertOutgoingSms(
@@ -201,6 +202,8 @@ class SmsSender(
                     }
                     smsManager.sendMultipartTextMessage(dest, null, parts, sentIntents, null)
                 }
+            }.onSuccess {
+                sentCount++
             }.onFailure { err ->
                 lastError = err
                 repository.updateSmsSendResult(smsUri, success = false, errorCode = -1)
@@ -208,7 +211,7 @@ class SmsSender(
         }
 
         val err = lastError
-        if (err != null && cleanRecipients.size == 1) {
+        if (sentCount == 0 && err != null) {
             Result.failure(err)
         } else {
             Result.success(threadId)
@@ -456,6 +459,24 @@ class SmsSender(
         )
     }
 
+    private fun readStreamWithCap(input: java.io.InputStream, maxCapBytes: Int): ByteArray {
+        val baos = ByteArrayOutputStream()
+        val buffer = ByteArray(8192)
+        var total = 0
+        while (true) {
+            val read = input.read(buffer)
+            if (read == -1) break
+            total += read
+            if (total > maxCapBytes) {
+                throw IllegalArgumentException(
+                    "Attachment exceeds maximum allowed size (${SmsFormatting.formatFileSize(maxCapBytes.toLong())})."
+                )
+            }
+            baos.write(buffer, 0, read)
+        }
+        return baos.toByteArray()
+    }
+
     private fun loadAndOptimizeAttachment(
         att: DraftAttachment,
         maxBytes: Int,
@@ -463,7 +484,9 @@ class SmsSender(
     ): Result<MmsPartData> = runCatching {
         val uri = Uri.parse(att.uriString)
         val resolver = context.contentResolver
-        val rawBytes = resolver.openInputStream(uri)?.use { it.readBytes() }
+        // Cap non-image streams directly at the MMS budget; allow images more headroom for downscaling.
+        val readCap = if (att.isImage) maxOf(maxBytes, 15 * 1024 * 1024) else maxBytes
+        val rawBytes = resolver.openInputStream(uri)?.use { readStreamWithCap(it, readCap) }
             ?: throw IllegalStateException("Cannot read attachment ${att.displayName}")
 
         if (att.isImage && rawBytes.size > maxBytes) {

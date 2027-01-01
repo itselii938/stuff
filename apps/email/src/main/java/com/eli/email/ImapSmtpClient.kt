@@ -37,6 +37,76 @@ val EMAIL_PRESETS = listOf(
 
 object ImapSmtpClient {
 
+    private val EXISTS_REGEX = Regex("""^\* (\d+) EXISTS""")
+    private val LITERAL_SIZE_REGEX = Regex("""\{(\d+)\}$""")
+
+    private fun escapeImapQuoted(value: String): String {
+        require(!value.contains('\r') && !value.contains('\n') && !value.contains('\u0000')) {
+            "Invalid control characters in IMAP argument"
+        }
+        return value.replace("\\", "\\\\").replace("\"", "\\\"")
+    }
+
+    private fun readImapLineBytes(input: BufferedInputStream): ByteArray? {
+        val out = java.io.ByteArrayOutputStream()
+        var b = input.read()
+        if (b == -1) return null
+        while (b != -1) {
+            if (b == '\n'.code) break
+            if (b != '\r'.code) out.write(b)
+            b = input.read()
+        }
+        return out.toByteArray()
+    }
+
+    private fun readExactBytes(input: BufferedInputStream, count: Int): ByteArray {
+        val buf = ByteArray(count)
+        var offset = 0
+        while (offset < count) {
+            val read = input.read(buf, offset, count - offset)
+            if (read == -1) break
+            offset += read
+        }
+        return if (offset == count) buf else buf.copyOf(offset)
+    }
+
+    private data class ImapResponse(val lines: List<String>, val literals: List<String>)
+
+    private fun readImapUntilTagged(input: BufferedInputStream, tag: String): ImapResponse {
+        val lines = mutableListOf<String>()
+        val literals = mutableListOf<String>()
+        while (true) {
+            val rawLine = readImapLineBytes(input) ?: break
+            val line = String(rawLine, Charsets.UTF_8)
+            lines.add(line)
+            val litMatch = LITERAL_SIZE_REGEX.find(line)
+            if (litMatch != null) {
+                val byteCount = litMatch.groupValues[1].toIntOrNull() ?: 0
+                if (byteCount > 0) {
+                    val litBytes = readExactBytes(input, byteCount)
+                    val litText = String(litBytes, Charsets.UTF_8)
+                    literals.add(litText)
+                    // Consume the trailing line after the literal
+                    val tailBytes = readImapLineBytes(input)
+                    if (tailBytes != null) {
+                        val tail = String(tailBytes, Charsets.UTF_8)
+                        lines.add(tail)
+                        if (tail.startsWith("$tag ")) break
+                    }
+                    continue
+                }
+            }
+            if (line.startsWith("$tag ")) break
+        }
+        return ImapResponse(lines, literals)
+    }
+
+    private fun enforceHostnameVerification(socket: SSLSocket) {
+        socket.sslParameters = socket.sslParameters.apply {
+            endpointIdentificationAlgorithm = "HTTPS"
+        }
+    }
+
     suspend fun fetchRecent(
         account: EmailAccountEntity,
         folder: String = "INBOX",
@@ -45,43 +115,34 @@ object ImapSmtpClient {
         val password = VaultCrypto.decryptString(account.encryptedPassword)
         val remoteFolder = EmailMimeHelpers.mapRemoteFolder(account.imapHost, folder)
         val socket = (SSLSocketFactory.getDefault().createSocket() as SSLSocket).apply {
+            enforceHostnameVerification(this)
             connect(InetSocketAddress(account.imapHost, account.imapPort), 12_000)
             soTimeout = 15_000
             startHandshake()
         }
         socket.use { sock ->
-            val reader = BufferedReader(InputStreamReader(BufferedInputStream(sock.getInputStream()), Charsets.UTF_8))
+            val input = BufferedInputStream(sock.getInputStream())
             val writer = PrintWriter(OutputStreamWriter(BufferedOutputStream(sock.getOutputStream()), Charsets.UTF_8), true)
             var tagNum = 1
             fun nextTag() = "A${tagNum++}"
 
-            fun readUntilTagged(tag: String): List<String> {
-                val lines = mutableListOf<String>()
-                while (true) {
-                    val line = reader.readLine() ?: break
-                    lines.add(line)
-                    if (line.startsWith("$tag ")) break
-                }
-                return lines
-            }
-
-            reader.readLine() // greeting
+            readImapLineBytes(input) // greeting
 
             val loginTag = nextTag()
-            val escUser = account.email.replace("\\", "\\\\").replace("\"", "\\\"")
-            val escPass = password.replace("\\", "\\\\").replace("\"", "\\\"")
+            val escUser = escapeImapQuoted(account.email)
+            val escPass = escapeImapQuoted(password)
             writer.print("$loginTag LOGIN \"$escUser\" \"$escPass\"\r\n")
             writer.flush()
-            val loginResp = readUntilTagged(loginTag)
+            val loginResp = readImapUntilTagged(input, loginTag).lines
             if (loginResp.lastOrNull()?.startsWith("$loginTag OK") != true) {
                 error("IMAP login failed: ${loginResp.lastOrNull().orEmpty()}")
             }
 
             val selTag = nextTag()
-            val escFolder = remoteFolder.replace("\\", "\\\\").replace("\"", "\\\"")
+            val escFolder = escapeImapQuoted(remoteFolder)
             writer.print("$selTag SELECT \"$escFolder\"\r\n")
             writer.flush()
-            val selResp = readUntilTagged(selTag)
+            val selResp = readImapUntilTagged(input, selTag).lines
             val selStatus = selResp.lastOrNull().orEmpty()
             if (!selStatus.startsWith("$selTag OK")) {
                 val outTag = nextTag()
@@ -90,8 +151,7 @@ object ImapSmtpClient {
                 error("IMAP SELECT $remoteFolder failed: $selStatus")
             }
 
-            val exists = selResp.firstOrNull { it.contains(" EXISTS") }
-                ?.removePrefix("* ")?.substringBefore(" EXISTS")?.trim()?.toIntOrNull() ?: 0
+            val exists = selResp.firstNotNullOfOrNull { EXISTS_REGEX.find(it)?.groupValues?.get(1)?.toIntOrNull() } ?: 0
             if (exists <= 0) {
                 val outTag = nextTag()
                 writer.print("$outTag LOGOUT\r\n"); writer.flush()
@@ -102,12 +162,12 @@ object ImapSmtpClient {
             val fetchTag = nextTag()
             writer.print("$fetchTag FETCH $startSeq:$exists (UID FLAGS BODY.PEEK[]<0.65536>)\r\n")
             writer.flush()
-            val fetchLines = readUntilTagged(fetchTag)
+            val fetchResp = readImapUntilTagged(input, fetchTag)
 
             val outTag = nextTag()
             writer.print("$outTag LOGOUT\r\n"); writer.flush()
 
-            parseImapFetch(account.id, folder, fetchLines)
+            parseImapFetch(account.id, folder, fetchResp)
         }
     }
 
@@ -121,54 +181,48 @@ object ImapSmtpClient {
         val password = VaultCrypto.decryptString(account.encryptedPassword)
         val remoteFolder = EmailMimeHelpers.mapRemoteFolder(account.imapHost, folder)
         val socket = (SSLSocketFactory.getDefault().createSocket() as SSLSocket).apply {
+            enforceHostnameVerification(this)
             connect(InetSocketAddress(account.imapHost, account.imapPort), 12_000)
             soTimeout = 20_000
             startHandshake()
         }
         socket.use { sock ->
-            val reader = BufferedReader(InputStreamReader(BufferedInputStream(sock.getInputStream()), Charsets.UTF_8))
+            val input = BufferedInputStream(sock.getInputStream())
             val writer = PrintWriter(OutputStreamWriter(BufferedOutputStream(sock.getOutputStream()), Charsets.UTF_8), true)
             var tagNum = 1
             fun nextTag() = "A${tagNum++}"
-            fun readUntilTagged(tag: String): List<String> {
-                val lines = mutableListOf<String>()
-                while (true) {
-                    val line = reader.readLine() ?: break
-                    lines.add(line)
-                    if (line.startsWith("$tag ")) break
-                }
-                return lines
-            }
 
-            reader.readLine()
+            readImapLineBytes(input)
             val loginTag = nextTag()
-            val escUser = account.email.replace("\\", "\\\\").replace("\"", "\\\"")
-            val escPass = password.replace("\\", "\\\\").replace("\"", "\\\"")
+            val escUser = escapeImapQuoted(account.email)
+            val escPass = escapeImapQuoted(password)
             writer.print("$loginTag LOGIN \"$escUser\" \"$escPass\"\r\n"); writer.flush()
-            val loginResp = readUntilTagged(loginTag)
+            val loginResp = readImapUntilTagged(input, loginTag).lines
             if (loginResp.lastOrNull()?.startsWith("$loginTag OK") != true) {
                 error("IMAP login failed")
             }
 
             val selTag = nextTag()
-            val escFolder = remoteFolder.replace("\\", "\\\\").replace("\"", "\\\"")
+            val escFolder = escapeImapQuoted(remoteFolder)
             writer.print("$selTag SELECT \"$escFolder\"\r\n"); writer.flush()
-            val selResp = readUntilTagged(selTag)
+            val selResp = readImapUntilTagged(input, selTag).lines
             if (selResp.lastOrNull()?.startsWith("$selTag OK") != true) {
                 error("Folder not available")
             }
 
             val fetchTag = nextTag()
             writer.print("$fetchTag UID FETCH $uid BODY.PEEK[$partSection]\r\n"); writer.flush()
-            val lines = readUntilTagged(fetchTag)
+            val fetchResp = readImapUntilTagged(input, fetchTag)
             val outTag = nextTag()
             writer.print("$outTag LOGOUT\r\n"); writer.flush()
 
-            val joined = lines.joinToString("\n")
-            val rawPart = joined.substringAfter("BODY[$partSection]", "")
-                .substringAfter("\n", "")
-                .substringBeforeLast(")", "")
-                .trim()
+            val rawPart = fetchResp.literals.firstOrNull()?.trim() ?: run {
+                val joined = fetchResp.lines.joinToString("\n")
+                joined.substringAfter("BODY[$partSection]", "")
+                    .substringAfter("\n", "")
+                    .substringBeforeLast(")", "")
+                    .trim()
+            }
             if (encoding.equals("base64", ignoreCase = true)) {
                 EmailMimeHelpers.decodeBase64Bytes(rawPart)
             } else {
@@ -180,21 +234,24 @@ object ImapSmtpClient {
     private fun parseImapFetch(
         accountId: Long,
         folder: String,
-        lines: List<String>
+        response: ImapResponse
     ): List<EmailMessageEntity> {
         val result = mutableListOf<EmailMessageEntity>()
-        val joined = lines.joinToString("\n")
-        val blocks = joined.split(Regex("(?=\\* \\d+ FETCH )"))
-        for (block in blocks) {
-            if (!block.startsWith("* ")) continue
-            val uid = Regex("UID (\\d+)").find(block)?.groupValues?.get(1)?.toLongOrNull() ?: continue
-            val isRead = block.contains("\\Seen", ignoreCase = true)
-            val isStarred = block.contains("\\Flagged", ignoreCase = true)
-            val rawPayload = block.substringAfter("BODY[]", "")
-                .substringAfter("\n", "")
-                .substringBeforeLast(")", "")
+        var literalIdx = 0
+        for (line in response.lines) {
+            if (!line.startsWith("* ") || !line.contains(" FETCH ")) continue
+            val uid = Regex("UID (\\d+)").find(line)?.groupValues?.get(1)?.toLongOrNull()
+            val isRead = line.contains("\\Seen", ignoreCase = true)
+            val isStarred = line.contains("\\Flagged", ignoreCase = true)
+            val hasLiteral = LITERAL_SIZE_REGEX.containsMatchIn(line)
+            val rawPayload = if (hasLiteral && literalIdx < response.literals.size) {
+                response.literals[literalIdx++].replace("\r\n", "\n")
+            } else {
+                continue
+            }
+            if (uid == null) continue
             val splitIdx = rawPayload.indexOf("\n\n")
-            val rawHeaders = if (splitIdx >= 0) EmailMimeHelpers.unfoldHeaders(rawPayload.substring(0, splitIdx)) else EmailMimeHelpers.unfoldHeaders(block)
+            val rawHeaders = if (splitIdx >= 0) EmailMimeHelpers.unfoldHeaders(rawPayload.substring(0, splitIdx)) else EmailMimeHelpers.unfoldHeaders(line)
             val from = EmailMimeHelpers.decodeRfc2047(EmailMimeHelpers.extractHeader(rawHeaders, "From"))
             val to = EmailMimeHelpers.decodeRfc2047(EmailMimeHelpers.extractHeader(rawHeaders, "To"))
             val cc = EmailMimeHelpers.decodeRfc2047(EmailMimeHelpers.extractHeader(rawHeaders, "Cc"))
@@ -242,6 +299,7 @@ object ImapSmtpClient {
             }
         } else {
             (SSLSocketFactory.getDefault().createSocket() as SSLSocket).apply {
+                enforceHostnameVerification(this)
                 connect(InetSocketAddress(account.smtpHost, account.smtpPort), 12_000)
                 soTimeout = 15_000
                 startHandshake()
@@ -273,6 +331,7 @@ object ImapSmtpClient {
                 val st = cmd("STARTTLS")
                 if (!st.startsWith("220")) error("STARTTLS failed: $st")
                 val tls = ((SSLSocketFactory.getDefault() as SSLSocketFactory).createSocket(sock, account.smtpHost, account.smtpPort, true) as SSLSocket)
+                enforceHostnameVerification(tls)
                 tls.soTimeout = 15_000
                 tls.startHandshake()
                 sock = tls
@@ -285,11 +344,12 @@ object ImapSmtpClient {
             val authResp = cmd("AUTH PLAIN $authToken")
             if (!authResp.startsWith("235")) error("SMTP auth failed: $authResp")
 
-            val mailResp = cmd("MAIL FROM:<${EmailMimeHelpers.sanitizeHeader(account.email)}>")
+            val senderAddr = EmailMimeHelpers.extractBareEmail(account.email)
+            val mailResp = cmd("MAIL FROM:<$senderAddr>")
             if (!mailResp.startsWith("250")) error("MAIL FROM failed: $mailResp")
 
             val recipients = (to.split(',') + cc.split(','))
-                .map { EmailMimeHelpers.sanitizeHeader(it) }
+                .map { EmailMimeHelpers.extractBareEmail(it) }
                 .filter { it.contains("@") }
                 .distinct()
             if (recipients.isEmpty()) error("At least one recipient email is required.")

@@ -72,12 +72,16 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import java.io.File
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
+import java.io.ByteArrayOutputStream
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -122,7 +126,12 @@ internal fun EmailAppScreen(dao: EmailDao) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     val accounts by dao.observeAccounts().collectAsState(initial = emptyList())
-    var selectedAccountId by remember(accounts) { mutableStateOf(accounts.firstOrNull()?.id) }
+    var selectedAccountId by remember { mutableStateOf<Long?>(null) }
+    LaunchedEffect(accounts) {
+        if (selectedAccountId == null || accounts.none { it.id == selectedAccountId }) {
+            selectedAccountId = accounts.firstOrNull()?.id
+        }
+    }
     val activeAccount = accounts.firstOrNull { it.id == selectedAccountId } ?: accounts.firstOrNull()
 
     var folder by remember { mutableStateOf("INBOX") } // INBOX, STARRED, DRAFTS, Sent, Trash
@@ -145,6 +154,7 @@ internal fun EmailAppScreen(dao: EmailDao) {
     var errorDialogMessage by remember { mutableStateOf<String?>(null) }
     var selectedMessage by remember { mutableStateOf<EmailMessageEntity?>(null) }
     var confirmDeleteMessage by remember { mutableStateOf<EmailMessageEntity?>(null) }
+    var confirmDiscardDraft by remember { mutableStateOf<EmailDraftEntity?>(null) }
     var showAccountDialog by remember { mutableStateOf(false) }
     var showCompose by remember { mutableStateOf(false) }
     var composeTo by remember { mutableStateOf("") }
@@ -153,23 +163,32 @@ internal fun EmailAppScreen(dao: EmailDao) {
     var composeBody by remember { mutableStateOf("") }
     var editingDraftId by remember { mutableStateOf<Long?>(null) }
     var composeAttachments by remember { mutableStateOf<List<OutboundAttachment>>(emptyList()) }
-    var downloadingAttachmentName by remember { mutableStateOf<String?>(null) }
+    var downloadingPartSection by remember { mutableStateOf<String?>(null) }
 
     val attachPickerLauncher = rememberLauncherForActivityResult(
         ActivityResultContracts.OpenMultipleDocuments()
     ) { uris ->
         if (uris.isNotEmpty()) {
             scope.launch(Dispatchers.IO) {
+                var skippedLarge = 0
                 val loaded = uris.mapNotNull { uri ->
                     runCatching {
                         val name = queryFileName(context, uri) ?: "attachment"
                         val mime = context.contentResolver.getType(uri) ?: "application/octet-stream"
-                        val bytes = context.contentResolver.openInputStream(uri)?.use { it.readBytes() } ?: return@runCatching null
+                        val bytes = context.contentResolver.openInputStream(uri)?.use { stream ->
+                            readStreamCapped(stream, MAX_ATTACHMENT_BYTES)
+                        } ?: run {
+                            skippedLarge++
+                            return@runCatching null
+                        }
                         OutboundAttachment(name, mime, bytes)
                     }.getOrNull()
                 }
                 withContext(Dispatchers.Main) {
                     composeAttachments = composeAttachments + loaded
+                    if (skippedLarge > 0) {
+                        Toast.makeText(context, "Skipped $skippedLarge file(s) over 10 MB", Toast.LENGTH_SHORT).show()
+                    }
                 }
             }
         }
@@ -219,7 +238,8 @@ internal fun EmailAppScreen(dao: EmailDao) {
         cc: String = "",
         subject: String = "",
         body: String = "",
-        draftId: Long? = null
+        draftId: Long? = null,
+        draftAttachmentsJson: String = ""
     ) {
         composeTo = to
         composeCc = cc
@@ -227,10 +247,26 @@ internal fun EmailAppScreen(dao: EmailDao) {
         composeBody = body
         editingDraftId = draftId
         composeAttachments = emptyList()
+        if (draftAttachmentsJson.isNotBlank()) {
+            val metas = EmailMimeHelpers.decodeAttachmentsJson(draftAttachmentsJson)
+            scope.launch(Dispatchers.IO) {
+                val cacheDir = File(context.filesDir, "email_draft_attachments")
+                val restored = metas.mapNotNull { meta ->
+                    val f = File(cacheDir, EmailMimeHelpers.sanitizeAttachmentFilename(meta.partSection))
+                    if (f.exists() && f.canonicalPath.startsWith(cacheDir.canonicalPath + File.separator)) {
+                        runCatching { OutboundAttachment(meta.filename, meta.mimeType, f.readBytes()) }.getOrNull()
+                    } else null
+                }
+                withContext(Dispatchers.Main) {
+                    if (editingDraftId == draftId) composeAttachments = restored
+                }
+            }
+        }
         showCompose = true
     }
 
     fun syncNow(accOverride: EmailAccountEntity? = null) {
+        if (syncing) return
         val acc = accOverride ?: activeAccount ?: return
         if (folder == "STARRED" || folder == "DRAFTS") return
         scope.launch {
@@ -415,12 +451,12 @@ internal fun EmailAppScreen(dao: EmailDao) {
                         Text("Attachments", style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.primary)
                         Spacer(Modifier.height(6.dp))
                         attachments.forEach { att ->
-                            val isBusy = downloadingAttachmentName == att.filename
+                            val isBusy = downloadingPartSection == att.partSection
                             OutlinedButton(
                                 onClick = {
                                     val acc = activeAccount ?: return@OutlinedButton
                                     if (isBusy) return@OutlinedButton
-                                    downloadingAttachmentName = att.filename
+                                    downloadingPartSection = att.partSection
                                     scope.launch {
                                         runCatching {
                                             val bytes = ImapSmtpClient.downloadAttachmentBytes(
@@ -431,8 +467,11 @@ internal fun EmailAppScreen(dao: EmailDao) {
                                                 encoding = att.encoding
                                             )
                                             val cacheDir = File(context.cacheDir, "email_attachments").apply { mkdirs() }
-                                            val safeName = att.filename.replace(Regex("[^A-Za-z0-9._-]"), "_")
+                                            val safeName = EmailMimeHelpers.sanitizeAttachmentFilename(att.filename)
                                             val file = File(cacheDir, safeName)
+                                            require(file.canonicalPath.startsWith(cacheDir.canonicalPath + File.separator)) {
+                                                "Invalid attachment filename"
+                                            }
                                             withContext(Dispatchers.IO) { file.writeBytes(bytes) }
                                             val uri = FileProvider.getUriForFile(
                                                 context,
@@ -447,7 +486,7 @@ internal fun EmailAppScreen(dao: EmailDao) {
                                         }.onFailure { err ->
                                             Toast.makeText(context, err.message ?: "Unable to open attachment", Toast.LENGTH_SHORT).show()
                                         }
-                                        downloadingAttachmentName = null
+                                        downloadingPartSection = null
                                     }
                                 },
                                 modifier = Modifier
@@ -547,11 +586,13 @@ internal fun EmailAppScreen(dao: EmailDao) {
                     }
                 }
             ) { sourceModifier ->
+                val stateTopPadding = topInset + lerp(stuffHeaderHeight(true), stuffHeaderHeight(false), chromeT) +
+                    StuffSpace.gapTight + StuffSpace.control + StuffSpace.gapTight
                 if (activeAccount == null) {
                     Box(
                         modifier = sourceModifier
                             .fillMaxSize()
-                            .padding(top = topInset + stuffHeaderHeight(true)),
+                            .padding(top = stateTopPadding),
                         contentAlignment = Alignment.TopCenter
                     ) {
                         StuffStateView(
@@ -568,7 +609,7 @@ internal fun EmailAppScreen(dao: EmailDao) {
                         Box(
                             modifier = sourceModifier
                                 .fillMaxSize()
-                                .padding(top = topInset + stuffHeaderHeight(true)),
+                                .padding(top = stateTopPadding),
                             contentAlignment = Alignment.TopCenter
                         ) {
                             StuffStateView(
@@ -583,8 +624,7 @@ internal fun EmailAppScreen(dao: EmailDao) {
                             modifier = sourceModifier.fillMaxSize(),
                             state = listState,
                             contentPadding = PaddingValues(
-                                top = topInset + lerp(stuffHeaderHeight(true), stuffHeaderHeight(false), chromeT) +
-                                    StuffSpace.gapTight + StuffSpace.control + StuffSpace.gapTight,
+                                top = stateTopPadding,
                                 bottom = 96.dp,
                                 start = StuffSpace.gutter,
                                 end = StuffSpace.gutter
@@ -597,7 +637,7 @@ internal fun EmailAppScreen(dao: EmailDao) {
                                     subtitle = draft.subject.ifBlank { "(No subject)" },
                                     trailing = {
                                         IconButton(
-                                            onClick = { scope.launch { dao.deleteDraft(draft.id) } },
+                                            onClick = { confirmDiscardDraft = draft },
                                             modifier = Modifier.size(StuffSpace.control)
                                         ) {
                                             Icon(Icons.Rounded.Delete, contentDescription = "Discard draft")
@@ -609,7 +649,8 @@ internal fun EmailAppScreen(dao: EmailDao) {
                                             cc = draft.ccAddr,
                                             subject = draft.subject,
                                             body = draft.body,
-                                            draftId = draft.id
+                                            draftId = draft.id,
+                                            draftAttachmentsJson = draft.attachmentsJson
                                         )
                                     }
                                 )
@@ -620,7 +661,7 @@ internal fun EmailAppScreen(dao: EmailDao) {
                     Box(
                         modifier = sourceModifier
                             .fillMaxSize()
-                            .padding(top = topInset + stuffHeaderHeight(true)),
+                            .padding(top = stateTopPadding),
                         contentAlignment = Alignment.TopCenter
                     ) {
                         StuffStateView(
@@ -634,7 +675,7 @@ internal fun EmailAppScreen(dao: EmailDao) {
                     Box(
                         modifier = sourceModifier
                             .fillMaxSize()
-                            .padding(top = topInset + stuffHeaderHeight(true)),
+                            .padding(top = stateTopPadding),
                         contentAlignment = Alignment.TopCenter
                     ) {
                         StuffStateView(
@@ -663,8 +704,7 @@ internal fun EmailAppScreen(dao: EmailDao) {
                         modifier = sourceModifier.fillMaxSize(),
                         state = listState,
                         contentPadding = PaddingValues(
-                            top = topInset + lerp(stuffHeaderHeight(true), stuffHeaderHeight(false), chromeT) +
-                                StuffSpace.gapTight + StuffSpace.control + StuffSpace.gapTight,
+                            top = stateTopPadding,
                             bottom = 96.dp,
                             start = StuffSpace.gutter,
                             end = StuffSpace.gutter
@@ -672,11 +712,30 @@ internal fun EmailAppScreen(dao: EmailDao) {
                         verticalArrangement = Arrangement.spacedBy(StuffSpace.gapTight)
                     ) {
                         items(filtered, key = { it.key }) { msg ->
-                            StuffListRow(
-                                title = msg.fromAddr,
-                                subtitle = if (msg.snippet.isBlank()) msg.subject else "${msg.subject} · ${msg.snippet}",
-                                leading = {
-                                    if (!msg.isRead) {
+                            val isUnread = !msg.isRead
+                            Surface(
+                                shape = StuffRadii.largeShape,
+                                color = MaterialTheme.colorScheme.surfaceContainerLow,
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .clip(StuffRadii.largeShape)
+                                    .clickable {
+                                        scope.launch { dao.setRead(msg.key, true) }
+                                        selectedMessage = msg.copy(isRead = true)
+                                    }
+                                    .then(
+                                        if (isUnread) Modifier.semantics { contentDescription = "Unread" }
+                                        else Modifier
+                                    )
+                            ) {
+                                Row(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .padding(horizontal = StuffSpace.gap, vertical = 12.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(12.dp)
+                                ) {
+                                    if (isUnread) {
                                         Box(
                                             modifier = Modifier
                                                 .size(8.dp)
@@ -684,8 +743,23 @@ internal fun EmailAppScreen(dao: EmailDao) {
                                                 .background(MaterialTheme.colorScheme.primary)
                                         )
                                     }
-                                },
-                                trailing = {
+                                    Column(modifier = Modifier.weight(1f)) {
+                                        Text(
+                                            text = msg.fromAddr,
+                                            style = MaterialTheme.typography.titleMedium,
+                                            fontWeight = if (isUnread) FontWeight.Bold else FontWeight.Medium,
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis
+                                        )
+                                        Text(
+                                            text = if (msg.snippet.isBlank()) msg.subject else "${msg.subject} · ${msg.snippet}",
+                                            style = MaterialTheme.typography.bodyMedium,
+                                            fontWeight = if (isUnread) FontWeight.Bold else FontWeight.Normal,
+                                            color = if (isUnread) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.onSurfaceVariant,
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis
+                                        )
+                                    }
                                     Row(verticalAlignment = Alignment.CenterVertically) {
                                         IconButton(
                                             onClick = { scope.launch { dao.setRead(msg.key, !msg.isRead) } },
@@ -709,17 +783,37 @@ internal fun EmailAppScreen(dao: EmailDao) {
                                             )
                                         }
                                     }
-                                },
-                                onClick = {
-                                    scope.launch { dao.setRead(msg.key, true) }
-                                    selectedMessage = msg.copy(isRead = true)
                                 }
-                            )
+                            }
                         }
                     }
                 }
             }
         }
+    }
+
+    confirmDiscardDraft?.let { draft ->
+        com.yilai.stuff.core.StuffPopup(
+            onDismissRequest = { confirmDiscardDraft = null },
+            title = "Discard draft?",
+            message = "This draft and its saved attachments are removed.",
+            primaryLabel = "Discard",
+            destructive = true,
+            onPrimaryClick = {
+                scope.launch {
+                    withContext(Dispatchers.IO) {
+                        val cacheDir = File(context.filesDir, "email_draft_attachments")
+                        EmailMimeHelpers.decodeAttachmentsJson(draft.attachmentsJson).forEach { meta ->
+                            File(cacheDir, EmailMimeHelpers.sanitizeAttachmentFilename(meta.partSection)).delete()
+                        }
+                    }
+                    dao.deleteDraft(draft.id)
+                }
+                confirmDiscardDraft = null
+            },
+            secondaryLabel = "Cancel",
+            onSecondaryClick = { confirmDiscardDraft = null },
+        )
     }
 
     confirmDeleteMessage?.let { msg ->
@@ -819,6 +913,25 @@ internal fun EmailAppScreen(dao: EmailDao) {
                     TextButton(
                         onClick = {
                             scope.launch {
+                                val attJson = withContext(Dispatchers.IO) {
+                                    if (composeAttachments.isEmpty()) ""
+                                    else {
+                                        val cacheDir = File(context.filesDir, "email_draft_attachments").apply { mkdirs() }
+                                        val stamp = System.currentTimeMillis()
+                                        val metas = composeAttachments.mapIndexed { idx, att ->
+                                            val key = "draft_${stamp}_$idx"
+                                            File(cacheDir, key).writeBytes(att.bytes)
+                                            EmailAttachmentMeta(
+                                                filename = att.filename,
+                                                mimeType = att.mimeType,
+                                                partSection = key,
+                                                encoding = "binary",
+                                                sizeBytes = att.bytes.size
+                                            )
+                                        }
+                                        EmailMimeHelpers.encodeAttachmentsJson(metas)
+                                    }
+                                }
                                 dao.upsertDraft(
                                     EmailDraftEntity(
                                         id = editingDraftId ?: 0L,
@@ -827,6 +940,7 @@ internal fun EmailAppScreen(dao: EmailDao) {
                                         ccAddr = composeCc.trim(),
                                         subject = composeSubject.trim(),
                                         body = composeBody,
+                                        attachmentsJson = attJson,
                                         updatedAt = System.currentTimeMillis()
                                     )
                                 )
@@ -946,22 +1060,41 @@ private fun AddEmailAccountDialog(
     var smtpPort by remember { mutableStateOf(preset.smtpPort.toString()) }
     var startTls by remember { mutableStateOf(preset.smtpStartTls) }
     var pendingDelete by remember { mutableStateOf<EmailAccountEntity?>(null) }
+    var formError by remember { mutableStateOf<String?>(null) }
+    val imapPortInt = imapPort.trim().toIntOrNull()
+    val smtpPortInt = smtpPort.trim().toIntOrNull()
+    val portsValid = imapPortInt in 1..65535 && smtpPortInt in 1..65535
 
     com.yilai.stuff.core.StuffPopup(
         onDismissRequest = onDismiss,
         title = "Email Accounts",
         primaryLabel = "Save account",
-        primaryEnabled = email.contains("@") && appPassword.isNotBlank() && imapHost.isNotBlank() && smtpHost.isNotBlank(),
+        primaryEnabled = email.contains("@") && appPassword.isNotBlank() && imapHost.isNotBlank() && smtpHost.isNotBlank() && portsValid,
         onPrimaryClick = {
+            val safeImapPort = imapPortInt ?: run {
+                formError = "IMAP port must be between 1 and 65535."
+                return@StuffPopup
+            }
+            val safeSmtpPort = smtpPortInt ?: run {
+                formError = "SMTP port must be between 1 and 65535."
+                return@StuffPopup
+            }
+            val encrypted = runCatching {
+                VaultCrypto.encryptString(appPassword.replace(" ", ""))
+            }.getOrElse { err ->
+                formError = "Failed to encrypt password: ${err.message ?: "keystore error"}"
+                return@StuffPopup
+            }
+            formError = null
             onSave(
                 EmailAccountEntity(
                     label = preset.name,
                     email = email.trim(),
-                    encryptedPassword = VaultCrypto.encryptString(appPassword.replace(" ", "")),
+                    encryptedPassword = encrypted,
                     imapHost = imapHost.trim(),
-                    imapPort = imapPort.toIntOrNull() ?: 993,
+                    imapPort = safeImapPort,
                     smtpHost = smtpHost.trim(),
-                    smtpPort = smtpPort.toIntOrNull() ?: 465,
+                    smtpPort = safeSmtpPort,
                     smtpStartTls = startTls
                 )
             )
@@ -969,6 +1102,9 @@ private fun AddEmailAccountDialog(
         secondaryLabel = "Close",
         onSecondaryClick = onDismiss,
     ) {
+        formError?.let {
+            Text(it, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall)
+        }
         if (accounts.isNotEmpty()) {
             accounts.forEach { acc ->
                 Row(verticalAlignment = Alignment.CenterVertically) {
@@ -1040,6 +1176,22 @@ private fun AddEmailAccountDialog(
             onSecondaryClick = { pendingDelete = null },
         )
     }
+}
+
+private const val MAX_ATTACHMENT_BYTES = 10 * 1024 * 1024
+
+private fun readStreamCapped(stream: java.io.InputStream, maxBytes: Int): ByteArray? {
+    val out = ByteArrayOutputStream()
+    val buf = ByteArray(16 * 1024)
+    var total = 0
+    while (true) {
+        val read = stream.read(buf)
+        if (read == -1) break
+        total += read
+        if (total > maxBytes) return null
+        out.write(buf, 0, read)
+    }
+    return out.toByteArray()
 }
 
 private fun queryFileName(context: android.content.Context, uri: Uri): String? {

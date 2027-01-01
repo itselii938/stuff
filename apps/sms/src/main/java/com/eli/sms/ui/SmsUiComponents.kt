@@ -23,6 +23,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.ContentCopy
 import androidx.compose.material.icons.rounded.Person
 import androidx.compose.material3.Icon
@@ -48,6 +49,8 @@ import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import coil.compose.AsyncImage
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 import kotlin.math.abs
 
 private data class SmsAvatarPalette(
@@ -89,11 +92,11 @@ fun SmsContactAvatar(
         ) {
             when {
                 isSelected -> {
-                    Text(
-                        text = "✓",
-                        color = MaterialTheme.colorScheme.onPrimary,
-                        fontWeight = FontWeight.Bold,
-                        fontSize = (size.value * 0.42f).sp
+                    Icon(
+                        imageVector = Icons.Rounded.Check,
+                        contentDescription = "Selected",
+                        tint = MaterialTheme.colorScheme.onPrimary,
+                        modifier = Modifier.size(size * 0.52f)
                     )
                 }
                 !photoUri.isNullOrBlank() -> {
@@ -250,15 +253,23 @@ fun copySmsText(context: Context, label: String, text: String) {
  * Drops the selected messages' attachments into Download/Stuff through MediaStore, falling back to
  * a plain text transcript when there is nothing attached. Returns a short line for the toast.
  */
-fun saveSmsMessages(context: Context, messages: List<SmsMmsMessage>): String {
+suspend fun saveSmsMessages(context: Context, messages: List<SmsMmsMessage>): String = withContext(Dispatchers.IO) {
     val resolver = context.contentResolver
-    fun insert(dest: ContentValues, write: (java.io.OutputStream) -> Unit): Boolean = runCatching {
-        val uri = resolver.insert(MediaStore.Downloads.EXTERNAL_CONTENT_URI, dest) ?: return@runCatching false
-        resolver.openOutputStream(uri)?.use(write) ?: return@runCatching false
-        val done = ContentValues().apply { put(MediaStore.Downloads.IS_PENDING, 0) }
-        resolver.update(uri, done, null, null)
-        true
-    }.getOrDefault(false)
+    fun insert(dest: ContentValues, write: (java.io.OutputStream) -> Unit): Boolean {
+        var uri: Uri? = null
+        return runCatching {
+            val inserted = resolver.insert(MediaStore.Downloads.EXTERNAL_CONTENT_URI, dest)
+                ?: return@runCatching false
+            uri = inserted
+            resolver.openOutputStream(inserted)?.use(write) ?: error("Unable to open output stream")
+            val done = ContentValues().apply { put(MediaStore.Downloads.IS_PENDING, 0) }
+            resolver.update(inserted, done, null, null)
+            true
+        }.getOrElse {
+            uri?.let { runCatching { resolver.delete(it, null, null) } }
+            false
+        }
+    }
 
     var saved = 0
     for (message in messages) {
@@ -271,14 +282,15 @@ fun saveSmsMessages(context: Context, messages: List<SmsMmsMessage>): String {
             }
             val ok = insert(values) { out ->
                 resolver.openInputStream(Uri.parse(att.contentUri))?.use { it.copyTo(out) }
+                    ?: error("Unable to open input stream")
             }
             if (ok) saved++
         }
     }
-    if (saved > 0) return if (saved == 1) "Saved 1 attachment" else "Saved $saved attachments"
+    if (saved > 0) return@withContext if (saved == 1) "Saved 1 attachment" else "Saved $saved attachments"
 
     val text = messages.joinToString("\n") { it.body }.trim()
-    if (text.isEmpty()) return "Nothing to save"
+    if (text.isEmpty()) return@withContext "Nothing to save"
     val values = ContentValues().apply {
         put(MediaStore.Downloads.DISPLAY_NAME, "messages-${System.currentTimeMillis()}.txt")
         put(MediaStore.Downloads.MIME_TYPE, "text/plain")
@@ -286,5 +298,5 @@ fun saveSmsMessages(context: Context, messages: List<SmsMmsMessage>): String {
         put(MediaStore.Downloads.IS_PENDING, 1)
     }
     val ok = insert(values) { it.write(text.toByteArray()) }
-    return if (ok) "Saved text to Download/Stuff" else "Could not save"
+    if (ok) "Saved text to Download/Stuff" else "Could not save"
 }

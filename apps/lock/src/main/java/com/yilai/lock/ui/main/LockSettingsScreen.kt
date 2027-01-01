@@ -803,6 +803,7 @@ private fun LaunchIntentInfoDialog(
     onCopy: (label: String, value: String) -> Unit,
     onDismiss: () -> Unit
 ) {
+    val context = LocalContext.current
     com.yilai.stuff.core.StuffPopup(
         onDismissRequest = onDismiss,
         title = "Launcher-less access",
@@ -817,7 +818,7 @@ private fun LaunchIntentInfoDialog(
 
         IntentCopyRow(
             label = "Component",
-            value = "com.yilai.lock/.MainActivity",
+            value = "${context.packageName}/com.yilai.lock.MainActivity",
             onCopy = onCopy
         )
         IntentCopyRow(
@@ -876,9 +877,11 @@ private fun IntentCopyRow(
 private fun querySetupStatus(context: Context, isServiceRunning: Boolean): SetupStatus {
     val powerManager = context.getSystemService(Context.POWER_SERVICE) as? PowerManager
     val biometricManager = BiometricManager.from(context)
+    val enabledInSettings = AppLockAccessibilityService.isEnabledInSettings(context)
+    val runningCrossProcess = isServiceRunning || AppLockAccessibilityService.isRunningCrossProcess(context)
     return SetupStatus(
-        isAccessibilityRunning = isServiceRunning,
-        isAccessibilityEnabledInSettings = AppLockAccessibilityService.isEnabledInSettings(context),
+        isAccessibilityRunning = runningCrossProcess,
+        isAccessibilityEnabledInSettings = enabledInSettings,
         canDrawOverlays = Settings.canDrawOverlays(context),
         isBatteryUnrestricted = powerManager?.isIgnoringBatteryOptimizations(context.packageName) == true,
         isBiometricReady = biometricManager.canAuthenticate(BIOMETRIC_WEAK or DEVICE_CREDENTIAL) ==

@@ -161,6 +161,7 @@ fun ConversationListScreen(
     val snackbarHostState = remember { SnackbarHostState() }
     val listState = rememberLazyListState()
     var pendingDelete by remember { mutableStateOf<ConversationSummary?>(null) }
+    var pendingBulkDelete by remember { mutableStateOf<Set<Long>?>(null) }
     var selectedThreadIds by remember { mutableStateOf<Set<Long>>(emptySet()) }
     var emptyBinConfirm by remember { mutableStateOf(false) }
 
@@ -291,16 +292,16 @@ fun ConversationListScreen(
                                     .padding(horizontal = 6.dp, vertical = 4.dp),
                                 verticalAlignment = Alignment.CenterVertically
                             ) {
-                                SelectionAction(
-                                    icon = Icons.Rounded.PushPin,
-                                    label = if (state.activeFilter == ConversationFilter.BIN) "Pin" else "Pin",
-                                    onClick = {
-                                        performSmsHaptic(context, vibrations)
-                                        selectedThreadIds.forEach { onTogglePin(it) }
-                                        selectedThreadIds = emptySet()
-                                    }
-                                )
                                 if (state.activeFilter != ConversationFilter.BIN) {
+                                    SelectionAction(
+                                        icon = Icons.Rounded.PushPin,
+                                        label = "Pin",
+                                        onClick = {
+                                            performSmsHaptic(context, vibrations)
+                                            selectedThreadIds.forEach { onTogglePin(it) }
+                                            selectedThreadIds = emptySet()
+                                        }
+                                    )
                                     SelectionAction(
                                         icon = if (state.activeFilter == ConversationFilter.ARCHIVED) {
                                             Icons.Rounded.Unarchive
@@ -331,8 +332,7 @@ fun ConversationListScreen(
                                     tint = MaterialTheme.colorScheme.error,
                                     onClick = {
                                         performSmsHaptic(context, vibrations, heavy = true)
-                                        selectedThreadIds.forEach { onDeleteThread(it) }
-                                        selectedThreadIds = emptySet()
+                                        pendingBulkDelete = selectedThreadIds
                                     }
                                 )
                             }
@@ -378,21 +378,21 @@ fun ConversationListScreen(
                             }
                         }
                     }
+
+                    if (!state.isDefaultSmsApp && !state.nonDefaultBannerDismissed) {
+                        item(key = "banner_non_default") {
+                            NonDefaultSmsBanner(
+                                defaultSmsAttempted = state.defaultSmsAttempted,
+                                isRoleSmsAvailable = state.isRoleSmsAvailable,
+                                onRequestDefaultSms = onRequestDefaultSms,
+                                onDismiss = onDismissNonDefaultBanner
+                            )
+                        }
+                    }
                 }
             },
             listState = listState
         ) {
-            if (!state.isDefaultSmsApp && !state.nonDefaultBannerDismissed) {
-                item(key = "banner_non_default") {
-                    NonDefaultSmsBanner(
-                        defaultSmsAttempted = state.defaultSmsAttempted,
-                        isRoleSmsAvailable = state.isRoleSmsAvailable,
-                        onRequestDefaultSms = onRequestDefaultSms,
-                        onDismiss = onDismissNonDefaultBanner
-                    )
-                }
-            }
-
             if (state.isDefaultSmsApp &&
                 (!state.hasReadContactsPermission || !state.hasPostNotificationsPermission) &&
                 !state.optionalBannerDismissed
@@ -539,6 +539,30 @@ fun ConversationListScreen(
             },
             secondaryLabel = "Cancel",
             onSecondaryClick = { pendingDelete = null },
+        )
+    }
+
+    pendingBulkDelete?.let { targets ->
+        val permanent = state.activeFilter == ConversationFilter.BIN
+        val count = targets.size
+        val noun = if (count == 1) "conversation" else "conversations"
+        com.yilai.stuff.core.StuffPopup(
+            onDismissRequest = { pendingBulkDelete = null },
+            title = if (permanent) "Delete $count $noun permanently?" else "Delete $count $noun?",
+            message = if (permanent) {
+                "Permanently delete $count $noun? This cannot be undone."
+            } else {
+                "Move $count $noun to Bin?"
+            },
+            primaryLabel = "Delete",
+            destructive = true,
+            onPrimaryClick = {
+                targets.forEach { onDeleteThread(it) }
+                pendingBulkDelete = null
+                selectedThreadIds = emptySet()
+            },
+            secondaryLabel = "Cancel",
+            onSecondaryClick = { pendingBulkDelete = null },
         )
     }
 

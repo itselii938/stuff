@@ -35,7 +35,7 @@ class LockPreferences private constructor(context: Context) {
     private val prefsFile = File(context.applicationContext.filesDir, PREFS_FILE_NAME)
 
     @Volatile
-    private var lastLoadedModifiedMs: Long = -1L
+    private var lastLoadedContent: String? = null
 
     private val _lockedPackages = MutableStateFlow<Set<String>>(emptySet())
     val lockedPackages: StateFlow<Set<String>> = _lockedPackages.asStateFlow()
@@ -67,10 +67,12 @@ class LockPreferences private constructor(context: Context) {
     @Synchronized
     fun reloadIfChanged() {
         if (!prefsFile.exists()) return
-        val mod = prefsFile.lastModified()
-        if (mod == lastLoadedModifiedMs) return
         runCatching {
-            val root = JSONObject(prefsFile.readText())
+            val raw = prefsFile.readText()
+            if (raw == lastLoadedContent) return
+            val root = JSONObject(raw)
+            val fileRevision = root.optLong(KEY_REVISION, 0L)
+            if (lastLoadedContent != null && fileRevision < _revision.value) return
             val pkgArray = root.optJSONArray(KEY_LOCKED_PACKAGES) ?: JSONArray()
             val pkgs = buildSet {
                 for (i in 0 until pkgArray.length()) {
@@ -84,15 +86,15 @@ class LockPreferences private constructor(context: Context) {
                 ?: RelockMode.ON_APP_SWITCH
             _useOverlayShield.value = root.optBoolean(KEY_OVERLAY_SHIELD, true)
             _protectSettings.value = root.optBoolean(KEY_PROTECT_SETTINGS, true)
-            _revision.value = root.optLong(KEY_REVISION, 0L)
-            lastLoadedModifiedMs = mod
+            _revision.value = fileRevision
+            lastLoadedContent = raw
         }
     }
 
     @Synchronized
     private fun persist() {
         runCatching {
-            prefsFile.parentFile?.mkdirs()
+            val parent = prefsFile.parentFile?.apply { mkdirs() }
             val nextRevision = _revision.value + 1L
             val root = JSONObject().apply {
                 put(KEY_LOCKED_PACKAGES, JSONArray(_lockedPackages.value.sorted()))
@@ -102,14 +104,15 @@ class LockPreferences private constructor(context: Context) {
                 put(KEY_PROTECT_SETTINGS, _protectSettings.value)
                 put(KEY_REVISION, nextRevision)
             }
-            val tmp = File(prefsFile.parentFile, "$PREFS_FILE_NAME.tmp")
-            tmp.writeText(root.toString())
+            val serialized = root.toString()
+            val tmp = File.createTempFile("$PREFS_FILE_NAME.", ".tmp", parent)
+            tmp.writeText(serialized)
             if (!tmp.renameTo(prefsFile)) {
-                prefsFile.writeText(root.toString())
+                prefsFile.writeText(serialized)
                 tmp.delete()
             }
             _revision.value = nextRevision
-            lastLoadedModifiedMs = prefsFile.lastModified()
+            lastLoadedContent = serialized
         }
     }
 

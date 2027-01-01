@@ -127,6 +127,7 @@ import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -141,9 +142,14 @@ import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.testTag
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextOverflow
@@ -243,7 +249,20 @@ fun ThreadScreen(
     val glassUi = settings.glassUiEnabled
     val vibrations = settings.vibrationsEnabled
 
+    val lifecycleOwner = LocalLifecycleOwner.current
     var chatUnlocked by remember(threadId, isThreadLocked) { mutableStateOf(!isThreadLocked) }
+    DisposableEffect(lifecycleOwner, isThreadLocked) {
+        val observer = LifecycleEventObserver { _, event ->
+            if (event == Lifecycle.Event.ON_STOP && isThreadLocked) {
+                val changingConfig = (context as? android.app.Activity)?.isChangingConfigurations == true
+                if (!changingConfig) {
+                    chatUnlocked = false
+                }
+            }
+        }
+        lifecycleOwner.lifecycle.addObserver(observer)
+        onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
+    }
     if (isThreadLocked && !chatUnlocked) {
         SmsChatLockGate(
             contactTitle = title.ifBlank { subtitle },
@@ -258,8 +277,10 @@ fun ThreadScreen(
     var deleteThreadConfirm by remember { mutableStateOf(false) }
     var pendingDeleteMessages by remember { mutableStateOf<List<SmsMmsMessage>?>(null) }
     var fullscreenImageUri by remember { mutableStateOf<String?>(null) }
-    var revealedTimestampMsgId by remember { mutableStateOf<Long?>(null) }
-    var selectedMessageIds by remember { mutableStateOf<Set<Long>>(emptySet()) }
+    var revealedTimestampMsgId by remember { mutableStateOf<String?>(null) }
+    var selectedMessageIds by remember { mutableStateOf<Set<String>>(emptySet()) }
+    var composerHeightPx by remember { mutableIntStateOf(0) }
+    val density = LocalDensity.current
     var previewDialogText by remember { mutableStateOf<String?>(null) }
     var showForwardDialog by remember { mutableStateOf(false) }
     var forwardQuery by remember { mutableStateOf("") }
@@ -301,6 +322,9 @@ fun ThreadScreen(
         }
     }
 
+    val currentComposerText by rememberUpdatedState(composerText)
+    val currentOnComposerTextChange by rememberUpdatedState(onComposerTextChange)
+
     DisposableEffect(Unit) {
         speechRecognizer?.setRecognitionListener(object : RecognitionListener {
             override fun onReadyForSpeech(params: Bundle?) { isDictating = true }
@@ -313,8 +337,9 @@ fun ThreadScreen(
                 isDictating = false
                 val text = results?.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION)?.firstOrNull()
                 if (!text.isNullOrBlank()) {
-                    val merged = if (composerText.isBlank()) text else "$composerText $text"
-                    onComposerTextChange(merged)
+                    val existing = currentComposerText
+                    val merged = if (existing.isBlank()) text else "$existing $text"
+                    currentOnComposerTextChange(merged)
                 }
             }
             override fun onPartialResults(partialResults: Bundle?) {}
@@ -438,7 +463,7 @@ fun ThreadScreen(
     // Material You counts as a custom theme: white ring. Curated accents get a darker primary.
     val selectionRingColor = if (hubTheme.dynamicColor) Color.White
         else lerp(MaterialTheme.colorScheme.primary, Color.Black, 0.28f)
-    val selectedItems = messages.filter { it.id in selectedMessageIds }
+    val selectedItems = messages.filter { SmsFormatting.messageReactionKey(it.isMms, it.id) in selectedMessageIds }
     val primaryDial = subtitle.split(",").firstOrNull()?.trim().orEmpty()
     val canSend = (composerText.isNotBlank() || composerAttachments.isNotEmpty()) && !isSending
 
@@ -699,9 +724,12 @@ fun ThreadScreen(
                             size = 40.dp,
                             iconSize = 18.dp,
                             onClick = {
-                                val line = saveSmsMessages(context, selectedItems)
-                                Toast.makeText(context, line, Toast.LENGTH_SHORT).show()
+                                val toSave = selectedItems
                                 selectedMessageIds = emptySet()
+                                scope.launch {
+                                    val line = saveSmsMessages(context, toSave)
+                                    Toast.makeText(context, line, Toast.LENGTH_SHORT).show()
+                                }
                             }
                         )
                         if (conversations.isNotEmpty()) {
@@ -735,6 +763,7 @@ fun ThreadScreen(
                         .align(Alignment.BottomCenter)
                         .fillMaxWidth()
                         .navigationBarsPadding()
+                        .onSizeChanged { composerHeightPx = it.height }
                 ) {
                     if (!inSelectionMode && searchQuery.isNotBlank()) {
                         Row(
@@ -836,6 +865,8 @@ fun ThreadScreen(
                                         if (file != null) {
                                             onAddVoiceRecording(file)
                                             Toast.makeText(context, "Voice note attached, tap Send", Toast.LENGTH_SHORT).show()
+                                        } else {
+                                            Toast.makeText(context, "Recording too short", Toast.LENGTH_SHORT).show()
                                         }
                                     }
                                 )
@@ -908,13 +939,15 @@ fun ThreadScreen(
                         }
                     }
                 } else {
-                    LazyColumn(
+                        val measuredComposerDp = with(density) { composerHeightPx.toDp() }
+                        val listBottomPadding = maxOf(bottomInset + 86.dp, measuredComposerDp + 16.dp)
+                        LazyColumn(
                         state = listState,
                         contentPadding = PaddingValues(
                             start = 12.dp,
                             end = 12.dp,
                             top = topInset + (if (searchQuery.isBlank()) 68.dp else 112.dp),
-                            bottom = bottomInset + 86.dp
+                            bottom = listBottomPadding
                         ),
                         modifier = Modifier
                             .fillMaxSize()
@@ -1021,12 +1054,12 @@ fun ThreadScreen(
                                 Spacer(Modifier.height(2.dp))
                             }
 
+                            val reactionKey = SmsFormatting.messageReactionKey(msg.isMms, msg.id)
                             val showFooter = !connectedToNext ||
                                 msg.status == MessageDeliveryStatus.FAILED ||
                                 msg.status == MessageDeliveryStatus.SENDING ||
-                                revealedTimestampMsgId == msg.id
+                                revealedTimestampMsgId == reactionKey
 
-                            val reactionKey = SmsFormatting.messageReactionKey(msg.isMms, msg.id)
                             val reactionsForMsg = messageReactions[reactionKey].orEmpty()
 
                             MessageBubbleItem(
@@ -1038,28 +1071,28 @@ fun ThreadScreen(
                                 textFontSizeSp = settings.fontSize.sp,
                                 glassUi = glassUi,
                                 vibrations = vibrations,
-                                isSelected = msg.id in selectedMessageIds,
+                                isSelected = reactionKey in selectedMessageIds,
                                 selectionRingColor = selectionRingColor,
                                 isSearchMatch = index in matchedIndices,
                                 reactions = reactionsForMsg,
                                 onBubbleClick = {
                                     performSmsHaptic(context, vibrations)
                                     if (inSelectionMode) {
-                                        selectedMessageIds = if (msg.id in selectedMessageIds) {
-                                            selectedMessageIds - msg.id
+                                        selectedMessageIds = if (reactionKey in selectedMessageIds) {
+                                            selectedMessageIds - reactionKey
                                         } else {
-                                            selectedMessageIds + msg.id
+                                            selectedMessageIds + reactionKey
                                         }
                                     } else {
-                                        revealedTimestampMsgId = if (revealedTimestampMsgId == msg.id) null else msg.id
+                                        revealedTimestampMsgId = if (revealedTimestampMsgId == reactionKey) null else reactionKey
                                     }
                                 },
                                 onBubbleLongClick = {
                                     performSmsHaptic(context, vibrations, heavy = true)
-                                    selectedMessageIds = if (msg.id in selectedMessageIds) {
-                                        selectedMessageIds - msg.id
+                                    selectedMessageIds = if (reactionKey in selectedMessageIds) {
+                                        selectedMessageIds - reactionKey
                                     } else {
-                                        selectedMessageIds + msg.id
+                                        selectedMessageIds + reactionKey
                                     }
                                 },
                                 onBubbleDoubleClick = { onHeartMessage(msg) },
@@ -1070,7 +1103,9 @@ fun ThreadScreen(
                                         setDataAndType(Uri.parse(att.contentUri), att.mimeType)
                                         addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
                                     }
-                                    runCatching { context.startActivity(openIntent) }
+                                    runCatching { context.startActivity(openIntent) }.onFailure {
+                                        Toast.makeText(context, "No app available to open this attachment.", Toast.LENGTH_SHORT).show()
+                                    }
                                 },
                                 onRetry = { onRetryMessage(msg) },
                                 onCopyCode = { code ->
@@ -1161,7 +1196,7 @@ fun ThreadScreen(
 
     if (showForwardDialog) {
         val selectedBody = messages
-            .filter { it.id in selectedMessageIds && it.body.isNotBlank() }
+            .filter { SmsFormatting.messageReactionKey(it.isMms, it.id) in selectedMessageIds && it.body.isNotBlank() }
             .joinToString("\n") { it.body }
             .trim()
         val recentTargets = conversations.filterNot { it.isBinned }.take(5)
@@ -1618,8 +1653,8 @@ fun MessageComposerBar(
     onCycleSim: () -> Unit,
     onPickPhotoVideo: () -> Unit,
     onPickFile: () -> Unit,
-    onRecordVoice: () -> Unit = {},
-    onDictate: () -> Unit = {},
+    onRecordVoice: (() -> Unit)? = null,
+    onDictate: (() -> Unit)? = null,
     onRemoveAttachment: (DraftAttachment) -> Unit,
     onSend: () -> Unit,
     onScheduleRequest: (() -> Unit)? = null
@@ -1718,11 +1753,13 @@ fun MessageComposerBar(
                         leadingIcon = { Icon(Icons.Rounded.Image, contentDescription = null) },
                         onClick = { attachMenuExpanded = false; onPickPhotoVideo() }
                     )
-                    DropdownMenuItem(
-                        text = { Text(if (isDictating) "Stop dictation" else "Dictate speech") },
-                        leadingIcon = { Icon(Icons.Rounded.Mic, contentDescription = null) },
-                        onClick = { attachMenuExpanded = false; onDictate() }
-                    )
+                    if (onDictate != null) {
+                        DropdownMenuItem(
+                            text = { Text(if (isDictating) "Stop dictation" else "Dictate speech") },
+                            leadingIcon = { Icon(Icons.Rounded.Mic, contentDescription = null) },
+                            onClick = { attachMenuExpanded = false; onDictate() }
+                        )
+                    }
                     DropdownMenuItem(
                         text = { Text("File") },
                         leadingIcon = { Icon(Icons.Rounded.AttachFile, contentDescription = null) },
@@ -1773,24 +1810,33 @@ fun MessageComposerBar(
                 }
             }
 
+            val showMicAction = !sendEnabled && onRecordVoice != null
             StuffLiquidGlassSurface(modifier = Modifier.size(48.dp), shape = CircleShape) {
                 Box(
                     modifier = Modifier
                         .fillMaxSize()
                         .combinedClickable(
-                            enabled = !isSending,
-                            onClick = { if (sendEnabled) onSend() else onRecordVoice() },
+                            enabled = !isSending && (sendEnabled || showMicAction),
+                            onClick = {
+                                if (sendEnabled) onSend()
+                                else onRecordVoice?.invoke()
+                            },
                             onLongClick = {
                                 if (sendEnabled && onScheduleRequest != null) onScheduleRequest()
-                                else if (!sendEnabled) onRecordVoice()
+                                else if (!sendEnabled) onRecordVoice?.invoke()
                             }
                         )
                         .testTag(SmsTestTags.BTN_SEND_MESSAGE),
                     contentAlignment = Alignment.Center
                 ) {
                     Icon(
-                        imageVector = if (sendEnabled) Icons.AutoMirrored.Rounded.Send else Icons.Rounded.Mic,
-                        contentDescription = if (sendEnabled) "Send, hold to schedule" else "Voice note",
+                        imageVector = if (showMicAction) Icons.Rounded.Mic else Icons.AutoMirrored.Rounded.Send,
+                        contentDescription = if (showMicAction) "Voice note" else "Send, hold to schedule",
+                        tint = if (!isSending && (sendEnabled || showMicAction)) {
+                            MaterialTheme.colorScheme.onSurface
+                        } else {
+                            MaterialTheme.colorScheme.onSurface.copy(alpha = 0.38f)
+                        },
                         modifier = Modifier.size(22.dp)
                     )
                 }

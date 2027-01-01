@@ -479,6 +479,7 @@ fun PhoneAppRoot(initialDialNumber: String = "") {
                 when (selectedTab) {
                     0 -> KeypadTab(
                         listState = keypadListState,
+                        hasTopBanner = !hasAllPerms,
                         dialInput = dialInput,
                         t9Matches = remember(contacts, dialInput) { PhoneLogic.matchT9(contacts, dialInput) },
                         onAppend = { dialInput += it },
@@ -510,6 +511,7 @@ fun PhoneAppRoot(initialDialNumber: String = "") {
 
                     1 -> RecentsTab(
                         listState = recentsListState,
+                        hasTopBanner = !hasAllPerms,
                         entries = callLog,
                         filter = recentFilter,
                         onFilterChange = { recentFilter = it },
@@ -521,6 +523,7 @@ fun PhoneAppRoot(initialDialNumber: String = "") {
 
                     else -> ContactsTab(
                         listState = contactsListState,
+                        hasTopBanner = !hasAllPerms,
                         allContacts = contacts,
                         query = contactQuery,
                         onQueryChange = { contactQuery = it },
@@ -581,11 +584,20 @@ fun PhoneAppRoot(initialDialNumber: String = "") {
                 showToast("$label copied")
             },
             onOpenWebsite = { rawUrl ->
-                val url = if (rawUrl.startsWith("http://") || rawUrl.startsWith("https://")) rawUrl else "https://$rawUrl"
-                runCatching {
-                    context.startActivity(Intent(Intent.ACTION_VIEW, android.net.Uri.parse(url)))
-                }.onFailure {
-                    showToast("Unable to open website")
+                val trimmed = rawUrl.trim()
+                val candidate = if (trimmed.contains("://")) trimmed else "https://$trimmed"
+                val parsed = Uri.parse(candidate)
+                val scheme = parsed.scheme?.lowercase()
+                if (scheme != "http" && scheme != "https") {
+                    showToast("Unsupported website link")
+                } else {
+                    runCatching {
+                        context.startActivity(
+                            Intent(Intent.ACTION_VIEW, parsed).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                        )
+                    }.onFailure {
+                        showToast("Unable to open website")
+                    }
                 }
             },
             onEmail = { addr ->
@@ -594,6 +606,8 @@ fun PhoneAppRoot(initialDialNumber: String = "") {
                         Intent(Intent.ACTION_SENDTO, Uri.parse("mailto:$addr"))
                             .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
                     )
+                }.onFailure {
+                    showToast("No email app available")
                 }
             },
             onToggleFavorite = { target ->
@@ -768,6 +782,7 @@ fun PhoneAppRoot(initialDialNumber: String = "") {
 @Composable
 private fun KeypadTab(
     listState: LazyListState,
+    hasTopBanner: Boolean = false,
     dialInput: String,
     t9Matches: List<PhoneContact>,
     onAppend: (String) -> Unit,
@@ -823,7 +838,10 @@ private fun KeypadTab(
     Column(
         modifier = Modifier
             .fillMaxSize()
-            .padding(top = WindowInsets.statusBars.asPaddingValues().calculateTopPadding() + StuffSpace.header + StuffSpace.gap)
+            .padding(
+                top = if (hasTopBanner) StuffSpace.gapTight
+                else WindowInsets.statusBars.asPaddingValues().calculateTopPadding() + StuffSpace.header + StuffSpace.gap
+            )
             .navigationBarsPadding()
             .padding(start = 20.dp, end = 20.dp, bottom = 84.dp)
     ) {
@@ -866,11 +884,22 @@ private fun KeypadTab(
                                 color = MaterialTheme.colorScheme.onSurfaceVariant
                             )
                         }
-                        IconButton(onClick = { onMessage(contact.primaryNumber) }) {
+                        val hasNumber = contact.primaryNumber.isNotBlank()
+                        IconButton(
+                            onClick = { onMessage(contact.primaryNumber) },
+                            enabled = hasNumber
+                        ) {
                             Icon(Icons.AutoMirrored.Filled.Message, contentDescription = "Message")
                         }
-                        IconButton(onClick = { onCall(contact.primaryNumber) }) {
-                            Icon(Icons.Rounded.Call, contentDescription = "Call", tint = PhoneAccents.answer)
+                        IconButton(
+                            onClick = { onCall(contact.primaryNumber) },
+                            enabled = hasNumber
+                        ) {
+                            Icon(
+                                Icons.Rounded.Call,
+                                contentDescription = "Call",
+                                tint = if (hasNumber) PhoneAccents.answer else MaterialTheme.colorScheme.onSurface.copy(alpha = 0.38f)
+                            )
                         }
                     }
                 }
@@ -1046,6 +1075,7 @@ private fun KeypadTab(
 @Composable
 private fun RecentsTab(
     listState: LazyListState,
+    hasTopBanner: Boolean = false,
     entries: List<CallLogEntry>,
     filter: RecentFilter,
     onFilterChange: (RecentFilter) -> Unit,
@@ -1077,9 +1107,10 @@ private fun RecentsTab(
 
         val topInset = WindowInsets.statusBars.asPaddingValues().calculateTopPadding()
         val bottomInset = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
+        val listTopPadding = if (hasTopBanner) StuffSpace.gap else topInset + StuffSpace.header + StuffSpace.gapTight + StuffSpace.searchBand + StuffSpace.gap
         LazyColumn(
             state = listState,
-            contentPadding = PaddingValues(top = topInset + StuffSpace.header + StuffSpace.gapTight + StuffSpace.searchBand + StuffSpace.gap, bottom = bottomInset + 100.dp),
+            contentPadding = PaddingValues(top = listTopPadding, bottom = bottomInset + 100.dp),
             verticalArrangement = Arrangement.spacedBy(6.dp)
         ) {
             sections.forEach { section ->
@@ -1167,6 +1198,7 @@ private fun RecentsTab(
 @Composable
 private fun ContactsTab(
     listState: LazyListState,
+    hasTopBanner: Boolean = false,
     allContacts: List<PhoneContact>,
     query: String,
     onQueryChange: (String) -> Unit,
@@ -1186,11 +1218,12 @@ private fun ContactsTab(
 
     val topInset = WindowInsets.statusBars.asPaddingValues().calculateTopPadding()
     val bottomInset = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
+    val listTopPadding = if (hasTopBanner) StuffSpace.gap else topInset + StuffSpace.header + StuffSpace.gapTight + StuffSpace.searchBand + StuffSpace.gap
 
     Box(modifier = Modifier.fillMaxSize()) {
         LazyColumn(
             state = listState,
-            contentPadding = PaddingValues(top = topInset + StuffSpace.header + StuffSpace.gapTight + StuffSpace.searchBand + StuffSpace.gap, bottom = bottomInset + 100.dp),
+            contentPadding = PaddingValues(top = listTopPadding, bottom = bottomInset + 100.dp),
             verticalArrangement = Arrangement.spacedBy(6.dp),
             modifier = Modifier.fillMaxSize()
         ) {
@@ -1330,14 +1363,21 @@ private fun ContactsTab(
                                     overflow = TextOverflow.Ellipsis
                                 )
                             }
-                            IconButton(onClick = { onMessage(contact.primaryNumber) }) {
+                            val hasNumber = contact.primaryNumber.isNotBlank()
+                            IconButton(
+                                onClick = { onMessage(contact.primaryNumber) },
+                                enabled = hasNumber
+                            ) {
                                 Icon(Icons.AutoMirrored.Filled.Message, contentDescription = "Message")
                             }
-                            IconButton(onClick = { onCall(contact.primaryNumber) }) {
+                            IconButton(
+                                onClick = { onCall(contact.primaryNumber) },
+                                enabled = hasNumber
+                            ) {
                                 Icon(
                                     Icons.Rounded.Call,
                                     contentDescription = "Call",
-                                    tint = PhoneAccents.answer
+                                    tint = if (hasNumber) PhoneAccents.answer else MaterialTheme.colorScheme.onSurface.copy(alpha = 0.38f)
                                 )
                             }
                         }
@@ -1357,55 +1397,6 @@ private fun ContactsTab(
         )
     }
 }
-
-/** Floating glass circle for header and screen actions. */
-@Composable
-private fun PhoneGlassIconButton(
-    icon: ImageVector,
-    contentDescription: String,
-    onClick: () -> Unit,
-    modifier: Modifier = Modifier,
-    size: Dp = 44.dp
-) {
-    StuffLiquidGlassSurface(modifier = modifier.size(size), shape = CircleShape) {
-        IconButton(onClick = onClick, modifier = Modifier.size(size)) {
-            Icon(
-                icon,
-                contentDescription = contentDescription,
-                modifier = Modifier.size(if (size >= 56.dp) 26.dp else 20.dp)
-            )
-        }
-    }
-}
-
-/** Floating glass filter pill. Selection reads as a brighter pane, not a filled chip. */
-@Composable
-private fun PhoneGlassPill(
-    label: String,
-    selected: Boolean,
-    onClick: () -> Unit
-) {
-    StuffLiquidGlassSurface(shape = CircleShape) {
-        Box(
-            modifier = Modifier
-                .clip(CircleShape)
-                .background(
-                    if (selected) MaterialTheme.colorScheme.onSurface.copy(alpha = 0.14f)
-                    else Color.Transparent
-                )
-                .clickable(onClick = onClick)
-                .padding(horizontal = 16.dp, vertical = 9.dp)
-        ) {
-            Text(
-                text = label,
-                style = MaterialTheme.typography.labelLarge,
-                fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium,
-                color = MaterialTheme.colorScheme.onSurface
-            )
-        }
-    }
-}
-
 
 private fun readScreeningMode(context: Context): String =
     context.getSharedPreferences("stuff_phone_settings", Context.MODE_PRIVATE)

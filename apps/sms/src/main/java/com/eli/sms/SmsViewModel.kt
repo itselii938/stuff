@@ -589,7 +589,7 @@ class SmsViewModel(
         val rawBody = state.composerText
         val sig = state.settings.signatureText.trim()
         val body = if (state.settings.signatureEnabled && sig.isNotEmpty() && rawBody.isNotBlank()) {
-            "$rawBody\n -  $sig"
+            "$rawBody\n- $sig"
         } else {
             rawBody
         }
@@ -866,13 +866,25 @@ class SmsViewModel(
             return
         }
         viewModelScope.launch {
+            var deleted = 0
+            var failed = 0
             ids.forEach { tid ->
-                repository.deleteThread(tid).onSuccess {
-                    localStateStore.restoreFromBin(tid)
-                    localStateStore.clearDraft(SmsStateLogic.draftKeyForThread(tid))
-                }
+                repository.deleteThread(tid)
+                    .onSuccess {
+                        localStateStore.restoreFromBin(tid)
+                        localStateStore.clearDraft(SmsStateLogic.draftKeyForThread(tid))
+                        deleted++
+                    }
+                    .onFailure {
+                        failed++
+                    }
             }
-            showMessage("Bin emptied")
+            val msg = when {
+                failed == 0 -> "Bin emptied"
+                deleted == 0 -> "Failed to empty Bin ($failed failed)"
+                else -> "Deleted $deleted, $failed failed"
+            }
+            showMessage(msg)
             refreshConversationsInternal()
         }
     }

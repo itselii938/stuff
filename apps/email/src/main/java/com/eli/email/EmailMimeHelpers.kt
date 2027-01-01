@@ -230,6 +230,23 @@ object EmailMimeHelpers {
         return (match?.groupValues?.get(1)?.takeIf { it.isNotEmpty() } ?: match?.groupValues?.get(2)).orEmpty().trim()
     }
 
+    fun extractBareEmail(raw: String): String {
+        val cleaned = sanitizeHeader(raw)
+        val angleMatch = Regex("""<([^>]+)>""").find(cleaned)
+        val candidate = (angleMatch?.groupValues?.get(1) ?: cleaned).trim()
+        return candidate.replace("<", "").replace(">", "").trim()
+    }
+
+    fun sanitizeAttachmentFilename(raw: String): String {
+        val stripped = raw
+            .replace('\\', '_')
+            .replace('/', '_')
+            .replace(Regex("[^A-Za-z0-9._-]"), "_")
+            .replace(Regex("\\.{2,}"), "_")
+            .trim('_', '.')
+        return stripped.ifBlank { "attachment" }
+    }
+
     fun encodeAttachmentsJson(items: List<EmailAttachmentMeta>): String {
         if (items.isEmpty()) return ""
         return items.joinToString(prefix = "[", postfix = "]", separator = ",") { att ->
@@ -239,20 +256,55 @@ object EmailMimeHelpers {
 
     fun decodeAttachmentsJson(raw: String): List<EmailAttachmentMeta> {
         if (raw.isBlank()) return emptyList()
-        val itemRegex = Regex("""\{([^}]*)\}""")
-        return itemRegex.findAll(raw).mapNotNull { m ->
-            val obj = m.groupValues[1]
+        val objects = splitTopLevelJsonObjects(raw)
+        return objects.mapNotNull { obj ->
             val fn = extractJsonString(obj, "filename") ?: return@mapNotNull null
             val mime = extractJsonString(obj, "mimeType") ?: "application/octet-stream"
             val part = extractJsonString(obj, "partSection") ?: "1"
             val enc = extractJsonString(obj, "encoding") ?: "base64"
             val size = Regex(""""sizeBytes"\s*:\s*(\d+)""").find(obj)?.groupValues?.get(1)?.toIntOrNull() ?: 0
             EmailAttachmentMeta(fn, mime, part, enc, size)
-        }.toList()
+        }
+    }
+
+    private fun splitTopLevelJsonObjects(raw: String): List<String> {
+        val objects = mutableListOf<String>()
+        var inString = false
+        var escaped = false
+        var depth = 0
+        var startIdx = -1
+        for (i in raw.indices) {
+            val ch = raw[i]
+            if (inString) {
+                when {
+                    escaped -> escaped = false
+                    ch == '\\' -> escaped = true
+                    ch == '"' -> inString = false
+                }
+            } else {
+                when (ch) {
+                    '"' -> inString = true
+                    '{' -> {
+                        if (depth == 0) startIdx = i
+                        depth++
+                    }
+                    '}' -> {
+                        if (depth > 0) {
+                            depth--
+                            if (depth == 0 && startIdx >= 0) {
+                                objects.add(raw.substring(startIdx, i + 1))
+                                startIdx = -1
+                            }
+                        }
+                    }
+                }
+            }
+        }
+        return objects
     }
 
     private fun extractJsonString(obj: String, key: String): String? {
-        val m = Regex(""""$key"\s*:\s*"((?:[^"\\]|\\.)*)"""").find(obj) ?: return null
+        val m = Regex(""""${Regex.escape(key)}"\s*:\s*"((?:[^"\\]|\\.)*)"""").find(obj) ?: return null
         return m.groupValues[1].replace("\\\"", "\"").replace("\\\\", "\\")
     }
 
@@ -281,7 +333,11 @@ object EmailMimeHelpers {
         val self = accountEmail.trim().lowercase(Locale.US)
         val extraRecipients = (toAddr.split(',') + ccAddr.split(','))
             .map { it.trim() }
-            .filter { it.isNotEmpty() && !it.lowercase(Locale.US).contains(self) && !it.equals(fromAddr.trim(), ignoreCase = true) }
+            .filter {
+                it.isNotEmpty() &&
+                    (self.isEmpty() || !it.lowercase(Locale.US).contains(self)) &&
+                    !it.equals(fromAddr.trim(), ignoreCase = true)
+            }
             .distinct()
         return ReplyDraft(
             to = fromAddr.trim(),

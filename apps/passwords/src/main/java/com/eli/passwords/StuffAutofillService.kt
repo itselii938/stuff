@@ -45,7 +45,7 @@ class StuffAutofillService : AutofillService() {
 
         val repo = PasswordVaultRepository(applicationContext)
         val queryDomain = fields.webDomain ?: structure.activityComponent?.packageName
-        val matches = repo.findMatches(queryDomain)
+        val matches = runCatching { repo.findMatches(queryDomain) }.getOrDefault(emptyList())
         if (matches.isEmpty()) {
             callback.onSuccess(null)
             return
@@ -105,7 +105,9 @@ class StuffAutofillService : AutofillService() {
         }
         if (passVal.isNotBlank()) {
             val domain = fields.webDomain ?: structure.activityComponent?.packageName ?: "Saved Login"
-            PasswordVaultRepository(applicationContext).upsertAutofillSave(domain, userVal, passVal)
+            runCatching {
+                PasswordVaultRepository(applicationContext).upsertAutofillSave(domain, userVal, passVal)
+            }
         }
         callback.onSuccess()
     }

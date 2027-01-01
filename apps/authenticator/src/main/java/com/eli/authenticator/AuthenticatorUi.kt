@@ -38,7 +38,6 @@ import androidx.compose.material.icons.rounded.QrCode2
 import androidx.compose.material.icons.rounded.QrCodeScanner
 import androidx.compose.material.icons.rounded.Upload
 import androidx.compose.material.icons.rounded.VerifiedUser
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.DropdownMenu
@@ -56,6 +55,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -93,13 +93,34 @@ import com.yilai.stuff.core.launchFilePicker
 import com.yilai.stuff.vault.TotpAccount
 import com.yilai.stuff.vault.TotpEngine
 import com.yilai.stuff.vault.VaultBiometricGate
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import java.io.IOException
 import java.util.UUID
+
+internal object Base32Validation {
+    private val BASE32_REGEX = Regex("^[A-Z2-7]+=*$")
+    private val STRIP_REGEX = Regex("[\\s-]+")
+
+    fun normalize(raw: String): String = raw.replace(STRIP_REGEX, "").uppercase()
+
+    fun isValid(raw: String): Boolean {
+        val normalized = normalize(raw)
+        if (normalized.isEmpty()) return false
+        if (!BASE32_REGEX.matches(normalized)) return false
+        return TotpEngine.decodeBase32(normalized).isNotEmpty()
+    }
+}
 
 @Composable
 internal fun AuthenticatorScreen(repo: TotpVaultRepository) {
     val context = LocalContext.current
-    var accounts by remember { mutableStateOf(repo.loadAll()) }
+    val scope = rememberCoroutineScope()
+    val initialLoad = remember { repo.loadAllResult() }
+    var accounts by remember { mutableStateOf(initialLoad.getOrDefault(emptyList())) }
+    var loadError by remember { mutableStateOf(initialLoad.exceptionOrNull()?.message) }
     var query by remember { mutableStateOf("") }
     var nowMs by remember { mutableLongStateOf(System.currentTimeMillis()) }
     var showScanner by remember { mutableStateOf(false) }
@@ -125,8 +146,19 @@ internal fun AuthenticatorScreen(repo: TotpVaultRepository) {
     LaunchedEffect(Unit) {
         while (true) {
             nowMs = System.currentTimeMillis()
-            delay(1000L - (nowMs % 1000L) + 16L)
+            delay(1000L - Math.floorMod(nowMs, 1000L) + 16L)
         }
+    }
+
+    fun reloadVault() {
+        repo.loadAllResult()
+            .onSuccess {
+                accounts = it
+                loadError = null
+            }
+            .onFailure {
+                loadError = it.message ?: "Unable to decrypt authenticator vault."
+            }
     }
 
     val cameraPermissionLauncher = rememberLauncherForActivityResult(
@@ -172,19 +204,24 @@ internal fun AuthenticatorScreen(repo: TotpVaultRepository) {
             }
         }
         cm.setPrimaryClip(clip)
-        Toast.makeText(context, "Code $code copied", Toast.LENGTH_SHORT).show()
+        Toast.makeText(context, "Code copied", Toast.LENGTH_SHORT).show()
     }
 
     if (showScanner) {
         TotpQrScannerOverlay(
             onScanned = { uri ->
                 showScanner = false
-                val added = repo.importOtpAuthUri(uri)
-                if (added != null) {
-                    accounts = repo.loadAll()
-                    Toast.makeText(context, "Added ${added.issuer}", Toast.LENGTH_SHORT).show()
-                } else {
-                    Toast.makeText(context, "Invalid otpauth QR", Toast.LENGTH_SHORT).show()
+                runCatching {
+                    val added = repo.importOtpAuthUri(uri)
+                    if (added != null) {
+                        accounts = repo.loadAll()
+                        loadError = null
+                        Toast.makeText(context, "Added ${added.issuer}", Toast.LENGTH_SHORT).show()
+                    } else {
+                        Toast.makeText(context, "Invalid otpauth QR", Toast.LENGTH_SHORT).show()
+                    }
+                }.onFailure {
+                    Toast.makeText(context, "Import failed: ${it.message}", Toast.LENGTH_SHORT).show()
                 }
             },
             onClose = { showScanner = false }
@@ -263,7 +300,13 @@ internal fun AuthenticatorScreen(repo: TotpVaultRepository) {
                 StuffGlassFab(
                     icon = Icons.Rounded.Add,
                     contentDescription = "Add account",
-                    onClick = { showManualDialog = true },
+                    onClick = {
+                        if (loadError != null) {
+                            Toast.makeText(context, "Retry vault before adding accounts", Toast.LENGTH_SHORT).show()
+                        } else {
+                            showManualDialog = true
+                        }
+                    },
                     modifier = Modifier
                         .align(Alignment.BottomEnd)
                         .navigationBarsPadding()
@@ -271,7 +314,21 @@ internal fun AuthenticatorScreen(repo: TotpVaultRepository) {
                 )
             }
         ) { sourceModifier ->
-            if (filtered.isEmpty()) {
+            if (loadError != null) {
+                Box(
+                    modifier = sourceModifier
+                        .fillMaxSize()
+                        .padding(top = topInset + stuffHeaderHeight(true)),
+                    contentAlignment = Alignment.TopCenter
+                ) {
+                    StuffStateView(
+                        state = StuffScreenState.Error(
+                            message = "Unable to decrypt authenticator vault. Existing data was protected.",
+                            onRetry = { reloadVault() }
+                        )
+                    )
+                }
+            } else if (filtered.isEmpty()) {
                 Box(
                     modifier = sourceModifier
                         .fillMaxSize()
@@ -406,27 +463,44 @@ internal fun AuthenticatorScreen(repo: TotpVaultRepository) {
         var issuer by remember { mutableStateOf("") }
         var accountName by remember { mutableStateOf("") }
         var secret by remember { mutableStateOf("") }
+        val normalizedSecret = Base32Validation.normalize(secret)
+        val secretValid = Base32Validation.isValid(secret)
+        val showSecretError = secret.isNotBlank() && !secretValid
         com.yilai.stuff.core.StuffPopup(
             onDismissRequest = { showManualDialog = false },
             title = "Add 2FA Account",
             primaryLabel = "Add",
-            primaryEnabled = TotpEngine.decodeBase32(secret).isNotEmpty(),
+            primaryEnabled = secretValid,
             onPrimaryClick = {
                 val acc = TotpAccount(
                     id = UUID.randomUUID().toString(),
                     issuer = issuer.trim().ifBlank { "Account" },
                     accountName = accountName.trim().ifBlank { "default" },
-                    secretBase32 = secret.replace(" ", "").uppercase()
+                    secretBase32 = normalizedSecret
                 )
-                accounts = repo.addOrUpdate(acc)
-                showManualDialog = false
+                runCatching {
+                    accounts = repo.addOrUpdate(acc)
+                    showManualDialog = false
+                }.onFailure {
+                    Toast.makeText(context, "Save failed: ${it.message}", Toast.LENGTH_SHORT).show()
+                }
             },
             secondaryLabel = "Cancel",
             onSecondaryClick = { showManualDialog = false },
         ) {
             OutlinedTextField(value = issuer, onValueChange = { issuer = it }, label = { Text("Issuer (e.g. GitHub)") }, singleLine = true, modifier = Modifier.fillMaxWidth())
             OutlinedTextField(value = accountName, onValueChange = { accountName = it }, label = { Text("Account / Email") }, singleLine = true, modifier = Modifier.fillMaxWidth())
-            OutlinedTextField(value = secret, onValueChange = { secret = it }, label = { Text("Base32 Secret") }, singleLine = true, modifier = Modifier.fillMaxWidth())
+            OutlinedTextField(
+                value = secret,
+                onValueChange = { secret = it },
+                label = { Text("Base32 Secret") },
+                singleLine = true,
+                isError = showSecretError,
+                supportingText = if (showSecretError) {
+                    { Text("Use valid Base32 characters (A-Z, 2-7, optional = padding)") }
+                } else null,
+                modifier = Modifier.fillMaxWidth()
+            )
         }
     }
 
@@ -438,7 +512,11 @@ internal fun AuthenticatorScreen(repo: TotpVaultRepository) {
             primaryLabel = "Delete",
             destructive = true,
             onPrimaryClick = {
-                accounts = repo.delete(acc.id)
+                runCatching {
+                    accounts = repo.delete(acc.id)
+                }.onFailure {
+                    Toast.makeText(context, "Delete failed: ${it.message}", Toast.LENGTH_SHORT).show()
+                }
                 deleteAccount = null
             },
             secondaryLabel = "Cancel",
@@ -466,19 +544,35 @@ internal fun AuthenticatorScreen(repo: TotpVaultRepository) {
                 val mode = backupMode!!
                 backupMode = null
                 backupUri = null
-                runCatching {
-                    if (mode == "export") {
-                        val bytes = repo.exportStuffVault(pw)
-                        context.contentResolver.openOutputStream(uri)?.use { it.write(bytes) }
-                        Toast.makeText(context, "Exported 2FA backup", Toast.LENGTH_SHORT).show()
-                    } else {
-                        val bytes = context.contentResolver.openInputStream(uri)?.use { it.readBytes() } ?: byteArrayOf()
-                        val count = repo.importStuffVault(bytes, pw)
-                        accounts = repo.loadAll()
-                        Toast.makeText(context, "Imported $count accounts", Toast.LENGTH_SHORT).show()
+                scope.launch {
+                    val res = withContext(Dispatchers.IO) {
+                        runCatching {
+                            if (mode == "export") {
+                                val bytes = repo.exportStuffVault(pw)
+                                val out = context.contentResolver.openOutputStream(uri)
+                                    ?: throw IOException("Unable to open destination file")
+                                out.use { it.write(bytes) }
+                                "Exported 2FA backup" to null
+                            } else {
+                                val input = context.contentResolver.openInputStream(uri)
+                                    ?: throw IOException("Unable to open selected file")
+                                val bytes = input.use { it.readBytes() }
+                                val count = repo.importStuffVault(bytes, pw)
+                                val refreshed = repo.loadAll()
+                                val msg = if (count == 0) "No new accounts (all duplicates)" else "Imported $count accounts"
+                                msg to refreshed
+                            }
+                        }
                     }
-                }.onFailure {
-                    Toast.makeText(context, "Failed: ${it.message}", Toast.LENGTH_SHORT).show()
+                    res.onSuccess { (msg, refreshed) ->
+                        if (refreshed != null) {
+                            accounts = refreshed
+                            loadError = null
+                        }
+                        Toast.makeText(context, msg, Toast.LENGTH_SHORT).show()
+                    }.onFailure {
+                        Toast.makeText(context, "Failed: ${it.message}", Toast.LENGTH_SHORT).show()
+                    }
                 }
             },
             secondaryLabel = "Cancel",

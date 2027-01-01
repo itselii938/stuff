@@ -57,13 +57,21 @@ data class MyContactCard(
     val notes: String = ""
 ) {
     fun toVCard(): String = buildString {
+        fun escape(v: String): String = v
+            .replace("\\", "\\\\")
+            .replace("\r\n", "\\n")
+            .replace("\n", "\\n")
+            .replace("\r", "\\n")
+            .replace(";", "\\;")
+            .replace(",", "\\,")
+
         appendLine("BEGIN:VCARD")
         appendLine("VERSION:3.0")
-        if (name.isNotBlank()) appendLine("FN:$name")
-        if (phone.isNotBlank()) appendLine("TEL;TYPE=CELL:$phone")
-        if (email.isNotBlank()) appendLine("EMAIL:$email")
-        if (company.isNotBlank()) appendLine("ORG:$company")
-        if (notes.isNotBlank()) appendLine("NOTE:$notes")
+        if (name.isNotBlank()) appendLine("FN:${escape(name)}")
+        if (phone.isNotBlank()) appendLine("TEL;TYPE=CELL:${escape(phone)}")
+        if (email.isNotBlank()) appendLine("EMAIL:${escape(email)}")
+        if (company.isNotBlank()) appendLine("ORG:${escape(company)}")
+        if (notes.isNotBlank()) appendLine("NOTE:${escape(notes)}")
         append("END:VCARD")
     }
 }

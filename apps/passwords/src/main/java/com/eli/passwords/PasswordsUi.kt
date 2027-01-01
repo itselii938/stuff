@@ -73,10 +73,19 @@ import com.eli.passwords.domain.PasswordDomain
 import com.eli.passwords.domain.PasswordStrength
 import com.yilai.stuff.core.StuffRadii
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.platform.LocalLifecycleOwner
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import java.io.IOException
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
@@ -111,7 +120,11 @@ import com.yilai.stuff.vault.VaultBiometricGate
 @Composable
 internal fun PasswordsScreen(repo: PasswordVaultRepository) {
     val context = LocalContext.current
-    var entries by remember { mutableStateOf(repo.loadAll()) }
+    val lifecycleOwner = LocalLifecycleOwner.current
+    val scope = rememberCoroutineScope()
+    val initialLoad = remember { repo.loadAllResult() }
+    var entries by remember { mutableStateOf(initialLoad.getOrDefault(emptyList())) }
+    var loadError by remember { mutableStateOf(initialLoad.exceptionOrNull()?.message) }
     var query by remember { mutableStateOf("") }
     var searchFocused by remember { mutableStateOf(false) }
     var rowMenu by remember { mutableStateOf<String?>(null) }
@@ -136,6 +149,27 @@ internal fun PasswordsScreen(repo: PasswordVaultRepository) {
     var selectedCategory by remember { mutableStateOf<String?>(null) }
     var favoritesOnly by remember { mutableStateOf(false) }
 
+    DisposableEffect(lifecycleOwner) {
+        val observer = LifecycleEventObserver { _, event ->
+            if (event == Lifecycle.Event.ON_STOP) {
+                revealedIds = emptySet()
+            }
+        }
+        lifecycleOwner.lifecycle.addObserver(observer)
+        onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
+    }
+
+    fun reloadVault() {
+        repo.loadAllResult()
+            .onSuccess {
+                entries = it
+                loadError = null
+            }
+            .onFailure {
+                loadError = it.message ?: "Unable to decrypt password vault."
+            }
+    }
+
     val exportLauncher = rememberLauncherForActivityResult(
         ActivityResultContracts.CreateDocument("application/octet-stream")
     ) { uri ->
@@ -158,13 +192,25 @@ internal fun PasswordsScreen(repo: PasswordVaultRepository) {
         ActivityResultContracts.OpenDocument()
     ) { uri ->
         if (uri != null) {
-            runCatching {
-                val text = context.contentResolver.openInputStream(uri)?.bufferedReader()?.use { it.readText() }.orEmpty()
-                val count = repo.importCsvOrJson(text)
-                entries = repo.loadAll()
-                Toast.makeText(context, "Imported $count passwords", Toast.LENGTH_SHORT).show()
-            }.onFailure {
-                Toast.makeText(context, "Import failed: ${it.message}", Toast.LENGTH_SHORT).show()
+            scope.launch {
+                val res = withContext(Dispatchers.IO) {
+                    runCatching {
+                        val stream = context.contentResolver.openInputStream(uri)
+                            ?: throw IOException("Unable to open selected file")
+                        val text = stream.bufferedReader().use { it.readText() }
+                        val count = repo.importCsvOrJson(text)
+                        val refreshed = repo.loadAll()
+                        count to refreshed
+                    }
+                }
+                res.onSuccess { (count, refreshed) ->
+                    entries = refreshed
+                    loadError = null
+                    val msg = if (count == 0) "No new passwords (all duplicates)" else "Imported $count passwords"
+                    Toast.makeText(context, msg, Toast.LENGTH_SHORT).show()
+                }.onFailure {
+                    Toast.makeText(context, "Import failed: ${it.message}", Toast.LENGTH_SHORT).show()
+                }
             }
         }
     }
@@ -271,7 +317,13 @@ internal fun PasswordsScreen(repo: PasswordVaultRepository) {
                 StuffGlassFab(
                     icon = Icons.Rounded.Add,
                     contentDescription = "Add password",
-                    onClick = { showAdd = true },
+                    onClick = {
+                        if (loadError != null) {
+                            Toast.makeText(context, "Unlock or retry vault before adding entries", Toast.LENGTH_SHORT).show()
+                        } else {
+                            showAdd = true
+                        }
+                    },
                     modifier = Modifier
                         .align(Alignment.BottomEnd)
                         .navigationBarsPadding()
@@ -279,7 +331,21 @@ internal fun PasswordsScreen(repo: PasswordVaultRepository) {
                 )
             }
         ) { sourceModifier ->
-            if (filtered.isEmpty()) {
+            if (loadError != null) {
+                Box(
+                    modifier = sourceModifier
+                        .fillMaxSize()
+                        .padding(top = topInset + stuffHeaderHeight(true)),
+                    contentAlignment = Alignment.TopCenter
+                ) {
+                    StuffStateView(
+                        state = StuffScreenState.Error(
+                            message = "Unable to decrypt password vault. Existing data was protected.",
+                            onRetry = { reloadVault() }
+                        )
+                    )
+                }
+            } else if (filtered.isEmpty()) {
                 Box(
                     modifier = sourceModifier
                         .fillMaxSize()
@@ -436,7 +502,11 @@ internal fun PasswordsScreen(repo: PasswordVaultRepository) {
             onDismiss = { detailTarget = null },
             onCopy = { label, value, secret -> copySensitive(label, value, secret) },
             onToggleFavorite = {
-                entries = repo.upsert(fresh.copy(isFavorite = !fresh.isFavorite))
+                runCatching {
+                    entries = repo.upsert(fresh.copy(isFavorite = !fresh.isFavorite))
+                }.onFailure {
+                    Toast.makeText(context, "Save failed: ${it.message}", Toast.LENGTH_SHORT).show()
+                }
             },
             onEdit = {
                 detailTarget = null
@@ -457,7 +527,11 @@ internal fun PasswordsScreen(repo: PasswordVaultRepository) {
             primaryLabel = "Delete",
             destructive = true,
             onPrimaryClick = {
-                entries = repo.delete(item.id)
+                runCatching {
+                    entries = repo.delete(item.id)
+                }.onFailure {
+                    Toast.makeText(context, "Delete failed: ${it.message}", Toast.LENGTH_SHORT).show()
+                }
                 deleteTarget = null
             },
             secondaryLabel = "Cancel",
@@ -470,9 +544,13 @@ internal fun PasswordsScreen(repo: PasswordVaultRepository) {
             initial = editing,
             onDismiss = { showAdd = false; editing = null },
             onSave = { saved ->
-                entries = repo.upsert(saved)
-                showAdd = false
-                editing = null
+                runCatching {
+                    entries = repo.upsert(saved)
+                    showAdd = false
+                    editing = null
+                }.onFailure {
+                    Toast.makeText(context, "Save failed: ${it.message}", Toast.LENGTH_SHORT).show()
+                }
             }
         )
     }
@@ -486,19 +564,35 @@ internal fun PasswordsScreen(repo: PasswordVaultRepository) {
                 val mode = backupMode!!
                 backupMode = null
                 pendingImportUri = null
-                runCatching {
-                    if (mode == "export") {
-                        val bytes = repo.exportStuffVault(pw)
-                        context.contentResolver.openOutputStream(uri)?.use { it.write(bytes) }
-                        Toast.makeText(context, "Exported encrypted .stuffvault", Toast.LENGTH_SHORT).show()
-                    } else {
-                        val bytes = context.contentResolver.openInputStream(uri)?.use { it.readBytes() } ?: byteArrayOf()
-                        val count = repo.importStuffVault(bytes, pw)
-                        entries = repo.loadAll()
-                        Toast.makeText(context, "Imported $count entries", Toast.LENGTH_SHORT).show()
+                scope.launch {
+                    val res = withContext(Dispatchers.IO) {
+                        runCatching {
+                            if (mode == "export") {
+                                val bytes = repo.exportStuffVault(pw)
+                                val out = context.contentResolver.openOutputStream(uri)
+                                    ?: throw IOException("Unable to open destination file")
+                                out.use { it.write(bytes) }
+                                "Exported encrypted .stuffvault" to null
+                            } else {
+                                val input = context.contentResolver.openInputStream(uri)
+                                    ?: throw IOException("Unable to open selected file")
+                                val bytes = input.use { it.readBytes() }
+                                val count = repo.importStuffVault(bytes, pw)
+                                val refreshed = repo.loadAll()
+                                val msg = if (count == 0) "No new entries (all duplicates)" else "Imported $count entries"
+                                msg to refreshed
+                            }
+                        }
                     }
-                }.onFailure {
-                    Toast.makeText(context, "Failed: ${it.message}", Toast.LENGTH_SHORT).show()
+                    res.onSuccess { (msg, refreshed) ->
+                        if (refreshed != null) {
+                            entries = refreshed
+                            loadError = null
+                        }
+                        Toast.makeText(context, msg, Toast.LENGTH_SHORT).show()
+                    }.onFailure {
+                        Toast.makeText(context, "Failed: ${it.message}", Toast.LENGTH_SHORT).show()
+                    }
                 }
             }
         )

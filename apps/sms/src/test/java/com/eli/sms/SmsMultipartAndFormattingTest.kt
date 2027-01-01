@@ -143,6 +143,19 @@ class SmsMultipartAndFormattingTest {
     }
 
     @Test
+    fun formatThreadDayHeaderReturnsYesterdayAcrossYearBoundary() {
+        val jan1 = Calendar.getInstance(Locale.UK).apply {
+            set(2027, Calendar.JANUARY, 1, 9, 0, 0)
+            set(Calendar.MILLISECOND, 0)
+        }.timeInMillis
+        val dec31 = Calendar.getInstance(Locale.UK).apply {
+            set(2026, Calendar.DECEMBER, 31, 23, 30, 0)
+            set(Calendar.MILLISECOND, 0)
+        }.timeInMillis
+        assertEquals("Yesterday", SmsFormatting.formatThreadDayHeader(dec31, jan1))
+    }
+
+    @Test
     fun parseScheduleInputParsesRelativeAndClockTimes() {
         val now = Calendar.getInstance(Locale.UK).apply {
             set(2026, Calendar.NOVEMBER, 26, 10, 0, 0)

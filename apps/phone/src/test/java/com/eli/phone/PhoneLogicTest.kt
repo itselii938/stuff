@@ -98,4 +98,17 @@ class PhoneLogicTest {
         assertEquals(listOf("Hannah Lee"), PhoneLogic.matchT9(richContacts, "2263").map { it.displayName })
         assertEquals(listOf("Hannah Lee"), PhoneLogic.matchT9(richContacts, "426").map { it.displayName })
     }
+
+    @Test
+    fun formatDayHeader_returnsYesterdayAcrossYearBoundary() {
+        val jan1 = Calendar.getInstance(Locale.UK).apply {
+            set(2027, Calendar.JANUARY, 1, 9, 0, 0)
+            set(Calendar.MILLISECOND, 0)
+        }.timeInMillis
+        val dec31 = Calendar.getInstance(Locale.UK).apply {
+            set(2026, Calendar.DECEMBER, 31, 23, 30, 0)
+            set(Calendar.MILLISECOND, 0)
+        }.timeInMillis
+        assertEquals("Yesterday", PhoneLogic.formatDayHeader(dec31, jan1))
+    }
 }

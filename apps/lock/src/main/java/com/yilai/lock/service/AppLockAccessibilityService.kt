@@ -50,6 +50,7 @@ class AppLockAccessibilityService : AccessibilityService() {
         lastConfigRevision = preferences.revision.value
         activeInstance = this
         _isRunning.value = true
+        publishRunningStatus(this, true)
         refreshImePackages(force = true)
         registerScreenReceiver()
     }
@@ -392,6 +393,7 @@ class AppLockAccessibilityService : AccessibilityService() {
 
     private fun cleanup() {
         _isRunning.value = false
+        publishRunningStatus(this, false)
         if (activeInstance === this) {
             activeInstance = null
         }
@@ -532,6 +534,28 @@ class AppLockAccessibilityService : AccessibilityService() {
             instance.mainHandler.post {
                 instance.dismissedPopupPromptPackages.add(pkg)
             }
+        }
+
+        private const val STATUS_FILE_NAME = "lock_service_running"
+
+        private fun publishRunningStatus(context: Context, running: Boolean) {
+            runCatching {
+                val statusFile = java.io.File(context.applicationContext.filesDir, STATUS_FILE_NAME)
+                if (running) {
+                    statusFile.writeText("1")
+                } else {
+                    statusFile.delete()
+                }
+            }
+        }
+
+        fun isRunningCrossProcess(context: Context): Boolean {
+            if (_isRunning.value) return true
+            if (!isEnabledInSettings(context)) return false
+            return runCatching {
+                val statusFile = java.io.File(context.applicationContext.filesDir, STATUS_FILE_NAME)
+                statusFile.exists() && statusFile.readText().trim() == "1"
+            }.getOrDefault(false)
         }
 
         fun isEnabledInSettings(context: Context): Boolean {

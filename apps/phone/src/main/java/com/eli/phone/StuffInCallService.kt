@@ -101,7 +101,7 @@ class StuffInCallService : InCallService() {
     override fun onCallRemoved(call: Call) {
         super.onCallRemoved(call)
         call.unregisterCallback(callCallback)
-        if (currentCall === call) {
+        if (currentCall == null || currentCall === call) {
             currentCall = null
             lastLookupNumber = null
             _callState.value = ActiveCallUiState()

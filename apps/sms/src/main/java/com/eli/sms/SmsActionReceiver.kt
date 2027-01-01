@@ -57,9 +57,9 @@ class SmsActionReceiver : BroadcastReceiver() {
                             )
                             if (res.isSuccess) {
                                 repo.markThreadRead(threadId, read = true)
+                                SmsNotificationHelper.cancelThreadNotification(appContext, threadId)
                             }
                         }
-                        SmsNotificationHelper.cancelThreadNotification(appContext, threadId)
                     }
                 }
             } finally {
