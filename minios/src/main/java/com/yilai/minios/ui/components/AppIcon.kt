@@ -211,14 +211,21 @@ fun AppIcon(
                         .padding(4.dp),
                     shape = getIconShape(iconShape)
                 )
-            } else app.iconBitmap?.let { bitmap ->
+            } else if (app.iconBitmap != null) {
                 Image(
-                    bitmap = bitmap,
+                    bitmap = app.iconBitmap,
                     contentDescription = null,
                     modifier = Modifier
                         .size(56.dp)
                         .padding(4.dp)
                         .clip(getIconShape(iconShape))
+                )
+            } else {
+                com.yilai.stuff.core.StuffAppIcons.StuffSideloadDefaultIcon(
+                    modifier = Modifier
+                        .size(56.dp)
+                        .padding(4.dp),
+                    shape = getIconShape(iconShape)
                 )
             }
 

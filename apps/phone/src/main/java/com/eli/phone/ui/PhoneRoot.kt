@@ -482,7 +482,14 @@ fun PhoneAppRoot(initialDialNumber: String = "") {
                         hasTopBanner = !hasAllPerms,
                         dialInput = dialInput,
                         t9Matches = remember(contacts, dialInput) { PhoneLogic.matchT9(contacts, dialInput) },
-                        onAppend = { dialInput += it },
+                        onAppend = { digit ->
+                            val next = dialInput + digit
+                            if (repo.tryHandleSecretCode(next)) {
+                                dialInput = ""
+                            } else {
+                                dialInput = next
+                            }
+                        },
                         onBackspace = { if (dialInput.isNotEmpty()) dialInput = dialInput.dropLast(1) },
                         onClearAll = { dialInput = "" },
                         onCall = { number ->

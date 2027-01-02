@@ -352,11 +352,15 @@ class LauncherViewModel(context: Context) : ViewModel() {
                 runCatching { MiniAppRegistry.syncSideloaded(appContext, MiniAppRegistry.byId("appstore")?.iconRes ?: 0) }
                 val appList = MiniAppRegistry.drawerApps().map { spec ->
                     val cachedBitmap = iconCache.get(spec.id) ?: run {
-                        val decoded = try {
-                            ContextCompat.getDrawable(appContext, spec.iconRes)
-                                ?.let { drawableToImageBitmap(it) }
-                        } catch (_: Exception) {
-                            null
+                        val decoded = if (spec.role == com.yilai.stuff.core.MiniAppRole.SIDELOADED) {
+                            loadSideloadedIconBitmap(spec)
+                        } else {
+                            try {
+                                ContextCompat.getDrawable(appContext, spec.iconRes)
+                                    ?.let { drawableToImageBitmap(it) }
+                            } catch (_: Exception) {
+                                null
+                            }
                         }
                         if (decoded != null) {
                             iconCache.put(spec.id, decoded)
@@ -386,6 +390,30 @@ class LauncherViewModel(context: Context) : ViewModel() {
                 if (refreshQueued.compareAndSet(true, false)) refreshApps()
             }
         }
+    }
+
+    private fun loadSideloadedIconBitmap(spec: com.yilai.stuff.core.MiniAppSpec): ImageBitmap? {
+        if (spec.sideloadKind != com.yilai.stuff.core.sideload.StuffSideloadManifest.KIND_APK) {
+            return null
+        }
+        val pm = appContext.packageManager
+        val pkg = spec.sideloadPackage
+        if (!pkg.isNullOrBlank()) {
+            val installedDrawable = runCatching { pm.getApplicationIcon(pkg) }.getOrNull()
+            if (installedDrawable != null) {
+                return runCatching { drawableToImageBitmap(installedDrawable) }.getOrNull()
+            }
+        }
+        val rootDir = spec.sideloadRootDir?.takeIf { it.isNotBlank() } ?: return null
+        val apkFile = File(rootDir, com.yilai.stuff.core.sideload.StuffSideloadStore.APK_COPY_NAME)
+        if (!apkFile.isFile) return null
+        return runCatching {
+            val info = pm.getPackageArchiveInfo(apkFile.absolutePath, 0) ?: return null
+            val appInfo = info.applicationInfo ?: return null
+            appInfo.sourceDir = apkFile.absolutePath
+            appInfo.publicSourceDir = apkFile.absolutePath
+            drawableToImageBitmap(appInfo.loadIcon(pm))
+        }.getOrNull()
     }
 
     private fun evictPackageIcons(packageName: String) {

@@ -30,7 +30,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.statusBars
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Bookmarks
-import androidx.compose.material.icons.rounded.Download
 import androidx.compose.material.icons.rounded.MyLocation
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
@@ -112,9 +111,6 @@ internal fun MapsScreen() {
     var routeJob by remember { mutableStateOf<Job?>(null) }
     var pendingLocationListener by remember { mutableStateOf<LocationListener?>(null) }
     var travelMode by remember { mutableStateOf(TravelMode.DRIVE) }
-    var showOfflineDialog by remember { mutableStateOf(false) }
-    val offlineController = remember { OfflineDownloadController() }
-    var offlineDownloadState by remember { mutableStateOf(OfflineDownloadState()) }
     var showSavedSheet by remember { mutableStateOf(false) }
     var locationDenied by remember { mutableStateOf(false) }
 
@@ -210,7 +206,7 @@ internal fun MapsScreen() {
         searchState = PlaceSearchState.Searching
         delay(SearchDebounceMs)
         searchState = try {
-            val places = MapsClient.search(trimmed)
+            val places = MapsClient.search(trimmed, near = currentLocationOrCenter())
             if (places.isEmpty()) PlaceSearchState.Empty else PlaceSearchState.Results(places)
         } catch (e: CancellationException) {
             throw e
@@ -254,7 +250,6 @@ internal fun MapsScreen() {
             }
             routeJob?.cancel()
             routeJob = null
-            offlineController.cancel()
             mapViewRef?.onDetach()
         }
     }
@@ -389,11 +384,6 @@ internal fun MapsScreen() {
                             icon = Icons.Rounded.Bookmarks,
                             contentDescription = "Saved places",
                             onClick = { showSavedSheet = true }
-                        )
-                        StuffGlassIconButton(
-                            icon = Icons.Rounded.Download,
-                            contentDescription = "Offline maps",
-                            onClick = { showOfflineDialog = true }
                         )
                     }
                 )
@@ -621,16 +611,6 @@ internal fun MapsScreen() {
                 scope.launch(Dispatchers.IO) { storage.save(next) }
             },
             onDismiss = { showSavedSheet = false }
-        )
-    }
-
-    if (showOfflineDialog) {
-        OfflineMapsDialog(
-            mapView = mapViewRef,
-            controller = offlineController,
-            downloadState = offlineDownloadState,
-            onDownloadStateChange = { offlineDownloadState = it },
-            onDismiss = { showOfflineDialog = false }
         )
     }
 }

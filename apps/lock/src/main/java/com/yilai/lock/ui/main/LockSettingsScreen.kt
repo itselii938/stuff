@@ -267,11 +267,7 @@ fun LockSettingsScreen(
             contentPadding = PaddingValues(
                 start = com.yilai.stuff.kit.StuffSpace.gutter,
                 end = com.yilai.stuff.kit.StuffSpace.gutter,
-                top = topInset + androidx.compose.ui.unit.lerp(
-                    com.yilai.stuff.kit.stuffHeaderHeight(true),
-                    com.yilai.stuff.kit.StuffSpace.header,
-                    chromeT
-                ) + com.yilai.stuff.kit.StuffSpace.gap,
+                top = topInset + com.yilai.stuff.kit.stuffHeaderHeight(true) + com.yilai.stuff.kit.StuffSpace.gap,
                 bottom = bottomInset + 24.dp
             ),
             verticalArrangement = Arrangement.spacedBy(com.yilai.stuff.kit.StuffSpace.gapTight)

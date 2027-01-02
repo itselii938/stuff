@@ -64,12 +64,6 @@ fun StuffMiniAppScreen(
         }
     }
 
-    // The band only exists while the search is open. When it folds away its space goes with it,
-    // and the list moves up by exactly the same amount, so nothing is left floating in a gap.
-    var searchFocused by remember { mutableStateOf(false) }
-    val pinned = searchFocused || search?.query?.isNotEmpty() == true
-    val chromeT = rememberStuffChromeFraction(collapse = collapse, pinned = pinned)
-
     val topInset = androidx.compose.foundation.layout.WindowInsets.statusBars
         .asPaddingValues().calculateTopPadding()
     val bottomInset = androidx.compose.foundation.layout.WindowInsets.navigationBars
@@ -85,7 +79,6 @@ fun StuffMiniAppScreen(
                 onBack = onBack,
                 search = search,
                 collapse = collapse,
-                onFocusChange = { searchFocused = it },
                 actions = actions,
                 modifier = Modifier.align(Alignment.TopCenter)
             )
@@ -121,7 +114,7 @@ fun StuffMiniAppScreen(
             contentPadding = PaddingValues(
                 start = StuffSpace.gutter,
                 end = StuffSpace.gutter,
-                top = topInset + lerp(chrome, StuffSpace.header, chromeT) + StuffSpace.gap,
+                top = topInset + chrome + StuffSpace.gap,
                 bottom = bottomInset + 96.dp
             ),
             verticalArrangement = Arrangement.spacedBy(StuffSpace.gapTight)

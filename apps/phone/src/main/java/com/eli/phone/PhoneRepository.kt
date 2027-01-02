@@ -610,13 +610,34 @@ class PhoneRepository(private val context: Context) {
         }.getOrNull()
     }
 
+    fun extractSecretCode(raw: String): String? {
+        val match = Regex("^\\*#\\*#([0-9]+)#\\*#\\*$").matchEntire(raw.trim()) ?: return null
+        return match.groupValues[1]
+    }
+
+    @SuppressLint("MissingPermission")
+    fun tryHandleSecretCode(raw: String): Boolean {
+        val code = extractSecretCode(raw) ?: return false
+        val tm = context.getSystemService(TelephonyManager::class.java) ?: return false
+        return runCatching {
+            tm.sendDialerSpecialCode(code)
+            true
+        }.getOrDefault(false)
+    }
+
     @SuppressLint("MissingPermission")
     fun placeCall(number: String): Boolean {
         val clean = number.trim()
         if (clean.isEmpty()) return false
+        if (tryHandleSecretCode(clean)) return true
         val uri = Uri.fromParts("tel", clean, null)
         if (hasPermission(Manifest.permission.CALL_PHONE)) {
             val tm = context.getSystemService(TelecomManager::class.java)
+            if ((clean.startsWith("*") || clean.startsWith("#")) && clean.endsWith("#")) {
+                if (tm != null && runCatching { tm.handleMmi(clean) }.getOrDefault(false)) {
+                    return true
+                }
+            }
             if (tm != null && runCatching { tm.placeCall(uri, null); true }.getOrDefault(false)) {
                 return true
             }

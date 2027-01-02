@@ -356,8 +356,7 @@ internal fun AuthenticatorScreen(repo: TotpVaultRepository) {
                     modifier = sourceModifier.fillMaxSize(),
                     state = listState,
                     contentPadding = PaddingValues(
-                        top = topInset + lerp(stuffHeaderHeight(true), stuffHeaderHeight(false), chromeT) +
-                            StuffSpace.gapTight,
+                        top = topInset + stuffHeaderHeight(true) + StuffSpace.gapTight,
                         bottom = 96.dp,
                         start = StuffSpace.gutter,
                         end = StuffSpace.gutter

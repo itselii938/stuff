@@ -14,7 +14,7 @@ class AndroidPlatformBridge(
     private val vibrator = context.getSystemService(VibratorManager::class.java)?.defaultVibrator
 
     @Volatile
-    var panicButtonEnabled: Boolean = true
+    var panicButtonEnabled: Boolean = false
         private set
 
     override fun triggerHaptic(kind: HapticKind) {

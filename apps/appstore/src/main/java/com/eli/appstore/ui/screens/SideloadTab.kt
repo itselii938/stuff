@@ -11,6 +11,8 @@ import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
@@ -74,6 +76,7 @@ private fun readStreamCapped(input: InputStream, maxBytes: Long): ByteArray {
  * what is already sideloaded. Lives here rather than in Storage because installing an app is a
  * store action, not a cleanup one.
  */
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 internal fun SideloadTab() {
     val context = LocalContext.current
@@ -155,7 +158,10 @@ internal fun SideloadTab() {
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
-                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    FlowRow(
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        verticalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
                         OutlinedButton(onClick = { bundlePicker.launch(arrayOf("*/*")) }) {
                             Text("Install .stuffapp")
                         }

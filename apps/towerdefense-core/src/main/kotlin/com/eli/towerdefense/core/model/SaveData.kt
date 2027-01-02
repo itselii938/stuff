@@ -7,7 +7,7 @@ data class GameSettings(
     val sfxVolume: Float = 0.85f,
     val musicVolume: Float = 0.65f,
     val hapticsEnabled: Boolean = true,
-    val panicButtonEnabled: Boolean = true,
+    val panicButtonEnabled: Boolean = false,
     val autoStartWaves: Boolean = false
 )
 
@@ -92,7 +92,7 @@ class GdxPreferencesStore : ProgressStore {
         sfxVolume = sanitizeVolume(runCatching { prefs.getFloat("set_sfx", 0.85f) }.getOrDefault(0.85f), 0.85f),
         musicVolume = sanitizeVolume(runCatching { prefs.getFloat("set_bgm", 0.65f) }.getOrDefault(0.65f), 0.65f),
         hapticsEnabled = runCatching { prefs.getBoolean("set_haptics", true) }.getOrDefault(true),
-        panicButtonEnabled = runCatching { prefs.getBoolean("set_panic", true) }.getOrDefault(true),
+        panicButtonEnabled = runCatching { prefs.getBoolean("set_panic", false) }.getOrDefault(false),
         autoStartWaves = runCatching { prefs.getBoolean("set_autowave", false) }.getOrDefault(false)
     )
 

@@ -559,8 +559,7 @@ private fun LibraryTab(
         contentPadding = PaddingValues(
             start = StuffSpace.gutter,
             end = StuffSpace.gutter,
-            top = topInset + lerp(stuffHeaderHeight(hasSearch = true), StuffSpace.header, chromeFraction) +
-                StuffSpace.gap,
+            top = topInset + stuffHeaderHeight(hasSearch = true) + StuffSpace.gap,
             bottom = bottomInset + (if (uiState.currentTrack != null) 168.dp else 92.dp)
         ),
         verticalArrangement = Arrangement.spacedBy(StuffSpace.gapTight)

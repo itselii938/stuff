@@ -7,9 +7,11 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Keyboard
+import androidx.compose.material.icons.filled.Widgets
 import androidx.compose.material.icons.filled.WifiTethering
 import androidx.compose.material.icons.filled.Work
 import androidx.compose.material.icons.outlined.Keyboard
+import androidx.compose.material.icons.outlined.Widgets
 import androidx.compose.material.icons.outlined.WifiTethering
 import androidx.compose.material.icons.outlined.Work
 import androidx.compose.material3.Icon
@@ -104,6 +106,38 @@ object StuffAppIcons {
                             Icon(g.line, contentDescription = null, tint = glyph, modifier = Modifier.fillMaxSize())
                         }
                     }
+                }
+            }
+        }
+    }
+
+    /** Modern theme-tinted fallback tile for sideloaded bundles without a custom icon. */
+    @Composable
+    fun StuffSideloadDefaultIcon(modifier: Modifier = Modifier, shape: Shape) {
+        val scheme = MaterialTheme.colorScheme
+        val tile = scheme.surfaceContainerHigh
+        val glyph = scheme.primary
+        Box(
+            modifier = modifier
+                .clip(shape)
+                .background(tile),
+            contentAlignment = Alignment.Center
+        ) {
+            BoxWithConstraints(Modifier.fillMaxSize()) {
+                val pad = maxWidth * 0.18f
+                Box(Modifier.fillMaxSize().padding(pad), contentAlignment = Alignment.Center) {
+                    Icon(
+                        Icons.Filled.Widgets,
+                        contentDescription = null,
+                        tint = glyph.copy(alpha = 0.16f),
+                        modifier = Modifier.fillMaxSize()
+                    )
+                    Icon(
+                        Icons.Outlined.Widgets,
+                        contentDescription = null,
+                        tint = glyph,
+                        modifier = Modifier.fillMaxSize()
+                    )
                 }
             }
         }

@@ -44,21 +44,29 @@ object MapsClient {
         .readTimeout(15, TimeUnit.SECONDS)
         .build()
 
-    suspend fun search(query: String): List<MapPlace> = withContext(Dispatchers.IO) {
+    suspend fun search(query: String, near: GeoPoint? = null): List<MapPlace> = withContext(Dispatchers.IO) {
         if (query.isBlank()) return@withContext emptyList()
         val encoded = URLEncoder.encode(query.trim(), "UTF-8")
+        val viewboxQuery = near?.let {
+            "&viewbox=${MapsLogic.buildSearchViewbox(it.latitude, it.longitude)}&bounded=0"
+        }.orEmpty()
         val req = Request.Builder()
-            .url("https://nominatim.openstreetmap.org/search?q=$encoded&format=jsonv2&limit=8")
+            .url("https://nominatim.openstreetmap.org/search?q=$encoded&format=jsonv2&limit=15$viewboxQuery")
             .header("User-Agent", "StuffSuperApp/1.6 (https://github.com/itselii938/stuff)")
             .build()
         http.newCall(req).execute().use { resp ->
             if (!resp.isSuccessful) throw IOException("HTTP ${resp.code}")
             val arr = JSONArray(resp.body?.string().orEmpty())
-            (0 until arr.length()).mapNotNull { i ->
+            val places = (0 until arr.length()).mapNotNull { i ->
                 val o = arr.getJSONObject(i)
                 val lat = o.optString("lat").toDoubleOrNull() ?: return@mapNotNull null
                 val lon = o.optString("lon").toDoubleOrNull() ?: return@mapNotNull null
                 MapPlace(o.optString("display_name"), lat, lon)
+            }
+            if (near != null) {
+                MapsLogic.sortByDistance(places, near.latitude, near.longitude, { it.lat }, { it.lon }).take(10)
+            } else {
+                places.take(10)
             }
         }
     }

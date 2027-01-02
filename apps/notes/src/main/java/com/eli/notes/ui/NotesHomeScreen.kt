@@ -145,7 +145,7 @@ fun NotesHomeScreen(
     var searchFocused by remember { mutableStateOf(false) }
     val chromePinned = searchFocused || uiState.searchQuery.isNotEmpty()
     val chromeCollapse = if (chromePinned) 0f else (1f - titleAlpha)
-    val contentTop = topInset + androidx.compose.ui.unit.lerp(164.dp, 112.dp, chromeCollapse)
+    val contentTop = topInset + 164.dp
 
     Scaffold(
         modifier = modifier.fillMaxSize(),

@@ -190,6 +190,11 @@ fun FolderIcon(
                                             .size(19.dp)
                                             .clip(shape)
                                     )
+                                } else if (app != null) {
+                                    com.yilai.stuff.core.StuffAppIcons.StuffSideloadDefaultIcon(
+                                        modifier = Modifier.size(19.dp),
+                                        shape = shape
+                                    )
                                 } else {
                                     Spacer(Modifier.size(19.dp))
                                 }
@@ -485,13 +490,19 @@ fun FolderDialog(
                                     shape = getIconShape(iconShape)
                                 )
                                 Spacer(Modifier.width(12.dp))
-                            } else app.iconBitmap?.let { bmp ->
+                            } else if (app.iconBitmap != null) {
                                 Image(
-                                    bitmap = bmp,
+                                    bitmap = app.iconBitmap,
                                     contentDescription = null,
                                     modifier = Modifier
                                         .size(32.dp)
                                         .clip(getIconShape(iconShape))
+                                )
+                                Spacer(Modifier.width(12.dp))
+                            } else {
+                                com.yilai.stuff.core.StuffAppIcons.StuffSideloadDefaultIcon(
+                                    modifier = Modifier.size(32.dp),
+                                    shape = getIconShape(iconShape)
                                 )
                                 Spacer(Modifier.width(12.dp))
                             }

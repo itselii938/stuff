@@ -111,4 +111,12 @@ class PhoneLogicTest {
         }.timeInMillis
         assertEquals("Yesterday", PhoneLogic.formatDayHeader(dec31, jan1))
     }
+
+    @Test
+    fun secretCodePattern_matchesStandardAndroidCodesOnly() {
+        val pattern = Regex("^\\*#\\*#([0-9]+)#\\*#\\*$")
+        assertEquals("4636", pattern.matchEntire("*#*#4636#*#*")?.groupValues?.get(1))
+        assertEquals(null, pattern.matchEntire("*#1234#"))
+        assertEquals(null, pattern.matchEntire("0211234567"))
+    }
 }

@@ -246,6 +246,23 @@ object MapsLogic {
         return r * 2.0 * atan2(sqrt(a), sqrt(1.0 - a))
     }
 
+    fun buildSearchViewbox(lat: Double, lon: Double, deltaDeg: Double = 1.5): String {
+        val safeDelta = deltaDeg.coerceIn(0.05, 45.0)
+        val west = (lon - safeDelta).coerceIn(-180.0, 180.0)
+        val east = (lon + safeDelta).coerceIn(-180.0, 180.0)
+        val south = (lat - safeDelta).coerceIn(-85.0, 85.0)
+        val north = (lat + safeDelta).coerceIn(-85.0, 85.0)
+        return String.format(java.util.Locale.US, "%.5f,%.5f,%.5f,%.5f", west, north, east, south)
+    }
+
+    fun <T> sortByDistance(
+        items: List<T>,
+        refLat: Double,
+        refLon: Double,
+        latOf: (T) -> Double,
+        lonOf: (T) -> Double
+    ): List<T> = items.sortedBy { haversineMeters(refLat, refLon, latOf(it), lonOf(it)) }
+
     fun samePlace(aLat: Double, aLon: Double, bLat: Double, bLon: Double): Boolean =
         haversineMeters(aLat, aLon, bLat, bLon) <= 15.0
 

@@ -118,4 +118,30 @@ class MapsLogicTest {
         )
         assertEquals(14, chosen)
     }
+
+    @Test
+    fun placeSearchHelpers_sortByDistanceAndBuildValidViewbox() {
+        val auckland = -36.8485 to 174.7633
+        val brazilMaccas = Triple("McDonald's Sao Paulo", -23.5505, -46.6333)
+        val aucklandMaccas = Triple("McDonald's Queen St, Auckland", -36.8489, 174.7654)
+        val wellingtonMaccas = Triple("McDonald's Wellington", -41.2865, 174.7762)
+
+        val sorted = MapsLogic.sortByDistance(
+            items = listOf(brazilMaccas, wellingtonMaccas, aucklandMaccas),
+            refLat = auckland.first,
+            refLon = auckland.second,
+            latOf = { it.second },
+            lonOf = { it.third }
+        )
+        assertEquals(
+            listOf("McDonald's Queen St, Auckland", "McDonald's Wellington", "McDonald's Sao Paulo"),
+            sorted.map { it.first }
+        )
+
+        val viewbox = MapsLogic.buildSearchViewbox(-36.8485, 174.7633, deltaDeg = 1.5)
+        val parts = viewbox.split(",").map { it.toDouble() }
+        assertEquals(4, parts.size)
+        assertTrue(parts[0] < parts[2])
+        assertTrue(parts[1] > parts[3])
+    }
 }

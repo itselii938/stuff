@@ -586,7 +586,7 @@ internal fun EmailAppScreen(dao: EmailDao) {
                     }
                 }
             ) { sourceModifier ->
-                val stateTopPadding = topInset + lerp(stuffHeaderHeight(true), stuffHeaderHeight(false), chromeT) +
+                val stateTopPadding = topInset + stuffHeaderHeight(true) +
                     StuffSpace.gapTight + StuffSpace.control + StuffSpace.gapTight
                 if (activeAccount == null) {
                     Box(

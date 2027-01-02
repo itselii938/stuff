@@ -29,9 +29,9 @@ enum class SoundId(val filePath: String, val minCooldownSec: Float = 0.05f, val 
 
 enum class BgmMode(val filePath: String?) {
     NONE(null),
-    PREP("audio/bgm_prep.ogg"),
-    COMBAT("audio/bgm_combat.ogg"),
-    BOSS("audio/bgm_boss.ogg")
+    PREP("audio/bgm_prep.mp3"),
+    COMBAT("audio/bgm_combat.mp3"),
+    BOSS("audio/bgm_boss.mp3")
 }
 
 interface AudioController : Disposable {
